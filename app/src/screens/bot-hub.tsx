@@ -59,7 +59,6 @@ import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
 import type { ModelChoice, Profile } from "@/lib/db"
-import type { HostConnection } from "@/lib/plugin-info"
 import type { Thinking } from "@/lib/thinking-level"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { morphBox, morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
@@ -253,7 +252,7 @@ function BotHub() {
   )
     return <Redirect to={botPath(bot.id)} replace />
   // In Lineup a place's list holds every bot's work, so a bot has only what is opened from one.
-  if (lineup && page !== "chat" && page !== "profile" && page !== "usage" && (!sub || page === "settings" || page === "market"))
+  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings" || page === "market"))
     return (
       <Redirect
         to={`${lineupPath(route.split("/").map(encodeURIComponent).join("/"))}${page === "market" ? search : ""}`}
@@ -303,10 +302,10 @@ function BotHubFor({
   const location = useLocation()
   const bots = useBotsActivity(listedBots, profiles)
   const bot = bots.find((b) => b.id === shown.id) ?? shown
-  const usageHost = useMemo<HostConnection | undefined>(() => {
-    const profile = profiles.find((one) => one.id === bot.id)
-    return profile ? { baseUrl: profile.baseUrl, apiKey: profile.apiKey } : undefined
-  }, [profiles, bot.id])
+  const usageProfiles = useMemo(
+    () => profiles.filter((one) => one.id === bot.id),
+    [profiles, bot.id],
+  )
   const subpage = page === "profile" ? subpageAt(thread) : undefined
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
@@ -1035,10 +1034,7 @@ function BotHubFor({
   }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
-  const openUsage = () => {
-    if (lineup) enter(botPath(bot.id, "usage"))
-    else goRoot("usage")
-  }
+  const openUsage = () => goRoot("usage")
   const openProviders = () =>
     turnPage(
       () => navigate(`${botPath(bot.id, "profile")}/${subpageSegment("providers")}`),
@@ -1371,7 +1367,8 @@ function BotHubFor({
       ) : page === "usage" ? (
         <UsagePlace
           bot={bot}
-          host={usageHost}
+          bots={bots}
+          profiles={usageProfiles}
           onBack={() => backPage()}
           onAddProvider={openProviders}
         />

@@ -13,6 +13,7 @@ takes that kwarg (see ``_accepts_read_only``).
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import logging
 from datetime import datetime, timezone
@@ -59,6 +60,18 @@ def deciding(windows: Iterable[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return tightest
 
 
+def _identity_hash(identity: Any) -> Optional[str]:
+    """A stable non-secret key for one login, or None where core gives none.
+
+    Hermes's identity can carry an account id or email, so only its SHA-256 prefix leaves the
+    host. Two bots on the same login get the same hash and share one tank without the app ever
+    holding the raw identity.
+    """
+    if not isinstance(identity, str) or not identity:
+        return None
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
+
+
 def serialize(snapshot: Any, now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
     """Turn an ``AccountUsageSnapshot`` into a JSON-ready dict, or None.
 
@@ -69,6 +82,8 @@ def serialize(snapshot: Any, now: Optional[datetime] = None) -> Optional[Dict[st
     wording. ``plan`` passes through when the fetcher reports one, and
     ``deciding`` names the one window the pickup rule judged deciding, or null
     where the account can still run — one rule, one owner (ADR 0026).
+    ``identity`` is the login's hashed identity, or null where core gives none,
+    so a reader can put two bots on one login in one tank.
     """
     if snapshot is None:
         return None
@@ -95,6 +110,7 @@ def serialize(snapshot: Any, now: Optional[datetime] = None) -> Optional[Dict[st
         "plan": snapshot.plan if isinstance(snapshot.plan, str) and snapshot.plan else None,
         "windows": windows,
         "deciding": deciding(windows),
+        "identity": _identity_hash(getattr(snapshot, "identity", None)),
     }
 
 

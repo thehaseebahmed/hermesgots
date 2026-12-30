@@ -45,6 +45,7 @@ import { changePage, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { openSearch } from "@/lib/search-open"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
+import { subpageSegment } from "@/lib/profile-subpages"
 import { tell } from "@/lib/tell"
 import { todayActions } from "@/lib/today-actions"
 import {
@@ -68,12 +69,13 @@ import { LineupRoutines } from "./lineup-routines"
 import { NewBotSheet } from "./new-bot-sheet"
 import { SettingsPage } from "./settings-place"
 import { UnbuiltPage } from "./unbuilt-page"
+import { UsagePlace } from "./usage-place"
 
 const LineupMarket = lazy(() =>
   import("./lineup-market").then((m) => ({ default: m.LineupMarket })),
 )
 
-type Page = HubPlaceId | "settings"
+type Page = HubPlaceId | "settings" | "usage"
 
 /** The places that gather every bot's own board (`components/lineup-gather.tsx`). */
 const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
@@ -122,7 +124,7 @@ function Lineup() {
   const section = head === "settings" && isSettingsSection(sub) ? sub : undefined
   const inMarket = head === "market" && marketAt(sub, search) !== undefined
   if (
-    !(isHubPlace(head) || head === "settings") ||
+    !(isHubPlace(head) || head === "settings" || head === "usage") ||
     (sub !== undefined && !section && !inMarket)
   )
     return <Redirect to={lineupPath()} replace />
@@ -161,7 +163,9 @@ function LineupFor({
   const name =
     page === "chat"
       ? "Bots"
-      : (HUB_PLACES.find((p) => p.id === page)?.name ?? "Settings")
+      : page === "usage"
+        ? "Usage"
+        : (HUB_PLACES.find((p) => p.id === page)?.name ?? "Settings")
   const replaceReplayIntent = useNavigate()
   const { visit, back, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
@@ -317,9 +321,23 @@ function LineupFor({
   const Gathered = GATHERED[page]
   const slots = { dock: dockSlot, over: overSlot }
 
+  const openUsage = () => go("usage")
+  const usage =
+    page === "usage" ? (
+      <UsagePlace
+        bot={listed[0]}
+        bots={bots}
+        profiles={profiles}
+        onBack={() => changePage(back, "top", -1)}
+        onAddProvider={() => openIn(listed[0].id, `profile/${subpageSegment("providers")}`)}
+      />
+    ) : undefined
+
   const shown =
     page === "chat"
       ? { body: mains }
+      : page === "usage"
+        ? { body: usage, wide: "scroll" as const }
       : page === "threads"
         ? threads
         : page === "code"
@@ -381,7 +399,7 @@ function LineupFor({
       bot={listed[0]}
       lineup
       bare={phone}
-      noRow={page === "settings"}
+      noRow={page === "settings" || page === "usage"}
       place={isHubPlace(page) ? page : null}
       order={order}
       onOrder={saveOrder}
@@ -396,6 +414,7 @@ function LineupFor({
         if (of) openIn(of.bot, `canvas/${encodeURIComponent(of.id)}`)
       }}
       onSearch={openSearch}
+      usage={{ current: page === "usage", onOpen: openUsage }}
       threads={side}
       onNewThread={newThread}
       onNewCode={newCode}
@@ -420,6 +439,7 @@ function LineupFor({
                   <SidebarThreads {...side} />
                 </div>
                 <SidebarFoot
+                  usage={{ current: page === "usage", onOpen: openUsage }}
                   onNewThread={newThread}
                   onNewCode={newCode}
                   onSettings={() => go("settings")}

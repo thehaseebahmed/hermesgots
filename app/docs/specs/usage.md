@@ -27,7 +27,9 @@ line here fails the tests.
 - **From the sidebar** · `menu` · New in the app
   The phone’s menu with Usage beside Settings, its mark a gauge.
 - **With today’s plugin** · `today` · New in the app
-  One bot’s accounts from the `usage` route as it is: levels, resets and plan. No pace, so no week ahead; no money, and no Nous.
+  In Lineup, every bot’s accounts from the `usage` route as it is; in Spotlight, the open bot’s alone. Levels, resets and plan, with one tank per shared login. No pace, so no week ahead; no money, and no Nous.
+- **Fewer providers** · `few` · New in the app
+  Claude and OpenRouter are set up; Codex and OpenCode Go sit greyed out after them, and a tap opens Providers to set one up.
 - **Two run out** · `spent` · Needs plugin work
   Codex and OpenCode Go are both spent, and their tanks say when they are back. Coder has a fallback model set, so it has hopped into Claude’s tank. Tutor has none, so it sleeps where it is.
 - **When one can’t be read** · `unread` · Needs plugin work
@@ -63,9 +65,16 @@ line here fails the tests.
 - The estimate doesn’t add a bot’s spending to the account it moves to, since a token on one plan
   isn’t a token on another. That account will drain faster than drawn.
 
+### Providers not set up
+
+- The providers Hermes reads usage for that have no account follow the accounts, greyed out in a
+  dashed tank with Set up and their name.
+- A tap opens Providers settings for the bot; in Lineup it opens the first bot’s Providers settings.
+
 ### More than five accounts
 
-- Six or more: 108 px tanks in rows of five on a phone, and one row of up to ten on a wide screen.
+- Six or more: 108 px tanks on a phone and 188 px tanks from 1024 px. Each row holds as many tanks
+  as fit: four per row on a 390 px phone, eight at 768 px, and nine in the 880 px wide page.
 - More than ten: the ten that need a look first, and “Show 3 more”. The headline, the track and the
   rows still count every account, and one on course to run out ranks above those with room, so
   nothing that needs you is behind the button.
@@ -111,6 +120,12 @@ line here fails the tests.
 - “Runs out” shows only when that comes before the reset, and never in the first tenth of a window,
   when a pace means little.
 
+### Lineup and Spotlight
+
+- Lineup’s Usage is every bot’s accounts, at `/all/usage` and from the sidebar’s Usage button.
+- A bot hub in Spotlight shows that bot’s accounts alone, read from its host.
+- The Usage button opens the page from the sidebar, rail or phone menu in both layouts.
+
 ### In the sidebar and in chats
 
 - The sidebar’s button is a gauge, in the cog’s weight, its needle stirring under a pointer. It never shows a
@@ -121,10 +136,10 @@ line here fails the tests.
 
 ### Sizes
 
-- Phone: up to five tanks, 176 px tall, bots 38 px, the limits in a list below.
-- From 1024 px: one row of tanks 188 px tall, bots 50 px, or 42 px past five accounts. Under five, a
-  tank stops at 150 px wide. The page stops at 880 px. The card’s limits
-  sit side by side, at least 170 px each.
+- Phone: 65 px wide tanks, 176 px tall, bots 38 px, the limits in a list below; past five accounts
+  the tanks are 108 px tall with 30 px bots.
+- From 1024 px: 88 px wide tanks, 188 px tall, bots 50 px, or 42 px past five accounts. The page
+  stops at 880 px. The card’s limits sit side by side, at least 170 px each.
 - Tank corners 18 px. Meters 6 px. Play and the track are 44 px tall.
 - The sidebar’s button is a 44 px square between Settings and Search, and over Settings on the rail.
 
@@ -137,10 +152,10 @@ line here fails the tests.
 ### What this needs, honestly
 
 - Works today: `GET usage?provider=` gives one provider’s label, percent used, reset time, detail,
-  scope, plan and deciding window. Hermes reads Claude, Codex, OpenRouter and OpenCode Go.
+  scope, plan, deciding window and hashed login identity. Hermes reads Claude, Codex, OpenRouter and
+  OpenCode Go. The app reads every bot’s host and puts bots with the same provider and identity in
+  one tank.
 - Needs plugin work:
-  - a read of every signed-in provider at once, with the bots on each login (Hermes’s `identity`,
-    hashed), so one login is one tank;
   - the login’s label or email, for telling two accounts apart. Codex carries an account id, so two
     sign-ins to one account fold into one. Claude gives only a fingerprint of the token, so two
     sign-ins to the same Claude account would show as two;
@@ -153,4 +168,4 @@ line here fails the tests.
     `fetch_account_usage`.
 - Claude’s usage answer names no plan, so none is shown.
 - The plugin also reads Ollama Cloud itself. It is left off the first five, which are Hermes’s own.
-- The live sidebar draws the Usage button in every bot hub, beside Settings.
+- The live sidebar draws the Usage button in every bot hub and in Lineup, beside Settings.

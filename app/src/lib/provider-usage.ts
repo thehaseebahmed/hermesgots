@@ -37,6 +37,8 @@ export interface UsageAccount {
   twin?: number
   /** The bots that run on this login. */
   bots: string[]
+  /** The host's hashed key for this login, where it reports one. Two bots with equal keys share a tank. */
+  identity?: string
   windows: UsageWindow[]
   /** The label of the window that answers whether the account can still run, as the host judged it. */
   deciding?: string
@@ -408,6 +410,8 @@ export function usageAccountIn(
         : undefined
   const login = typeof raw.login === "string" && raw.login.trim() ? raw.login.trim() : undefined
   const plan = typeof raw.plan === "string" && raw.plan.trim() ? raw.plan.trim() : undefined
+  const identity =
+    typeof raw.identity === "string" && raw.identity.trim() ? raw.identity.trim() : undefined
   const readAt = stampOf(raw.fetched_at ?? raw.read_at)
   return {
     id: provider,
@@ -419,6 +423,7 @@ export function usageAccountIn(
     facts,
     ...(plan ? { plan } : {}),
     ...(login ? { login } : {}),
+    ...(identity ? { identity } : {}),
     ...(readAt !== undefined ? { readAt } : {}),
   }
 }

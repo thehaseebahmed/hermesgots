@@ -56,6 +56,16 @@ export const Today: Story = {
   ),
 }
 
+export const Few: Story = {
+  name: "Fewer providers",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <UsageScreen start="few" />
+    </Screen>
+  ),
+}
+
 export const Spent: Story = {
   name: "Two run out",
   tags: ["needs-plugin-work"],
