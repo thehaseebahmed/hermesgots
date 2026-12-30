@@ -273,7 +273,13 @@ function twoBotsHost() {
       const provider = url.searchParams.get("provider") ?? ""
       const own = url.hostname.startsWith("laptop") ? accounts.laptop : accounts.live
       if (provider !== own.provider)
-        return jsonAnswer({ object: "gots.usage", provider, plan: null, windows: [], identity: null })
+        return jsonAnswer({
+          object: "gots.usage",
+          provider,
+          plan: null,
+          windows: [],
+          identity: null,
+        })
       return jsonAnswer({ object: "gots.usage", ...own, provider })
     }
     if (url.pathname.endsWith("/fallbacks")) return jsonAnswer({ fallbacks: [] })
@@ -315,7 +321,13 @@ test("two bots on one login share a tank", async () => {
     if (url.pathname.includes("/usage")) {
       const provider = url.searchParams.get("provider") ?? ""
       if (provider !== "anthropic")
-        return jsonAnswer({ object: "gots.usage", provider, plan: null, windows: [], identity: null })
+        return jsonAnswer({
+          object: "gots.usage",
+          provider,
+          plan: null,
+          windows: [],
+          identity: null,
+        })
       return jsonAnswer({
         object: "gots.usage",
         provider,

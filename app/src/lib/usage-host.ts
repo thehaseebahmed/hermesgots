@@ -95,7 +95,11 @@ export function mergeUsageAccounts(
       const held = login ? byLogin.get(login) : undefined
       if (held) {
         for (const bot of account.bots) if (!held.bots.includes(bot)) held.bots.push(bot)
-        if (!held.windows.length && !held.facts.length && (account.windows.length || account.facts.length)) {
+        if (
+          !held.windows.length &&
+          !held.facts.length &&
+          (account.windows.length || account.facts.length)
+        ) {
           held.windows = account.windows
           held.facts = account.facts
           held.plan = account.plan
@@ -142,15 +146,17 @@ export async function readBotsUsage(
   )
   if (failed === sources.length) throw new Error("Could not read usage from the host.")
   const live = answered.filter(
-    (one): one is { bot: string; accounts: UsageAccount[]; picks: FallbackPick[] } => one !== undefined,
+    (one): one is { bot: string; accounts: UsageAccount[]; picks: FallbackPick[] } =>
+      one !== undefined,
   )
   const accounts = mergeUsageAccounts(live)
   const fallbacks: Fallbacks = {}
   for (const { bot, picks } of live) {
     const ids = picks.flatMap((pick) => {
       const own =
-        accounts.find((account) => account.provider === pick.provider && account.bots.includes(bot)) ??
-        accounts.find((account) => account.provider === pick.provider)
+        accounts.find(
+          (account) => account.provider === pick.provider && account.bots.includes(bot),
+        ) ?? accounts.find((account) => account.provider === pick.provider)
       return own ? [own.id] : []
     })
     const unique = [...new Set(ids)]

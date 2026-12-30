@@ -41,10 +41,7 @@ export function UsagePlace({
     [profiles],
   )
   const usage = useBotUsage(sources)
-  const botOf = useCallback(
-    (id: string) => bots.find((one) => one.id === id) ?? bot,
-    [bot, bots],
-  )
+  const botOf = useCallback((id: string) => bots.find((one) => one.id === id) ?? bot, [bot, bots])
   return (
     <UsageBoard
       accounts={usage.accounts}
