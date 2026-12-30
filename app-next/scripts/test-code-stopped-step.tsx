@@ -1,0 +1,197 @@
+/**
+ * A code session's work panel, the run still going and ended: the step it is on spins only while the
+ * session runs, and a stopped session draws that step with a pause mark and no spinner.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { click, find, mount, settle, until } from "./component-kit"
+
+const T = Date.now()
+const profile: Profile = {
+  id: "p1",
+  name: "Hermes",
+  baseUrl: "https://stopped-step.invalid/v1",
+  apiKey: "own",
+  model: "",
+  botId: "p1",
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+const PROJECTS = [
+  {
+    id: "gots",
+    name: "Gots",
+    created_at: (T - 86_400_000 * 30) / 1000,
+    status: "ready",
+    folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+  },
+]
+
+/** The agent's own last list: one item it never finished before its run ended. */
+const TODOS = {
+  revision: 3,
+  todos: [
+    { id: "1", content: "Read the failing test", status: "completed" },
+    { id: "2", content: "Find what changed", status: "completed" },
+    { id: "3", content: "Run the sync tests", status: "in_progress" },
+    { id: "4", content: "Write a case", status: "pending" },
+  ],
+}
+
+const ROWS = [
+  { id: 1, role: "user", content: "Fix the sync tests", timestamp: 1 },
+  {
+    id: 2,
+    role: "assistant",
+    content: "",
+    timestamp: 2,
+    tool_calls: [
+      {
+        id: "c1",
+        type: "function",
+        function: { name: "todo_list", arguments: JSON.stringify({ todos: TODOS.todos }) },
+      },
+    ],
+  },
+  {
+    id: 3,
+    role: "tool",
+    content: JSON.stringify(TODOS),
+    tool_call_id: "c1",
+    tool_name: "todo_list",
+    timestamp: 3,
+  },
+  { id: 4, role: "assistant", content: "Half way through.", finish_reason: "stop", timestamp: 4 },
+]
+
+/** The plugin, with `running` as its live answer names the session: {} when its run has ended. */
+function host(running: Record<string, string>) {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) return new Response(JSON.stringify({ ok: true }))
+    if (path === "/info")
+      return new Response(JSON.stringify({ features: ["projects", "prs_batch", "sessions", "todos"] }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects: PROJECTS }))
+    if (path === "/runs/live")
+      return new Response(
+        JSON.stringify({
+          sessions: running,
+          run_ids: Object.fromEntries(Object.keys(running).map((session) => [session, "r1"])),
+          waiting: {},
+          ended: {},
+        }),
+      )
+    if (path.startsWith("/prs?")) return new Response(JSON.stringify({ prs: {} }))
+    if (/^\/api\/sessions\/[^/]+\/messages$/.test(path))
+      return new Response(JSON.stringify({ data: ROWS }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+}
+
+/** A wide window, where the work panel stands beside the thread instead of behind the header pill. */
+function onDesktop(body: () => Promise<void>) {
+  const real = Element.prototype.getBoundingClientRect
+  const realWidth = window.innerWidth
+  window.innerWidth = 1440
+  Element.prototype.getBoundingClientRect = function () {
+    return { ...real.call(this), width: 1440, height: 900 }
+  }
+  return body().finally(() => {
+    Element.prototype.getBoundingClientRect = real
+    window.innerWidth = realWidth
+  })
+}
+
+/** Opens the session from the Code board, on whichever band the host's answer puts it, and reads its steps. */
+async function openSession(running: Record<string, string>, read: () => void) {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(running)
+  try {
+    await db.conversations.clear()
+    await db.profiles.clear()
+    await db.profiles.put(profile)
+    await db.conversations.put({
+      id: "stopped-step",
+      profileId: "p1",
+      hermesSessionId: "s-stopped-step",
+      title: "Fix the sync tests",
+      projectId: "gots",
+      createdAt: T - 86_400_000,
+      updatedAt: T - 60_000,
+      changedAt: T - 60_000,
+    } as Conversation)
+    await onDesktop(async () => {
+      await mount(
+        <MemoryRouter initialEntries={["/bot/p1/code"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            () =>
+              Boolean(
+                find('section[aria-label="Idle"] button, section[aria-label="Working"] button'),
+              ),
+            "the session is on the board",
+          )
+          await click(
+            find('section[aria-label="Idle"] button, section[aria-label="Working"] button'),
+          )
+          await settle()
+          await settle()
+          read()
+        },
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+}
+
+const stepRows = () =>
+  [...(find('aside[aria-label="The work"] section[aria-label="Steps"]')?.querySelectorAll("li") ?? [])].map(
+    (li) => ({
+      text: li.textContent?.trim() ?? "",
+      spinner: Boolean(li.querySelector('svg[data-slot="spinner"]')),
+      paused: Boolean(li.querySelector('svg[class*="lucide-pause"]')),
+    }),
+  )
+
+test("a stopped session's last step reads stopped, not running", async () => {
+  await openSession({}, () => {
+    const rows = stepRows()
+    assert.deepEqual(
+      rows.map((row) => row.text),
+      ["2 done", "Run the sync tests", "Write a case"],
+      "the step it stopped on keeps its place",
+    )
+    const stopped = rows.find((row) => row.text === "Run the sync tests")
+    assert.equal(stopped?.spinner, false, "a stopped session's step does not spin")
+    assert.equal(stopped?.paused, true, "it wears a pause mark")
+    assert.equal(
+      rows.filter((row) => row.spinner).length,
+      0,
+      "nothing in the panel claims to be running",
+    )
+  })
+})
+
+test("a session whose run is going still wears a spinning step", async () => {
+  await openSession({ "s-stopped-step": "running" }, () => {
+    const rows = stepRows()
+    const running = rows.find((row) => row.text === "Run the sync tests")
+    assert.equal(running?.spinner, true, "the step it is on spins while the run goes")
+    assert.equal(running?.paused, false, "and wears no pause mark")
+  })
+})

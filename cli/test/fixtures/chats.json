@@ -1,0 +1,13 @@
+{
+  "object": "gots.chats",
+  "chats": {
+    "chat-1": {
+      "at": 1700000000000,
+      "value": {
+        "title": "Hello",
+        "createdAt": 1700000000000,
+        "updatedAt": 1700000000000
+      }
+    }
+  }
+}

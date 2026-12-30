@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- GoTrue sends the tokens back to the referring page when it is on this site. -->
+    <meta name="referrer" content="same-origin" />
+    <title>Gots</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/auth/figtree.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      /* The app's own font and theme tokens (src/index.css), so the hand-off reads as part of Gots.
+         This page is plain HTML outside the build, so the font is a copy kept beside it. */
+      @font-face {
+        font-family: "Figtree Variable";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 300 900;
+        src: url("/auth/figtree.woff2") format("woff2-variations");
+      }
+      :root {
+        color-scheme: light dark;
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --band: oklch(0.96 0.03 150);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: oklch(0.145 0 0);
+          --foreground: oklch(0.985 0 0);
+          --muted-foreground: oklch(0.708 0 0);
+          --border: oklch(1 0 0 / 10%);
+          --band: oklch(0.24 0.03 150);
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        width: 100%;
+        max-width: 420px;
+        margin: 0 auto;
+        padding: max(24px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom));
+        text-align: center;
+      }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 112px;
+        height: 112px;
+        border-radius: 999px;
+        background: var(--band);
+        margin-bottom: 6px;
+      }
+      .mark img {
+        width: 64px;
+        height: 64px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.45;
+        color: var(--muted-foreground);
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .spinner {
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        border: 2px solid var(--border);
+        border-top-color: var(--foreground);
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation: none;
+        }
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: 100%;
+        margin-top: 10px;
+      }
+      .button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        height: 52px;
+        padding: 0 24px;
+        border-radius: 999px;
+        font-size: 16px;
+        font-weight: 600;
+        white-space: nowrap;
+        text-decoration: none;
+        background: var(--foreground);
+        color: var(--background);
+      }
+      .button.outline {
+        background: var(--background);
+        color: var(--foreground);
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark"><img src="/mark.svg" alt="" /></div>
+
+      <!-- Leaving for GitHub or Google, which the app picked. -->
+      <section id="leaving" hidden>
+        <p class="status">
+          <span class="spinner" aria-hidden="true"></span
+          ><span id="leaving-text">Opening sign-in…</span>
+        </p>
+      </section>
+
+      <!-- Back from the provider, handing the sign-in to the app. -->
+      <section id="back" hidden>
+        <h1>You’re signed in</h1>
+        <p>Taking you back to Gots</p>
+        <div class="actions">
+          <a class="button" id="open" href="gots://auth">Open Gots</a>
+        </div>
+      </section>
+
+      <!-- The provider or Identity said no. -->
+      <section id="failed" hidden>
+        <h1>Sign-in didn’t finish</h1>
+        <p id="error"></p>
+        <div class="actions">
+          <a class="button" href="gots://auth">Back to Gots</a>
+        </div>
+      </section>
+
+      <!-- Opened with no provider chosen: both buttons, as on the app's own welcome. -->
+      <section id="choose" hidden>
+        <h1>Sign in to Gots</h1>
+        <div class="actions">
+          <a
+            class="button outline"
+            href="/.netlify/identity/authorize?provider=google"
+            data-provider="google"
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
+              <path
+                fill="#FFC107"
+                d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"
+              />
+              <path
+                fill="#FF3D00"
+                d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"
+              />
+              <path
+                fill="#4CAF50"
+                d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.202,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z"
+              />
+              <path
+                fill="#1976D2"
+                d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z"
+              />
+            </svg>
+            Continue with Google
+          </a>
+          <a
+            class="button"
+            href="/.netlify/identity/authorize?provider=github"
+            data-provider="github"
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+              <path
+                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+              />
+            </svg>
+            Continue with GitHub
+          </a>
+        </div>
+      </section>
+    </main>
+    <script>
+      // The Android app opens this page with `?provider=` when the reader picked one on the sign-in
+      // card; with no choice yet, both buttons are the page's own.
+      const params = new URLSearchParams(location.hash.slice(1))
+      const chosen = new URLSearchParams(location.search).get("provider")
+      const buttons = Array.from(document.querySelectorAll("#choose a[data-provider]"))
+      const NAMES = { github: "GitHub", google: "Google" }
+      const show = (id) => (document.getElementById(id).hidden = false)
+
+      function start(provider) {
+        try {
+          localStorage.setItem("gots-next:native-auth", String(Date.now()))
+        } catch {}
+        document.getElementById("leaving-text").textContent = "Opening " + NAMES[provider] + "…"
+        document.getElementById("choose").hidden = true
+        show("leaving")
+        location.replace("/.netlify/identity/authorize?provider=" + provider)
+      }
+
+      if (params.get("access_token")) {
+        const link = document.getElementById("open")
+        link.href = "gots://auth#" + location.hash.slice(1)
+        show("back")
+        history.replaceState(null, "", location.pathname)
+        location.href = link.href
+      } else if (params.get("error")) {
+        document.getElementById("error").textContent =
+          params.get("error_description") || params.get("error")
+        show("failed")
+      } else if (buttons.some((button) => button.dataset.provider === chosen)) {
+        start(chosen)
+      } else {
+        show("choose")
+        for (const button of buttons) {
+          button.addEventListener("click", (event) => {
+            event.preventDefault()
+            start(button.dataset.provider)
+          })
+        }
+      }
+    </script>
+  </body>
+</html>

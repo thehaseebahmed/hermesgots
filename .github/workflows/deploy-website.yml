@@ -1,0 +1,163 @@
+name: Deploy Website
+
+# A merge to main deploys the website to its live URL: the website has no releases, so the merge is
+# the release — the Tests workflow's website build gates it, and the `website/dist` that run made is
+# published as a production deploy (`--prod`). That is the one call Netlify's credits are spent on
+# (15), exactly what Netlify's own Git build of a merge spent before the repo became the builder;
+# what changes is that it now runs behind the gate, and a refused deploy (credits exhausted) fails
+# the workflow visibly instead of staying in Netlify's build log.
+# The wiki at /wiki is built from `docs/wiki/`, so a change there is a change to the site too.
+# A pull request touching either deploys a preview aliased `deploy-preview-<PR number>` after the
+# website gate passes, and comments the URL on the PR — free, and the site's live version does not move.
+# Netlify's own Git builds are off for this site, as they already are for the app's, so the site's
+# build environment no longer reaches a build here. What its variables carried is a repository
+# variable instead: the leaderboard's endpoint is `PUBLIC_COMMUNITY_URL` (the app deployment's base
+# URL), fed to this workflow's builds and to the website gate, and unset the board ships its marked
+# sample data.
+# `website/dist` is the exact build the Tests workflow's website job gated: uploaded as an artifact
+# there and downloaded again below, so what the live URL serves is what was tested. A preview builds
+# its own copy instead — an artifact cannot cross workflow runs, its gate is the PR's standard Tests
+# run, and storybook.yml already works this way on the app's site.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "docs/wiki/**"
+      - ".github/workflows/deploy-website.yml"
+      # tests.yml is deliberately not here — the same reason deploy.yml gives: changing a test
+      # workflow doesn't change the site that ships, and its own push trigger already runs it.
+  pull_request:
+    paths:
+      - "website/**"
+      - "docs/wiki/**"
+      - ".github/workflows/deploy-website.yml"
+
+# One deploy at a time per kind of run, by ref or PR: a newer run supersedes an older one, which is
+# what keeps an alias current. A cancelled run leaves the previous alias deploy live.
+concurrency:
+  group: deploy-website-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # The website gate — the same diff-gated website build job a pull request runs — gates the
+    # deploy, narrowed to the website area so this run never carries the app's gates. The suffix
+    # keeps this call in a concurrency group of its own, clear of the run tests.yml starts itself.
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+    with:
+      concurrency_suffix: -deploy-website
+      # This deploy ships the website, so this is the one area it gates — the app's gates belong to
+      # deploy.yml's call, and a pull request still runs every area a diff touches.
+      areas: website
+
+  deploy:
+    name: Deploy to production
+    if: github.event_name == 'push'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download the tested build
+        # Same major as the upload in tests.yml, and as the app-next-dist handoffs in deploy.yml.
+        uses: actions/download-artifact@v7
+        with:
+          name: website-dist
+          path: website/dist
+
+      - name: Publish the site
+        # Run from website/, so the netlify.toml the CLI reads is this site's own and --dir is
+        # relative to it. --prod is the publish: the site's primary URL serves this build, and it is
+        # the one call Netlify's credits are spent on.
+        # --no-build is what makes deploying a prebuilt folder possible at all: netlify deploy runs
+        # netlify.toml's build command first otherwise, and this job installs no pnpm to run it. The
+        # dist downloaded above is the build, exactly as the gate made it.
+        working-directory: website
+        run: |
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=dist \
+            --no-build \
+            --prod \
+            --message "${{ github.sha }} $(git log -1 --format='%s')"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+
+      - name: What the run made
+        run: .github/scripts/website-deploy-summary.sh production
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+
+  preview:
+    name: Deploy the preview
+    if: github.event_name == 'pull_request'
+    # After the gate: a preview deploys only once the website build passed, so the URL on the PR is
+    # never a page that failed to build.
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # The comment the run leaves on the pull request, updated in place on every push.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Build
+        working-directory: website
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+          # The leaderboard's endpoint, from the repository variable — Board.astro builds it from
+          # this; unset, the board ships its marked sample data.
+          PUBLIC_COMMUNITY_URL: ${{ vars.PUBLIC_COMMUNITY_URL }}
+
+      - name: Deploy the preview
+        working-directory: website
+        run: |
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=dist \
+            --alias deploy-preview-${{ github.event.number }} \
+            --no-build \
+            --message "PR #${PR_NUMBER} at ${HEAD_SHA}: ${PR_TITLE}"
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+          # The PR's own head commit and title, through the environment rather than an interpolation
+          # in the command: a title can carry anything, and it is a value, not code.
+          PR_NUMBER: ${{ github.event.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+
+      - name: What the run made, and the comment on the PR
+        run: .github/scripts/website-deploy-summary.sh preview
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}

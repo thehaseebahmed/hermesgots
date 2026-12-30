@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+exec bash .github/scripts/check-no-plans.sh

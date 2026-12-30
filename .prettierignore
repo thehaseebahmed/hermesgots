@@ -1,0 +1,8 @@
+# The repo map and the glossary wrap by hand at the column a sentence ends, and their tables are
+# single lines tens of kilobytes long. Prettier pads every cell to the widest in its column, which
+# turns the map into 1.6 MB of spaces — a rewrite no reader asked for and every session pays for.
+# The agent reference under docs/agents/ is the same writing, and its layout table is the repo map
+# itself, moved out of AGENTS.md.
+AGENTS.md
+GLOSSARY.md
+docs/agents/

@@ -1,0 +1,162 @@
+name: macOS release
+
+# The Mac app for a dated tag on main (`v2026.09.17`, cut by `release.yml`), or for that tag run by
+# hand. It attaches three things to the release: the dmg a new Mac installs from, the signed update
+# bundle, and `latest.json`, the feed every installed Mac app checks (ADR 0311). A tag that didn't move
+# `app-next/**` builds nothing; release.yml copies the previous feed onto it instead.
+#
+# The update bundle is signed with the updater's own key (`tauri signer generate`), which has nothing
+# to do with Apple: no Developer ID and no App Store. docs/agents/desktop.md says how to make the key.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+
+permissions:
+  contents: write
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      app: ${{ steps.describe.outputs.app }}
+      app_version: ${{ steps.describe.outputs.app_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Dispatched at the tag by release.yml, or run by hand on main, where the tag is the newest
+      # release tag on the head commit — the same rule android-release.yml keeps.
+      - name: The release's tag
+        id: tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          release='^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$'
+          if [ "$REF_TYPE" = tag ]; then
+            tag="$REF_NAME"
+          else
+            git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*' || true
+            tag=$(git tag --points-at HEAD | grep -E "$release" | sort | tail -n1 || true)
+          fi
+          if [ -z "$tag" ] || ! grep -Eq "$release" <<< "$tag"; then
+            echo "::error::${tag:-$REF_NAME} isn't a release tag: a release is a dated tag on main, cut by the Release workflow."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: What this release moved
+        id: describe
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: node --experimental-strip-types .github/scripts/release.mjs describe --tag "$TAG"
+
+  release:
+    name: Build and attach the Mac app
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      BUNDLE: app-next/src-tauri/target/universal-apple-darwin/release/bundle
+    steps:
+      # Without the pair, every Mac would be handed a feed it refuses or a build that never checks.
+      - name: The updater's key
+        run: |
+          missing=()
+          [ -z "$TAURI_UPDATER_PUBKEY" ] && missing+=("TAURI_UPDATER_PUBKEY (variable)")
+          [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] && missing+=("TAURI_SIGNING_PRIVATE_KEY (secret)")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::A Mac release needs these, which aren't set: ${missing[*]} (docs/agents/desktop.md)"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.changes.outputs.tag }}
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app-next/pnpm-lock.yaml
+
+      - name: Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install the app's dependencies
+        working-directory: app-next
+        run: pnpm install --frozen-lockfile
+
+      # LiteRT's prebuilt dylibs, which the bundle's `macOS.frameworks` copies in (macos.yml does the same).
+      - name: Fetch the LiteRT runtime
+        working-directory: app-next
+        run: pnpm desktop:litert
+
+      # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
+      - name: Build Apple Speech's helper
+        working-directory: app-next
+        run: pnpm desktop:speech
+
+      # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
+      # grants across updates; an ad hoc signature changes each build and macOS forgets them.
+      - name: The signing certificate
+        env:
+          MAC_SIGNING_CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
+          MAC_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MAC_SIGNING_CERTIFICATE_PASSWORD }}
+        run: app-next/scripts/mac-signing.sh keychain --require
+
+      - name: Package the app
+        working-directory: app-next
+        env:
+          # The site a server's sign-in comes back to (ADR 0324), production's as in android-release.yml.
+          VITE_SITE_URL: ${{ vars.MEMENTO_SITE_URL }}
+        run: |
+          node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json" --artifacts
+          pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
+
+      - name: Name the files and write the feed
+        id: files
+        env:
+          TAG: ${{ needs.changes.outputs.tag }}
+          VERSION: ${{ needs.changes.outputs.app_version }}
+        run: |
+          out="$RUNNER_TEMP/mac"
+          mkdir -p "$out"
+          update="Gots_${VERSION}_universal.app.tar.gz"
+          cp "$BUNDLE/macos/Gots.app.tar.gz" "$out/$update"
+          cp "$BUNDLE/macos/Gots.app.tar.gz.sig" "$out/$update.sig"
+          # `gots_<version>_<commit>_<platform>`, as every install file is named.
+          cp "$BUNDLE"/dmg/*.dmg "$out/gots_${VERSION}_${GITHUB_SHA::6}_macos.dmg"
+          node app-next/scripts/mac-updates.mjs feed "$out/latest.json" \
+            --version "$VERSION" --tag "$TAG" --bundle "$update" --signature "$out/$update.sig"
+          cat "$out/latest.json"
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
+
+      # The feed goes up last, so a Mac never reads a feed whose bundle isn't there yet.
+      - name: Attach to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.changes.outputs.tag }}
+          DIR: ${{ steps.files.outputs.dir }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 \
+            || gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
+          gh release upload "$TAG" "$DIR"/*.dmg "$DIR"/*.app.tar.gz "$DIR"/*.sig --clobber
+          gh release upload "$TAG" "$DIR/latest.json" --clobber

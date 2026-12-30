@@ -1,0 +1,1614 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/* A press's layer fades by this, so it has to be a type the browser can interpolate. */
+@property --press-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 10%;
+}
+
+/* shadcn "neutral" base + "green" theme (base-maia style), on Catppuccin's palette
+   (https://catppuccin.com/palette/): Latte in the light and Mocha in the dark. */
+:root {
+  /* The phone's own edges: the status bar and camera at the top, the gesture bar at the foot.
+     Android's WebView reports them as env() from version 140; before that Capacitor's SystemBars
+     writes them as --safe-area-inset-*, so whichever is larger wins. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --toast-bottom: max(1rem, var(--safe-bottom));
+  /* A screen bar's top padding: the notch where there is one, 12px where there is not. A screen
+     that publishes its own (Code, whose sticky group headings read it too) sets it on its scroll
+     container. */
+  --list-header-pt: max(0.75rem, var(--safe-top));
+  --radius: 0.625rem;
+  --background: oklch(0.9578 0.0058 264.53);
+  --foreground: oklch(0.4355 0.043 279.33);
+  --card: oklch(0.9578 0.0058 264.53);
+  --card-foreground: oklch(0.4355 0.043 279.33);
+  --popover: oklch(0.9578 0.0058 264.53);
+  --popover-foreground: oklch(0.4355 0.043 279.33);
+  --primary: oklch(0.625 0.1772 140.44);
+  --primary-foreground: oklch(0.1828 0.0204 284.2);
+  --secondary: oklch(0.9335 0.0087 264.52);
+  --secondary-foreground: oklch(0.4355 0.043 279.33);
+  --muted: oklch(0.9335 0.0087 264.52);
+  --muted-foreground: oklch(0.492 0.0385 279.3);
+  --accent: oklch(0.9335 0.0087 264.52);
+  --accent-foreground: oklch(0.4355 0.043 279.33);
+  --destructive: oklch(0.5505 0.2155 19.81);
+  --border: oklch(0.8575 0.0145 268.48);
+  --input: oklch(0.8083 0.0174 271.2);
+  --ring: oklch(0.6638 0.1751 273.13);
+  --sidebar: oklch(0.9335 0.0087 264.52);
+  --sidebar-foreground: oklch(0.4355 0.043 279.33);
+  --sidebar-primary: oklch(0.625 0.1772 140.44);
+  --sidebar-primary-foreground: oklch(0.1828 0.0204 284.2);
+  --sidebar-accent: oklch(0.9335 0.0087 264.52);
+  --sidebar-accent-foreground: oklch(0.4355 0.043 279.33);
+  --sidebar-border: oklch(0.8575 0.0145 268.48);
+  --sidebar-ring: oklch(0.6638 0.1751 273.13);
+
+  /* App-specific: the approval accent, the routine run bars and a merged pull request. */
+  --warning: oklch(0.714 0.1494 67.78);
+  /* The tone as a line of text on its own tint, darkened from the palette's yellow to clear 4.5:1. */
+  --warning-ink: oklch(0.5 0.1494 67.78);
+  --destructive-ink: oklch(0.5505 0.2155 19.81);
+  --success: oklch(0.625 0.1772 140.44);
+  --info: oklch(0.5586 0.2255 262.09);
+  --merged: oklch(0.5547 0.2503 297.02);
+  /* A routine's line in a chat: a darker purple than --chart-4 so 13px text keeps contrast, and its pressed wash. */
+  --routine-ink: oklch(0.48 0.22 297.02);
+  --routine-soft: oklch(0.48 0.22 297.02 / 12%);
+  /* A reply's thinking, in its work rail: violet, so a thought never reads as a call. */
+  --thought: oklch(0.5547 0.2503 297.02);
+  /* Green and blue as a line of text: setup's links, its ready rows and the art's chips. */
+  --success-ink: oklch(0.47 0.16 140.44);
+  --info-ink: oklch(0.48 0.21 262.09);
+  /* Setup's art bands, one tint per kind of step; the face step tints with the bot's own colour. */
+  --band-hello: oklch(0.945 0.03 140.44);
+  --band-vault: oklch(0.945 0.022 201.1);
+  --band-board: oklch(0.945 0.025 262.09);
+  --band-link: oklch(0.935 0.012 271.2);
+  /* A terminal stays dark in both themes, as a host's own does (Mocha's Crust, Text and Green). */
+  --terminal: oklch(0.1828 0.0204 284.2);
+  --terminal-foreground: oklch(0.8787 0.0426 272.28);
+  --terminal-muted: oklch(0.6176 0.0367 276);
+  --terminal-prompt: oklch(0.8577 0.1092 142.72);
+  /* A dictation card's disc and a switch's thumb stay the same in both themes, as the phone's do. */
+  --disc: oklch(0 0 0 / 0.8);
+  --disc-foreground: oklch(1 0 0);
+  --thumb: oklch(1 0 0);
+
+  /* A project's token use by kind. */
+  --usage-input: oklch(0.5586 0.2255 262.09);
+  --usage-output: oklch(0.692 0.2041 42.43);
+  --usage-cache-write: oklch(0.6023 0.0981 201.1);
+  --usage-cache-read: oklch(0.714 0.1494 67.78);
+
+  /* Syntax highlighting in tool cards. */
+  --syntax-keyword: oklch(0.5505 0.2155 19.81);
+  --syntax-string: oklch(0.625 0.1772 140.44);
+  --syntax-number: oklch(0.5586 0.2255 262.09);
+  --syntax-title: oklch(0.5547 0.2503 297.02);
+  --syntax-attr: oklch(0.692 0.2041 42.43);
+  --syntax-comment: oklch(0.492 0.0385 279.3);
+
+  /* A chart's series, in order. Five hues at a similar lightness, so the series stay apart by
+     colour rather than by weight in a chart 224px tall. */
+  --chart-1: oklch(0.625 0.1772 140.44);
+  --chart-2: oklch(0.692 0.2041 42.43);
+  --chart-3: oklch(0.5586 0.2255 262.09);
+  --chart-4: oklch(0.5547 0.2503 297.02);
+  --chart-5: oklch(0.6023 0.0981 201.1);
+}
+
+.dark {
+  --background: oklch(0.2429 0.0304 283.91);
+  --foreground: oklch(0.8787 0.0426 272.28);
+  --card: oklch(0.324 0.0319 281.98);
+  --card-foreground: oklch(0.8787 0.0426 272.28);
+  --popover: oklch(0.324 0.0319 281.98);
+  --popover-foreground: oklch(0.8787 0.0426 272.28);
+  --primary: oklch(0.8577 0.1092 142.72);
+  --primary-foreground: oklch(0.1828 0.0204 284.2);
+  --secondary: oklch(0.4037 0.032 280.15);
+  --secondary-foreground: oklch(0.8787 0.0426 272.28);
+  --muted: oklch(0.4037 0.032 280.15);
+  --muted-foreground: oklch(0.8168 0.0403 272.86);
+  --accent: oklch(0.4037 0.032 280.15);
+  --accent-foreground: oklch(0.8787 0.0426 272.28);
+  --destructive: oklch(0.7556 0.1297 2.76);
+  --border: oklch(0.4037 0.032 280.15);
+  --input: oklch(0.4765 0.034 278.64);
+  --ring: oklch(0.8166 0.091 277.31);
+  --sidebar: oklch(0.324 0.0319 281.98);
+  --sidebar-foreground: oklch(0.8787 0.0426 272.28);
+  --sidebar-primary: oklch(0.8577 0.1092 142.72);
+  --sidebar-primary-foreground: oklch(0.1828 0.0204 284.2);
+  --sidebar-accent: oklch(0.4037 0.032 280.15);
+  --sidebar-accent-foreground: oklch(0.8787 0.0426 272.28);
+  --sidebar-border: oklch(0.4037 0.032 280.15);
+  --sidebar-ring: oklch(0.8166 0.091 277.31);
+
+  --warning: oklch(0.9193 0.0704 86.53);
+  /* In the dark the tone is already a line that reads: 12.9:1 on the page, 7.18:1 on muted. */
+  --warning-ink: var(--warning);
+  --destructive-ink: var(--destructive);
+  --success: oklch(0.8577 0.1092 142.72);
+  --info: oklch(0.7664 0.1113 259.88);
+  --merged: oklch(0.7871 0.1187 304.77);
+  --routine-ink: oklch(0.7871 0.1187 304.77);
+  --routine-soft: oklch(0.7871 0.1187 304.77 / 16%);
+  --thought: oklch(0.7871 0.1187 304.77);
+  --success-ink: oklch(0.8577 0.1092 142.72);
+  --info-ink: oklch(0.7664 0.1113 259.88);
+  --band-hello: oklch(0.27 0.035 142.72);
+  --band-vault: oklch(0.27 0.025 182.75);
+  --band-board: oklch(0.27 0.03 259.88);
+  --band-link: oklch(0.26 0.015 280.15);
+
+  --usage-input: oklch(0.7664 0.1113 259.88);
+  --usage-output: oklch(0.8237 0.1015 52.63);
+  --usage-cache-write: oklch(0.8585 0.0792 182.75);
+  --usage-cache-read: oklch(0.9193 0.0704 86.53);
+
+  --syntax-keyword: oklch(0.7556 0.1297 2.76);
+  --syntax-string: oklch(0.8577 0.1092 142.72);
+  --syntax-number: oklch(0.7664 0.1113 259.88);
+  --syntax-title: oklch(0.7871 0.1187 304.77);
+  --syntax-attr: oklch(0.8237 0.1015 52.63);
+  --syntax-comment: oklch(0.8168 0.0403 272.86);
+
+  --chart-1: oklch(0.8577 0.1092 142.72);
+  --chart-2: oklch(0.8237 0.1015 52.63);
+  --chart-3: oklch(0.7664 0.1113 259.88);
+  --chart-4: oklch(0.7871 0.1187 304.77);
+  --chart-5: oklch(0.8585 0.0792 182.75);
+}
+
+/*
+ * AMOLED: true white surfaces in the light and true black in the dark, with Catppuccin's accents and
+ * tones kept. The light block overrides the neutral tokens under `:root`; the dark block wins over
+ * both `.dark` and the light block by its higher specificity.
+ */
+[data-theme="amoled"] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.625 0.1772 140.44);
+  --primary-foreground: oklch(0.1828 0.0204 284.2);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.44 0 0);
+  --accent: oklch(0.955 0 0);
+  --accent-foreground: oklch(0.145 0 0);
+  --border: oklch(0.88 0 0);
+  --input: oklch(0.82 0 0);
+  --ring: oklch(0.6638 0.1751 273.13);
+  --sidebar: oklch(0.97 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.625 0.1772 140.44);
+  --sidebar-primary-foreground: oklch(0.1828 0.0204 284.2);
+  --sidebar-accent: oklch(0.94 0 0);
+  --sidebar-accent-foreground: oklch(0.145 0 0);
+  --sidebar-border: oklch(0.88 0 0);
+  --sidebar-ring: oklch(0.6638 0.1751 273.13);
+}
+
+.dark[data-theme="amoled"] {
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.8577 0.1092 142.72);
+  --primary-foreground: oklch(0.1828 0.0204 284.2);
+  --secondary: oklch(0.2 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.2 0 0);
+  --muted-foreground: oklch(0.78 0 0);
+  --accent: oklch(0.2 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.8166 0.091 277.31);
+  --sidebar: oklch(0.145 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.8577 0.1092 142.72);
+  --sidebar-primary-foreground: oklch(0.1828 0.0204 284.2);
+  --sidebar-accent: oklch(0.2 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.8166 0.091 277.31);
+}
+
+@keyframes work-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* A board's tiles while you arrange it. */
+@keyframes wiggle {
+  from {
+    rotate: -0.8deg;
+  }
+  to {
+    rotate: 0.8deg;
+  }
+}
+
+/* Desktop Places edit controls enter once, then stay still. */
+@keyframes place-grip-enter {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * The large dark card a screen leads with (Record a meeting, New research, Shelf's box): ink on
+ * paper in the light, and in the dark a calm raised grey with light words, never a white slab on
+ * black. Its parts keep using foreground and background, which this swaps inside the card.
+ */
+.dark .ink-card {
+  --foreground: oklch(0.324 0.0319 281.98);
+  --background: oklch(0.8787 0.0426 272.28);
+}
+
+.dark[data-theme="amoled"] .ink-card {
+  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.985 0 0);
+}
+
+@theme inline {
+  --animate-work-pulse: work-pulse 1.8s ease-in-out infinite;
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  /* What a project session is said in (`CODE_FACE`). */
+  --font-code: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-success-ink: var(--success-ink);
+  --color-info-ink: var(--info-ink);
+  --color-terminal: var(--terminal);
+  --color-terminal-foreground: var(--terminal-foreground);
+  --color-terminal-muted: var(--terminal-muted);
+  --color-terminal-prompt: var(--terminal-prompt);
+  --color-disc: var(--disc);
+  --color-disc-foreground: var(--disc-foreground);
+  --color-thumb: var(--thumb);
+  --color-merged: var(--merged);
+  --color-routine-ink: var(--routine-ink);
+  --color-routine-soft: var(--routine-soft);
+  --color-thought: var(--thought);
+  --color-usage-input: var(--usage-input);
+  --color-usage-output: var(--usage-output);
+  --color-usage-cache-write: var(--usage-cache-write);
+  --color-usage-cache-read: var(--usage-cache-read);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /*
+    Material 3's pressed state layer, drawn by `watchPresses` (`src/lib/press.ts`) on whatever the
+    finger is on: the control's own ink at 10% over its surface. It is a background image so it
+    keeps the control's shape and clip, sits under its content, and rides in a page's snapshot. A
+    browser without `color-mix` draws nothing rather than a solid block of ink.
+  */
+  @supports (color: color-mix(in oklch, red 10%, transparent)) {
+    [data-pressed] {
+      background-image: linear-gradient(
+        color-mix(in oklch, currentColor var(--press-alpha), transparent),
+        color-mix(in oklch, currentColor var(--press-alpha), transparent)
+      );
+    }
+  }
+  /*
+    A row a finger can hold to pick (`usePick`, `components/selection.tsx`): the hold is the pick, so
+    it never selects the row's words or opens the phone's own callout over it.
+  */
+  [data-pick] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  body {
+    @apply overscroll-none bg-background text-foreground;
+  }
+  /*
+    A scrollbar on the web is thin and drawn in a grey mixed from the ink, so light and dark carry
+    the same weight. The Android app marks its page with `data-native` and keeps the WebView's own.
+  */
+  :root:not([data-native]) {
+    &,
+    * {
+      --scrollbar-thumb: color-mix(in oklch, var(--foreground) 18%, transparent);
+      --scrollbar-thumb-hover: color-mix(in oklch, var(--foreground) 35%, transparent);
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+    *:not([data-scroll-idle]):hover,
+    &:not([data-scroll-idle]):hover {
+      scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+    }
+    &::-webkit-scrollbar,
+    & ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    &::-webkit-scrollbar-track,
+    & ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb,
+    & ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+    }
+    *:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb,
+    &:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb-hover);
+    }
+    /* An idle scroller (`data-scroll-idle`) hides its bar until the next scroll. */
+    &[data-scroll-idle],
+    *[data-scroll-idle] {
+      scrollbar-color: transparent transparent;
+    }
+    &[data-scroll-idle]::-webkit-scrollbar-thumb,
+    *[data-scroll-idle]::-webkit-scrollbar-thumb {
+      background: transparent;
+    }
+  }
+}
+
+/* Bot coins (components/bot-coin.tsx): the motion for each state, as the design canvas draws it. */
+.bc .bc-o,
+.bc .bc-look,
+.bc .bc-lid {
+  transform-box: view-box;
+}
+.bc .bc-o {
+  transform-origin: 24px 24px;
+}
+.bc-ready .bc-lid,
+.bc-working .bc-lid,
+.bc-thinking .bc-lid,
+.bc-needs .bc-lid {
+  animation: bc-blink 5.2s ease-in-out infinite;
+}
+.bc-thinking .bc-look {
+  animation: bc-ponder 3.2s ease-in-out infinite;
+}
+.bc-writing .bc-look {
+  animation: bc-scan 1.6s linear infinite;
+}
+.bc-working .bc-look {
+  animation: bc-glance 4.4s ease-in-out infinite;
+}
+.bc-tool .bc-body {
+  animation: bc-hum 0.9s ease-in-out infinite;
+}
+.bc-needs .bc-body {
+  animation: bc-nod 2.8s ease-in-out infinite;
+}
+.bc-needs .bc-ring,
+.bc-failed .bc-ring {
+  animation: bc-pulse 2.8s ease-in-out infinite;
+}
+.bc-done .bc-body {
+  animation: bc-hop 2.6s ease-out infinite;
+}
+.bc-listening .bc-lid {
+  animation: bc-breathe 1.1s ease-in-out infinite;
+}
+.bc-arc {
+  animation: bc-spin 1.6s linear infinite;
+}
+.bc-still,
+.bc-still * {
+  animation: none !important;
+}
+/* The face button's outer ring carries the bot's state (components/face-ring.tsx): a turning arc
+   while it works, a slow ring while it waits on you, a red ring when its last run failed. */
+.face-ring {
+  transform-box: view-box;
+  transform-origin: 30px 30px;
+}
+.face-ring-arc {
+  animation: bc-spin 1.6s linear infinite;
+}
+.face-ring-pulse {
+  animation: bc-pulse 2.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bc,
+  .bc *,
+  .face-ring-arc,
+  .face-ring-pulse {
+    animation: none !important;
+  }
+}
+@keyframes bc-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.5% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes bc-ponder {
+  0%,
+  100% {
+    transform: translate(-1.5px, 0);
+  }
+  50% {
+    transform: translate(1.5px, 0);
+  }
+}
+@keyframes bc-scan {
+  0% {
+    transform: translate(-1.8px, 0);
+  }
+  78% {
+    transform: translate(1.8px, 0);
+  }
+  86% {
+    transform: translate(1.8px, 0.9px);
+  }
+  100% {
+    transform: translate(-1.8px, 0.9px);
+  }
+}
+@keyframes bc-glance {
+  0%,
+  18%,
+  100% {
+    transform: translate(0, 0);
+  }
+  30%,
+  46% {
+    transform: translate(-1.7px, 0);
+  }
+  58%,
+  76% {
+    transform: translate(1.7px, 0);
+  }
+}
+@keyframes bc-hum {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes bc-nod {
+  0%,
+  62%,
+  100% {
+    transform: none;
+  }
+  72% {
+    transform: translateY(-1.5px) rotate(-7deg);
+  }
+  82% {
+    transform: rotate(5deg);
+  }
+  90% {
+    transform: rotate(-2deg);
+  }
+}
+@keyframes bc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes bc-hop {
+  0%,
+  64%,
+  100% {
+    transform: translateY(0);
+  }
+  74% {
+    transform: translateY(-3px) scale(1.04, 0.97);
+  }
+  84% {
+    transform: translateY(0) scale(1.03, 0.96);
+  }
+  92% {
+    transform: translateY(-1px);
+  }
+}
+@keyframes bc-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.14);
+  }
+}
+@keyframes bc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Setup's art (components/setup): the onboarding board's entrances and floats. */
+.setup-fade {
+  animation: setup-fade 200ms ease both;
+}
+.setup-rise {
+  animation: setup-rise 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.setup-pop {
+  animation: setup-pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.setup-float1 {
+  animation: setup-float 5s ease-in-out infinite;
+}
+.setup-float2 {
+  animation: setup-float 6s ease-in-out -2s infinite;
+}
+.setup-float3 {
+  animation: setup-float 7s ease-in-out -4s infinite;
+}
+.setup-spin {
+  animation: setup-spin 1.2s linear infinite;
+  transform-origin: 50% 50%;
+}
+.setup-pulse {
+  animation: setup-pulse 1.6s ease-in-out infinite;
+}
+@keyframes setup-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes setup-rise {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes setup-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes setup-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes setup-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes setup-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-fade,
+  .setup-rise,
+  .setup-pop,
+  .setup-float1,
+  .setup-float2,
+  .setup-float3,
+  .setup-spin,
+  .setup-pulse {
+    animation: none;
+  }
+}
+
+/*
+ * Things that come and go: a sheet rises from the bottom edge, the phone's menu slides in from the
+ * left, Roster grows out of the face with its rows 24ms apart, and a page slides in as the one
+ * before it slides out. Sheets, scrims, drawers, panels and the Roster enter on `--dur-medium2`
+ * with the emphasized decelerate curve and leave on `--dur-short4` with emphasized accelerate; a
+ * wide card enters on `--dur-short4` and leaves on `--dur-short3`, and an anchored menu expands
+ * from its anchor edge on those same short tokens. The closing state is `data-closing` on the
+ * layer, held for `--dur-short4` (`EXIT_MS` in `src/lib/motion.ts`) before it goes. Reduced motion
+ * keeps a short standard fade.
+ */
+:root {
+  --dur-short2: 100ms;
+  --dur-short3: 150ms;
+  --dur-short4: 200ms;
+  --dur-medium1: 250ms;
+  --dur-medium2: 300ms;
+  --dur-medium4: 400ms;
+  --dur-long2: 500ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --ease-standard-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+}
+@keyframes m-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes m-sink {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes m-slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes m-slide-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes m-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes m-panel-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* Roster expands along y from the face. Negative insets keep its notch and shadow outside the
+ * clip, so the clip never cuts them off. */
+@keyframes m-grow {
+  from {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-shrink {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+}
+@keyframes m-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+/* An anchored menu expands along y from the anchor edge. Negative insets keep the shadow and ring
+ * outside the clip, so the clip never cuts them off. */
+@keyframes m-menu-down-in {
+  from {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-up-in {
+  from {
+    clip-path: inset(100% -3rem -3rem -3rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-down-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(-3rem -3rem 100% -3rem);
+  }
+}
+@keyframes m-menu-up-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(100% -3rem -3rem -3rem);
+  }
+}
+/* One beside its button comes out along x, sliding as it is uncovered, its rows following. */
+@keyframes m-menu-right-in {
+  from {
+    clip-path: inset(-3rem 100% -3rem -3rem);
+    transform: translateX(-0.75rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+}
+@keyframes m-menu-right-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(-3rem 100% -3rem -3rem);
+    transform: translateX(-0.75rem);
+  }
+}
+.m-scrim,
+.m-fade {
+  animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.m-sheet {
+  animation: m-rise var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.m-card {
+  animation: m-fade-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+/* An anchored menu grows from the edge its button faces: down from the top, up from the bottom, right
+ * from the left. */
+.m-menu {
+  animation: m-menu-down-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+.m-menu[data-side="up"] {
+  animation-name: m-menu-up-in;
+}
+.m-menu[data-side="right"] {
+  animation-name: m-menu-right-in;
+  animation-duration: var(--dur-medium2);
+}
+.m-menu[data-side="right"] > * {
+  animation: m-menu-row-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  animation-delay: calc(var(--i, 0) * 24ms);
+}
+.m-drawer {
+  animation: m-slide-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* The Previewer's panel, in from the right edge beside the screen it opened over. */
+.m-panel {
+  animation: m-panel-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* Android's predictive back gesture drives the sheet or drawer with the finger: no easing while
+ * it moves, until the gesture commits or cancels. */
+[data-back-gesture] {
+  transition: none !important;
+}
+/* The work panel beside a chat comes in from the right edge. On a page already standing (its first
+ * work lands, the reader opens Activity) it grows from the edge on the layer enter token, its content
+ * pinned to its right so it slides in while the chat column makes room. With a page that opens with
+ * it, it is a view-transition group of its own (`hub-aside`): a panel only the new page has slides in
+ * from the edge as the page settles, one only the old page had slides out, and one both pages have
+ * moves as the page does. */
+@keyframes m-aside-grow {
+  from {
+    min-width: 0;
+    max-width: 0;
+    opacity: 0;
+  }
+}
+.m-aside[data-arrives] {
+  animation: m-aside-grow var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.m-aside {
+  view-transition-name: hub-aside;
+}
+@keyframes m-aside-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes m-aside-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+::view-transition-group(hub-aside) {
+  overflow: clip;
+}
+::view-transition-old(hub-aside) {
+  animation: m-page-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+::view-transition-new(hub-aside) {
+  background: var(--background);
+  animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* A panel both pages have moves as the page does under every pattern; one only a page has keeps its
+ * slide off and on the right edge (the `:only-child` rules below), so these leave it alone. */
+:root[data-page="fade"]::view-transition-old(hub-aside):not(:only-child) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-standard-accelerate) both;
+}
+:root[data-page="fade"]::view-transition-new(hub-aside):not(:only-child) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+:root[data-page="top"]::view-transition-old(hub-aside):not(:only-child),
+:root[data-swap="bot"]::view-transition-old(hub-aside):not(:only-child) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="top"]::view-transition-new(hub-aside):not(:only-child),
+:root[data-swap="bot"]::view-transition-new(hub-aside):not(:only-child) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
+}
+::view-transition-new(hub-aside):only-child {
+  animation: m-aside-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+::view-transition-old(hub-aside):only-child {
+  animation: m-aside-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+/* A group that joins a list already drawn unfolds into place: its track opens from nothing while it
+ * fades in, so what sits under it moves down with it rather than in one frame. */
+@keyframes m-arrive {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+.m-arrive {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: m-arrive var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.m-arrive > * {
+  min-height: 0;
+  /* Clipped for the unfold, with room for the rows' shading, which reaches past the group's sides. */
+  overflow: clip;
+  overflow-clip-margin: 0.5rem;
+}
+/* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
+.m-roster {
+  transform-origin: top center;
+  animation: m-grow var(--dur-short4) var(--ease-emphasized-decelerate) both;
+}
+.m-roster-row {
+  animation: m-row-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
+  animation-delay: calc(var(--i, 0) * 24ms);
+}
+[data-closing] {
+  pointer-events: none;
+}
+[data-closing] .m-scrim,
+[data-closing].m-scrim {
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-sheet {
+  animation: m-sink var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-card,
+[data-closing].m-card {
+  animation: m-fade-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu {
+  animation: m-menu-down-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-menu[data-side="up"] {
+  animation-name: m-menu-up-out;
+}
+[data-closing] .m-menu[data-side="right"] {
+  animation-name: m-menu-right-out;
+  animation-duration: var(--dur-short3);
+}
+[data-closing] .m-drawer {
+  animation: m-slide-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-panel,
+[data-closing].m-panel {
+  animation: m-panel-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+[data-closing] .m-roster,
+[data-closing].m-roster {
+  animation: m-shrink var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+
+/* A work row's steps fold away when the reply's words come, and unfold on a tap: the grid track
+ * collapses to nothing over the exit token and opens back over the enter token, its clip fading and
+ * blurring with it. Padding sits on the clip, never the track, so a closed panel leaves no strip. */
+.work-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-short4) var(--ease-emphasized-accelerate);
+}
+.work-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-medium2) var(--ease-emphasized-decelerate);
+}
+.work-fold-inner {
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    opacity var(--dur-short4) var(--ease-emphasized-accelerate),
+    filter var(--dur-short4) var(--ease-emphasized-accelerate);
+}
+.work-fold[data-open="true"] .work-fold-inner {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--dur-medium2) var(--ease-emphasized-decelerate),
+    filter var(--dur-medium2) var(--ease-emphasized-decelerate);
+}
+/* A chat brought up to date as it opens: a row its read finds over takes its place without folding. */
+.work-fold[data-still],
+.work-fold[data-still] > .work-fold-inner {
+  transition: none;
+}
+
+/* The tab of your Chrome under a work row: it grows out of the row as its first picture lands, and
+ * once the work is over it folds back up into it — its track closing, the gap above it taken back,
+ * the picture shrinking toward the row's head as it fades. */
+.browse-live {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: browse-live-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  transition:
+    grid-template-rows var(--dur-medium4) var(--ease-emphasized-accelerate),
+    margin-top var(--dur-medium4) var(--ease-emphasized-accelerate);
+}
+.browse-live-inner {
+  min-height: 0;
+  overflow: hidden;
+  transform-origin: top left;
+  transition:
+    transform var(--dur-medium4) var(--ease-emphasized-accelerate),
+    opacity var(--dur-medium4) var(--ease-emphasized-accelerate);
+}
+.browse-live[data-leaving] {
+  grid-template-rows: 0fr;
+  /* The log's own gap above the row closes with it, so nothing jumps when it goes. */
+  margin-top: -1rem;
+}
+.browse-live[data-leaving] .browse-live-inner {
+  transform: translateY(-1.5rem) scale(0.3);
+  opacity: 0;
+}
+@keyframes browse-live-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.97);
+  }
+}
+
+/* The status pill under the face folds away while Roster is open, so Roster hangs from the face
+ * without the name pill between them. Its box stays in the flow and the pill fades up toward the
+ * coin; the Roster drop uses the same 200ms decelerate to close the gap. */
+.status-pill-away {
+  transition:
+    opacity var(--dur-short4) var(--ease-emphasized-decelerate),
+    transform var(--dur-short4) var(--ease-emphasized-decelerate);
+}
+.status-pill-away[data-away="true"] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transform-origin: top center;
+}
+
+/* A page coming and going: a top-level destination fades through, the old page out then the new
+ * page in after it; a drill-down slides the old page 8px back as it fades out and slides the new
+ * page in from 8px ahead as an opaque sheet, so it reads as one page taking the place of another
+ * instead of two pages cross-fading. Only the page moves; the header, the row of places and the
+ * menu stay still. */
+.m-page {
+  view-transition-name: hub-page;
+}
+:root[data-page="forward"]::view-transition-group(hub-page),
+:root[data-page="back"]::view-transition-group(hub-page),
+:root[data-page="fade"]::view-transition-group(hub-page) {
+  overflow: clip;
+}
+::view-transition-old(hub-page) {
+  animation: m-page-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+::view-transition-new(hub-page) {
+  background: var(--background);
+  animation: m-page-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* A page whose width changes across the move (the work panel arriving or leaving beside it) is
+ * drawn at its own size, never stretched to the other's: the group's box changes, the text in it
+ * doesn't scale. */
+::view-transition-old(hub-page),
+::view-transition-new(hub-page),
+::view-transition-old(hub-aside),
+::view-transition-new(hub-aside) {
+  inline-size: auto;
+}
+@keyframes m-page-top-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-page-top-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-page="top"]::view-transition-old(hub-page) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="top"]::view-transition-new(hub-page) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
+}
+/* A chat opened from the sidebar beside another: the header, the box and the sidebar stay, so a fade
+ * through would blank the page between them. The new chat, opaque, fades in over the old one as the
+ * old one goes, the two overlapping, so no frame shows neither. */
+:root[data-page="fade"]::view-transition-old(hub-page) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-standard-accelerate) both;
+}
+:root[data-page="fade"]::view-transition-new(hub-page) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+/* Settings reads as a stack of pages over a sidebar that never moves: the list and each option
+ * travel the page itself, further than a drill-down, so forward and Back read as direction rather
+ * than as a fade. */
+:root[data-page="settings"]::view-transition-group(hub-page) {
+  /* The reverse slide starts left of the page column, over the sidebar. Clip the snapshot to the
+   * page so its opaque background and title never paint across the sidebar on the way in. */
+  overflow: clip;
+}
+:root[data-page="settings"]::view-transition-old(hub-page) {
+  animation: m-settings-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+:root[data-page="settings"]::view-transition-new(hub-page) {
+  /* The incoming page is opaque so the slide reads as one page taking the place of another, not
+   * as two titles cross-fading over each other. */
+  background: var(--background);
+  animation: m-settings-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+@keyframes m-settings-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--page-dir, 1) * -48px));
+  }
+}
+@keyframes m-settings-in {
+  from {
+    transform: translateX(calc(var(--page-dir, 1) * 48px));
+  }
+}
+/* The header and the bottom's box and row float over the page, so they move as themselves: they
+ * stay still, and the page sliding under them never draws over them. */
+.m-head {
+  view-transition-name: hub-head;
+}
+.m-foot {
+  view-transition-name: hub-foot;
+}
+::view-transition-group(hub-head),
+::view-transition-group(hub-foot),
+::view-transition-old(hub-head),
+::view-transition-new(hub-head),
+::view-transition-old(hub-foot),
+::view-transition-new(hub-foot) {
+  animation: none;
+}
+::view-transition-old(hub-head),
+::view-transition-old(hub-foot) {
+  display: none;
+}
+/* Peers at one level slide out and in sideways by their order while fading: the old body slides
+ * 64px out and fades on the standard curve, then the new body slides in from the opposite 64px
+ * while fading in. The motion is linear over the slide so it reads as a slide rather than a fade,
+ * and the tab box clips horizontally so the shift never spills onto the page. A tab body is named
+ * only while a swap runs. */
+:root[data-swap="tabs"] .m-tab {
+  view-transition-name: hub-tab;
+}
+:root[data-swap="tabs"]::view-transition-old(hub-tab) {
+  animation:
+    m-tab-slide-out var(--dur-short4) linear both,
+    m-tab-fade-out var(--dur-short3) var(--ease-standard) both;
+}
+:root[data-swap="tabs"]::view-transition-new(hub-tab) {
+  animation:
+    m-tab-slide-in var(--dur-short4) linear var(--dur-short2) both,
+    m-tab-fade-in var(--dur-short3) var(--ease-standard) var(--dur-short2) both;
+}
+/* The tab body keeps its own height and position while it slides; the root stays still too so only
+ * the body moves, and the group clips the sideways travel to the tab's box. */
+:root[data-swap="tabs"]::view-transition-group(hub-tab),
+:root[data-swap="tabs"]::view-transition-group(root) {
+  animation: none;
+}
+:root[data-swap="tabs"]::view-transition-group(hub-tab) {
+  clip-path: inset(-100vh 0 -100vh 0);
+}
+/* A tab swap moves only the tab body; the always-named page stays still instead of sliding with a
+ * stale page direction. */
+:root[data-swap="tabs"]::view-transition-group(hub-page),
+:root[data-swap="tabs"]::view-transition-old(hub-page),
+:root[data-swap="tabs"]::view-transition-new(hub-page) {
+  animation: none;
+}
+/* Switching bots fades the sidebar's list and the page through, like a top-level destination:
+ * the old content fades out, then the new content fades in after it. The list is named only while
+ * a bot switch runs, so a page fade never captures it. */
+:root[data-swap="bot"] .m-side {
+  view-transition-name: hub-side;
+}
+:root[data-swap="bot"]::view-transition-group(hub-side),
+:root[data-swap="bot"]::view-transition-group(hub-page),
+:root[data-swap="bot"]::view-transition-group(root) {
+  animation: none;
+}
+:root[data-swap="bot"]::view-transition-old(hub-side),
+:root[data-swap="bot"]::view-transition-old(hub-page) {
+  animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
+}
+:root[data-swap="bot"]::view-transition-new(hub-side),
+:root[data-swap="bot"]::view-transition-new(hub-page) {
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
+}
+@keyframes m-tab-slide-out {
+  to {
+    transform: translateX(calc(var(--swap-dir, 1) * -64px));
+  }
+}
+@keyframes m-tab-slide-in {
+  from {
+    transform: translateX(calc(var(--swap-dir, 1) * 64px));
+  }
+}
+@keyframes m-tab-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-tab-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+@keyframes m-page-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--page-dir, 1) * -8px));
+  }
+}
+@keyframes m-page-in {
+  from {
+    transform: translateX(calc(var(--page-dir, 1) * 8px));
+  }
+}
+/* The bot's face grows into its profile and back: Material's container transform. The face is the
+ * one element that persists (`bot-face`); the page fades through behind it. */
+:root[data-morph="face"] [data-bot-face] {
+  view-transition-name: bot-face;
+}
+/* The sidebar is not part of the page fade: name it so the root snapshots cannot take it with
+ * them. The new sidebar is shown for the whole move and the old one is dropped. */
+:root[data-morph="face"] aside[aria-label="Sidebar"] {
+  view-transition-name: hub-side;
+}
+:root[data-morph="face"] aside[aria-label="Sidebar"] [data-side-active] {
+  view-transition-name: hub-side-active;
+}
+/* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
+:root[data-morph="face"] .m-head,
+:root[data-morph="face"] .m-page,
+:root[data-morph="face"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="face"]::view-transition {
+  background: var(--background);
+}
+:root[data-morph="face"]::view-transition-old(root) {
+  /* Keep the source page under the destination until the new page has faded in. */
+  animation: m-face-page-out var(--dur-short3) var(--ease-standard-accelerate) var(--dur-short3)
+    both;
+}
+:root[data-morph="face"]::view-transition-new(root) {
+  animation: m-face-page-in var(--dur-short3) var(--ease-emphasized-decelerate) both;
+}
+:root[data-morph="face"][data-morph-dir="back"]::view-transition-old(root) {
+  animation: none;
+  opacity: 0;
+}
+:root[data-morph="face"][data-morph-dir="back"]::view-transition-new(root) {
+  /* Back needs the chat page under the face before it starts shrinking. */
+  animation: none;
+  opacity: 1;
+}
+:root[data-morph="face"]::view-transition-group(bot-face) {
+  animation-duration: var(--dur-medium2);
+  animation-timing-function: var(--ease-standard);
+}
+:root[data-morph="face"]::view-transition-old(bot-face) {
+  /* The face is one continuous object; the group geometry carries it. */
+  animation: none;
+  opacity: 0;
+}
+:root[data-morph="face"]::view-transition-new(bot-face) {
+  animation: none;
+  opacity: 1;
+}
+:root[data-morph="face"]::view-transition-group(hub-side) {
+  animation: none;
+}
+:root[data-morph="face"]::view-transition-old(hub-side) {
+  animation: none;
+  opacity: 0;
+}
+:root[data-morph="face"]::view-transition-new(hub-side) {
+  animation: none;
+  opacity: 1;
+}
+:root[data-morph="face"]::view-transition-group(hub-side-active) {
+  animation: none;
+}
+:root[data-morph="face"]::view-transition-old(hub-side-active) {
+  animation: m-fade-out var(--dur-medium1) var(--ease-standard) both;
+}
+:root[data-morph="face"]::view-transition-new(hub-side-active) {
+  animation: m-fade-in var(--dur-medium1) var(--ease-standard) both;
+}
+@keyframes m-face-page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-face-page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.chat-greeting {
+  transition: opacity var(--dur-medium1) var(--ease-standard);
+}
+:root[data-morph="face"][data-morph-dir="back"] .chat-greeting {
+  /* The shared face is landing in the header; hide the chat page's own greeting face until it
+   * has arrived, then let the greeting fade back in. */
+  opacity: 0;
+}
+
+/* The first send of a new session: the start page's big coin flies into the thread header the send
+ * creates, and the page fades through behind it. The coin is one continuous object (`bot-coin`);
+ * the start's own coin is named only while the page holds no thread header, so the two coins can
+ * never share a name in one snapshot. */
+:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin],
+:root[data-morph="coin"] [data-thread-coin] {
+  view-transition-name: bot-coin;
+}
+:root[data-morph="coin"] .m-head,
+:root[data-morph="coin"] .m-page,
+:root[data-morph="coin"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="coin"]::view-transition {
+  background: var(--background);
+}
+:root[data-morph="coin"]::view-transition-old(root) {
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+:root[data-morph="coin"]::view-transition-new(root) {
+  /* The header is created around the coin that has just landed; the fade matches the coin's flight. */
+  animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) var(--dur-short4) both;
+}
+:root[data-morph="coin"]::view-transition-group(bot-coin) {
+  animation-duration: var(--dur-long2);
+  animation-timing-function: var(--ease-standard);
+}
+:root[data-morph="coin"]::view-transition-old(bot-coin) {
+  /* The coin is one continuous object; the group geometry carries it. */
+  animation: none;
+  opacity: 0;
+}
+:root[data-morph="coin"]::view-transition-new(bot-coin) {
+  animation: none;
+  opacity: 1;
+}
+
+/* A place's start opened from the box at the foot of its list, and Back to the list: the box is
+ * the one thing that persists (`hub-box`), gliding from its place over the row of places down to
+ * the foot or back, while the header, the row and the page fade behind it, the new page arriving
+ * as the old one goes so no frame shows neither. A start's chip row above the box travels with it.
+ * The sidebar holds still. */
+:root[data-morph="box"] [data-slot="composer-box"] {
+  view-transition-name: hub-box;
+}
+:root[data-morph="box"] [data-start-row] {
+  view-transition-name: hub-box-row;
+}
+:root[data-morph="box"] aside[aria-label="Sidebar"] {
+  view-transition-name: hub-side;
+}
+:root[data-morph="box"] .m-head,
+:root[data-morph="box"] .m-page,
+:root[data-morph="box"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="box"]::view-transition-old(root) {
+  animation: m-fade-out var(--dur-short3) var(--ease-standard-accelerate) both;
+}
+:root[data-morph="box"]::view-transition-new(root) {
+  animation: m-fade-in var(--dur-short4) var(--ease-emphasized-decelerate) var(--dur-short2) both;
+}
+:root[data-morph="box"]::view-transition-group(hub-box),
+:root[data-morph="box"]::view-transition-group(hub-box-row),
+:root[data-morph="box"]::view-transition-group(hub-box-words) {
+  animation-duration: var(--dur-medium2);
+  animation-timing-function: var(--ease-standard);
+}
+/* The two boxes are one surface: their controls cross as one while the group carries the shape,
+ * and the words ride above them on their own (`hub-box-words`), fading through, the old out before
+ * the new come in, so two placeholders never overlap. Each is drawn at its own size from the top,
+ * never stretched to the other's. */
+:root[data-morph="box"] [data-slot="composer-box"] [data-slot="composer-field"] {
+  view-transition-name: hub-box-words;
+}
+:root[data-morph="box"]::view-transition-old(hub-box-words) {
+  animation: m-fade-out var(--dur-short2) var(--ease-standard-accelerate) both;
+}
+:root[data-morph="box"]::view-transition-new(hub-box-words) {
+  animation: m-fade-in var(--dur-short4) var(--ease-standard-decelerate) var(--dur-short2) both;
+}
+:root[data-morph="box"]::view-transition-old(hub-box),
+:root[data-morph="box"]::view-transition-new(hub-box),
+:root[data-morph="box"]::view-transition-old(hub-box-words),
+:root[data-morph="box"]::view-transition-new(hub-box-words),
+:root[data-morph="box"]::view-transition-old(hub-box-row),
+:root[data-morph="box"]::view-transition-new(hub-box-row) {
+  inline-size: auto;
+}
+:root[data-morph="box"]::view-transition-group(hub-side),
+:root[data-morph="box"]::view-transition-old(hub-side),
+:root[data-morph="box"]::view-transition-new(hub-side) {
+  animation: none;
+}
+:root[data-morph="box"]::view-transition-old(hub-side) {
+  opacity: 0;
+}
+
+/* The choice and target chips of StartBox: the row slides a choice away while its label fades
+ * out first, and widens a chip's room before its label fades in, so text never sits clipped in a
+ * half-width pill. */
+.start-choice {
+  transition:
+    max-width 200ms ease-out,
+    transform 200ms ease-out,
+    padding-right 200ms ease-out,
+    opacity 75ms ease-out;
+}
+.start-choice[data-in] {
+  transition:
+    max-width 200ms ease-out,
+    transform 200ms ease-out,
+    padding-right 200ms ease-out,
+    opacity 100ms ease-out 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-choice,
+  .start-choice[data-in] {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-scrim,
+  .m-fade,
+  .m-sheet,
+  .m-card,
+  .m-menu,
+  .m-drawer,
+  .m-panel,
+  .m-aside[data-arrives],
+  .m-arrive,
+  .m-roster {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
+  .m-roster-row,
+  .m-menu[data-side="right"] > * {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+    animation-delay: 0ms !important;
+  }
+  [data-closing] .m-scrim,
+  [data-closing].m-scrim,
+  [data-closing] .m-sheet,
+  [data-closing] .m-card,
+  [data-closing].m-card,
+  [data-closing] .m-menu,
+  [data-closing] .m-drawer,
+  [data-closing] .m-panel,
+  [data-closing].m-panel,
+  [data-closing] .m-roster,
+  [data-closing].m-roster {
+    animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;
+  }
+  ::view-transition-group(*) {
+    animation: none !important;
+  }
+  .work-fold,
+  .work-fold > .work-fold-inner,
+  .browse-live,
+  .browse-live-inner,
+  .status-pill-away {
+    transition: none !important;
+  }
+  .browse-live {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
+  ::view-transition-old(*) {
+    animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;
+  }
+  ::view-transition-new(*) {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
+}
+
+/*
+ * Skeleton loaders: a list or detail waiting on a host read draws pulsing blocks in the shape of
+ * its rows or cards, sweeping from top left to bottom right on the M3 standard curve, and the
+ * content fades in on short3 when the read lands. Under reduced motion the blocks keep still and
+ * the content appears at once.
+ */
+@keyframes m-skeleton-pulse {
+  from {
+    background-color: var(--muted);
+  }
+  to {
+    background-color: color-mix(in oklch, var(--muted) 87%, var(--foreground));
+  }
+}
+.m-skeleton-block {
+  background-color: var(--muted);
+  animation: m-skeleton-pulse 1600ms var(--ease-standard) infinite alternate;
+}
+/* Rows of a long list not drawn yet (`NearRows`): a face and two lines for each, which a hard fling
+   can reach. A still picture, since hundreds can stand off screen. */
+.rows-away {
+  --face: radial-gradient(circle 22px at 30px 32px, var(--muted) 97%, transparent);
+  background: var(--face) repeat-y;
+}
+.m-loaded {
+  animation: m-fade-in var(--dur-short3) var(--ease-standard-decelerate) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-skeleton-block {
+    animation: none !important;
+    background-color: var(--muted);
+  }
+  .m-loaded {
+    animation: none !important;
+  }
+}
+
+/* The words search lights in a chat it opened (`LitPage` in `components/search-parts.tsx`), and the
+ * ones of the message being looked at. They take the bot's own colours. */
+::highlight(found) {
+  background-color: var(--hub-soft);
+  color: var(--hub-fg);
+}
+::highlight(found-now) {
+  background-color: var(--hub);
+  color: var(--background);
+}
+
+/* The line an automation's run is moving along (`automation-canvas.tsx`): its dashes run the way the
+ * run goes, and stand still under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .automation-live {
+    animation: automation-live 700ms linear infinite;
+  }
+}
+@keyframes automation-live {
+  to {
+    stroke-dashoffset: -13;
+  }
+}

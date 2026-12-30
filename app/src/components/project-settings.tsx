@@ -1,0 +1,489 @@
+import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { SearchField } from "@/components/search-field"
+import { useEffect, useState, type ReactNode } from "react"
+import { CodeXmlIcon, GitForkIcon, LockIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react"
+
+import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ScrollFrame } from "@/components/scroll-frame"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import type { Profile } from "@/lib/db"
+import {
+  addProjectRepo,
+  getGitHubStatus,
+  listGitHubRepos,
+  removeProjectRepo,
+  updateProject,
+  type GitHubRepo,
+  type GitHubStatus,
+  type HermesProject,
+  type HermesProjectFolder,
+} from "@/lib/hermes"
+import { quietly } from "@/lib/report"
+import { deleteProjectDrafts } from "@/lib/session-drafts"
+import { tell } from "@/lib/tell"
+import { cn } from "@/lib/utils"
+
+const REPO_RE = /^[\w-]+\/[\w.-]+$/
+
+const ROW = "flex min-h-14 w-full items-center gap-4 bg-muted px-5 py-3 text-left"
+const ROW_BUTTON = cn(ROW, "transition-colors outline-none hover:bg-accent focus-visible:bg-accent")
+
+/** The repos the sheet lists: a project's GitHub repos, with any being added or removed. */
+function projectRepos(project: HermesProject) {
+  return project.folders.filter(
+    (folder): folder is HermesProjectFolder & { repo: string } =>
+      Boolean(folder.repo) && (folder.git || Boolean(folder.status)),
+  )
+}
+
+/**
+ * A project's name, goal and repos, saved together. Adding and removing repos runs on the plugin,
+ * in the background.
+ */
+export function ProjectSettings({
+  open,
+  onOpenChange,
+  profile,
+  project,
+  onChanged,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  profile: Profile
+  project: HermesProject
+  /** Something changed on the plugin; read the project again. */
+  onChanged: () => void
+}) {
+  return (
+    <Popup open={open} onOpenChange={onOpenChange}>
+      <PopupContent className="max-h-[92dvh] pb-0 md:pb-0 lg:max-h-none">
+        <PopupHeader className="pb-2">
+          <PopupTitle>Edit project</PopupTitle>
+        </PopupHeader>
+        <SettingsForm
+          // Fresh fields every time the sheet opens on the project as it now is.
+          key={open ? project.id : "closed"}
+          profile={profile}
+          project={project}
+          onClose={() => onOpenChange(false)}
+          onChanged={onChanged}
+        />
+      </PopupContent>
+    </Popup>
+  )
+}
+
+function SettingsForm({
+  profile,
+  project,
+  onClose,
+  onChanged,
+}: {
+  profile: Profile
+  project: HermesProject
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const [name, setName] = useState(project.name)
+  const [goal, setGoal] = useState(project.description ?? "")
+  const [added, setAdded] = useState<string[]>([])
+  const [removed, setRemoved] = useState<string[]>([])
+  const [picking, setPicking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [github, setGitHub] = useState<GitHubStatus>()
+  const [ghRepos, setGhRepos] = useState<GitHubRepo[]>()
+
+  useEffect(() => {
+    let cancelled = false
+    getGitHubStatus(profile)
+      .then((status) => !cancelled && setGitHub(status))
+      .catch(() => !cancelled && setGitHub({ connected: false }))
+    return () => {
+      cancelled = true
+    }
+  }, [profile])
+
+  // Only the picker draws the host's repositories, so they are read when it opens rather than on
+  // every open of the sheet. A host that can't list them falls back to the `owner/name` field.
+  useEffect(() => {
+    if (!picking || !github?.connected || ghRepos) return
+    let cancelled = false
+    listGitHubRepos(profile)
+      .then((list) => !cancelled && setGhRepos(list))
+      .catch(() => !cancelled && setGitHub({ connected: false }))
+    return () => {
+      cancelled = true
+    }
+  }, [picking, github, ghRepos, profile])
+
+  const repos = projectRepos(project)
+  const listed = new Set([...repos.map((folder) => folder.repo), ...added])
+  const shown = repos.filter((folder) => !removed.includes(folder.repo))
+  // Removing a cloned repo deletes it on the server; one still being added is just stopped.
+  const dropping = repos
+    .filter((folder) => removed.includes(folder.repo) && !folder.status)
+    .map((folder) => folder.repo)
+
+  const dirty =
+    name.trim() !== project.name ||
+    goal.trim() !== (project.description ?? "") ||
+    added.length > 0 ||
+    removed.length > 0
+
+  const stage = (repo: string) => {
+    if (listed.has(repo)) return
+    setAdded((current) => [...current, repo])
+  }
+
+  /**
+   * The form's one write. It answers by throwing, so the question that asked prints the host's
+   * words in itself; a save with no question in front of it is said in passing by `save` below.
+   */
+  const write = async () => {
+    if (!name.trim() || busy) return
+    setBusy(true)
+    try {
+      if (name.trim() !== project.name || goal.trim() !== (project.description ?? ""))
+        await updateProject(profile, project.id, { name: name.trim(), description: goal.trim() })
+      for (const repo of removed) await removeProjectRepo(profile, project.id, repo)
+      // A removal leaves the project's drafts dead: their first send names a folder it has lost.
+      // Best effort: the host has already ended them, so a store that can't be read leaves the rows
+      // until the next sync rather than failing a removal that happened.
+      if (removed.length)
+        await deleteProjectDrafts(profile.id, project.id).catch(
+          quietly("Deleting the project's drafts"),
+        )
+      for (const repo of added) await addProjectRepo(profile, project.id, repo)
+      onChanged()
+      onClose()
+    } catch (error) {
+      // A save that failed halfway still changed what the list holds, so it is read again.
+      onChanged()
+      throw error
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** The bare Save: there is no dialog to hold its words, so a refusal is said in passing. */
+  const save = () =>
+    write().catch((error) => {
+      tell.error(error instanceof Error ? error.message : "Couldn't save the project.")
+    })
+
+  const act = async (action: () => Promise<void>, fallback: string) => {
+    setBusy(true)
+    try {
+      await action()
+      onChanged()
+    } catch (error) {
+      tell.error(error instanceof Error ? error.message : fallback)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (dropping.length) setConfirming(true)
+        else void save()
+      }}
+    >
+      <fieldset className="flex min-w-0 flex-col gap-6 px-4 pb-4 sm:px-6" disabled={busy}>
+        <Section label="Name" htmlFor="project-name">
+          <div className="flex items-center gap-3 rounded-3xl bg-muted p-2">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-background/60">
+              <CodeXmlIcon className="size-5 text-muted-foreground" />
+            </span>
+            <input
+              id="project-name"
+              className="h-11 min-w-0 flex-1 bg-transparent pr-3 text-base outline-none"
+              autoComplete="off"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+        </Section>
+
+        <Section label="Goal" htmlFor="project-goal">
+          <textarea
+            id="project-goal"
+            rows={3}
+            placeholder="What this project is for"
+            className="w-full resize-none rounded-3xl bg-muted px-5 py-4 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            value={goal}
+            onChange={(event) => setGoal(event.target.value)}
+          />
+        </Section>
+
+        <Section
+          label={
+            <>
+              Context <span className="text-muted-foreground">(optional)</span>
+            </>
+          }
+        >
+          <Group>
+            {shown.map((folder) => (
+              <RepoRow
+                key={folder.repo}
+                folder={folder}
+                onRemove={() => setRemoved((current) => [...current, folder.repo])}
+                onRetry={() =>
+                  void act(
+                    () => addProjectRepo(profile, project.id, folder.repo),
+                    `Couldn't add ${folder.repo}.`,
+                  )
+                }
+              />
+            ))}
+            {added.map((repo) => (
+              <RepoRow
+                key={repo}
+                folder={{ repo }}
+                onRemove={() => setAdded((current) => current.filter((r) => r !== repo))}
+              />
+            ))}
+            <button type="button" className={ROW_BUTTON} onClick={() => setPicking((on) => !on)}>
+              <PlusIcon className="size-5 shrink-0" />
+              <span className="flex-1 text-base">Add context</span>
+            </button>
+          </Group>
+          {picking && (
+            <RepoPicker
+              github={github}
+              repos={ghRepos}
+              listed={listed}
+              onPick={(repo) => {
+                stage(repo)
+                setPicking(false)
+              }}
+            />
+          )}
+        </Section>
+      </fieldset>
+
+      <div className="sticky bottom-0 bg-popover px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 md:pb-6">
+        <Button
+          type="submit"
+          size="lg"
+          className="h-12 w-full rounded-full text-base"
+          disabled={busy || !dirty || !name.trim()}
+        >
+          {busy ? <Spinner /> : "Save"}
+        </Button>
+      </div>
+
+      <ConfirmDestructive
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Remove ${dropping.length === 1 ? dropping[0] : `${dropping.length} repos`}?`}
+        description="Its copy and any unpushed work go; so does a session with nothing sent in it."
+        confirmLabel="Remove"
+        busy={busy}
+        onConfirm={write}
+      />
+    </form>
+  )
+}
+
+function Section({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: ReactNode
+  htmlFor?: string
+  children: ReactNode
+}) {
+  const Label = htmlFor ? "label" : "h3"
+  return (
+    <section className="flex flex-col gap-2">
+      <Label htmlFor={htmlFor} className="px-1 text-sm font-medium">
+        {label}
+      </Label>
+      {children}
+    </section>
+  )
+}
+
+function Group({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-0.5 overflow-hidden rounded-3xl">{children}</div>
+}
+
+/** A repo of the project; while it's being added or removed, how that's going. */
+function RepoRow({
+  folder,
+  onRemove,
+  onRetry,
+}: {
+  folder: Pick<HermesProjectFolder, "status" | "error"> & { repo: string }
+  onRemove: () => void
+  onRetry?: () => void
+}) {
+  const { repo, status } = folder
+  const note =
+    status === "cloning"
+      ? "Adding…"
+      : status === "removing"
+        ? "Removing…"
+        : status === "failed"
+          ? (folder.error ?? "Couldn't clone.")
+          : undefined
+  return (
+    <div className={cn(ROW, "py-2 pr-2")}>
+      <GitForkIcon className="size-5 shrink-0" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          className={cn("truncate text-base", status === "removing" && "text-muted-foreground")}
+        >
+          {repo}
+        </span>
+        {note && (
+          <span
+            className={cn(
+              "flex items-center gap-1.5 truncate text-sm",
+              status === "failed" ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {(status === "cloning" || status === "removing") && <Spinner className="size-3.5" />}
+            {note}
+          </span>
+        )}
+      </span>
+      {status === "failed" && onRetry && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-lg"
+          className="size-11 shrink-0 rounded-full"
+          onClick={onRetry}
+          aria-label={`Retry ${repo}`}
+        >
+          <RotateCcwIcon />
+        </Button>
+      )}
+      {status !== "removing" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-lg"
+          className="size-11 shrink-0 rounded-full"
+          onClick={onRemove}
+          aria-label={`Remove ${repo}`}
+        >
+          <XIcon />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** The host account's repos to pick from, or an `owner/name` field when it has no GitHub account. */
+function RepoPicker({
+  github,
+  repos,
+  listed,
+  onPick,
+}: {
+  github?: GitHubStatus
+  repos?: GitHubRepo[]
+  listed: Set<string>
+  onPick: (repo: string) => void
+}) {
+  const [query, setQuery] = useState("")
+  const typed = query.trim()
+  if (!github)
+    return (
+      <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+        <Spinner className="size-4" /> Checking GitHub…
+      </p>
+    )
+  if (!github.connected) {
+    const valid = REPO_RE.test(typed) && !listed.has(typed)
+    return (
+      <div className="flex gap-2">
+        <input
+          className="h-12 min-w-0 flex-1 rounded-3xl bg-muted px-5 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          placeholder="owner/name"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          autoFocus
+          aria-label="Repository"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return
+            event.preventDefault()
+            if (valid) onPick(typed)
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          className="size-12 rounded-full"
+          disabled={!valid}
+          onClick={() => onPick(typed)}
+          aria-label="Add repository"
+        >
+          <PlusIcon />
+        </Button>
+      </div>
+    )
+  }
+  const needle = typed.toLowerCase()
+  const matches = (repos ?? []).filter(
+    (repo) =>
+      !listed.has(repo.fullName) && (!needle || repo.fullName.toLowerCase().includes(needle)),
+  )
+  return (
+    <div className="flex flex-col gap-2">
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        label={github.login ? `Search ${github.login}'s repositories` : "Search"}
+        autoFocus
+      />
+      {/* The sheet's boxes are the rounder step, and its list a row's shorter. */}
+      <ScrollFrame className="max-h-60 rounded-3xl">
+        {!repos ? (
+          <li className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+            <Spinner className="size-4" /> Loading repositories…
+          </li>
+        ) : matches.length === 0 ? (
+          <li className="px-4 py-3 text-sm text-muted-foreground">No matches.</li>
+        ) : (
+          matches.map((repo) => (
+            <li key={repo.fullName}>
+              <button
+                type="button"
+                onClick={() => onPick(repo.fullName)}
+                className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className="min-w-0 truncate">{repo.fullName}</span>
+                    {repo.private && <LockIcon className="size-3 shrink-0 text-muted-foreground" />}
+                  </span>
+                  {repo.description && (
+                    <span className="truncate text-xs text-muted-foreground">
+                      {repo.description}
+                    </span>
+                  )}
+                </span>
+                <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            </li>
+          ))
+        )}
+      </ScrollFrame>
+    </div>
+  )
+}

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'self'" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <title>Gots</title>
+    <meta name="description" content="A playful companion app for your Hermes Agent." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Gots" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The first paint: the stored mode and theme on the root before any style or module loads, so
+         a dark device never opens on white, and the intro (#boot) that holds the Face mark where the
+         Android splash left it until the app has drawn (`src/lib/boot.ts`). -->
+    <script>
+      ;(function () {
+        var root = document.documentElement
+        var read = function (key) {
+          try {
+            return localStorage.getItem("gots-next:" + key)
+          } catch (e) {
+            return null
+          }
+        }
+        var mode = read("theme")
+        if (mode !== "light" && mode !== "dark")
+          mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+        root.classList.add(mode)
+        root.style.colorScheme = mode
+        var theme = "amoled"
+        try {
+          var stored = JSON.parse(read("theme-choice") || "null")
+          if (stored && stored.value === "catppuccin") theme = "catppuccin"
+        } catch (e) {}
+        root.dataset.theme = theme
+        if (window.Capacitor || (location.hostname === "localhost" && !location.port))
+          root.dataset.bootNative = ""
+        // When the intro first drew: its timings count from here, not from when the bundle ran.
+        requestAnimationFrame(function (at) {
+          root.dataset.bootAt = String(Math.round(at))
+        })
+      })()
+    </script>
+    <style>
+      /* Every literal here mirrors a token, before the stylesheet that holds the tokens has loaded:
+         `--background` per theme and mode, the `--dur-*` and `--ease-*` motion tokens, and the
+         Android splash colours. scripts/test-boot-tokens.mjs fails when one drifts. */
+      html { background: #ffffff; }
+      html.dark { background: #000000; }
+      html[data-theme="catppuccin"] { background: #eff1f5; }
+      html.dark[data-theme="catppuccin"] { background: #1e1e2e; }
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        pointer-events: none;
+      }
+      .dark #boot { background: #000000; }
+      /* The Android splash follows the phone's mode, not the app's (values-night/splash.xml), so the
+         native intro does too, and fades into the app's own colour as it leaves. */
+      html[data-boot-native] #boot { background: #ffffff; }
+      @media (prefers-color-scheme: dark) {
+        html[data-boot-native] #boot { background: #000000; }
+      }
+      /* 168px is the mark the Android splash draws inside its 288dp icon (scripts/build-icons.mjs). */
+      #boot img { width: 168px; height: 168px; }
+      /* The mark breathes from 700ms after the first paint, so a slow start never looks frozen; the
+         web scales it in first (--dur-medium2, --ease-emphasized-decelerate). */
+      @media (prefers-reduced-motion: no-preference) {
+        #boot img { animation: boot-wait 1.6s ease-in-out 700ms infinite; }
+        html:not([data-boot-native]) #boot img {
+          animation:
+            boot-in 300ms cubic-bezier(0.05, 0.7, 0.1, 1) both,
+            boot-wait 1.6s ease-in-out 700ms infinite;
+        }
+        /* Leaving on --dur-short4: the intro on --ease-standard-accelerate, the mark lifting on
+           --ease-standard, the app arriving on --ease-emphasized-decelerate. */
+        #boot[data-leaving] { animation: boot-out 200ms cubic-bezier(0.3, 0, 1, 1) both; }
+        html #boot[data-leaving] img { animation: boot-mark-out 200ms cubic-bezier(0.2, 0, 0, 1) both; }
+        #root[data-arriving] { animation: boot-arrive 200ms cubic-bezier(0.05, 0.7, 0.1, 1) both; }
+      }
+      /* Reduced motion: a still mark, and only a fade (--dur-short3). */
+      @media (prefers-reduced-motion: reduce) {
+        #boot[data-leaving] { animation: boot-out 150ms linear both; }
+      }
+      @keyframes boot-in { from { opacity: 0; transform: scale(0.86); } }
+      @keyframes boot-wait { 50% { transform: scale(0.94); opacity: 0.7; } }
+      @keyframes boot-out { to { opacity: 0; } }
+      @keyframes boot-mark-out { to { transform: scale(1.3); opacity: 0; } }
+      @keyframes boot-arrive { from { opacity: 0; transform: scale(0.97); } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot" aria-hidden="true"><img src="/mark.svg" alt="" /></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,1017 @@
+{
+ "v": 1,
+ "type": "visit",
+ "sharedAt": 1796212800000,
+ "mission": {
+  "type": "visit",
+  "title": "Visiting Hurghada",
+  "goal": "Get to know Hurghada before a visit: the centre, what to see and why it matters, where to eat and where to stay.",
+  "format": "visit",
+  "audience": "",
+  "depth": "overview",
+  "outline": [
+   "What El Dahar, the old town, is like",
+   "Sakkala and the marina",
+   "Getting around",
+   "El Mina Mosque",
+   "Hurghada Marina",
+   "Giftun Islands",
+   "Mons Porphyrites, the Roman quarry",
+   "Egyptian dishes to try",
+   "Places to eat in the centre that meet the diet",
+   "Seafood by the marina",
+   "Which areas suit a first visit",
+   "Hotels by the beach or the marina",
+   "Renting a flat"
+  ],
+  "source_kinds": [
+   "official",
+   "guides",
+   "reviews",
+   "forums"
+  ],
+  "formats": [
+   "visit"
+  ],
+  "found": 12,
+  "claims": 31,
+  "visit": {
+   "place": {
+    "name": "Hurghada",
+    "region": "Red Sea Governorate",
+    "country": "Egypt"
+   },
+   "covers": [
+    "centre",
+    "places",
+    "food",
+    "stay"
+   ],
+   "diets": [],
+   "diet_note": "",
+   "month": null,
+   "interests": "",
+   "stay_kinds": [
+    "hotel",
+    "rental"
+   ],
+   "budget": "any",
+   "stay_note": "",
+   "plan": {
+    "centre": [
+     "What El Dahar, the old town, is like",
+     "Sakkala and the marina",
+     "Getting around"
+    ],
+    "places": [
+     "El Mina Mosque",
+     "Hurghada Marina",
+     "Giftun Islands",
+     "Mons Porphyrites, the Roman quarry"
+    ],
+    "food": [
+     "Egyptian dishes to try",
+     "Places to eat in the centre that meet the diet",
+     "Seafood by the marina"
+    ],
+    "stay": [
+     "Which areas suit a first visit",
+     "Hotels by the beach or the marina",
+     "Renting a flat"
+    ]
+   },
+   "day_trips": true
+  },
+  "ledger": {
+   "sources": [
+    {
+     "id": "s2",
+     "title": "Hurghada",
+     "url": "https://en.wikipedia.org/wiki/Hurghada",
+     "kind": "guides"
+    },
+    {
+     "id": "s1",
+     "title": "Hurghada | Experience Egypt",
+     "url": "https://www.experienceegypt.eg/en/destinations/hurghada",
+     "kind": "official"
+    },
+    {
+     "id": "s7",
+     "title": "Where locals eat in El Dahar",
+     "url": "https://forum.example/t/hurghada-el-dahar-food",
+     "kind": "forums"
+    },
+    {
+     "id": "s3",
+     "title": "Giftun Islands",
+     "url": "https://en.wikipedia.org/wiki/Giftun_Islands",
+     "kind": "guides"
+    },
+    {
+     "id": "s4",
+     "title": "Mons Porphyrites",
+     "url": "https://en.wikipedia.org/wiki/Mons_Porphyrites",
+     "kind": "guides"
+    },
+    {
+     "id": "s5",
+     "title": "Bayt Sayadeen: menu",
+     "url": "https://bayt-sayadeen.example/menu",
+     "kind": "official"
+    },
+    {
+     "id": "s6",
+     "title": "Eating halal on the Red Sea coast",
+     "url": "https://halal-travels.example/hurghada",
+     "kind": "reviews"
+    },
+    {
+     "id": "s8",
+     "title": "Restaurants in Hurghada",
+     "url": "https://reviews.example/hurghada-restaurants",
+     "kind": "reviews"
+    },
+    {
+     "id": "s9",
+     "title": "Where to stay in Hurghada",
+     "url": "https://travel-guide.example/hurghada/where-to-stay",
+     "kind": "guides"
+    },
+    {
+     "id": "s12",
+     "title": "Renting a flat in Hurghada",
+     "url": "https://forum.example/t/hurghada-apartments",
+     "kind": "forums"
+    },
+    {
+     "id": "s10",
+     "title": "Coral Bay Resort: rooms and rates",
+     "url": "https://coral-bay-resort.example/rooms",
+     "kind": "official"
+    },
+    {
+     "id": "s11",
+     "title": "Hotels in Hurghada",
+     "url": "https://reviews.example/hurghada-hotels",
+     "kind": "reviews"
+    }
+   ],
+   "claims": [
+    {
+     "id": "c1",
+     "source": "s2",
+     "section": "centre",
+     "text": "Hurghada was a small fishing village before it grew into a resort town.",
+     "snippet": "Hurghada was founded in the early 20th century as a small fishing village and became a resort from the 1980s.",
+     "confidence": "supported"
+    },
+    {
+     "id": "c2",
+     "source": "s1",
+     "section": "centre",
+     "text": "El Dahar is the town's older quarter, with its market and mosques.",
+     "snippet": "El Dahar is the oldest part of the town, home to the traditional souk and many of its mosques.",
+     "confidence": "supported"
+    },
+    {
+     "id": "c3",
+     "source": "s1",
+     "section": "centre",
+     "text": "Sakkala is the busy middle of town, with shops, bars and the marina.",
+     "snippet": "Sakkala is the town centre, with hotels, shops and restaurants close to the marina.",
+     "confidence": "supported"
+    },
+    {
+     "id": "c4",
+     "source": "s7",
+     "section": "centre",
+     "text": "Microbuses run along the main roads and are the cheap way to get about.",
+     "snippet": "The blue and white microbuses run up and down the main roads all day and cost a few pounds.",
+     "confidence": "supported"
+    },
+    {
+     "id": "c5",
+     "source": "s1",
+     "section": "places",
+     "text": "El Mina Mosque stands on the corniche by the port, its two minarets visible from the sea.",
+     "snippet": "El Mina Mosque, on the corniche near the port, is known for its twin minarets.",
+     "confidence": "supported",
+     "place": "v1"
+    },
+    {
+     "id": "c6",
+     "source": "s1",
+     "section": "places",
+     "text": "Visitors can enter outside prayer times if they dress modestly.",
+     "snippet": "Non-Muslim visitors are welcome outside prayer times and should dress modestly.",
+     "confidence": "supported",
+     "place": "v1"
+    },
+    {
+     "id": "c7",
+     "source": "s2",
+     "section": "places",
+     "text": "The marina was built as part of the town's growth as a resort.",
+     "snippet": "The marina was developed as part of the expansion of tourism in Hurghada.",
+     "confidence": "supported",
+     "place": "v2"
+    },
+    {
+     "id": "c8",
+     "source": "s3",
+     "section": "places",
+     "text": "The Giftun Islands lie offshore and are a protected area.",
+     "snippet": "The Giftun Islands are located off the coast of Hurghada and form part of a protected area.",
+     "confidence": "supported",
+     "place": "v3"
+    },
+    {
+     "id": "c9",
+     "source": "s3",
+     "section": "places",
+     "text": "Boats leave Hurghada for the islands' reefs and beaches.",
+     "snippet": "The islands are a popular destination for snorkelling and diving trips from Hurghada.",
+     "confidence": "uncertain",
+     "place": "v3"
+    },
+    {
+     "id": "c10",
+     "source": "s4",
+     "section": "places",
+     "text": "Mons Porphyrites was a Roman quarry for the purple stone emperors used.",
+     "snippet": "Mons Porphyrites was the source of imperial porphyry, quarried for the emperors of Rome.",
+     "confidence": "supported",
+     "place": "v4"
+    },
+    {
+     "id": "c11",
+     "source": "s4",
+     "section": "places",
+     "text": "Ruins of the quarry workers' town and temples remain in the desert.",
+     "snippet": "The remains of the settlement, its temples and the roads used to haul the stone survive.",
+     "confidence": "supported",
+     "place": "v4"
+    },
+    {
+     "id": "c12",
+     "source": "s2",
+     "section": "places",
+     "text": "El Gouna is a newer resort town north of Hurghada built around lagoons.",
+     "snippet": "El Gouna is a resort town north of Hurghada, built on a series of lagoons.",
+     "confidence": "supported",
+     "place": "v5"
+    },
+    {
+     "id": "c13",
+     "source": "s5",
+     "section": "food",
+     "text": "Bayt Sayadeen serves fish grilled to order and sayadeya.",
+     "snippet": "Fresh fish grilled to order, sayadeya and seafood soups.",
+     "confidence": "supported",
+     "place": "w1"
+    },
+    {
+     "id": "c14",
+     "source": "s5",
+     "section": "food",
+     "text": "Its meat is certified halal by the regional board.",
+     "snippet": "All our meat is certified halal by the Red Sea Halal Board.",
+     "confidence": "supported",
+     "place": "w1"
+    },
+    {
+     "id": "c15",
+     "source": "s6",
+     "section": "food",
+     "text": "Koshary El Corniche is a cheap, busy koshari shop.",
+     "snippet": "Koshary El Corniche is the busiest koshari counter on the seafront, and cheap.",
+     "confidence": "supported",
+     "place": "w2"
+    },
+    {
+     "id": "c16",
+     "source": "s6",
+     "section": "food",
+     "text": "Its owner says everything served is halal.",
+     "snippet": "The owner told us everything they serve is halal; there is no alcohol on the menu.",
+     "confidence": "supported",
+     "place": "w2"
+    },
+    {
+     "id": "c31",
+     "source": "s6",
+     "section": "food",
+     "text": "Its koshari is vegan, cooked without butter or ghee.",
+     "snippet": "The koshari here is vegan: no butter, no ghee, just oil.",
+     "confidence": "supported",
+     "place": "w2"
+    },
+    {
+     "id": "c17",
+     "source": "s7",
+     "section": "food",
+     "text": "Sakkala Grill House is a family grill locals recommend.",
+     "snippet": "Sakkala Grill House is where we take family, proper kofta and grilled chicken.",
+     "confidence": "supported",
+     "place": "w3"
+    },
+    {
+     "id": "c18",
+     "source": "s7",
+     "section": "food",
+     "text": "Forum posters say its meat is halal.",
+     "snippet": "It's halal, like most places in town that aren't in the hotels.",
+     "confidence": "supported",
+     "place": "w3"
+    },
+    {
+     "id": "c19",
+     "source": "s8",
+     "section": "food",
+     "text": "Reviewers name The Lighthouse as good for seafood by the marina.",
+     "snippet": "The Lighthouse has great seafood right by the marina.",
+     "confidence": "uncertain",
+     "place": "w4"
+    },
+    {
+     "id": "c20",
+     "source": "s2",
+     "section": "food",
+     "text": "Koshari, of rice, lentils and pasta under tomato sauce, is Egypt's everyday dish.",
+     "snippet": "Koshari, a mixture of rice, lentils and macaroni topped with tomato sauce, is a national dish.",
+     "confidence": "supported"
+    },
+    {
+     "id": "c21",
+     "source": "s2",
+     "section": "food",
+     "text": "Sayadeya is the coast's fish and rice dish.",
+     "snippet": "Sayadeya, fish served on spiced rice, is a speciality of the coastal towns.",
+     "confidence": "supported"
+    },
+    {
+     "id": "c22",
+     "source": "s9",
+     "section": "stay",
+     "text": "Sakkala puts you a walk from the marina, the shops and the boats out to the islands.",
+     "snippet": "Stay in Sakkala to be within walking distance of the marina, the shops and the dive boats.",
+     "confidence": "supported",
+     "place": "a1"
+    },
+    {
+     "id": "c23",
+     "source": "s12",
+     "section": "stay",
+     "text": "Flats to rent are easiest to find around Sakkala and the marina.",
+     "snippet": "Most of the holiday flats are in Sakkala and around the marina, and owners rent by the week.",
+     "confidence": "supported",
+     "place": "a1"
+    },
+    {
+     "id": "c24",
+     "source": "s9",
+     "section": "stay",
+     "text": "El Dahar is the cheapest part of town and the closest to local life.",
+     "snippet": "El Dahar is the budget choice: older, busier and much more local than the resort strip.",
+     "confidence": "supported",
+     "place": "a2"
+    },
+    {
+     "id": "c25",
+     "source": "s9",
+     "section": "stay",
+     "text": "The resort strip south of town has the beach hotels, with their own sand and reefs.",
+     "snippet": "South of Sakkala, the long resort strip is lined with beach hotels, most with a private beach and house reef.",
+     "confidence": "supported",
+     "place": "a3"
+    },
+    {
+     "id": "c26",
+     "source": "s12",
+     "section": "stay",
+     "text": "The strip is a taxi ride from the old town.",
+     "snippet": "From the resort strip you'll need a taxi into El Dahar.",
+     "confidence": "uncertain",
+     "place": "a3"
+    },
+    {
+     "id": "c27",
+     "source": "s10",
+     "section": "stay",
+     "text": "Coral Bay Resort has a private beach and a house reef.",
+     "snippet": "Our private beach opens onto our own house reef, perfect for snorkelling.",
+     "confidence": "supported",
+     "place": "h1"
+    },
+    {
+     "id": "c28",
+     "source": "s10",
+     "section": "stay",
+     "text": "Its rates include breakfast and dinner.",
+     "snippet": "All rates include breakfast and dinner at the main restaurant.",
+     "confidence": "supported",
+     "place": "h1"
+    },
+    {
+     "id": "c29",
+     "source": "s11",
+     "section": "stay",
+     "text": "Reviewers say the Marina Lodge is small, quiet and by the dive boats.",
+     "snippet": "Small and quiet, and you can walk to the dive boats in five minutes.",
+     "confidence": "supported",
+     "place": "h2"
+    },
+    {
+     "id": "c30",
+     "source": "s11",
+     "section": "stay",
+     "text": "Dar El Dahar is a guesthouse in the old town that reviewers call good value.",
+     "snippet": "Dar El Dahar is great value: a family-run guesthouse in the old town.",
+     "confidence": "uncertain",
+     "place": "h3"
+    }
+   ]
+  },
+  "outputs": {
+   "visit": {
+    "cover": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/cover.jpg/960px-cover.jpg",
+     "alt": "The Red Sea coast at sunset",
+     "credit": "Stand-in drawing",
+     "license": "",
+     "page": ""
+    },
+    "glance": [
+     [
+      {
+       "text": "Hurghada is a resort town on Egypt's Red Sea coast that grew from a small fishing village.",
+       "cites": [
+        "c1"
+       ]
+      },
+      {
+       "text": " Most visitors come for the reefs and islands offshore.",
+       "cites": [
+        "c8",
+        "c9"
+       ]
+      },
+      {
+       "text": " In March the sea is cool but the days are warm and dry.",
+       "flagged": true
+      }
+     ]
+    ],
+    "centre": [
+     {
+      "title": "El Dahar, the old town",
+      "paragraphs": [
+       [
+        {
+         "text": "El Dahar is the oldest quarter, with the souk and most of the mosques.",
+         "cites": [
+          "c2"
+         ]
+        }
+       ]
+      ]
+     },
+     {
+      "title": "Sakkala and the marina",
+      "paragraphs": [
+       [
+        {
+         "text": "Sakkala is where the shops, restaurants and the marina are.",
+         "cites": [
+          "c3"
+         ]
+        }
+       ]
+      ]
+     },
+     {
+      "title": "Getting around",
+      "paragraphs": [
+       [
+        {
+         "text": "Microbuses run along the main roads all day and cost a few pounds.",
+         "cites": [
+          "c4"
+         ]
+        }
+       ]
+      ]
+     }
+    ],
+    "history": [
+     [
+      {
+       "text": "The town itself is young: it was a fishing village until tourism grew from the 1980s.",
+       "cites": [
+        "c1"
+       ]
+      },
+      {
+       "text": " Its deeper history lies inland, where Rome quarried stone in the Eastern Desert.",
+       "cites": [
+        "c10"
+       ]
+      }
+     ]
+    ],
+    "places": [
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/mosque.jpg/960px-mosque.jpg",
+       "alt": "A white mosque with twin minarets by the sea",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "v1",
+      "name": "El Mina Mosque",
+      "kind": "Mosque",
+      "area": "El Dahar",
+      "group": "city",
+      "travel": "",
+      "why": [
+       [
+        {
+         "text": "The town's landmark mosque stands on the corniche, its twin minarets seen from the sea.",
+         "cites": [
+          "c5"
+         ]
+        }
+       ]
+      ],
+      "history": [
+       [
+        {
+         "text": "It was built as Hurghada grew, beside the port the fishing village grew around.",
+         "cites": [
+          "c1",
+          "c5"
+         ]
+        }
+       ]
+      ],
+      "practical": [
+       [
+        {
+         "text": "Open to visitors outside prayer times; dress modestly.",
+         "cites": [
+          "c6"
+         ]
+        }
+       ]
+      ],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/marina.jpg/960px-marina.jpg",
+       "alt": "Sailing boats in the marina at dusk",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "v2",
+      "name": "Hurghada Marina",
+      "kind": "Marina",
+      "area": "Sakkala",
+      "group": "city",
+      "travel": "",
+      "why": [
+       [
+        {
+         "text": "The promenade around the marina is where the town comes out in the evening.",
+         "cites": [
+          "c3"
+         ]
+        }
+       ]
+      ],
+      "history": [
+       [
+        {
+         "text": "It was built as part of the town's growth into a resort.",
+         "cites": [
+          "c7"
+         ]
+        }
+       ]
+      ],
+      "practical": [],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/islands.jpg/960px-islands.jpg",
+       "alt": "Sandy islands in turquoise water",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "v3",
+      "name": "Giftun Islands",
+      "kind": "Islands",
+      "area": "Offshore, by boat",
+      "group": "city",
+      "travel": "",
+      "why": [
+       [
+        {
+         "text": "A protected group of islands with reefs and beaches, reached on a day's boat trip.",
+         "cites": [
+          "c8",
+          "c9"
+         ]
+        }
+       ]
+      ],
+      "history": [],
+      "practical": [],
+      "unconfirmed": true,
+      "checked_at": 0
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/quarry.jpg/960px-quarry.jpg",
+       "alt": "Ruined columns below desert mountains",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "v4",
+      "name": "Mons Porphyrites",
+      "kind": "Roman quarry",
+      "area": "Eastern Desert",
+      "group": "reach",
+      "travel": "About 2 hours by road",
+      "why": [
+       [
+        {
+         "text": "The ruins of a Roman quarry town in the mountains, rarely crowded.",
+         "cites": [
+          "c11"
+         ]
+        }
+       ]
+      ],
+      "history": [
+       [
+        {
+         "text": "Rome quarried the purple stone its emperors used here, and hauled it to the Nile.",
+         "cites": [
+          "c10",
+          "c11"
+         ]
+        }
+       ]
+      ],
+      "practical": [],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/lagoon.jpg/960px-lagoon.jpg",
+       "alt": "Low white houses along a lagoon",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "v5",
+      "name": "El Gouna",
+      "kind": "Resort town",
+      "area": "North of Hurghada",
+      "group": "reach",
+      "travel": "About 30 minutes by road",
+      "why": [
+       [
+        {
+         "text": "A newer town built around lagoons, good for an afternoon away from Hurghada's main strip.",
+         "cites": [
+          "c12"
+         ]
+        }
+       ]
+      ],
+      "history": [],
+      "practical": [],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     }
+    ],
+    "dishes": [
+     {
+      "name": "Koshari",
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/koshari.jpg/960px-koshari.jpg",
+       "alt": "A bowl of koshari",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "line": [
+       [
+        {
+         "text": "Rice, lentils and pasta under tomato sauce, Egypt's everyday dish.",
+         "cites": [
+          "c20"
+         ]
+        }
+       ]
+      ]
+     },
+     {
+      "name": "Sayadeya",
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/fish.jpg/960px-fish.jpg",
+       "alt": "Fish on spiced rice",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "line": [
+       [
+        {
+         "text": "The coast's fish on spiced rice.",
+         "cites": [
+          "c21"
+         ]
+        }
+       ]
+      ]
+     }
+    ],
+    "venues": [
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/fish.jpg/960px-fish.jpg",
+       "alt": "Grilled fish on rice",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "w1",
+      "name": "Bayt Sayadeen",
+      "area": "El Dahar",
+      "cuisine": "Seafood",
+      "price": "$$",
+      "why": [
+       [
+        {
+         "text": "Fish grilled to order, and sayadeya.",
+         "cites": [
+          "c13"
+         ]
+        }
+       ]
+      ],
+      "diets": [],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/koshari.jpg/960px-koshari.jpg",
+       "alt": "A bowl of koshari",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "w2",
+      "name": "Koshary El Corniche",
+      "area": "Corniche",
+      "cuisine": "Egyptian",
+      "price": "$",
+      "why": [
+       [
+        {
+         "text": "The busiest koshari counter on the seafront, and cheap.",
+         "cites": [
+          "c15"
+         ]
+        }
+       ]
+      ],
+      "diets": [],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/kofta.jpg/960px-kofta.jpg",
+       "alt": "Kofta skewers on a grill",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "w3",
+      "name": "Sakkala Grill House",
+      "area": "Sakkala",
+      "cuisine": "Grill",
+      "price": "$$",
+      "why": [
+       [
+        {
+         "text": "A family grill locals recommend for kofta.",
+         "cites": [
+          "c17"
+         ]
+        }
+       ]
+      ],
+      "diets": [],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     }
+    ],
+    "hidden": 0,
+    "areas": [
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/marina.jpg/960px-marina.jpg",
+       "alt": "Sailing boats in the marina at dusk",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "a1",
+      "name": "Sakkala",
+      "suits": "First visits, divers",
+      "why": [
+       [
+        {
+         "text": "A walk from the marina, the shops and the boats out to the islands.",
+         "cites": [
+          "c22"
+         ]
+        },
+        {
+         "text": " Holiday flats are easiest to find here.",
+         "cites": [
+          "c23"
+         ]
+        }
+       ]
+      ],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/mosque.jpg/960px-mosque.jpg",
+       "alt": "A white mosque with twin minarets by the sea",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "a2",
+      "name": "El Dahar",
+      "suits": "Budgets, local life",
+      "why": [
+       [
+        {
+         "text": "The cheapest part of town and the closest to how Hurghada lives.",
+         "cites": [
+          "c24"
+         ]
+        }
+       ]
+      ],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/resort.jpg/960px-resort.jpg",
+       "alt": "A low white hotel above a pool with palms",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "a3",
+      "name": "The resort strip",
+      "suits": "Beaches, families",
+      "why": [
+       [
+        {
+         "text": "Beach hotels with their own sand and reefs,",
+         "cites": [
+          "c25"
+         ]
+        },
+        {
+         "text": " a taxi ride from the old town.",
+         "cites": [
+          "c26"
+         ]
+        }
+       ]
+      ],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     }
+    ],
+    "stays": [
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/resort.jpg/960px-resort.jpg",
+       "alt": "A low white hotel above a pool with palms",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "h1",
+      "name": "Coral Bay Resort",
+      "kind": "Beach resort",
+      "area": "Resort strip",
+      "price": "$$$",
+      "why": [
+       [
+        {
+         "text": "A private beach that opens onto its own reef.",
+         "cites": [
+          "c27"
+         ]
+        }
+       ]
+      ],
+      "practical": [
+       [
+        {
+         "text": "Rates include breakfast and dinner.",
+         "cites": [
+          "c28"
+         ]
+        }
+       ]
+      ],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/marina.jpg/960px-marina.jpg",
+       "alt": "The marina by the hotel",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "h2",
+      "name": "Marina Lodge",
+      "kind": "Small hotel",
+      "area": "Sakkala",
+      "price": "$$",
+      "why": [
+       [
+        {
+         "text": "Small and quiet, five minutes' walk from the dive boats.",
+         "cites": [
+          "c29"
+         ]
+        }
+       ]
+      ],
+      "practical": [],
+      "unconfirmed": false,
+      "checked_at": 1795996800000
+     },
+     {
+      "image": {
+       "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/guesthouse.jpg/960px-guesthouse.jpg",
+       "alt": "A small white house with a blue door",
+       "credit": "Stand-in drawing",
+       "license": "",
+       "page": ""
+      },
+      "id": "h3",
+      "name": "Dar El Dahar",
+      "kind": "Guesthouse",
+      "area": "El Dahar",
+      "price": "$",
+      "why": [
+       [
+        {
+         "text": "A family-run guesthouse in the old town that reviewers call good value.",
+         "cites": [
+          "c30"
+         ]
+        }
+       ]
+      ],
+      "practical": [],
+      "unconfirmed": true,
+      "checked_at": 0
+     }
+    ],
+    "checked_at": 1795996800000
+   }
+  }
+ }
+}

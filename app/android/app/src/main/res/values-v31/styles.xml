@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 31+ draws the launch frame from the theme, so the splash's navy has to be set here
+         as well as in the drawable; without it the first frame is the theme default. -->
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:windowSplashScreenBackground">#FF030423</item>
+        <item name="android:background">@drawable/splash</item>
+    </style>
+</resources>

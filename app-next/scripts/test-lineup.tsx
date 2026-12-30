@@ -1,0 +1,784 @@
+import { openPlaceWriter } from "./place-writer-kit"
+/**
+ * Lineup with real bots: the layout and where it sends you, every bot's work on one page, the send
+ * button that is a bot, and a host that is away taking nothing else down with it.
+ */
+import assert from "node:assert/strict"
+import test, { afterEach, beforeEach } from "node:test"
+import { act, useEffect } from "react"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
+
+import { together, type Gathered, type Part } from "@/components/lineup-gather"
+import type { Bot } from "@/components/bots"
+import { readCodeStart } from "@/lib/code-start-choice"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { mainChat } from "@/lib/chats"
+import { fanOrder, setLayout } from "@/lib/layout-choice"
+import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
+import { LineupScreen } from "@/screens/lineup-hub"
+import { click, find, mount, settle, until } from "./component-kit"
+
+const T = Date.now()
+const profile = (id: string, name: string, host: string, at: number): Profile => ({
+  id,
+  name,
+  baseUrl: `https://${host}.invalid/p/${id}/v1`,
+  apiKey: "k",
+  model: "",
+  botId: id,
+  hermesProfile: id,
+  createdAt: at,
+  updatedAt: at,
+})
+const ADA = profile("ada", "Ada", "home", 1)
+const BEN = profile("ben", "Ben", "laptop", 2)
+const chat = (id: string, bot: string, title: string, more: object = {}) =>
+  ({
+    id,
+    profileId: bot,
+    title,
+    hermesSessionId: `s-${id}`,
+    createdAt: T - 9e5,
+    updatedAt: T - 6e4,
+    ...more,
+  }) as Conversation
+
+/** What each bot's plugin answers; a host in `away` answers nothing. */
+let away: string[] = []
+let asked: string[] = []
+/** A test's own answers, before the usual ones. */
+let answer: (bot: string, path: string, method: string) => Promise<Response> | Response | undefined
+let features: string[] = []
+const FEATURES = ["research", "research_compare", "cron_runs", "shelf", "shelf_ask", "canvas"]
+const mission = (id: string, title: string, stage: string) => ({
+  id,
+  type: "learn",
+  input: title,
+  title,
+  goal: title,
+  format: "guide",
+  audience: "Me",
+  depth: "overview",
+  outline: ["One"],
+  source_kinds: ["web"],
+  stage,
+  created_at: T - 6e4,
+  updated_at: T - 6e4,
+  formats: ["guide"],
+})
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+const job = (id: string, name: string, next: number) => ({
+  id,
+  name,
+  prompt: name,
+  schedule: { kind: "cron", expr: "0 8 * * *", display: "0 8 * * *" },
+  enabled: true,
+  state: "scheduled",
+  next_run_at: new Date(next).toISOString(),
+  deliver: "local",
+})
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(input instanceof Request ? input.url : String(input))
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET")
+  const bot = /\/p\/([^/]+)/.exec(url.pathname)?.[1] ?? ""
+  asked.push(`${method} ${bot} ${url.pathname.split("/").at(-1)}`)
+  if (away.some((host) => url.hostname.startsWith(host))) throw new TypeError("Failed to fetch")
+  const own = answer(bot, url.pathname, method)
+  if (own) return own
+  if (url.pathname.endsWith("/health")) return json({ status: "ok" })
+  if (url.pathname.endsWith("/info"))
+    return json({
+      version: "0.163.0",
+      features: [...FEATURES, ...features],
+      research: { ready: true, reason: "" },
+    })
+  if (url.pathname.endsWith("/runs/live")) return json({ sessions: {} })
+  if (url.pathname.endsWith("/api/jobs"))
+    return json({
+      jobs:
+        bot === "ada"
+          ? [job("j1", "Morning brief", T + 9e6)]
+          : [job("j2", "Flight prices", T + 6e5)],
+    })
+  if (url.pathname.endsWith("/cron/runs")) return json({ runs: {} })
+  if (url.pathname.endsWith("/research"))
+    return method === "POST"
+      ? json({ mission: mission("made", "Asked here", "brief") })
+      : json({
+          missions: [
+            bot === "ada"
+              ? mission("r1", "How passkeys work", "reading")
+              : mission("r2", "Porto in March", "brief"),
+          ],
+        })
+  return json({ error: { message: "none" } }, 404)
+}) as typeof fetch
+
+let back = () => {}
+function Address() {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    back = () => void navigate(-1)
+  }, [navigate])
+  return <output data-address={pathname} />
+}
+const app = (at: string) => (
+  <MemoryRouter initialEntries={[at]}>
+    <Address />
+    <Routes>
+      <Route path="/" element={<OpenLastBot />} />
+      <Route path="/all/*" element={<LineupScreen />} />
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+const address = () => find("[data-address]")?.getAttribute("data-address")
+const at = (path: string) => until(() => address() === path, `the address is ${path}`)
+const page = () => document.body.textContent ?? ""
+const says = (words: string) => until(() => page().includes(words), `the page says ${words}`)
+const button = (name: string | RegExp) =>
+  [...document.querySelectorAll<HTMLElement>("button")].find((b) => {
+    const label = b.getAttribute("aria-label") ?? b.textContent ?? ""
+    return typeof name === "string" ? label === name : name.test(label)
+  }) ?? null
+const type = async (value: string) => {
+  const field = document.querySelector("textarea")
+  assert.ok(field, "there is a box")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+/** Lets go of the fan on a bot's face, as its keyboard does. */
+const pick = async (name: string) => {
+  await until(() => Boolean(seat(name)), `${name} is in the fan`)
+  await click(seat(name))
+}
+const seat = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio]")].find((b) =>
+    (b.getAttribute("aria-label") ?? "").startsWith(name),
+  ) ?? null
+
+/** A microphone that hears a word, and says whether it is listening. */
+function fakeMic() {
+  const media = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+  const world = globalThis as { MediaRecorder?: unknown }
+  const real = world.MediaRecorder
+  let last: FakeRecorder | undefined
+  class FakeRecorder {
+    static isTypeSupported = () => true
+    state = "inactive"
+    mimeType = "audio/webm"
+    constructor() {
+      // oxlint-disable-next-line typescript/no-this-alias
+      last = this
+    }
+    start() {
+      this.state = "recording"
+    }
+    pause() {
+      this.state = "paused"
+    }
+    resume() {
+      this.state = "recording"
+    }
+    addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+      this.heard.push({ type, listener: listener as (event: unknown) => void })
+    }
+    private heard: { type: string; listener: (event: unknown) => void }[] = []
+    stop() {
+      this.state = "inactive"
+      const data = new Blob(["voice"], { type: "audio/webm" })
+      for (const type of ["dataavailable", "stop"])
+        for (const one of this.heard) if (one.type === type) one.listener({ data })
+    }
+  }
+  const track = { stop() {}, addEventListener() {} }
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }),
+    },
+  })
+  world.MediaRecorder = FakeRecorder
+  return {
+    state: () => last?.state,
+    restore() {
+      if (media) Object.defineProperty(navigator, "mediaDevices", media)
+      else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+      world.MediaRecorder = real
+    },
+  }
+}
+
+beforeEach(async () => {
+  away = []
+  asked = []
+  features = []
+  answer = () => undefined
+  await db.profiles.bulkPut([ADA, BEN])
+  await db.conversations.bulkPut([
+    chat("m1", "ada", "New chat", { main: true }),
+    chat("t1", "ada", "Clean the disk"),
+    chat("t2", "ben", "Weekend in Porto"),
+  ])
+  setLayout("lineup")
+})
+afterEach(async () => {
+  setLayout("spotlight")
+  await db.profiles.clear()
+  await db.conversations.clear()
+  await db.meetingRecordings.clear()
+  await db.meetingChunks.clear()
+})
+
+test("a device that never chose opens on Lineup", async () => {
+  localStorage.removeItem("gots-next:layout")
+  await mount(app("/"), async () => {
+    await at("/all/chat")
+  })
+})
+
+test("the app's name heads the menu and leads back to the bots", async () => {
+  await mount(app("/all/threads"), async () => {
+    await says("Clean the disk")
+    await click(button(/^Open the menu/))
+    await until(() => Boolean(button("Gots, go to Bots")), "the menu is headed by the name")
+    await click(button("Gots, go to Bots"))
+    await at("/all/chat")
+  })
+})
+
+test("Lineup opens on the bots, and Spotlight on the last bot", async () => {
+  await mount(app("/"), async () => {
+    await at("/all/chat")
+    await says("Ben")
+    const add = button("New bot")
+    assert.ok(add, "New bot is a button")
+    assert.equal(add.textContent, "", "a plus, with no words")
+    assert.ok(add.parentElement?.querySelector("h1"), "beside the page's title, not in the list")
+    await act(async () => setLayout("spotlight"))
+    await settle()
+    await until(() => Boolean(address()?.startsWith("/bot/")), "one bot's screen shows")
+  })
+})
+
+test("with one bot there is nothing to line up", async () => {
+  await db.profiles.delete("ben")
+  await mount(app("/all/threads"), async () => {
+    await at("/bot/ada/threads")
+  })
+})
+
+test("a bot whose Main says nothing yet stands for its newest chat", async () => {
+  // Ada's Main has words of its own; Ben's Main was never spoken in, and his conversation is his chat.
+  await db.conversations.update("m1", { lastLine: "The pull request is green" })
+  await db.conversations.update("t2", { lastLine: "Booked the plumber for Thursday" })
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>("button[aria-label^='Chat, ']")].map((one) =>
+      one.getAttribute("aria-label"),
+    )
+  await mount(app("/all/chat"), async () => {
+    await says("Booked the plumber for Thursday")
+    await until(() => rows().some((one) => one?.startsWith("Chat, Ben.")), "Ben's row is there")
+    assert.ok(rows().includes("Chat, Ada. The pull request is green."), rows().join(" | "))
+    assert.ok(rows().includes("Chat, Ben. Booked the plumber for Thursday."), rows().join(" | "))
+    assert.ok(!page().includes("No messages yet"), page())
+    // The bot's Chat opens the same chat the row stands for, so a press and the face land alike.
+    assert.equal((await mainChat("ben"))?.id, "t2", "Ben's Chat is the chat his row says")
+    assert.equal((await mainChat("ada"))?.id, "m1", "a Main with words stays the bot's Chat")
+    await click(button(/^Chat, Ben\./))
+    await at("/bot/ben/chat")
+  })
+})
+
+test("every bot's threads are one list, and Back from one returns to it", async () => {
+  await mount(app("/all/threads"), async () => {
+    await says("Clean the disk")
+    await says("Weekend in Porto")
+    await click(button(/Weekend in Porto/))
+    await at("/bot/ben/threads/t2")
+    await act(async () => back())
+    await at("/all/threads")
+  })
+})
+
+test("a place tapped in Lineup's sidebar goes on top of the page it was tapped on", async () => {
+  await mount(app("/all/threads"), async () => {
+    await says("Clean the disk")
+    const tap = (place: string) =>
+      click(find(`nav[aria-label="Places"] button[aria-label="${place}"]`))
+    await tap("Canvas")
+    await at("/all/canvas")
+    await tap("Research")
+    await at("/all/research")
+    await act(async () => back())
+    await at("/all/canvas")
+    await act(async () => back())
+    await at("/all/threads")
+  })
+})
+
+test("a bot's chat opens under its big coin, which leads to its profile", async () => {
+  await mount(app("/all/chat"), async () => {
+    await says("Ben")
+    await click(button(/Ben/))
+    await at("/bot/ben/chat")
+    await until(() => Boolean(button("Back to Bots")), "Back names the list")
+    const coin = button(/^Ben, .*Tap for its profile\.$/)
+    assert.ok(coin, "the coin offers the profile and no switch of bots")
+    assert.equal(coin.getAttribute("aria-haspopup"), null, "it opens no Roster")
+    await click(button("Back to Bots"))
+    await at("/all/chat")
+    await says("Ben")
+    await click(button(/Ben/))
+    await at("/bot/ben/chat")
+    await click(button(/^Ben, .*Tap for its profile\.$/))
+    await at("/bot/ben/profile")
+  })
+})
+
+test("a bot's own list pages send you to Lineup's", async () => {
+  await mount(app("/bot/ada/threads"), async () => {
+    await at("/all/threads")
+  })
+})
+
+test("words go to the bot let go on, whose start then has them", async () => {
+  await mount(app("/all/research"), async () => {
+    await says("How passkeys work")
+    await openPlaceWriter()
+    await until(() => Boolean(button("Send to…")), "the button asks who")
+    await type("Is the water hard here?")
+    await click(button("Send to…"))
+    await pick("Ben")
+    await until(() => asked.includes("POST ben research"), "Ben's host was asked")
+    assert.ok(!asked.includes("POST ada research"), "and no one else's")
+  })
+})
+
+test("Lineup picks the cloud provider before dictation and keeps the recording host for History", async () => {
+  // Earlier Lineup tests may have already picked Ben. These distinct bot IDs make this test start
+  // with no picked bot, so it actually exercises the first-talk fan on every run.
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    profile("voice-ada", "Ada", "home", 1),
+    profile("voice-ben", "Ben", "laptop", 2),
+  ])
+  let index = 0
+  let allowLive!: () => void
+  const liveStart = new Promise<void>((resolve) => {
+    allowLive = resolve
+  })
+  answer = (bot, path, method) => {
+    if (path.endsWith("/info"))
+      return json({
+        features: FEATURES,
+        dictation: {
+          ready: true,
+          provider: { name: bot === "voice-ben" ? "openai" : "groq" },
+          ...(bot === "voice-ben" ? { live: { provider: "openai", rate: 16000 } } : {}),
+        },
+      })
+    if (path.endsWith("/live/start"))
+      return liveStart.then(() => json({ provider: "openai" }))
+    if (path.endsWith("/live/frame")) return json({ index: index++, text: "cloud words" })
+    if (path.endsWith("/live/finish"))
+      return json({
+        text: "cloud words finished",
+        heard: "cloud words finished",
+        provider: "openai",
+        model: "gpt-live-transcribe",
+        level: "none",
+        cleaned: false,
+        ms: 250,
+      })
+    if (method === "POST" && path.endsWith("/dictations")) return json({})
+    return undefined
+  }
+  const mic = fakeMic()
+  const realAudio = globalThis.AudioContext
+  const realGetContext = window.HTMLCanvasElement.prototype.getContext
+  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  })
+  let capture: ((event: unknown) => void) | undefined
+  class FakeAudio {
+    sampleRate = 16000
+    destination = {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      return {
+        connect() {},
+        disconnect() {},
+        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
+          capture = fn
+        },
+      }
+    }
+    createAnalyser() {
+      return { fftSize: 512, getByteTimeDomainData() {} }
+    }
+    async close() {}
+    async resume() {}
+  }
+  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  try {
+    await mount(app("/all/threads"), async () => {
+      await openPlaceWriter()
+      await until(() => Boolean(button("Talk")), "the Lineup box has a mic")
+      await click(button("Talk"))
+      await pick("Ben")
+      await until(() => asked.includes("POST voice-ben start"), "Ben’s live start is pending")
+      assert.ok(find('[data-slot="local-dictation"]'), "Ben’s Dune before live acknowledgement")
+      await act(async () => allowLive())
+      await act(async () => {
+        capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
+      })
+      await says("cloud words")
+      await click(button("Stop"))
+      await until(
+        () => document.querySelector("textarea")?.value === "cloud words finished",
+        "final words in Lineup's draft",
+      )
+      await until(() => asked.includes("POST voice-ben dictations"), "the recording host's History")
+      assert.ok(asked.includes("POST voice-ben start"))
+      assert.ok(asked.includes("POST voice-ben finish"))
+      assert.ok(!asked.includes("POST voice-ada start"))
+      assert.ok(!asked.includes("POST voice-ada dictations"))
+      assert.ok(!asked.some((one) => one.endsWith(" piece")))
+    })
+  } finally {
+    globalThis.AudioContext = realAudio
+    window.HTMLCanvasElement.prototype.getContext = realGetContext
+    mic.restore()
+  }
+})
+
+test("a host that is away holds up no one else's missions", async () => {
+  away = ["laptop"]
+  await mount(app("/all/research"), async () => {
+    await says("How passkeys work")
+    await says("laptop.invalid is offline")
+  })
+})
+
+test("with every host away a place never says it is empty", async () => {
+  away = ["laptop", "home"]
+  await mount(app("/all/shelf"), async () => {
+    await says("All bots are offline")
+    assert.ok(!page().includes("Nothing"), page())
+  })
+})
+
+test("with every host away and nothing kept, Threads and Code don't call themselves empty", async () => {
+  away = ["laptop", "home"]
+  await db.conversations.clear()
+  for (const place of ["threads", "code"])
+    await mount(app(`/all/${place}`), async () => {
+      await says("All bots are offline")
+      assert.ok(!/No threads yet|Nothing is being built|No sessions/.test(page()), page())
+    })
+})
+
+test("a shelf both of a host's bots have read shows each thing once", async () => {
+  await db.profiles.put(profile("cy", "Cy", "home", 3))
+  const saved = {
+    id: "a1",
+    bot: "ada",
+    kind: "read",
+    title: "Local-first software",
+    source: "inkandswitch.com",
+    tags: [],
+    points: [],
+    state: "ready",
+    unread: true,
+    created_at: T - 3 * 864e5,
+    updated_at: T - 3 * 864e5,
+  }
+  answer = (bot, path) =>
+    path.endsWith("/shelf") ? json({ items: bot === "ben" ? [] : [saved] }) : undefined
+  setLayout("spotlight")
+  for (const bot of ["ada", "cy"])
+    await mount(app(`/bot/${bot}/shelf`), () => says("Local-first software"))
+  setLayout("lineup")
+  await mount(app("/all/shelf"), async () => {
+    await says("1 saved")
+  })
+})
+
+test("a project names the bots it has, whichever bot's host listed it", async () => {
+  // What a host offers is remembered, so a host with more to offer needs a name of its own.
+  await db.profiles.bulkPut([
+    profile("ada", "Ada", "shared", 1),
+    profile("cy", "Cy", "shared", 3),
+    profile("ben", "Ben", "other", 2),
+  ])
+  features = ["projects", "project_agents"]
+  answer = (bot, path) =>
+    path.endsWith("/projects")
+      ? json({
+          projects: bot === "ben" ? [] : [{ id: "site", name: "Site", repos: [], agents: ["cy"] }],
+        })
+      : undefined
+  await mount(app("/all/projects"), async () => {
+    await says("Site")
+    await until(() => asked.includes("GET ada projects"), "Ada's host was asked")
+    await settle()
+    await until(() => Boolean(button(/^Site: .*agents: Cy$/)), "the card names Cy alone")
+    const card = button(/^Site: .*agents: Cy$/)
+    const coins = card?.querySelector("[data-project-agent-coins]")
+    assert.equal(coins?.getAttribute("title"), "Cy")
+    assert.equal(coins?.children.length, 1, "the owner coin is Cy even on Ada's host read")
+    assert.ok(coins?.closest("[data-project-footer]"))
+  })
+})
+
+test("Code's box picks a project's repositories, kept as its bot's own start keeps them", async () => {
+  await db.profiles.put(profile("ada", "Ada", "repos", 1))
+  features = ["projects", "sessions"]
+  const site = {
+    id: "site",
+    name: "Site",
+    status: "ready",
+    folders: [
+      { path: "/w/app", git: true, repo: "o/app", branch: "main" },
+      { path: "/w/web", git: true, repo: "o/web", branch: "main" },
+    ],
+  }
+  answer = (bot, path) =>
+    path.endsWith("/projects") ? json({ projects: bot === "ben" ? [] : [site] }) : undefined
+  await mount(app("/all/code"), async () => {
+    await openPlaceWriter()
+    await until(() => Boolean(find('button[aria-label="Project: Site"]')), "the project is picked")
+    await until(() => asked.includes("GET ada projects"), "Ada's host was asked")
+    await settle()
+    await until(
+      () => Boolean(find('button[aria-label="Repositories: All repos"]')),
+      "every repository starts chosen",
+    )
+    await click(find('button[aria-label="Repositories: All repos"]'))
+    const sheet = () => find('[aria-label="Select Repositories"]')
+    await until(() => Boolean(sheet()), "the repositories open")
+    const web = [...(sheet()?.querySelectorAll("[aria-checked]") ?? [])].find(
+      (row) => row.textContent === "o/web",
+    )
+    await click(web)
+    await until(() => Boolean(find('button[aria-label="Repositories: app"]')), "the chip says app")
+    assert.deepEqual(readCodeStart("ada").repos.site, ["/w/app"], "Ada's start keeps the pick")
+    await type("Fix the login")
+    await act(async () => {
+      find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    const started = async () =>
+      (await db.conversations.toArray()).find((one) => one.projectId === "site")
+    for (let i = 0; i < 40 && !(await started()); i++) await settle()
+    assert.deepEqual(
+      (await started() as { startRepos?: string[] } | undefined)?.startRepos,
+      ["/w/app"],
+      "the session starts in the picked repository alone",
+    )
+  })
+})
+
+test("a bot let go on with other repositories shows them first, then starts in its own", async () => {
+  const shared = "https://pair.invalid/v1"
+  await db.profiles.bulkPut([
+    { ...profile("ada", "Ada", "pair", 2), baseUrl: shared },
+    { ...profile("ben", "Ben", "pair", 1), baseUrl: shared },
+  ])
+  localStorage.setItem("gots-next:code-start:ada", JSON.stringify({ repos: { site: ["/w/app"] } }))
+  localStorage.removeItem("gots-next:code-start:ben")
+  features = ["projects", "sessions"]
+  const folder = (name: string) => ({ path: `/w/${name}`, git: true, repo: `o/${name}` })
+  const site = { id: "site", name: "Site", status: "ready", folders: [folder("app"), folder("web")] }
+  answer = (_bot, path) => (path.endsWith("/projects") ? json({ projects: [site] }) : undefined)
+  const chip = (words: string) => () => Boolean(find(`button[aria-label="Repositories: ${words}"]`))
+  const fan = () =>
+    act(async () => {
+      button(/^Send to/)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      )
+    })
+  await mount(app("/all/code"), async () => {
+    await openPlaceWriter()
+    await until(() => Boolean(find('button[aria-label^="Repositories:"]')), "the chip draws")
+    await settle()
+    // Whoever an earlier test picked, start from Ada.
+    if (!chip("app")()) {
+      await fan()
+      await pick("Ada")
+    }
+    await until(chip("app"), "the chip shows Ada's repository")
+    await type("Fix the login")
+    await fan()
+    await pick("Ben")
+    await until(chip("All repos"), "the chip shows Ben's own")
+    const started = async () =>
+      (await db.conversations.toArray()).find((one) => one.projectId === "site")
+    await settle()
+    assert.equal(await started(), undefined, "the words wait")
+    assert.equal(document.querySelector("textarea")?.value, "Fix the login")
+    await act(async () => {
+      find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    for (let i = 0; i < 40 && !(await started()); i++) await settle()
+    const made = (await started()) as (Conversation & { startRepos?: string[] }) | undefined
+    assert.equal(made?.profileId, "ben")
+    assert.equal(made?.startRepos, undefined, "Ben starts in every repository, not Ada's one")
+  })
+})
+
+test("a project two bots on one host share shows once in Lineup Code's picker", async () => {
+  // Fresh bot ids, so no earlier test's pick pre-seats the send face and the fan shows both bots.
+  await db.profiles.bulkPut([
+    profile("pair-ada", "Ada", "pair", 1),
+    profile("pair-ben", "Ben", "pair", 2),
+  ])
+  features = ["projects", "sessions"]
+  const site = {
+    id: "site",
+    name: "Site",
+    status: "ready",
+    folders: [{ path: "/w/app", git: true, repo: "o/app", branch: "main" }],
+    agents: ["pair-ada", "pair-ben"],
+  }
+  answer = (_bot, path) => (path.endsWith("/projects") ? json({ projects: [site] }) : undefined)
+  const fan = () =>
+    act(async () => {
+      button(/^Send to/)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      )
+    })
+  await mount(app("/all/code"), async () => {
+    await openPlaceWriter()
+    await until(() => Boolean(find('button[aria-label="Project: Site"]')), "the project is picked")
+    await until(() => asked.includes("GET pair-ada projects"), "Ada's host was asked")
+    await settle()
+    await click(find('button[aria-label="Project: Site"]'))
+    const dialog = () => find('[role="dialog"][aria-label="Select Project"]')
+    await until(() => Boolean(dialog()), "the projects open")
+    const rows = [...(dialog()?.querySelectorAll("button") ?? [])].filter(
+      (row) => row.textContent?.trim() === "Site",
+    )
+    assert.equal(rows.length, 1, "one project, not one per bot")
+    await click(rows[0] ?? null)
+    await fan()
+    await settle()
+    assert.ok(seat("Ada"), "Ada seats the send fan")
+    assert.ok(seat("Ben"), "Ben seats the send fan")
+  })
+})
+
+test("Stop pauses a meeting until someone is picked, and its file is offered only once", async () => {
+  await db.profiles.bulkPut([profile("ada", "Ada", "talks", 1), profile("ben", "Ben", "hears", 2)])
+  features = ["meetings"]
+  let sent = 0
+  answer = (_, path, method) => {
+    if (!path.endsWith("/meetings")) return undefined
+    if (method !== "POST") return json({ meetings: [], unavailable: "" })
+    sent++
+    // The upload is still on its way for as long as the test looks.
+    return new Promise(() => undefined)
+  }
+  const mic = fakeMic()
+  try {
+    await mount(app("/all/meetings"), async () => {
+      await openPlaceWriter()
+      await until(() => Boolean(button("Start recording")), "the box can record")
+      await click(button("Start recording"))
+      await until(() => Boolean(button("Stop recording")), "it records")
+      await click(button("Stop recording"))
+      await says("Who writes it up?")
+      assert.equal(mic.state(), "paused", "nothing is heard while it asks")
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      })
+      await until(() => mic.state() === "recording", "closing it carries on")
+      await click(button("Stop recording"))
+      await until(() => Boolean(button(/^Ben/)), "the bots are listed")
+      await click(button(/^Ben/))
+      await until(() => sent === 1, "the file goes to Ben")
+      await until(() => !button("Stop recording"), "the recording is over")
+      await settle()
+      assert.equal(await db.meetingRecordings.count(), 1, "its copy is kept until it has arrived")
+      assert.ok(!page().includes("Unfinished recording"), "and isn't offered again meanwhile")
+    })
+  } finally {
+    mic.restore()
+  }
+})
+
+test("Record on Lineup's Meetings row records on its start page, which stays open while it runs", async () => {
+  await db.profiles.bulkPut([profile("ada", "Ada", "talks", 1), profile("ben", "Ben", "hears", 2)])
+  features = ["meetings"]
+  answer = (_, path, method) =>
+    path.endsWith("/meetings") && method !== "POST" ? json({ meetings: [], unavailable: "" }) : undefined
+  const mic = fakeMic()
+  try {
+    await mount(app("/all/meetings"), async () => {
+      await until(() => Boolean(find("[data-place-launcher]")), "the row rests")
+      await click(find('[data-place-launcher] button[aria-label="Start recording"]'))
+      await until(() => mic.state() === "recording", "the start page's Record is pressed")
+      await settle()
+      assert.ok(find('[role="dialog"][aria-label="Meetings composer"]'), "the start page stays")
+      assert.ok(button("Stop recording"))
+    })
+  } finally {
+    mic.restore()
+  }
+})
+
+test("what runs next leads, whichever bot runs it, and the rest follow by time", async () => {
+  await mount(app("/all/routines"), async () => {
+    await says("Morning brief")
+    await until(() => Boolean(find('[aria-label="Next up: Flight prices"]')), "Ben's runs first")
+    assert.equal(find('[aria-label="Next up: Morning brief"]'), null)
+  })
+})
+
+test("a thing two bots on one host list shows once, and the same id on another host is its own", () => {
+  const part = (key: string, when: number): Part => ({ key, at: when, node: key })
+  const board = (id: string, host: string, parts: Part[]): Gathered<Part[]> => ({
+    bot: { id, host } as Bot,
+    board: parts,
+  })
+  const boards = [
+    board("ada", "home", [part("x", 1), part("y", 3)]),
+    board("cy", "home", [part("x", 1)]),
+    board("ben", "laptop", [part("x", 2)]),
+  ]
+  assert.deepEqual(
+    together(boards, (b) => b).map((p) => p.key),
+    ["home/y", "laptop/x", "home/x"],
+  )
+  assert.deepEqual(
+    together(boards, (b) => b, "soonest").map((p) => p.key),
+    ["home/x", "laptop/x", "home/y"],
+  )
+})
+
+test("two hosts on one machine keep their things apart", () => {
+  const boards = ["8642", "8643"].map((port) => ({
+    bot: { id: port, host: "box", origin: `http://box:${port}` } as Bot,
+    board: [{ key: "x", at: 1, node: port }],
+  }))
+  assert.equal(together(boards, (b) => b).length, 2)
+})
+
+test("the fan leads with the last picked, then the last opened", () => {
+  const bots = ["a", "b", "c", "d"].map((id) => ({ id }) as Bot)
+  assert.deepEqual(
+    fanOrder(bots, ["c"], ["d", "c"]).map((b) => b.id),
+    ["c", "d", "a", "b"],
+  )
+})

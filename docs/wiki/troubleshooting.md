@@ -1,0 +1,61 @@
+# Troubleshooting
+
+Find what you see, and try the fix next to it. Most problems are one of three things: the host is off, Hermes isn't running, or the address is wrong.
+
+## Start with these three checks
+
+Run them on the host, in the terminal:
+
+```bash
+hermes gateway status
+hermes plugins list
+hermes gots status
+```
+
+1. The first should say the gateway is **running**. If not, run `hermes gateway restart`.
+2. The second should list `gots` as **enabled**. If not, run `hermes plugins enable gots`, then `hermes gateway restart`.
+3. The third shows the address you saved. Open that address in the browser of the device that has the problem. A short error, such as "not found", means the address works. A page that never loads means it doesn't.
+
+## Linking a host
+
+| What you see | What to do |
+| --- | --- |
+| `gots: command not found`, or Hermes doesn't know `gots` | The plugin isn't installed or enabled. Do [step 2 of the Quick start](quick-start.md#2-add-the-gots-plugin). |
+| "Only the default profile links to Gots" | You're in another profile. Run `hermes -p default gots link`. |
+| The app can't connect, or says "Failed to fetch" | On the web, the address has to start with `https://`. See [Reach your host](reach-your-host.md#why-it-has-to-be-https). |
+| Same, and the address is already `https://` | Your host doesn't know the website you're using. Link again with `--origin`, as shown in [Get the app](get-the-app.md). Restart the gateway after. |
+| The key is refused | Copy the whole key, with no spaces. Or run `hermes gots link` again and use the new QR code. |
+| "This host can't hold sync. Update the Gots plugin." | Run `hermes plugins update gots`, then `hermes gateway restart`. |
+| "This host is synced with another server" | You linked this host from somewhere else first. On this device, link the host that was linked first there. |
+| No QR code, only an address and a key | Your terminal can't draw one. Type the two into the app instead. |
+| The app asks you to sign in before anything else | You've opened the previous version of Gots. See [Get the app](get-the-app.md#whats-available-today). |
+
+## A bot is offline
+
+Its face turns grey. Your messages aren't lost, but nothing runs until the host is back.
+
+1. Is the computer on, awake and online? Many laptops sleep when the lid closes.
+2. Did you link and not restart? Run `hermes gateway restart`.
+3. With Tailscale, is it switched on at both ends? `tailscale status` on the host lists your devices.
+4. Did the computer restart? `hermes gateway install` makes Hermes start by itself from then on.
+
+## Messages
+
+| What you see | What to do |
+| --- | --- |
+| **Not sent** under your message | The host was out of reach. Tap **Try again** when the bot is back. |
+| "Rate limited by the provider" | The AI company is asking you to slow down, or your plan is used up. Wait, or switch [models](bot-profile.md#how-it-thinks). |
+| An error about a key or credits | The provider's key is wrong, or the account is out of credit. Fix it in the bot's profile, under **Providers**. |
+| The bot answers in the terminal but not in Gots | The gateway is still running with old settings. Run `hermes gateway restart`. |
+
+## A feature is missing or greyed out
+
+It usually needs a newer plugin. Run `hermes plugins update gots`, then `hermes gateway restart`. [Updating](updating.md) lists what needs which version.
+
+## Something else
+
+- **Notifications:** see [Nothing arrives?](notifications.md#nothing-arrives)
+- **Code:** see [If it doesn't work](code.md#if-it-doesnt-work)
+- **Dictation:** see [If nothing happens](dictation.md#if-nothing-happens)
+
+Still stuck? `hermes doctor` checks Hermes itself. Then ask on [Discord](https://discord.gg/ZfHdrEPVA), or [open an issue](https://github.com/gotsfather/hermesgots/issues). Say which device you're on, what you did, what you saw, and what the three checks at the top said. Leave out your key and your QR code.

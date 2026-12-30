@@ -1,0 +1,30 @@
+{
+  "name": "gots",
+  "version": "0.1.0",
+  "profile": "default",
+  "display_name": "Claude",
+  "runtime": "claude",
+  "features": [
+    "sync_host",
+    "profiles_list",
+    "profiles_rename",
+    "chats",
+    "read_sync",
+    "draft_text",
+    "projects",
+    "sessions",
+    "closes",
+    "cron_runs",
+    "routine_edit",
+    "external_agents",
+    "attachments",
+    "media",
+    "media_url",
+    "speak",
+    "skills",
+    "skills_view",
+    "profile_files",
+    "push",
+    "push_ntfy"
+  ]
+}

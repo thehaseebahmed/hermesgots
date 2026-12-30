@@ -1,0 +1,449 @@
+/* The wiki: reading pages, so plain paper instead of the landing's sky, on the site's own tokens. */
+.wiki {
+  display: grid;
+  gap: 1.5rem;
+  padding-block: 6.5rem 5rem;
+}
+
+.wiki-side {
+  min-width: 0;
+}
+
+/* ---- Search -------------------------------------------------------------------------------- */
+
+.wiki-search {
+  position: relative;
+}
+
+.wiki-search input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--tile);
+  color: var(--ink);
+  /* 16px or more, or iOS zooms the page when the field is tapped. */
+  font: inherit;
+}
+
+.wiki-search input::placeholder {
+  color: var(--muted);
+}
+
+.wiki-search input:focus-visible,
+.wiki a:focus-visible,
+.wiki-copy:focus-visible,
+.wiki-table:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.wiki-search ul {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 0.5rem) 0 auto;
+  max-height: min(28rem, 60vh);
+  margin: 0;
+  padding: 0.375rem;
+  overflow-y: auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--tile);
+  box-shadow: var(--shadow-lg);
+  list-style: none;
+}
+
+.wiki-search li > * {
+  display: block;
+  padding: 0.625rem 0.75rem;
+  border-radius: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wiki-search li > a:hover,
+.wiki-search li > a:focus-visible {
+  background: var(--tile-2);
+}
+
+.wiki-search li span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Menu ---------------------------------------------------------------------------------- */
+
+.wiki-menu {
+  margin-top: 0.75rem;
+}
+
+.wiki-menu summary {
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--line-2);
+  border-radius: 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wiki-menu nav {
+  padding-top: 0.75rem;
+}
+
+.wiki-menu p,
+.wiki-toc p {
+  margin: 1.25rem 0 0.25rem;
+  padding-inline: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.wiki-menu ul,
+.wiki-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wiki-menu a,
+.wiki-toc a {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.75rem;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.wiki-menu a:hover,
+.wiki-toc a:hover {
+  background: var(--tile-2);
+}
+
+.wiki-menu a[aria-current="page"] {
+  background: color-mix(in oklab, var(--green) 14%, transparent);
+  color: var(--green-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 899px) {
+  .wiki-menu a,
+  .wiki-toc a {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---- Page ---------------------------------------------------------------------------------- */
+
+.wiki-main {
+  min-width: 0;
+  max-width: 44rem;
+}
+
+.wiki-crumb,
+.wiki-edit {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.wiki-page {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+.wiki-page h1 {
+  margin-block: 0.5rem 1.25rem;
+  font-size: clamp(2rem, 5vw, 2.75rem);
+}
+
+.wiki-page h2 {
+  margin-block: 2.75rem 0.875rem;
+  font-size: 1.5rem;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.wiki-page h3 {
+  margin-block: 2rem 0.625rem;
+  font-size: 1.1875rem;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.wiki-page > * + p,
+.wiki-page li > p + p {
+  margin-top: 1rem;
+}
+
+.wiki-page h1 + p,
+.wiki-page h2 + p,
+.wiki-page h3 + p {
+  margin-top: 0;
+}
+
+.wiki-page a {
+  color: var(--green-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.wiki-page a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.wiki-page :is(ul, ol) {
+  margin-block: 1rem;
+  padding-left: 1.5rem;
+}
+
+.wiki-page li + li {
+  margin-top: 0.4375rem;
+}
+
+.wiki-page li::marker {
+  color: var(--muted);
+}
+
+.wiki-page img {
+  height: auto;
+  margin-block: 1.5rem;
+  border: 1px solid var(--line-2);
+  border-radius: 1.25rem;
+}
+
+.wiki-page blockquote {
+  margin: 1.25rem 0;
+  padding: 0.75rem 1.125rem;
+  border-radius: 1.25rem;
+  background: var(--tile-2);
+}
+
+.wiki-page :not(pre) > code {
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.4375rem;
+  background: var(--tile-2);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.wiki-page pre {
+  margin-block: 1rem;
+  padding: 1rem 1.125rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.wiki-page pre.astro-code {
+  background-color: var(--tile-2) !important;
+}
+
+.wiki-code {
+  position: relative;
+  margin-block: 1rem;
+}
+
+.wiki-code pre {
+  margin: 0;
+  /* Room for Copy, so it never covers a short command. */
+  padding-right: 5rem;
+}
+
+/* A long command wraps, so nothing hides past the edge or under Copy. */
+.wiki-page pre[data-language="bash"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wiki-copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--tile);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wiki-table {
+  margin-block: 1.25rem;
+  overflow-x: auto;
+}
+
+.wiki-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.wiki-table :is(th, td) {
+  min-width: 7.5rem;
+  padding: 0.625rem 1rem 0.625rem 0;
+  border-bottom: 1px solid var(--line-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wiki-table th {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.wiki-table img {
+  margin: 0;
+}
+
+.wiki-table td:has(img) {
+  border: 0;
+}
+
+.wiki-note {
+  margin-block: 1.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--tile-2);
+}
+
+.wiki-note[data-kind="warning"],
+.wiki-note[data-kind="important"] {
+  background: color-mix(in oklab, var(--warn) 14%, var(--paper));
+}
+
+.wiki-note[data-kind="tip"] {
+  background: color-mix(in oklab, var(--green) 12%, var(--paper));
+}
+
+.wiki-note .wiki-note-title {
+  margin-bottom: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.wiki-note > * + p {
+  margin-top: 0.75rem;
+}
+
+.wiki-note > .wiki-note-title + p {
+  margin-top: 0;
+}
+
+/* ---- Foot ---------------------------------------------------------------------------------- */
+
+.wiki-turn {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 3.5rem 1.5rem;
+}
+
+.wiki-turn a {
+  padding: 0.875rem 1.125rem;
+  border: 1px solid var(--line-2);
+  border-radius: 1.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wiki-turn a:hover {
+  background: var(--tile-2);
+}
+
+.wiki-turn span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.wiki-toc {
+  display: none;
+}
+
+@media (min-width: 600px) {
+  .wiki-turn {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .wiki-turn .is-next {
+    grid-column: 2;
+    text-align: right;
+  }
+}
+
+@media (min-width: 900px) {
+  .wiki {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 3rem;
+    align-items: start;
+  }
+
+  .wiki-side,
+  .wiki-toc {
+    position: sticky;
+    top: 5.5rem;
+  }
+
+  .wiki-side {
+    display: flex;
+    max-height: calc(100vh - 6.5rem);
+    flex-direction: column;
+  }
+
+  .wiki-menu {
+    min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .wiki-menu summary {
+    display: none;
+  }
+}
+
+@media (min-width: 1180px) {
+  .wiki {
+    width: min(100% - 4rem, 82rem);
+    grid-template-columns: 15rem minmax(0, 1fr) 13rem;
+  }
+
+  .wiki-main {
+    width: 100%;
+    margin-inline: auto;
+  }
+
+  .wiki-toc {
+    display: block;
+  }
+
+  .wiki-toc p {
+    margin-top: 0;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .wiki-page .astro-code,
+  .wiki-page .astro-code span {
+    color: var(--shiki-dark) !important;
+  }
+}

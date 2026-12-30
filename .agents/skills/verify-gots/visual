@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# The visual gate from anywhere in the repo: .agents/skills/verify-gots/visual <plan|states|capture|check|doctor>
+# It reads the diff, names the flows and states, drives `pnpm e2e`, and checks the captures arrived.
+# See .agents/skills/verify-gots/SKILL.md for the loop it belongs to.
+exec node "$(dirname "$0")/verify-visual.mjs" "$@"

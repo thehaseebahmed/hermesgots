@@ -1,0 +1,53 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+# TypeScript's incremental build state (`tsc -b`), rewritten on every typecheck.
+*.tsbuildinfo
+dist-ssr
+dist-share
+*.local
+.env
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# The canvas's generated library sources: three's IIFE and Leaflet's inlined stylesheet and marker
+# setup, which `pnpm build:canvas-libraries` writes before a test or a build. 730 KB of minified
+# three is not a diff anyone reviews, and the build check is what proves the files are right.
+app/src/lib/generated/
+app-next/src/lib/generated/
+
+# Python
+__pycache__
+.astro
+
+# Reticle (see the Dockerfile): the daemon writes session state here, and `reticle init` writes the
+# pairing token beside it. Both are local, both change on every run.
+.reticle
+reticle.local.js
+
+# A plan is scratch, never a file the repository carries: a session's plan goes to `.scratch/` in
+# its worktree, and `git add -A` must not be able to pick one up.
+.scratch/
+
+storybook-static
+
+# Core dumps: a browser test on a host without a browser can leave these behind at the root,
+# 28 MB each, and `git add -A` must not be able to pick one up — a commit once carried 29 of them.
+/core.*

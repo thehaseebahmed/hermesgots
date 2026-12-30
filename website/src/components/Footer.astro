@@ -1,0 +1,63 @@
+---
+import Discord from "./Discord.astro"
+import GitHub from "./GitHub.astro"
+import Mark from "./Mark.astro"
+
+const columns = [
+  {
+    title: "Product",
+    links: [
+      { label: "Features", href: "/#features" },
+      { label: "Bots", href: "/#bots" },
+      { label: "Models", href: "/#models" },
+      { label: "Coming soon", href: "/#coming" },
+      { label: "Pricing", href: "/#pricing" },
+      { label: "Screens", href: "/screens" },
+      { label: "Wiki", href: "/wiki" },
+    ],
+  },
+  {
+    title: "Community",
+    links: [
+      { label: "Leaderboard", href: "/community" },
+      { label: "Discord", href: "https://discord.gg/ZfHdrEPVA" },
+      { label: "GitHub", href: "https://github.com/gotsfather/hermesgots" },
+    ],
+  },
+  {
+    title: "Hermes",
+    links: [
+      { label: "Hermes Agent", href: "https://github.com/NousResearch/hermes-agent" },
+      { label: "The Gots plugin", href: "https://github.com/gotsfather/hermesgots/tree/main/plugin" },
+    ],
+  },
+]
+---
+
+<footer class="footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a href="/" aria-label="Gots home"><Mark id="footer-mark" /></a>
+      <p>Hermes Bots that got your back.</p>
+      <div class="footer-social">
+        <a href="https://github.com/gotsfather/hermesgots" rel="noreferrer" aria-label="GitHub"><GitHub /></a>
+        <a href="https://discord.gg/ZfHdrEPVA" rel="noreferrer" aria-label="Discord"><Discord /></a>
+      </div>
+    </div>
+    {
+      columns.map((c) => (
+        <nav class="footer-col" aria-label={c.title}>
+          <h2>{c.title}</h2>
+          {c.links.map((l) => (
+            <a href={l.href} rel={l.href.startsWith("http") ? "noreferrer" : undefined}>
+              {l.label}
+            </a>
+          ))}
+        </nav>
+      ))
+    }
+    <p class="footer-legal">
+      Gots is an independent companion for <a href="https://github.com/NousResearch/hermes-agent" rel="noreferrer">Hermes Agent</a>, not affiliated with Nous Research. MIT licensed.
+    </p>
+  </div>
+</footer>

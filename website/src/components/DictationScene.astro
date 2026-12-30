@@ -1,0 +1,129 @@
+---
+// Dictation at work outside Gots, drawn rather than photographed: a picture of another company's
+// app has no place here. The Notes and message apps are made up; the overlay and the Bubble copy
+// the app's own (app-next/src/components/hold-overlay-view.tsx and the Android BubbleView.kt).
+// `gallery.ts` plays a take in it by moving `data-phase`; without the script it rests on the words.
+interface Props {
+  device: "mac" | "phone"
+}
+
+const { device } = Astro.props
+
+/** The bot's coin on its 48 box, as BubbleCoin.kt draws one: a circle with lobes. */
+const coin = Array.from({ length: 120 }, (_, i) => {
+  const t = (i / 120) * Math.PI * 2
+  const r = 17 * (1 + 0.075 * Math.sin(9 * t + 0.6))
+  return `${(24 + r * Math.sin(t)).toFixed(2)},${(24 - r * Math.cos(t)).toFixed(2)}`
+}).join(" ")
+
+const keys = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+---
+
+{
+  device === "mac" ? (
+    <div class="dict mac" data-scene="mac" data-phase="idle">
+      <div class="mac-bar" aria-hidden="true">
+        <b>Notes</b>
+        <span>File</span>
+        <span>Edit</span>
+        <span>View</span>
+        <span>Window</span>
+        <span class="mac-clock">Mon 9:41</span>
+      </div>
+      <div class="mac-win mac-gots">
+        <i class="mac-lights" />
+        <slot />
+      </div>
+      <div class="mac-win mac-notes">
+        <i class="mac-lights" />
+        <div class="mac-page">
+          <b>Monday</b>
+          <p>Send the budget to Maya</p>
+          <p>Book a table for Friday</p>
+          <p class="dict-typed">
+            <span data-typed />
+            <i class="dict-caret" />
+          </p>
+        </div>
+      </div>
+      <div class="hold" data-overlay>
+        <p class="hold-words" data-heard />
+        <span class="hold-clock" data-clock>
+          0:00
+        </span>
+        <canvas data-dune />
+        <span class="hold-app">N</span>
+      </div>
+    </div>
+  ) : (
+    <div class="dict droid" data-scene="phone" data-phase="idle">
+      <div class="droid-status" aria-hidden="true">
+        <span>9:41</span>
+        <i />
+      </div>
+      <div class="droid-head">
+        <span class="droid-face">M</span>
+        <b>Maya</b>
+      </div>
+      <div class="droid-chat">
+        <p>We’re starting at six on Saturday.</p>
+        <p>Can you pick up the cake?</p>
+      </div>
+      <div class="droid-field">
+        <p class="dict-typed">
+          <span data-typed />
+          <i class="dict-caret" />
+        </p>
+        <span class="droid-send">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 19V5m-7 7 7-7 7 7" />
+          </svg>
+        </span>
+      </div>
+      <div class="droid-keys" aria-hidden="true">
+        {keys.map((row) => (
+          <div>
+            {[...row].map((key) => (
+              <kbd>{key}</kbd>
+            ))}
+          </div>
+        ))}
+        <div>
+          <kbd class="wide">123</kbd>
+          <kbd class="space" />
+          <kbd class="wide">enter</kbd>
+        </div>
+      </div>
+      <button class="bub" type="button" data-play aria-label="Tap the Bubble to dictate">
+        <span class="bub-coin">
+          <svg viewBox="0 0 48 48">
+            <polygon points={coin} />
+            <g class="bub-eyes">
+              <rect x="17" y="18.8" width="3.6" height="7.2" rx="1.8" />
+              <rect x="27.4" y="18.8" width="3.6" height="7.2" rx="1.8" />
+            </g>
+          </svg>
+        </span>
+        <span class="bub-pill">
+          <i class="bub-x">
+            <svg viewBox="0 0 24 24">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </i>
+          <span class="bub-meter">
+            {Array.from({ length: 12 }, () => (
+              <i />
+            ))}
+          </span>
+          <span data-clock>0:00</span>
+          <i class="bub-ok">
+            <svg viewBox="0 0 24 24">
+              <path d="m5 12.5 4.5 4.5L19 7.5" />
+            </svg>
+          </i>
+        </span>
+        <span class="bub-wait" />
+      </button>
+    </div>
+  )
+}

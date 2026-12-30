@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "hold",
+  "description": "The hold-to-dictate overlay: the events that start and stop a take, and the commands that hear and deliver it. It opens no links.",
+  "windows": ["hold"],
+  "permissions": ["core:default"]
+}

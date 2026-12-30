@@ -1,0 +1,101 @@
+name: Storybook
+
+# Storybook holds the new app's parts (app-next). It is a slot of the app's own Netlify site, not a site of its own (docs/adr/0154-storybook-is-a-slot-of-the-app-site.md): a branch
+# deploy aliased `storybook`, served at storybook--<site>.netlify.app beside `candidate`. A pull
+# request builds it, so a story that stops compiling fails the PR, and one from this repository
+# deploys a preview at storybook-pr-<number>--<site>.netlify.app; a merge to main deploys it. It is
+# always an alias deploy: `--prod` is deliberately never passed, because on this site that would
+# publish Storybook over the app. Branch deploys cost no credits (ADR 0003).
+on:
+  pull_request:
+    paths:
+      - "app-next/src/**"
+      - "app-next/.storybook/**"
+      - "app-next/package.json"
+      - "app-next/pnpm-lock.yaml"
+      - "DESIGN.md"
+      - ".github/workflows/storybook.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app-next/src/**"
+      - "app-next/.storybook/**"
+      - "app-next/package.json"
+      - "app-next/pnpm-lock.yaml"
+      - "DESIGN.md"
+      - ".github/workflows/storybook.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: storybook-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  storybook:
+    name: Build and deploy Storybook
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app-next/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: app-next
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        working-directory: app-next
+        run: pnpm build-storybook
+
+      - name: Deploy to the storybook alias
+        # The root netlify.toml still applies to a deploy, and its catch-all redirect to /index.html
+        # is harmless here: Storybook has an index.html of its own and every file it serves is real.
+        # --no-build: without it the CLI runs netlify.toml's `pnpm build` over a dist before
+        # uploading the folder built above — a build that writes a folder this deploy never sends.
+        # A pull request from this repository deploys a preview under an alias of its own,
+        # `storybook-pr-<number>`, so a change to the stories can be looked at before it merges
+        # without replacing `storybook`. A fork's pull request has no secrets, so it only builds.
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=app-next/storybook-static \
+            --no-build \
+            --alias "$ALIAS" \
+            --message "$ALIAS ${{ github.sha }} $(git log -1 --format='%s')"
+        env:
+          ALIAS: ${{ github.event_name == 'pull_request' && format('storybook-pr-{0}', github.event.pull_request.number) || 'storybook' }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+      - name: Where it is
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          site=$(npx --yes netlify-cli@27.12.0 api getSite --data "{\"site_id\":\"$NETLIFY_SITE_ID\"}" 2>/dev/null || true)
+          name=$(printf '%s' "$site" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("name",""))' 2>/dev/null || true)
+          {
+            echo "### Storybook deployed"
+            echo
+            if [ -n "$name" ]; then
+              echo "https://${ALIAS}--${name}.netlify.app"
+            else
+              echo "The site name could not be read from the Netlify API; the URL is ${ALIAS}--SITE.netlify.app."
+            fi
+            echo
+            echo "An unpublished branch deploy aliased ${ALIAS}; the app's own deploys are untouched."
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          ALIAS: ${{ github.event_name == 'pull_request' && format('storybook-pr-{0}', github.event.pull_request.number) || 'storybook' }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}

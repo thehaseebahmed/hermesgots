@@ -1,0 +1,21 @@
+{
+  "object": "gots.profiles",
+  "profiles": [
+    {
+      "name": "default",
+      "display_name": "Claude",
+      "runtime": "claude",
+      "base_url": "https://box.example/v1",
+      "api_key": "<64-hex>",
+      "previous_names": []
+    },
+    {
+      "name": "codex",
+      "display_name": "Codex",
+      "runtime": "codex",
+      "base_url": "https://box.example/p/codex/v1",
+      "api_key": "<64-hex>",
+      "previous_names": []
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the phone reads about Gots as a recognizer. The settings screen is the one the Voice
+     input row already opens, so the system's own summary of the service points at the same place. -->
+<recognition-service xmlns:android="http://schemas.android.com/apk/res/android" />

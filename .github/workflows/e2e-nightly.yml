@@ -1,0 +1,78 @@
+name: E2E nightly
+
+# The whole browser registry (`pnpm e2e all`) against the mock, on main, once a night. A change runs
+# the flows it touches before it lands; this is what catches the ones it didn't think it touched
+# (ADR 0029). A night whose main is the commit the last green sweep already passed is skipped.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sweep:
+    name: Sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # Before the skip, because skipping is decided by a script in the checkout: a few seconds of
+      # clone against the minutes the skip is there to save.
+      - uses: actions/checkout@v4
+
+      - name: Skip an unchanged main
+        id: moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/last-green.sh" e2e-nightly.yml >> "$GITHUB_OUTPUT"
+
+      - if: steps.moved.outputs.run == 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - if: steps.moved.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Install
+        if: steps.moved.outputs.run == 'true'
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      # The same Playwright the development image carries (`Dockerfile`), found by the CLI in the
+      # global root. One version across the image and this job, so a flow that passes here passes
+      # against the browser build the image holds.
+      - name: Install Playwright and Chromium
+        if: steps.moved.outputs.run == 'true'
+        run: |
+          npm install -g playwright@1.65.1
+          npx -y playwright@1.65.1 install --with-deps chromium
+
+      # Screenshots and server logs land under the runner's temp, where the upload finds them.
+      # Four lanes: each takes its own mocks and they share the app, so the sweep is the same work
+      # in about a quarter of the wall time the serial run took (about 40 minutes).
+      - name: Run every flow
+        if: steps.moved.outputs.run == 'true'
+        working-directory: app
+        run: TMPDIR="$RUNNER_TEMP" pnpm e2e all --jobs 4
+
+      - name: Upload screenshots and server logs
+        if: failure() && steps.moved.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/gots-e2e
+            ${{ runner.temp }}/gots-e2e-logs
+          retention-days: 14
+          if-no-files-found: ignore

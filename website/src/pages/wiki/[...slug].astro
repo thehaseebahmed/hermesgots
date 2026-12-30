@@ -1,0 +1,55 @@
+---
+import "../../styles/wiki.css"
+import WikiMenu from "../../components/WikiMenu.astro"
+import Base from "../../layouts/Base.astro"
+import { editUrl, readWiki } from "../../lib/wiki"
+
+export async function getStaticPaths() {
+  const { pages } = await readWiki()
+  return [...pages.keys()].map((slug) => ({ params: { slug: slug === "index" ? undefined : slug }, props: { slug } }))
+}
+
+const { slug } = Astro.props
+const { pages, groups } = await readWiki()
+const page = pages.get(slug)!
+const order = groups.flatMap((group) => group.pages)
+const at = order.findIndex((one) => one.slug === slug)
+const previous = at > 0 ? order[at - 1] : undefined
+const next = order[at + 1]
+const group = groups.find((one) => one.pages.includes(page))
+const sections = page.headings.filter((h) => h.depth === 2)
+---
+
+<Base title={slug === "index" ? "Gots wiki" : `${page.title} · Gots wiki`} description={page.description}>
+  <div class="wiki wrap">
+    <aside class="wiki-side">
+      <WikiMenu groups={groups} current={slug} />
+    </aside>
+    <main class="wiki-main">
+      {group && <p class="wiki-crumb"><a href="/wiki">Wiki</a> › {group.title}</p>}
+      <article class="wiki-page" set:html={page.html} />
+      <nav class="wiki-turn" aria-label="Previous and next page">
+        {previous && <a href={previous.href} rel="prev"><span>Previous</span>{previous.title}</a>}
+        {next && <a class="is-next" href={next.href} rel="next"><span>Next</span>{next.title}</a>}
+      </nav>
+      <p class="wiki-edit">Something wrong or unclear? <a href={editUrl(slug)} rel="noreferrer">Edit this page on GitHub</a></p>
+    </main>
+    {
+      slug !== "index" && sections.length > 1 && (
+        <nav class="wiki-toc" aria-label="On this page">
+          <p>On this page</p>
+          <ul>
+            {sections.map((h) => (
+              <li>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
+  </div>
+  <script>
+    import "../../scripts/wiki.ts"
+  </script>
+</Base>

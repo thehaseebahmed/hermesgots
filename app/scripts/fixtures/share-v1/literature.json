@@ -1,0 +1,438 @@
+{
+ "v": 1,
+ "type": "literature",
+ "sharedAt": 1796212800000,
+ "mission": {
+  "type": "literature",
+  "title": "Sleep loss and working memory",
+  "goal": "What does research say about sleep deprivation and working memory?",
+  "format": "review",
+  "audience": "",
+  "depth": "overview",
+  "outline": [
+   "sleep deprivation working memory",
+   "sleep restriction cognitive performance",
+   "nap recovery memory"
+  ],
+  "source_kinds": [
+   "papers"
+  ],
+  "formats": [
+   "review"
+  ],
+  "found": 4,
+  "claims": 12,
+  "review": {
+   "field": "Cognitive psychology",
+   "from_year": 2018,
+   "to_year": null,
+   "criteria": [
+    "Human participants",
+    "Measures working memory or recall",
+    "Reports original data or reviews studies that do"
+   ],
+   "queries": [
+    "sleep deprivation working memory",
+    "sleep restriction cognitive performance",
+    "nap recovery memory"
+   ],
+   "cap": 25,
+   "preprints": true
+  },
+  "funnel": {
+   "index": "OpenAlex",
+   "keyed": false,
+   "found": 7,
+   "duplicates": 2,
+   "screened": 6,
+   "included": 4,
+   "unsure": 1,
+   "excluded": {
+    "Human participants": 1,
+    "Off topic": 1
+   },
+   "unscreened": 1,
+   "searched_at": 1796252089704
+  },
+  "ledger": {
+   "sources": [
+    {
+     "id": "s1",
+     "title": "Sleep loss and working memory: a randomised trial",
+     "url": "https://doi.org/10.1000/sleep.2021.014",
+     "kind": "papers",
+     "doi": "10.1000/sleep.2021.014",
+     "year": 2021,
+     "venue": "Sleep",
+     "authors": [
+      "Ada Okafor",
+      "Lin Wei",
+      "Marta Ruiz"
+     ],
+     "preprint": false,
+     "screening": "include",
+     "screen_reason": "A trial of sleep loss and working memory in adults.",
+     "screen_fails": "",
+     "evidence_level": "full",
+     "dropped": 1
+    },
+    {
+     "id": "s2",
+     "title": "A short nap restores recall after a night awake",
+     "url": "https://doi.org/10.1000/psyarxiv.nap23",
+     "kind": "papers",
+     "doi": "10.1000/psyarxiv.nap23",
+     "year": 2023,
+     "venue": "PsyArXiv",
+     "authors": [
+      "Jonas Berg",
+      "Priya Nair"
+     ],
+     "preprint": true,
+     "screening": "include",
+     "screen_reason": "Measures recall after sleep loss in adults.",
+     "screen_fails": "",
+     "evidence_level": "abstract",
+     "dropped": 0
+    },
+    {
+     "id": "s3",
+     "title": "Sleep deprivation and spatial memory in mice",
+     "url": "https://doi.org/10.1000/nl.2020.77",
+     "kind": "papers",
+     "doi": "10.1000/nl.2020.77",
+     "year": 2020,
+     "venue": "Neuroscience Letters",
+     "authors": [
+      "Ken Ito"
+     ],
+     "preprint": false,
+     "screening": "exclude",
+     "screen_reason": "An animal study.",
+     "screen_fails": "Human participants",
+     "evidence_level": null,
+     "dropped": 0
+    },
+    {
+     "id": "s4",
+     "title": "Chronic sleep restriction and working memory in shift workers",
+     "url": "https://doi.org/10.1000/om.2019.203",
+     "kind": "papers",
+     "doi": "10.1000/om.2019.203",
+     "year": 2019,
+     "venue": "Occupational Medicine",
+     "authors": [
+      "Sofia Lindqvist",
+      "Omar Haddad"
+     ],
+     "preprint": false,
+     "screening": "unsure",
+     "screen_reason": "The abstract doesn't say how memory was measured.",
+     "screen_fails": "",
+     "evidence_level": "abstract",
+     "dropped": 1
+    },
+    {
+     "id": "s5",
+     "title": "The coffee market after 2020",
+     "url": "https://doi.org/10.1000/jcm.2022.9",
+     "kind": "papers",
+     "doi": "10.1000/jcm.2022.9",
+     "year": 2022,
+     "venue": "Journal of Commodity Markets",
+     "authors": [
+      "Rui Costa"
+     ],
+     "preprint": false,
+     "screening": "exclude",
+     "screen_reason": "About commodity prices.",
+     "screen_fails": "Off topic",
+     "evidence_level": null,
+     "dropped": 0
+    },
+    {
+     "id": "s6",
+     "title": "Total sleep deprivation and executive function: a review of 31 studies",
+     "url": "https://doi.org/10.1000/smr.2022.101",
+     "kind": "papers",
+     "doi": "10.1000/smr.2022.101",
+     "year": 2022,
+     "venue": "Sleep Medicine Reviews",
+     "authors": [
+      "Hannah Weiss",
+      "Tomás Vega",
+      "Ife Adeyemi",
+      "Carl Brandt",
+      "Mei Tanaka",
+      "Lucas Moreau",
+      "Anika Shah"
+     ],
+     "preprint": false,
+     "screening": "include",
+     "screen_reason": "Reviews studies of sleep deprivation and executive function.",
+     "screen_fails": "",
+     "evidence_level": "full",
+     "dropped": 0
+    },
+    {
+     "id": "s7",
+     "title": "Sleep and cognition across adolescence",
+     "url": "https://doi.org/10.1000/ds.2024.55",
+     "kind": "papers",
+     "doi": "10.1000/ds.2024.55",
+     "year": 2024,
+     "venue": "Developmental Science",
+     "authors": [
+      "Noor Rahman"
+     ],
+     "preprint": false,
+     "screening": "unscreened",
+     "screen_reason": "",
+     "screen_fails": "",
+     "evidence_level": null,
+     "dropped": 0
+    }
+   ],
+   "claims": [
+    {
+     "confidence": "supported",
+     "id": "c1",
+     "source": "s1",
+     "field": "question",
+     "text": "Does one night without sleep impair working memory in healthy adults?",
+     "snippet": "We tested whether one night of total sleep deprivation impairs working memory in healthy adults."
+    },
+    {
+     "confidence": "supported",
+     "id": "c2",
+     "source": "s1",
+     "field": "design",
+     "text": "trial",
+     "snippet": "Participants were randomly assigned to a night of sleep or a night of wakefulness."
+    },
+    {
+     "confidence": "supported",
+     "id": "c3",
+     "source": "s1",
+     "field": "sample",
+     "text": "Sixty healthy adults aged 18 to 35.",
+     "snippet": "Sixty healthy adults (aged 18 to 35) completed the protocol."
+    },
+    {
+     "confidence": "supported",
+     "id": "c4",
+     "source": "s1",
+     "field": "finding",
+     "text": "Accuracy on a working memory task fell by 12% after a night awake.",
+     "snippet": "Accuracy on the n-back task fell by 12% after sleep deprivation relative to rested controls.",
+     "theme": "t1"
+    },
+    {
+     "confidence": "supported",
+     "id": "c5",
+     "source": "s1",
+     "field": "limitation",
+     "text": "A small sample drawn from one university.",
+     "snippet": "The sample was small and drawn from a single university."
+    },
+    {
+     "confidence": "supported",
+     "id": "c6",
+     "source": "s2",
+     "field": "design",
+     "text": "trial",
+     "snippet": "In a randomised crossover design, participants either napped for 30 minutes or stayed awake."
+    },
+    {
+     "confidence": "supported",
+     "id": "c7",
+     "source": "s2",
+     "field": "finding",
+     "text": "A 30-minute nap restored recall to its rested level.",
+     "snippet": "A 30-minute nap restored recall to baseline in 40 students.",
+     "theme": "t2"
+    },
+    {
+     "confidence": "supported",
+     "id": "c8",
+     "source": "s4",
+     "field": "sample",
+     "text": "A cohort of 212 night-shift nurses.",
+     "snippet": "We followed a cohort of 212 night-shift nurses for twelve months."
+    },
+    {
+     "confidence": "supported",
+     "id": "c9",
+     "source": "s4",
+     "field": "finding",
+     "text": "Chronic short sleep did not change working memory accuracy.",
+     "snippet": "Working memory accuracy did not differ between nurses sleeping under five hours and those sleeping longer.",
+     "theme": "t1"
+    },
+    {
+     "confidence": "supported",
+     "id": "c10",
+     "source": "s6",
+     "field": "design",
+     "text": "review",
+     "snippet": "We reviewed 31 studies of total sleep deprivation and executive function."
+    },
+    {
+     "confidence": "supported",
+     "id": "c11",
+     "source": "s6",
+     "field": "finding",
+     "text": "Across studies, attention suffered more than working memory.",
+     "snippet": "Deficits were largest for sustained attention and smaller and less consistent for working memory.",
+     "theme": "t1"
+    },
+    {
+     "confidence": "supported",
+     "id": "c12",
+     "source": "s6",
+     "field": "limitation",
+     "text": "Most of the studies were small and short.",
+     "snippet": "Most included studies had fewer than 40 participants and a single night of deprivation."
+    }
+   ]
+  },
+  "outputs": {
+   "review": {
+    "themes": [
+     {
+      "id": "t1",
+      "title": "What a night without sleep does to working memory",
+      "claims": [
+       "c4",
+       "c9",
+       "c11"
+      ],
+      "papers": 3,
+      "full": 2,
+      "paragraphs": [
+       [
+        {
+         "text": "One night awake lowered accuracy on a working memory task.",
+         "cites": [
+          "c4"
+         ]
+        },
+        {
+         "text": " Chronic short sleep, in a cohort of nurses, did not.",
+         "cites": [
+          "c9"
+         ]
+        },
+        {
+         "text": " Across many studies the effect on working memory was smaller and less consistent than on attention.",
+         "cites": [
+          "c11"
+         ]
+        }
+       ]
+      ]
+     },
+     {
+      "id": "t2",
+      "title": "Recovery",
+      "claims": [
+       "c7"
+      ],
+      "papers": 1,
+      "full": 0,
+      "paragraphs": [
+       [
+        {
+         "text": "A short nap brought recall back to its rested level in one preprint.",
+         "cites": [
+          "c7"
+         ]
+        },
+        {
+         "text": " How long that lasts is not known.",
+         "flagged": true
+        }
+       ]
+      ]
+     }
+    ],
+    "disagreements": [
+     {
+      "a": "c4",
+      "b": "c9",
+      "theme": "t1",
+      "about": "Whether losing sleep lowers working memory accuracy."
+     }
+    ],
+    "gaps": [
+     [
+      {
+       "text": "The studies were small and mostly looked at a single night.",
+       "cites": [
+        "c5",
+        "c12"
+       ]
+      }
+     ]
+    ],
+    "method": {
+     "field": "Cognitive psychology",
+     "from_year": 2018,
+     "to_year": null,
+     "criteria": [
+      "Human participants",
+      "Measures working memory or recall",
+      "Reports original data or reviews studies that do"
+     ],
+     "queries": [
+      "sleep deprivation working memory",
+      "sleep restriction cognitive performance",
+      "nap recovery memory"
+     ],
+     "cap": 25,
+     "preprints": true,
+     "index": "OpenAlex"
+    },
+    "funnel": {
+     "index": "OpenAlex",
+     "keyed": false,
+     "found": 7,
+     "duplicates": 2,
+     "screened": 6,
+     "included": 4,
+     "unsure": 1,
+     "excluded": {
+      "Human participants": 1,
+      "Off topic": 1
+     },
+     "unscreened": 1,
+     "searched_at": 1796252089704
+    },
+    "read": {
+     "full": 2,
+     "abstract": 2,
+     "metadata": 0
+    },
+    "dropped": 2,
+    "references": [
+     {
+      "source": "s1",
+      "text": "Ada Okafor, Lin Wei, Marta Ruiz (2021). Sleep loss and working memory: a randomised trial. Sleep. https://doi.org/10.1000/sleep.2021.014"
+     },
+     {
+      "source": "s2",
+      "text": "Jonas Berg, Priya Nair (2023). A short nap restores recall after a night awake. PsyArXiv. Preprint. https://doi.org/10.1000/psyarxiv.nap23"
+     },
+     {
+      "source": "s4",
+      "text": "Sofia Lindqvist, Omar Haddad (2019). Chronic sleep restriction and working memory in shift workers. Occupational Medicine. https://doi.org/10.1000/om.2019.203"
+     },
+     {
+      "source": "s6",
+      "text": "Hannah Weiss, Tomás Vega, Ife Adeyemi, Carl Brandt, Mei Tanaka, Lucas Moreau, et al. (2022). Total sleep deprivation and executive function: a review of 31 studies. Sleep Medicine Reviews. https://doi.org/10.1000/smr.2022.101"
+     }
+    ]
+   }
+  }
+ }
+}

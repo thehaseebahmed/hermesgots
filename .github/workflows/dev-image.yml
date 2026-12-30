@@ -1,0 +1,208 @@
+name: Dev image
+
+# The development container is built from `Dockerfile` and published to the GitHub Container
+# Registry. A pull request builds it; only a push to `main` publishes it, the same line `android.yml`
+# draws between a build check and a distribution. Nothing is published until the checks have run
+# against the image they gate — and a pull request runs them when the image's own recipe moved, while
+# a lockfile change (which rebuilds the image without changing what runs inside it) only builds.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/dev-image.yml"
+      # The probe the publish step runs: a change to it changes what publishing proves.
+      - ".github/scripts/ghcr-public.sh"
+      # The image's second-heaviest layer is the pnpm store, warmed from these six: a dependency
+      # bump changes what the image carries, so it has to rebuild. Whether that is worth verifying is
+      # the recipe's business rather than the lockfile's — see the verify step's condition.
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app-next/package.json"
+      - "app-next/pnpm-lock.yaml"
+      - "website/package.json"
+      - "website/pnpm-lock.yaml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/dev-image.yml"
+      - ".github/scripts/ghcr-public.sh"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app-next/package.json"
+      - "app-next/pnpm-lock.yaml"
+      - "website/package.json"
+      - "website/pnpm-lock.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: dev-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/gots-dev
+
+jobs:
+  # Whether the image's own recipe moved. A merge and a hand dispatch always verify — a dispatch is a
+  # publishing event on `main` and has to earn `latest`; a pull request verifies when the answer is
+  # yes, and when the diff can't be worked out at all (the rule the shared script applies).
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history, so the base commit is there to diff against.
+          fetch-depth: 0
+
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
+          image=false
+          while IFS= read -r area; do
+            if [ "$area" = image ]; then image=true; fi
+          done <<< "$areas"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "image=$image"
+
+  image:
+    name: Build, verify and publish
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to the GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Name the image under test
+        id: subject
+        # The `sha-` tag metadata names, spelled out, so the checks below run against a name rather
+        # than whichever tag the tags output happens to list first.
+        run: echo "tag=${IMAGE}:sha-$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          # Built and loaded into the daemon, never pushed from here: publishing is the last step,
+          # after the checks have run against this image.
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            BUILD_REVISION=${{ github.sha }}
+          cache-from: type=gha
+          # A warm cache is worth having; failing the build for one is not. The export talks to
+          # GitHub's cache API, whose rate limiting shows up as a 10-minute timeout after the
+          # image itself has already been built.
+          cache-to: type=gha,mode=max,ignore-error=true,timeout=30m
+
+      # `bash -lc` runs Debian's /etc/profile, which replaces PATH with a fixed list: a tool that
+      # only resolves through an ENV PATH entry — a venv's python3, anything under /opt — is one the
+      # login shell never sees, and the sandbox runs a login shell. The import is the other half of
+      # the same trap: the interpreter that resolves has to be the one carrying cryptography.
+      #
+      # Outside `.github/scripts/checks.sh` on purpose: `tests.yml` runs that script on a runner that
+      # carries neither `gh` nor `reticle`, so a PATH gate there would fail for the wrong machine.
+      - name: Verify the image's tools
+        if: github.event_name != 'pull_request' || needs.changes.outputs.image == 'true'
+        run: |
+          docker run --rm "${{ steps.subject.outputs.tag }}" bash -lc '
+            set -e
+            for tool in gh pnpm python3 playwright reticle pio; do
+              command -v "$tool" > /dev/null || { echo "missing from PATH: $tool"; exit 1; }
+            done
+            gh --version | head -1
+            pnpm --version
+            python3 -c "import cryptography"
+            pio --version
+          '
+
+      # The app's gates, the plugin's tests and the website's build, run inside the image against the
+      # checkout: an image that cannot run them is not worth publishing. `.github/scripts/checks.sh`
+      # owns that set and `tests.yml` runs the same script, so a gate added for the runner reaches
+      # the image's verification too. The checkout is mounted with the runner's owner, not the
+      # container's, so git is told to trust it. The share page builds only with its addresses, and
+      # this build is published nowhere, so it is given addresses that name no real site.
+      - name: Verify the image
+        if: github.event_name != 'pull_request' || needs.changes.outputs.image == 'true'
+        run: |
+          docker run --rm -v "$PWD:/workspace" -w /workspace -e ASTRO_TELEMETRY_DISABLED=1 \
+            -e VITE_SHARE_URL=https://share.example -e SHARE_API_ORIGIN=https://app.example \
+            "${{ steps.subject.outputs.tag }}" \
+            bash -c 'git config --global --add safe.directory /workspace && bash .github/scripts/checks.sh all'
+
+      - name: Publish the image
+        id: publish
+        if: github.event_name != 'pull_request'
+        # The tags the build loaded: its layers are in the daemon, so this pushes rather than
+        # rebuilds, and it happens only now that the checks have passed.
+        run: |
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then docker push "$tag"; fi
+          done <<< "${{ steps.meta.outputs.tags }}"
+          digest=$(docker inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}' \
+            "${{ steps.subject.outputs.tag }}")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # Publishing is not the same as being obtainable. A private package answers only the
+      # credentials that own it, and the sandbox that runs Gots carries none: it keeps the copy it
+      # already has, however old, which is how a container without `gh` outlives the release that
+      # added it. So the run that publishes asks for an anonymous token and the tag's manifest, and
+      # goes red with the settings page when the registry refuses either.
+      - name: Prove the image is pullable without a login
+        if: github.event_name != 'pull_request'
+        run: |
+          tags="${{ steps.meta.outputs.tags }}"
+          [ -n "$tags" ] || { echo "no tags to verify"; exit 1; }
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then bash .github/scripts/ghcr-public.sh "$tag"; fi
+          done <<< "$tags"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Dev image"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Image | \`${{ env.IMAGE }}\` |"
+            echo "| Tags | $(echo "${{ steps.meta.outputs.tags }}" | tr '\n' ' ') |"
+            echo "| Verified | ${{ github.event_name != 'pull_request' || needs.changes.outputs.image == 'true' }} |"
+            echo "| Published | ${{ github.event_name != 'pull_request' }} |"
+            echo "| Digest | \`${{ steps.publish.outputs.digest || steps.build.outputs.digest }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

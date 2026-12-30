@@ -1,0 +1,52 @@
+name: CLI
+
+on:
+  pull_request:
+    paths:
+      - "package.json"
+      - "cli/**"
+      - "app-next/src/lib/**"
+      - "app-next/src/chat-next/**"
+      - ".github/workflows/cli.yml"
+  push:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "cli/**"
+      - "app-next/src/lib/**"
+      - "app-next/src/chat-next/**"
+      - ".github/workflows/cli.yml"
+
+concurrency:
+  group: cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cli:
+    name: CLI gates
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: cli/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Format check
+        run: pnpm format:check

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas_widget_surface">#FFFFFF</color>
+    <color name="canvas_widget_title">#18181B</color>
+    <color name="canvas_widget_status">#71717A</color>
+</resources>
