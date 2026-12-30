@@ -186,11 +186,9 @@ export function UsageBoard({
   const then = accounts.map((account) => accountAt(account, now, at))
   const seats = seatsOf(then, fallbacks)
   const plans = waiting ? [] : outPlans(accounts, fallbacks, now)
-  // A full row shares the width; a shorter one keeps its tanks to a tank's shape.
-  const row = !phone && many ? SHOWN : FEW
-  const widest = accounts.length >= FEW ? "1fr" : phone ? "88px" : "150px"
+  // Tanks keep one width per layout and wrap into as many columns as the row holds.
   const columns = {
-    gridTemplateColumns: `repeat(${Math.min(row, accounts.length)}, minmax(0, ${widest}))`,
+    gridTemplateColumns: `repeat(auto-fill, ${phone ? 65 : 88}px)`,
   }
 
   // Under the thumb on a phone; over the tanks on a wide screen, where the picked one's card is below.

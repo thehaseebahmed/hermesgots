@@ -65,7 +65,8 @@ line here fails the tests.
 
 ### More than five accounts
 
-- Six or more: 108 px tanks in rows of five on a phone, and one row of up to ten on a wide screen.
+- Six or more: 108 px tanks on a phone and 188 px tanks from 1024 px. Each row holds as many tanks
+  as fit: four per row on a 390 px phone, eight at 768 px, and nine in the 880 px wide page.
 - More than ten: the ten that need a look first, and “Show 3 more”. The headline, the track and the
   rows still count every account, and one on course to run out ranks above those with room, so
   nothing that needs you is behind the button.
@@ -121,10 +122,10 @@ line here fails the tests.
 
 ### Sizes
 
-- Phone: up to five tanks, 176 px tall, bots 38 px, the limits in a list below.
-- From 1024 px: one row of tanks 188 px tall, bots 50 px, or 42 px past five accounts. Under five, a
-  tank stops at 150 px wide. The page stops at 880 px. The card’s limits
-  sit side by side, at least 170 px each.
+- Phone: 65 px wide tanks, 176 px tall, bots 38 px, the limits in a list below; past five accounts
+  the tanks are 108 px tall with 30 px bots.
+- From 1024 px: 88 px wide tanks, 188 px tall, bots 50 px, or 42 px past five accounts. The page
+  stops at 880 px. The card’s limits sit side by side, at least 170 px each.
 - Tank corners 18 px. Meters 6 px. Play and the track are 44 px tall.
 - The sidebar’s button is a 44 px square between Settings and Search, and over Settings on the rail.
 

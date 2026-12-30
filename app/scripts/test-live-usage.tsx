@@ -413,6 +413,26 @@ test("Lineup opens Usage from its sidebar and menu", async () => {
   })
 })
 
+test("usage tanks keep a fixed width that changes at the 1024 breakpoint", async () => {
+  await db.profiles.put(profile)
+  host()
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(() => says("Claude"), "usage draws on a phone")
+    const grid = find('button[aria-label^="Show "]')?.parentElement
+    assert.equal(grid?.style.gridTemplateColumns, "repeat(auto-fill, 65px)")
+  })
+  host()
+  await onDesktop(() =>
+    mount(atRoute("/bot/p1/usage"), async () => {
+      await settle()
+      await until(() => says("Claude"), "usage draws wide")
+      const grid = find('button[aria-label^="Show "]')?.parentElement
+      assert.equal(grid?.style.gridTemplateColumns, "repeat(auto-fill, 88px)")
+    }),
+  )
+})
+
 test("a chat shows the live ring, note and card for its account", async () => {
   await db.profiles.put(profile)
   await db.conversations.put(mainChat)
