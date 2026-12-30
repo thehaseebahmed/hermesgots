@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
-from . import automation_calls, store
+from . import automation_calls, automation_code, store
 from .automation_calls import StepFailed
 
 logger = logging.getLogger(__name__)
@@ -27,14 +27,23 @@ FEATURE = "automations"
 OBJECT = "gots.automation"
 
 HAND, CLOCK = "hand", "clock"
-KINDS = ("tool",)
+TOOL, CODE, IF, EACH, REPEAT = "tool", "code", "if", "each", "repeat"
+KINDS = (TOOL, CODE, IF, EACH, REPEAT)
+# The way out a loop's body begins at. The body goes back by a way out to the loop itself.
+BODY = {EACH: "each", REPEAT: "again"}
+LONE = ("empty", "not_empty")
+OPS = ("is", "is_not", "contains", "more", "less", *LONE)
 SOURCES = ("mcp", "builtin")
-INPUTS = ("value", "step")
+INPUTS = ("value", "step", "item")
 MAX_NAME = 200
 MAX_STEPS = 100
 MAX_BODY = 500_000
 MAX_RESULT = 200_000
 KEEP_RUNS = 50
+MAX_ITEMS = 100
+MAX_TIMES = 50
+# Loops hold loops, so their own bounds multiply.
+MAX_STEP_RUNS = 2_000
 
 Bots = Mapping[str, Path]
 Need = Tuple[str, str, str]
@@ -73,6 +82,8 @@ def _checked(body: Any) -> Dict[str, Any]:
         "first": first,
         "steps": [_step(step, ids) for step in steps],
     }
+    if _circles(checked["steps"]):
+        raise Refused("Only a For each or a Repeat can be gone back to.")
     if len(json.dumps(checked)) > MAX_BODY:
         raise Refused("This automation is too big to keep.")
     return checked
@@ -90,18 +101,66 @@ def _step(step: Dict[str, Any], ids: List[Any]) -> Dict[str, Any]:
     paths = step.get("paths")
     if not isinstance(paths, list) or not all(isinstance(path, dict) and path.get("id") for path in paths):
         raise Refused("A step needs its ways out.")
+    step = {**step, "paths": [{**path, "to": path.get("to")} for path in paths]}
     if any(path.get("to") is not None and path.get("to") not in ids for path in paths):
         raise Refused("A step leads to one that isn't there.")
     inputs = step.get("inputs", {})
     if not isinstance(inputs, dict) or not all(_is_input(one) for one in inputs.values()):
         raise Refused("A step's input is a value, or what an earlier step returned.")
-    if step.get("source") not in SOURCES:
+    if step["kind"] in (IF, REPEAT) and step.get("test") is not None and not _is_test(step["test"]):
+        raise Refused("A test compares two values.")
+    if step["kind"] == EACH and step.get("list") is not None and not _is_input(step["list"]):
+        raise Refused("A For each goes through a value, or what an earlier step returned.")
+    if step["kind"] == REPEAT and not (type(step.get("times")) is int and 1 <= step["times"] <= MAX_TIMES):
+        raise Refused(f"A Repeat goes round 1 to {MAX_TIMES} times.")
+    if step["kind"] == CODE and not isinstance(step.get("code", ""), str):
+        raise Refused("A step's code must be text.")
+    if step["kind"] == TOOL and step.get("source") not in SOURCES:
         raise Refused("A tool is an MCP server's or a built-in one.")
     return {**step, "inputs": step.get("inputs", {})}
 
 
+def _circles(steps: List[Dict[str, Any]]) -> bool:
+    """Whether any way round the steps has no loop's own bound on it."""
+    leads = {step["id"]: {path["to"] for path in step["paths"] if path["to"] is not None} for step in steps}
+
+    def reached(start: Optional[str], shut: str) -> Set[str]:
+        seen: Set[str] = set()
+        ahead = [start] if start is not None else []
+        while ahead:
+            at = ahead.pop()
+            if at not in seen and at != shut:
+                seen.add(at)
+                ahead.extend(leads[at])
+        return seen
+
+    for step in steps:
+        if step["kind"] in BODY:
+            for inside in reached(_way(step, BODY[step["kind"]]), step["id"]):
+                leads[inside] = leads[inside] - {step["id"]}
+            leads[step["id"]] = leads[step["id"]] - {step["id"]}
+    left = dict(leads)
+    while free := [at for at, ahead in left.items() if not any(one in left for one in ahead)]:
+        for at in free:
+            del left[at]
+    return bool(left)
+
+
+def _way(step: Dict[str, Any], way: str) -> Optional[str]:
+    return next((path["to"] for path in step["paths"] if path["id"] == way), None)
+
+
 def _is_input(one: Any) -> bool:
     return isinstance(one, dict) and one.get("from") in INPUTS and isinstance(one.get("field", ""), str)
+
+
+def _is_test(test: Any) -> bool:
+    return (
+        isinstance(test, dict)
+        and test.get("op") in OPS
+        and _is_input(test.get("left"))
+        and (test["op"] in LONE or _is_input(test.get("right")))
+    )
 
 
 def _needs(body: Dict[str, Any], bots: Bots) -> Dict[str, str]:
@@ -109,20 +168,45 @@ def _needs(body: Dict[str, Any], bots: Bots) -> Dict[str, str]:
     wants: Dict[str, str] = {}
     ids = {step["id"] for step in body["steps"]}
     for step in body["steps"]:
-        if step.get("bot") not in bots:
-            wants[step["id"]] = "Pick a bot"
-        elif not step.get("tool") or (step["source"] == "mcp" and not step.get("server")):
-            wants[step["id"]] = "Pick a tool"
-        elif missing := _missing(step, ids):
-            wants[step["id"]] = f"Needs {', '.join(missing)}"
+        want = _own_need(step, bots, ids)
+        if want is None and (missing := _missing(step, ids)):
+            want = f"Needs {', '.join(missing)}"
+        if want is not None:
+            wants[step["id"]] = want
     return wants
+
+
+def _own_need(step: Dict[str, Any], bots: Bots, ids: Set[str]) -> Optional[str]:
+    if step["kind"] in BODY and _way(step, BODY[step["kind"]]) is None:
+        inside = "Add a step inside it"
+    else:
+        inside = None
+    if step["kind"] == EACH:
+        return inside if step.get("list") and _known(step["list"], ids) else "Pick a list"
+    if step["kind"] in (IF, REPEAT):
+        test = step.get("test")
+        known = test and all(_known(test[side], ids) for side in ("left", "right") if test.get(side))
+        return inside if known else "Say what to check"
+    if step["kind"] == CODE:
+        if automation_code.engine() is None:
+            return "This host can't run code"
+        return None if step.get("code", "").strip() else "Write the code"
+    if step.get("bot") not in bots:
+        return "Pick a bot"
+    if not step.get("tool") or (step["source"] == "mcp" and not step.get("server")):
+        return "Pick a tool"
+    return None
 
 
 def _missing(step: Dict[str, Any], ids: Set[str]) -> List[str]:
     """The inputs a step can't start without: a required one left out, or one that names no step."""
     given = step["inputs"]
     left_out = [name for name in step.get("required") or [] if name not in given or given[name].get("value", 0) in (None, "")]
-    return left_out + [name for name, one in given.items() if one["from"] != "value" and one.get("step") not in ids]
+    return left_out + [name for name, one in given.items() if not _known(one, ids)]
+
+
+def _known(one: Dict[str, Any], ids: Set[str]) -> bool:
+    return one["from"] == "value" or one.get("step") in ids
 
 
 def _reaches(body: Dict[str, Any]) -> Set[Need]:
@@ -130,6 +214,7 @@ def _reaches(body: Dict[str, Any]) -> Set[Need]:
     return {
         (step.get("bot") or "", step["source"], (step.get("server") if step["source"] == "mcp" else step.get("tool")) or "")
         for step in body["steps"]
+        if step["kind"] == TOOL
     }
 
 
@@ -344,8 +429,24 @@ def work(path: Path, bots: Bots, run_id: str) -> None:
             _end(conn, run_id, "failed", "Something went wrong on the host.")
         else:
             _end(conn, run_id, "done")
+        # A loop is kept as running until it is through, so one the run left early is still open.
+        conn.execute(
+            "UPDATE automation_steps SET state = 'failed', ended_at = ? WHERE run_id = ? AND state = 'running'",
+            (store.now_ms(), run_id),
+        )
     finally:
         conn.close()
+
+
+class _Loop:
+    """A loop a run is inside: where it has got to, and what its body returned each time."""
+
+    def __init__(self, step_id: str, seq: int, items: Optional[List[Any]] = None) -> None:
+        self.step_id = step_id
+        self.seq = seq
+        self.items = items
+        self.round = 0
+        self.returned: List[Any] = []
 
 
 class _Walk:
@@ -358,10 +459,78 @@ class _Walk:
         self.steps = {step["id"]: step for step in body["steps"]}
         self.at: Optional[str] = body["first"]
         self.results: Dict[str, Any] = {}
+        self.last: Any = None
+        self.loops: List[_Loop] = []
+        self.rounds: Dict[str, int] = {}
 
     def go(self) -> None:
         while self.at is not None and not _stopped(self.conn, self.run_id):
-            self.at = self._do(self.steps[self.at])
+            step = self.steps[self.at]
+            if sum(self.rounds.values()) >= MAX_STEP_RUNS:
+                raise StepFailed(f"It ran {MAX_STEP_RUNS:,} steps and was stopped.")
+            self.at = self._turn(step) if step["kind"] in BODY else self._do(step)
+
+    def _turn(self, step: Dict[str, Any]) -> Optional[str]:
+        """A loop, reached from outside or gone back to by its body. Answers where the run goes next."""
+        loop = self._back_in(step)
+        if loop is None:
+            loop = _Loop(step["id"], self._open(step))
+            try:
+                loop.items = self._items(step) if step["kind"] == EACH else None
+            except StepFailed as failed:
+                self._close(loop.seq, "failed", error=str(failed))
+                raise
+            self.loops.append(loop)
+        else:
+            loop.returned.append(self.last)
+            loop.round += 1
+        try:
+            through = self._through(step, loop)
+        except StepFailed as failed:
+            self._close(loop.seq, "failed", error=str(failed))
+            raise
+        if not through:
+            return _way(step, BODY[step["kind"]])
+        self.loops.pop()
+        result = loop.returned if step["kind"] == EACH else self.last
+        self._keep(step, result)
+        return self._leave(step, loop.seq, result, "done")
+
+    def _back_in(self, step: Dict[str, Any]) -> Optional[_Loop]:
+        """The loop this step already stands for, dropping any inside it that the run jumped out of."""
+        at = next((n for n, loop in enumerate(self.loops) if loop.step_id == step["id"]), None)
+        if at is None:
+            return None
+        for left in self.loops[at + 1 :]:
+            self._close(left.seq, "done", result=left.returned)
+        del self.loops[at + 1 :]
+        return self.loops[at]
+
+    def _through(self, step: Dict[str, Any], loop: _Loop) -> bool:
+        if loop.items is not None:
+            return loop.round >= len(loop.items)
+        if loop.round == 0:
+            return False
+        if self._test(step["test"]):
+            return True
+        if loop.round >= step["times"]:
+            raise StepFailed(f"It went round {step['times']} times and the test never held.")
+        return False
+
+    def _items(self, step: Dict[str, Any]) -> List[Any]:
+        items = _read_json(self._value(step["list"]))
+        if not isinstance(items, list):
+            raise StepFailed("A For each needs a list to go through.")
+        if len(items) > MAX_ITEMS:
+            raise StepFailed(f"A For each goes through up to {MAX_ITEMS} items, and this list has {len(items):,}.")
+        return items
+
+    def _test(self, test: Dict[str, Any]) -> bool:
+        right = self._value(test["right"]) if test["op"] not in LONE else None
+        return _holds(test["op"], self._value(test["left"]), right)
+
+    def _keep(self, step: Dict[str, Any], result: Any) -> None:
+        self.results[step["id"]] = self.last = result
 
     def _do(self, step: Dict[str, Any]) -> Optional[str]:
         """One step, kept as it starts and as it ends. Answers the step it leads to."""
@@ -371,10 +540,19 @@ class _Walk:
         except StepFailed as failed:
             self._close(seq, "failed", error=str(failed))
             raise
-        self.results[step["id"]] = result
+        if step["kind"] == IF:
+            return self._leave(step, seq, result, "yes" if result else "no")
+        self._keep(step, result)
         return self._leave(step, seq, result, "on")
 
     def _result(self, step: Dict[str, Any], call_id: str) -> Any:
+        if step["kind"] == IF:
+            return self._test(step["test"])
+        if step["kind"] == CODE:
+            try:
+                return automation_code.run(step["code"], self._inputs(step))
+            except automation_code.CodeFailed as failed:
+                raise StepFailed(str(failed)) from failed
         home = self.bots.get(step["bot"])
         if home is None:
             raise StepFailed("This bot isn't on the host any more.")
@@ -387,6 +565,11 @@ class _Walk:
         if wanted["from"] == "value":
             return wanted.get("value")
         source = wanted["step"]
+        if wanted["from"] == "item":
+            loop = next((loop for loop in self.loops if loop.step_id == source), None)
+            if loop is None or loop.items is None:
+                raise StepFailed(f"It uses an item of “{self._title(source)}”, and it isn't inside it.")
+            return _field(loop.items[loop.round], wanted.get("field") or "")
         if source not in self.results:
             raise StepFailed(f"It uses what “{self._title(source)}” returned, and that step didn't run.")
         return _field(self.results[source], wanted.get("field") or "")
@@ -395,14 +578,17 @@ class _Walk:
         return self.steps.get(step_id, {}).get("title") or step_id
 
     def _open(self, step: Dict[str, Any]) -> int:
+        self.rounds[step["id"]] = self.rounds.get(step["id"], 0) + 1
+        item = next((loop.round for loop in reversed(self.loops) if loop.items is not None), None)
         return self.conn.execute(
-            "INSERT INTO automation_steps (run_id, step_id, state, started_at) VALUES (?, ?, 'running', ?)",
-            (self.run_id, step["id"], store.now_ms()),
+            "INSERT INTO automation_steps (run_id, step_id, round, item, state, started_at)"
+            " VALUES (?, ?, ?, ?, 'running', ?)",
+            (self.run_id, step["id"], self.rounds[step["id"]], item, store.now_ms()),
         ).lastrowid
 
     def _leave(self, step: Dict[str, Any], seq: int, result: Any, way: str) -> Optional[str]:
         self._close(seq, "done", result=result, went=way)
-        return next((path["to"] for path in step["paths"] if path["id"] == way), None)
+        return _way(step, way)
 
     def _close(self, seq: int, state: str, result: Any = None, error: Optional[str] = None, went: Optional[str] = None) -> None:
         kept, cut = _kept(result) if state == "done" else (None, False)
@@ -410,6 +596,30 @@ class _Walk:
             "UPDATE automation_steps SET state = ?, result = ?, cut = ?, error = ?, went = ?, ended_at = ? WHERE seq = ?",
             (state, kept, int(cut), error, went, store.now_ms(), seq),
         )
+
+
+def _holds(op: str, left: Any, right: Any) -> bool:
+    if op in LONE:
+        return (left is None or left == "" or left == [] or left == {}) is (op == "empty")
+    if op in ("more", "less"):
+        try:
+            return float(left) > float(right) if op == "more" else float(left) < float(right)
+        except (TypeError, ValueError) as error:
+            raise StepFailed("The test compares numbers, and one of the two isn't one.") from error
+    if op == "contains":
+        if isinstance(left, (list, dict)):
+            return any(_same(one, right) for one in left)
+        return _plain(right) in _plain(left)
+    return _same(left, right) is (op == "is")
+
+
+def _same(left: Any, right: Any) -> bool:
+    """Equal, or written the same: a value typed into a form is text, whatever it is compared with."""
+    return left == right or _plain(left) == _plain(right)
+
+
+def _plain(value: Any) -> str:
+    return value if isinstance(value, str) else json.dumps(value)
 
 
 def _read_json(value: Any) -> Any:

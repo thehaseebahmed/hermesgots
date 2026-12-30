@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from unittest import mock
 
 import plugin
-from plugin import automation_calls, automations
+from plugin import automation_calls, automation_code, automations
 from plugin.store import db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
@@ -31,6 +31,17 @@ def tool_step(step_id: str = "s1", to: Optional[str] = None, **more: Any) -> Dic
         "inputs": {},
         "paths": [{"id": "on", "name": "", "to": to}],
         **more,
+    }
+
+
+def code_step(code: str, step_id: str = "s1", to: Optional[str] = None, **inputs: Any) -> Dict[str, Any]:
+    return {
+        "id": step_id,
+        "kind": "code",
+        "title": "Work it out",
+        "code": code,
+        "inputs": inputs,
+        "paths": [{"id": "on", "name": "", "to": to}],
     }
 
 
@@ -187,6 +198,172 @@ class RunTest(AutomationCase):
         self.answers["first"] = lambda _: automations.set_on(self.path, self.bots, held["id"], False) and "ok"
         run = self.ran(held)
         self.assertEqual((run["state"], [call[1] for call in self.calls]), ("stopped", ["first"]))
+
+
+def value(held: Any) -> Dict[str, Any]:
+    return {"from": "value", "value": held}
+
+
+def ways(**to: Optional[str]) -> List[Dict[str, Any]]:
+    return [{"id": way, "name": way, "to": step} for way, step in to.items()]
+
+
+class FlowTest(AutomationCase):
+    """If, For each and Repeat until: a loop's body goes back by a way out to the loop itself."""
+
+    def step(self, kind: str, step_id: str, paths: List[Dict[str, Any]], **more: Any) -> Dict[str, Any]:
+        return {"id": step_id, "kind": kind, "title": step_id, "paths": paths, **more}
+
+    def tools_called(self) -> List[str]:
+        return [call[1] for call in self.calls]
+
+    def test_a_run_takes_one_side_of_an_if(self) -> None:
+        for size, taken in ((5, "big"), (1, "small")):
+            self.calls.clear()
+            self.answers["measure"] = {"size": size}
+            test = {"left": {"from": "step", "step": "s1", "field": "size"}, "op": "more", "right": value(3)}
+            run = self.ran(self.made(by_hand(
+                tool_step("s1", "s2", tool="measure"),
+                self.step("if", "s2", ways(yes="s3", no="s4"), test=test),
+                tool_step("s3", tool="big"),
+                tool_step("s4", tool="small"),
+            )))
+            self.assertEqual((run["state"], self.tools_called()), ("done", ["measure", taken]))
+            self.assertEqual(run["steps"][1]["went"], "yes" if taken == "big" else "no")
+
+    def test_for_each_visits_each_item_and_passes_on_what_its_body_returned(self) -> None:
+        self.answers["read"] = lambda asked: asked["name"].upper()
+        run = self.ran(self.made(by_hand(
+            self.step("each", "s1", ways(each="s2", done="s3"), list=value([{"name": "a"}, {"name": "b"}])),
+            tool_step("s2", "s1", tool="read", inputs={"name": {"from": "item", "step": "s1", "field": "name"}}),
+            tool_step("s3", tool="send", inputs={"all": {"from": "step", "step": "s1"}}),
+        )))
+        self.assertEqual(run["state"], "done")
+        self.assertEqual(self.calls[-1][2], {"all": ["A", "B"]})
+        self.assertEqual([(step["step_id"], step["item"]) for step in run["steps"]], [("s1", None), ("s2", 0), ("s2", 1), ("s3", None)])
+
+    def test_for_each_over_nothing_goes_straight_on_and_over_too_much_or_no_list_fails(self) -> None:
+        def over(items: Any) -> Dict[str, Any]:
+            self.calls.clear()
+            return self.ran(self.made(by_hand(
+                self.step("each", "s1", ways(each="s2", done="s3"), list=value(items)),
+                tool_step("s2", "s1", tool="read"),
+                tool_step("s3", tool="send"),
+            )))
+
+        self.assertEqual((over([])["state"], self.tools_called()), ("done", ["send"]))
+        for wrong in ("text", {"a": 1}, [0] * (automations.MAX_ITEMS + 1)):
+            self.assertEqual((over(wrong)["state"], self.tools_called()), ("failed", []))
+
+    def test_a_loop_inside_a_loop_visits_every_pair(self) -> None:
+        run = self.ran(self.made(by_hand(
+            self.step("each", "s1", ways(each="s2", done=None), list=value([1, 2])),
+            self.step("each", "s2", ways(each="s3", done="s1"), list=value(["a", "b"])),
+            tool_step("s3", "s2", tool="pair", inputs={"n": {"from": "item", "step": "s1"}, "l": {"from": "item", "step": "s2"}}),
+        )))
+        self.assertEqual(run["state"], "done")
+        self.assertEqual([(call[2]["n"], call[2]["l"]) for call in self.calls], [(1, "a"), (1, "b"), (2, "a"), (2, "b")])
+
+    def polling(self, times: int) -> Dict[str, Any]:
+        test = {"left": {"from": "step", "step": "s2"}, "op": "is", "right": value("ready")}
+        return self.ran(self.made(by_hand(
+            self.step("repeat", "s1", ways(again="s2", done="s3"), test=test, times=times),
+            tool_step("s2", "s1", tool="poll"),
+            tool_step("s3", tool="send"),
+        )))
+
+    def test_repeat_runs_its_body_until_the_test_holds(self) -> None:
+        answers = iter(["not yet", "not yet", "ready"])
+        self.answers["poll"] = lambda _: next(answers)
+        run = self.polling(5)
+        self.assertEqual((run["state"], self.tools_called()), ("done", ["poll", "poll", "poll", "send"]))
+        self.assertEqual([step["round"] for step in run["steps"] if step["step_id"] == "s2"], [1, 2, 3])
+
+    def test_a_repeat_stops_the_run_at_its_limit(self) -> None:
+        self.answers["poll"] = "not yet"
+        run = self.polling(3)
+        self.assertEqual((run["state"], self.tools_called()), ("failed", ["poll"] * 3))
+        self.assertEqual({step["state"] for step in run["steps"] if step["step_id"] == "s1"}, {"failed"})
+
+    def test_a_step_that_fails_in_a_loop_leaves_no_step_running(self) -> None:
+        self.answers["poll"] = automation_calls.StepFailed("Away")
+        self.assertNotIn("running", [step["state"] for step in self.polling(3)["steps"]])
+
+    def test_a_way_back_to_anything_but_a_loop_is_refused(self) -> None:
+        with self.assertRaises(automations.Refused):
+            automations.create(self.path, by_hand(tool_step("s1", "s2"), tool_step("s2", "s1")))
+
+    def test_every_comparison(self) -> None:
+        cases = [
+            ("is", "3", 3, True), ("is", {"a": 1}, {"a": 1}, True), ("is", True, "true", True), ("is", "a", "b", False),
+            ("is_not", "a", "b", True),
+            ("contains", "a long line", "long", True), ("contains", [1, 2], 2, True), ("contains", {"a": 1}, "a", True),
+            ("more", "10", 9, True), ("less", 2, 3, True), ("more", 3, 3, False),
+            ("empty", "", None, True), ("empty", [], None, True), ("empty", 0, None, False), ("not_empty", "a", None, True),
+        ]
+        for op, left, right, holds in cases:
+            self.assertIs(automations._holds(op, left, right), holds, (op, left, right))
+        with self.assertRaises(automation_calls.StepFailed):
+            automations._holds("more", "many", 3)
+
+    def test_unfinished_flow_steps_say_what_they_need(self) -> None:
+        held = self.made(by_hand(
+            self.step("if", "s1", ways(yes="s2", no="s3"), test={"left": {"from": "step", "step": "gone"}, "op": "empty"}),
+            self.step("each", "s2", ways(each=None, done=None)),
+            self.step("repeat", "s3", ways(again=None, done=None), times=3, test={"left": value(1), "op": "is", "right": value(1)}),
+        ), on=False)
+        needs = automations.one(self.path, self.bots, held["id"])["needs"]
+        self.assertEqual(needs, {"s1": "Say what to check", "s2": "Pick a list", "s3": "Add a step inside it"})
+
+
+@unittest.skipUnless(automation_code.engine(), "quickjs-ng isn't installed")
+class CodeTest(AutomationCase):
+    def code(self, code: str, **inputs: Any) -> Dict[str, Any]:
+        return self.ran(self.made(by_hand(code_step(code, **inputs))))
+
+    def test_a_code_step_returns_its_value(self) -> None:
+        listed = {"from": "value", "value": [{"size": 2}, {"size": 5}]}
+        run = self.code("const big = inputs.files.filter((f) => f.size > 3)\nreturn { count: big.length, big }", files=listed)
+        self.assertEqual(run["steps"][0]["result"], {"count": 1, "big": [{"size": 5}]})
+        self.assertIsNone(self.code("inputs.x = 1")["steps"][0]["result"])
+
+    def test_code_stops_at_its_limits(self) -> None:
+        with mock.patch.object(automation_code, "CPU_S", 0.3):
+            endless = self.code("while (true) {}")
+        self.assertEqual(endless["state"], "failed")
+        self.assertIn("ran past", endless["error"])
+        hungry = self.code("const all = []; while (true) all.push(new Array(100000).fill(1))")
+        self.assertEqual((hungry["state"], hungry["error"]), ("failed", "The code used too much memory."))
+        with mock.patch.object(automation_code, "MAX_OUTPUT", 100):
+            self.assertEqual(self.code("return 'x'.repeat(200)")["error"], "The code returned too much.")
+
+    def test_code_reaches_nothing_on_the_host(self) -> None:
+        names = ["fetch", "require", "process", "XMLHttpRequest", "WebSocket", "Deno", "std", "os", "setTimeout"]
+        run = self.code(f"return {names}.filter((name) => typeof globalThis[name] !== 'undefined')")
+        self.assertEqual(run["steps"][0]["result"], [])
+        self.assertEqual(self.code("return import('fs')")["state"], "failed")
+
+    def test_what_the_code_threw_is_the_steps_error(self) -> None:
+        self.assertIn("no files today", self.code("throw new Error('no files today')")["error"])
+        self.assertIn("SyntaxError", self.code("return (")["error"])
+
+    def test_code_that_replaces_the_engines_json_changes_only_its_own_answer(self) -> None:
+        run = self.code("JSON.stringify = () => '{'; return { fine: true }")
+        self.assertEqual(run["steps"][0]["result"], {"fine": True})
+
+
+class NoEngineTest(AutomationCase):
+    def test_a_host_without_the_engine_says_so_and_does_not_turn_it_on(self) -> None:
+        with mock.patch.object(automation_code, "engine", return_value=None):
+            held = self.made(by_hand(code_step("return 1")), on=False)
+            self.assertEqual(automations.one(self.path, self.bots, held["id"])["needs"], {"s1": "This host can't run code"})
+            with self.assertRaises(automations.Refused):
+                automations.set_on(self.path, self.bots, held["id"], True)
+
+    def test_a_step_with_no_code_is_unfinished(self) -> None:
+        with mock.patch.object(automation_code, "engine", return_value=Path("/engine")):
+            held = self.made(by_hand(code_step(" ")), on=False)
+            self.assertEqual(automations.one(self.path, self.bots, held["id"])["needs"], {"s1": "Write the code"})
 
 
 class RouteTest(AutomationCase):
