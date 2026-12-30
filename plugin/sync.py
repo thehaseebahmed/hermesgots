@@ -2,9 +2,9 @@
 
 The five synced documents live plaintext in the plugin store of the host's default profile. This
 module is the domain behind ``/api/plugins/gots/sync/...``; the API server's own Bearer key guards
-every document and group route except the keyless member route, and sync serves only a store whose
-own profile home is the default profile: no route is served under ``/p/<profile>`` (a request
-naming a profile answers 403), and a named-profile gateway's home is refused the same way.
+every document and group route except the keyless ``POST /sync/members`` route, and sync serves only
+a store whose own profile home is the default profile: no route is served under ``/p/<profile>`` (a
+request naming a profile answers 403), and a named-profile gateway's home is refused the same way.
 
 Documents
 ---------
@@ -48,9 +48,14 @@ Groups
   "hostId", "name", "address" }``, records the member on the host that minted the group as its
   sync server, and answers ``{ "members": [{ "hostId", "name", "address" }] }``. It never reads or
   returns documents; another group id, a fresh host and a member host answer 404.
+* ``DELETE /sync/members`` takes ``{ "group", "hostId" }`` with the API server's Bearer key and
+  removes that host's member record from the sync server that minted the group, answering
+  ``{ "members": [{ "hostId", "name", "address" }] }`` of the members left. Deleting a host that is
+  not a member still answers 200 with the list; a missing or invalid ``hostId`` answers 400, and
+  another group id, a fresh host or a member host answers 404 ``unknown_group``.
 * Every group route is refused with 403 when a request names a profile under ``/p/{profile}`` or
-  its store's home is not the default profile; the member route is refused there too, without an
-  API key.
+  its store's home is not the default profile; both member routes are refused there too, the
+  keyless POST without an API key.
 """
 
 from __future__ import annotations
@@ -332,6 +337,20 @@ def join(path: Path, group: Any, sync_server: Any, address: Any) -> Dict[str, An
     return {"hostId": host_id, "group": group_id, "peers": peers or []}
 
 
+def _require_sync_server(conn: Any, group_id: str) -> None:
+    row = _group_row(conn)
+    if row is None or row[1] != group_id or row[2] is not None:
+        raise SyncError("Unknown sync group", 404, CODE_UNKNOWN_GROUP)
+
+
+def _members(conn: Any, group_id: str) -> List[Dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT host_id, name, address FROM sync_members WHERE group_id = ? ORDER BY host_id",
+        (group_id,),
+    ).fetchall()
+    return [{"hostId": row[0], "name": row[1], "address": row[2]} for row in rows]
+
+
 def record_member(
     path: Path, group: Any, host_id: Any, name: Any, address: Any
 ) -> List[Dict[str, Any]]:
@@ -350,9 +369,7 @@ def record_member(
     if not path.exists():
         raise SyncError("Unknown sync group", 404, CODE_UNKNOWN_GROUP)
     with _transaction(path) as conn:
-        row = _group_row(conn)
-        if row is None or row[1] != group_id or row[2] is not None:
-            raise SyncError("Unknown sync group", 404, CODE_UNKNOWN_GROUP)
+        _require_sync_server(conn, group_id)
         conn.execute(
             """INSERT INTO sync_members (group_id, host_id, name, address, updated_at)
                VALUES (?, ?, ?, ?, ?)
@@ -362,8 +379,23 @@ def record_member(
                    updated_at = excluded.updated_at""",
             (group_id, member_id, member_name, member_address, now_ms()),
         )
-        rows = conn.execute(
-            "SELECT host_id, name, address FROM sync_members WHERE group_id = ? ORDER BY host_id",
-            (group_id,),
-        ).fetchall()
-    return [{"hostId": row[0], "name": row[1], "address": row[2]} for row in rows]
+        return _members(conn, group_id)
+
+
+def remove_member(path: Path, group: Any, host_id: Any) -> List[Dict[str, Any]]:
+    """Removes one member host from the sync server's group; answers the remaining member list.
+
+    Only the host that minted this group as its sync server may remove members; another group id, a
+    fresh host and a member host answer 404. Removing a host that is not a member is a no-op.
+    """
+    group_id = _required_text(group, "group")
+    member_id = _required_text(host_id, "hostId")
+    if not path.exists():
+        raise SyncError("Unknown sync group", 404, CODE_UNKNOWN_GROUP)
+    with _transaction(path) as conn:
+        _require_sync_server(conn, group_id)
+        conn.execute(
+            "DELETE FROM sync_members WHERE group_id = ? AND host_id = ?",
+            (group_id, member_id),
+        )
+        return _members(conn, group_id)
