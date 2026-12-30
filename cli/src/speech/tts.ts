@@ -2,8 +2,8 @@
  * A reply block read aloud in this machine's own voice: the engine the host's platform ships, or
  * the voice tools already on PATH, and the contract's refusals (`talk.py`'s `spoken`).
  *
- * The words go to the engine as one argument through `execFile`, never a shell, so a block holding
- * shell syntax or a leading dash is spoken as written. The engine writes a WAV into a temporary
+ * The words go to the engine on stdin through `execFile`, never a shell or an argument, so a block
+ * holding shell syntax or a leading dash is spoken as written, and `ps` never lists it. The engine writes a WAV into a temporary
  * folder that is deleted however the call ends, and the bytes come back with the type they are.
  */
 import { execFile } from "node:child_process"
@@ -95,24 +95,28 @@ export function decodeSaid(data: Uint8Array): string {
   }
 }
 
-function engineArgs(
-  engine: string,
-  outputPath: string,
-  text: string,
-  voice: string | undefined,
-): string[] {
+function engineArgs(engine: string, outputPath: string, voice: string | undefined): string[] {
+  const voiceArgs = voice ? ["-v", voice] : []
   if (engine === "say") {
     return [
-      ...(voice ? ["-v", voice] : []),
+      ...voiceArgs,
       "-o",
       outputPath,
       "--file-format=WAVE",
       "--data-format=LEI16@22050",
-      "--",
-      text,
+      "-f",
+      "-",
     ]
   }
-  return [...(voice ? ["-v", voice] : []), "-w", outputPath, "--", text]
+  return [...voiceArgs, "-w", outputPath, "--stdin"]
+}
+
+async function runEngine(engine: VoiceEngine, args: string[], words: string): Promise<void> {
+  const running = execFileAsync(engine.path, args, { timeout: 60_000 })
+  // An engine that exits before it reads breaks the pipe; its exit is the failure to report.
+  running.child.stdin?.on("error", () => {})
+  running.child.stdin?.end(words)
+  await running
 }
 
 /** Speaks one block of reply text, answering WAV bytes and their type. */
@@ -130,9 +134,7 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<S
   const outputPath = path.join(dir, "speech.wav")
   try {
     try {
-      await execFileAsync(engine.path, engineArgs(engine.name, outputPath, said, voice), {
-        timeout: 60_000,
-      })
+      await runEngine(engine, engineArgs(engine.name, outputPath, voice), said)
     } catch {
       throw new SpeakError("no_voice", NO_VOICE, 503)
     }

@@ -15,6 +15,7 @@ async function fakeEngine(dir, name, { bytes = "RIFF-fake-wav", fail = false } =
   await mkdir(dir, { recursive: true })
   const file = path.join(dir, name)
   const log = path.join(dir, `${name}.args`)
+  const said = path.join(dir, `${name}.said`)
   const script = `#!/bin/sh
 out=""
 : > ${JSON.stringify(log)}
@@ -25,11 +26,11 @@ while [ $# -gt 0 ]; do
     *) shift ;;
   esac
 done
-${fail ? "exit 1" : `printf '${bytes}' > "$out"`}
+${fail ? "exit 1" : `cat > ${JSON.stringify(said)}\nprintf '${bytes}' > "$out"`}
 `
   await writeFile(file, script)
   await chmod(file, 0o755)
-  return { file, log }
+  return { file, log, said }
 }
 
 async function readArgs(log) {
@@ -53,7 +54,7 @@ test("TTS module 1: the domain finds a platform engine on PATH and returns WAV b
     await mkdir(tmp, { recursive: true })
     await fakeEngine(bin, "espeak-ng", { bytes: "RIFF-espeak-ng" })
     await fakeEngine(bin, "espeak", { bytes: "RIFF-espeak" })
-    const { log: sayLog } = await fakeEngine(bin, "say", { bytes: "RIFF-say" })
+    const { log: sayLog, said: saySaid } = await fakeEngine(bin, "say", { bytes: "RIFF-say" })
 
     const engine = findVoiceEngine({ platform: "linux", env: { PATH: bin } })
     assert.equal(engine?.name, "espeak-ng")
@@ -74,7 +75,7 @@ test("TTS module 1: the domain finds a platform engine on PATH and returns WAV b
     })
     assert.equal(Buffer.from(mac.audio).toString(), "RIFF-say")
     const sayArgs = await readArgs(sayLog)
-    assert.equal(sayArgs.at(-1), "Hello from the Mac.")
+    assert.equal(await readFile(saySaid, "utf8"), "Hello from the Mac.")
     assert.ok(sayArgs.includes("--file-format=WAVE"))
     assert.ok(
       sayArgs.includes("--data-format=LEI16@22050"),
@@ -85,13 +86,13 @@ test("TTS module 1: the domain finds a platform engine on PATH and returns WAV b
   }
 })
 
-test("TTS module 2: words reach the engine as one argument with the optional voice", async () => {
+test("TTS module 2: words reach the engine on stdin, never as an argument, with the optional voice", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "gots-tts-args-"))
   try {
     const bin = path.join(root, "bin")
     const tmp = path.join(root, "tmp")
     await mkdir(tmp, { recursive: true })
-    const { log } = await fakeEngine(bin, "espeak-ng", { bytes: "RIFF-ok" })
+    const { log, said } = await fakeEngine(bin, "espeak-ng", { bytes: "RIFF-ok" })
     const sentinel = path.join(root, "pwned")
     const words = `$(touch ${sentinel}) "-5 degrees"; echo hi`
 
@@ -102,7 +103,8 @@ test("TTS module 2: words reach the engine as one argument with the optional voi
     })
 
     const args = await readArgs(log)
-    assert.equal(args.at(-1), words)
+    assert.equal(await readFile(said, "utf8"), words)
+    assert.ok(!args.includes(words), "an argument is bounded by the OS and listed by ps")
     assert.ok(args.includes("-v"))
     assert.equal(args[args.indexOf("-v") + 1], "en-US")
     await assert.rejects(stat(sentinel))
@@ -224,13 +226,13 @@ async function voiceRuntime() {
   const bin = path.join(root, "bin")
   const tmp = path.join(root, "tmp")
   await mkdir(tmp, { recursive: true })
-  const { log } = await fakeEngine(bin, "espeak-ng", { bytes: "RIFF-route-wav" })
+  const { said } = await fakeEngine(bin, "espeak-ng", { bytes: "RIFF-route-wav" })
   const rt = await createRuntime({
     speak: (text) => speak(text, { platform: "linux", env: { PATH: bin }, tmpDir: tmp }),
   })
   return {
     rt,
-    log,
+    said,
     async cleanup() {
       await rt.cleanup()
       await rm(root, { recursive: true, force: true })
@@ -257,7 +259,7 @@ async function voicelessRuntime() {
 }
 
 test("TTS route 1: a block comes back as audio with the voice's type", async () => {
-  const { rt, log, cleanup } = await voiceRuntime()
+  const { rt, said, cleanup } = await voiceRuntime()
   try {
     const words = "The parser reads a fence as one block."
     const res = await post(`${rt.url}/api/plugins/gots/speak`, words, rt.key)
@@ -266,7 +268,7 @@ test("TTS route 1: a block comes back as audio with the voice's type", async () 
     const body = new Uint8Array(await res.arrayBuffer())
     assert.equal(Buffer.from(body).toString(), "RIFF-route-wav")
     assert.equal(res.headers.get("content-length"), String(body.byteLength))
-    assert.equal((await readArgs(log)).at(-1), words)
+    assert.equal(await readFile(said, "utf8"), words)
   } finally {
     await cleanup()
   }
@@ -381,12 +383,12 @@ test("TTS route 7: /info lists speak for the default and each named profile", as
 })
 
 test("TTS route 8: surrounding whitespace does not push valid words past the body cap", async () => {
-  const { rt, log, cleanup } = await voiceRuntime()
+  const { rt, said, cleanup } = await voiceRuntime()
   try {
     const block = "🙂".repeat(SPEAK_MAX_CHARS)
     const padded = await post(`${rt.url}/api/plugins/gots/speak`, `${block}\n`, rt.key)
     assert.equal(padded.status, 200)
-    assert.equal((await readArgs(log)).at(-1), block)
+    assert.equal(await readFile(said, "utf8"), block)
 
     const spaced = await post(
       `${rt.url}/api/plugins/gots/speak`,
@@ -394,7 +396,7 @@ test("TTS route 8: surrounding whitespace does not push valid words past the bod
       rt.key,
     )
     assert.equal(spaced.status, 200)
-    assert.equal((await readArgs(log)).at(-1), "Hello")
+    assert.equal(await readFile(said, "utf8"), "Hello")
   } finally {
     await cleanup()
   }
