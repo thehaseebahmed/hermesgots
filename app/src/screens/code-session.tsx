@@ -51,7 +51,7 @@ import {
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isArchived, titleOf } from "@/lib/threads"
-import { oneLine } from "@/lib/words"
+import { jobWords, oneLine } from "@/lib/words"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
 import { useHoldPage } from "@/lib/motion"
@@ -184,11 +184,13 @@ export function useCodeSession(
   const openedHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
   /**
    * Whether the session still runs, as the chat and the sidebar say it: a run, a wake the host still
-   * owes, or a sub-agent it left at work.
+   * owes, a sub-agent or a background job it left at work.
    * A to-do item left in progress by an ended run is the step it stopped on, not work in hand.
    */
   const live =
-    Boolean(snap?.working) || helpers.some((one) => one.state === "running" || one.state === "starting")
+    Boolean(snap?.working) ||
+    helpers.some((one) => one.state === "running" || one.state === "starting") ||
+    jobs.length > 0
   const connection =
     profile?.baseUrl !== undefined && profile.apiKey !== undefined
       ? { server: profile.baseUrl, key: profile.apiKey }
@@ -509,6 +511,7 @@ export function useCodeSession(
         }
       }
       if (snap?.busy && items.length === 0) parts.push("Working")
+      if (jobs.length > 0 && !snap?.busy) parts.push(jobWords(jobs.length))
       if (pr && prLook) parts.push(`Pull request ${pr.number}, ${prLook.words}`)
       parts.push("Open the work")
       return `${parts.filter(Boolean).join(". ")}.`

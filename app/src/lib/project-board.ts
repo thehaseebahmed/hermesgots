@@ -10,6 +10,7 @@
 import { daysBefore } from "./days.ts"
 import { dateWords, timeWords } from "./format.ts"
 import { sinceAgeWords } from "./since.ts"
+import { jobWords } from "./words.ts"
 
 export type ProjectStatus = "ready" | "cloning" | "failed"
 export type FolderStatus = "queued" | "cloning" | "done" | "failed" | "removing"
@@ -473,6 +474,7 @@ export interface BoardSession {
   wait?: SessionWait
   running: boolean
   helpers: number
+  jobs?: number
   prs: PullRequest[]
 }
 
@@ -625,13 +627,15 @@ export function boardOf({
         stamp: `Updated ${monthYearOf(s.at)}`,
         at: s.at,
       })
-    } else if (s.running) {
+    } else if (s.running || (s.jobs ?? 0) > 0) {
       board.working.push({
         ...base,
         sub:
           s.helpers > 0
             ? `Working · ${s.helpers} ${s.helpers === 1 ? "sub-agent" : "sub-agents"}`
-            : "Working",
+            : (s.jobs ?? 0) > 0
+              ? `Working · ${jobWords(s.jobs ?? 0)}`
+              : "Working",
         tone: "green",
         spin: true,
         stamp: `Updated ${monthYearOf(s.at)}`,

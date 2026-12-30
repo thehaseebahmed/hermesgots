@@ -206,12 +206,19 @@ test("the board: a wait needs you, work runs, a green PR is ready, the rest rest
   assert.deepEqual(codeLead(board), { needs: 2, working: 2 })
 })
 
-test("an idle session with a background job says so, and stays idle", () => {
+test("a session with a background job works and says so", () => {
   const board = codeBoardOf([session("dev", { jobs: 1 }), session("still")], NOW, when)
-  assert.deepEqual(board.working, [])
-  assert.equal(board.resting.find((card) => card.id === "dev").sub, "1 job running")
+  assert.deepEqual(board.working.map((card) => card.id), ["dev"])
+  assert.equal(board.working[0].jobs, 1)
+  assert.equal(board.resting.find((card) => card.id === "dev"), undefined)
   assert.match(board.resting.find((card) => card.id === "still").sub, /^Idle since/)
-  assert.equal(sessionProgress({ work: true, jobs: 2 }).line, "2 jobs running")
+  const progress = sessionProgress({ work: true, jobs: 2 })
+  assert.equal(progress.line, "2 jobs running")
+  assert.equal(progress.spin, true)
+  assert.equal(
+    sessionProgress({ work: true, jobs: 1, items: [{ content: "a", status: "completed" }] }).line,
+    "1 job running",
+  )
 })
 
 test("a Needs you card says what the session wants", () => {
