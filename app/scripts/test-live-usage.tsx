@@ -292,11 +292,11 @@ function twoBotsHost() {
   return { asked }
 }
 
-test("usage shows every bot's account at once", async () => {
-  setLayout("spotlight")
+test("Lineup's Usage shows every bot's account at once", async () => {
+  setLayout("lineup")
   await db.profiles.bulkPut([profile, ben])
   const fake = twoBotsHost()
-  await mount(atRoute("/bot/p1/usage"), async () => {
+  await mount(atLineup("/all/usage"), async () => {
     await settle()
     await until(() => says("Claude") && says("Codex"), "both bots' accounts draw")
     assert.ok(says("50%"), "Ben's Codex shows what is left")
@@ -308,8 +308,30 @@ test("usage shows every bot's account at once", async () => {
   })
 })
 
-test("two bots on one login share a tank", async () => {
+test("Spotlight's Usage reads only its bot's accounts", async () => {
   setLayout("spotlight")
+  await db.profiles.bulkPut([profile, ben])
+  const fake = twoBotsHost()
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(() => says("Claude") && says("10%"), "the current bot's account draws")
+    assert.equal(says("Codex"), false, "another bot's account is absent")
+    assert.equal(says("Ben"), false, "another bot is absent")
+    assert.equal(
+      fake.asked.filter((url) => url.includes("/usage?provider=")).length,
+      4,
+      "one host's four providers are read once",
+    )
+    assert.equal(
+      fake.asked.some((url) => url.startsWith("laptop-usage.invalid") && url.includes("/usage")),
+      false,
+      "the other bot's host is not read",
+    )
+  })
+})
+
+test("two bots on one login share a tank", async () => {
+  setLayout("lineup")
   await db.profiles.bulkPut([profile, ben])
   const asked: string[] = []
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -343,7 +365,7 @@ test("two bots on one login share a tank", async () => {
     if (url.pathname.endsWith("/messages")) return jsonAnswer({ data: [] })
     return jsonAnswer({ error: { message: "none" } }, 404)
   }) as typeof fetch
-  await mount(atRoute("/bot/p1/usage"), async () => {
+  await mount(atLineup("/all/usage"), async () => {
     await settle()
     await until(() => says("Claude"), "the shared account draws")
     assert.equal(document.querySelectorAll("[data-account]").length, 1, "one tank for one login")

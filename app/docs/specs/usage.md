@@ -27,7 +27,7 @@ line here fails the tests.
 - **From the sidebar** · `menu` · New in the app
   The phone’s menu with Usage beside Settings, its mark a gauge.
 - **With today’s plugin** · `today` · New in the app
-  Every bot’s accounts from the `usage` route as it is: levels, resets and plan, with one tank per shared login. No pace, so no week ahead; no money, and no Nous.
+  In Lineup, every bot’s accounts from the `usage` route as it is; in Spotlight, the open bot’s alone. Levels, resets and plan, with one tank per shared login. No pace, so no week ahead; no money, and no Nous.
 - **Two run out** · `spent` · Needs plugin work
   Codex and OpenCode Go are both spent, and their tanks say when they are back. Coder has a fallback model set, so it has hopped into Claude’s tank. Tutor has none, so it sleeps where it is.
 - **When one can’t be read** · `unread` · Needs plugin work
@@ -111,6 +111,12 @@ line here fails the tests.
 - Limits keep the provider’s own names and order, and the app never reads meaning from a label.
 - “Runs out” shows only when that comes before the reset, and never in the first tenth of a window,
   when a pace means little.
+
+### Lineup and Spotlight
+
+- Lineup’s Usage is every bot’s accounts, at `/all/usage` and from the sidebar’s Usage button.
+- A bot hub in Spotlight shows that bot’s accounts alone, read from its host.
+- The Usage button opens the page from the sidebar, rail or phone menu in both layouts.
 
 ### In the sidebar and in chats
 

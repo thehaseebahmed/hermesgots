@@ -17,6 +17,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -301,6 +302,10 @@ function BotHubFor({
   const location = useLocation()
   const bots = useBotsActivity(listedBots, profiles)
   const bot = bots.find((b) => b.id === shown.id) ?? shown
+  const usageProfiles = useMemo(
+    () => profiles.filter((one) => one.id === bot.id),
+    [profiles, bot.id],
+  )
   const subpage = page === "profile" ? subpageAt(thread) : undefined
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
@@ -1363,7 +1368,7 @@ function BotHubFor({
         <UsagePlace
           bot={bot}
           bots={bots}
-          profiles={profiles}
+          profiles={usageProfiles}
           onBack={() => backPage()}
           onAddProvider={openProviders}
         />
