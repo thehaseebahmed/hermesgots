@@ -1420,6 +1420,42 @@ async function typeInField(input: Element | null, text: string) {
   await settle()
 }
 
+test("a canvas's header wears its bot coin with the canvas mark at the corner", async () => {
+  const check = async (base: string) => {
+    await onCanvas(
+      base,
+      ["canvas", "canvas_builds", "canvas_mark"],
+      async () => {
+        await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+        const header = find("main header")
+        assert.ok(header, "the canvas header draws")
+        const coins = header.querySelectorAll("svg.bc")
+        assert.equal(coins.length, 1, "one bot coin in the header")
+        const coin = coins[0]!
+        const mark = header.querySelector("svg.lucide-leaf")
+        assert.ok(mark, "the canvas mark draws")
+        const corner = mark.closest("span.absolute")
+        assert.ok(corner, "the canvas mark sits at a corner")
+        const wrap = corner.parentElement
+        assert.ok(wrap?.contains(coin), "the canvas mark shares the bot coin's wrapper")
+        assert.ok(wrap?.classList.contains("relative"), "the wrapper places the corner mark")
+        assert.match(corner.className, /\bright-/, "the mark sits at the right")
+        assert.match(corner.className, /\bbottom-/, "the mark sits at the bottom")
+      },
+      [RECORD],
+      { at: "/bot/p1/canvas/c1", extra: pageRead(RECORD) },
+    )
+  }
+  await check("header-phone")
+  const restore = wideScreen()
+  try {
+    await check("header-wide")
+  } finally {
+    restore()
+    await db.settings.clear()
+  }
+})
+
 test("a canvas's name changes in its settings sheet, and the host takes it", async () => {
   const sent: unknown[] = []
   // The host keeps the name it was given, so the read after the write answers with it.

@@ -788,7 +788,8 @@ export function CanvasCard({
 
 /**
  * A canvas's header. On a phone it is the floating pieces a thread and a room have: 48px back, the
- * mark with the title in a pill, History and the menu. Wider, it is the row a meeting's page has.
+ * bot's coin with the mark at its corner and the title in a pill, History and the menu. Wider, it is
+ * the row a meeting's page has.
  */
 export function CanvasHead({
   title,
@@ -803,7 +804,7 @@ export function CanvasHead({
   onMore,
   bot,
 }: {
-  /** The bot's coin beside the mark, where a start page's coin lands as the canvas opens. */
+  /** The bot's coin, with the canvas mark at its corner, where a start page's coin lands as it opens. */
   bot?: Bot
   title: string
   /** When it was last updated; left out before its first version. */
@@ -819,6 +820,20 @@ export function CanvasHead({
   onMore: (button: HTMLElement) => void
 }) {
   const back = backLabel ?? "Canvas"
+  const headMark = (coin: number, solo: number, corner: number) =>
+    bot ? (
+      <span className="relative inline-flex shrink-0">
+        <HeadCoin bot={bot} size={coin} />
+        <CanvasMark
+          mark={mark}
+          hue={hue}
+          size={corner}
+          className="absolute -right-1 -bottom-1 ring-2 ring-background"
+        />
+      </span>
+    ) : (
+      <CanvasMark mark={mark} hue={hue} size={solo} />
+    )
   if (useDevice() === "phone")
     return (
       <header className="grid shrink-0 grid-cols-[48px_minmax(0,1fr)_48px_48px] items-center gap-2 px-3 py-2">
@@ -826,8 +841,7 @@ export function CanvasHead({
           <ArrowLeftIcon aria-hidden />
         </FloatButton>
         <div className="flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-2 shadow-sm ring-1 ring-border backdrop-blur-md">
-          {bot && <HeadCoin bot={bot} size={32} />}
-          <CanvasMark mark={mark} hue={hue} size={32} />
+          {headMark(32, 32, 18)}
           <div className="min-w-0">
             <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
             {line && <p className="truncate text-xs leading-tight text-muted-foreground">{line}</p>}
@@ -848,8 +862,7 @@ export function CanvasHead({
   return (
     <header className="flex shrink-0 items-center gap-3 px-7 pt-5 pb-2">
       <BackButton to={back} onClick={onBack} />
-      {bot && <HeadCoin bot={bot} />}
-      <CanvasMark mark={mark} hue={hue} size={40} />
+      {headMark(36, 40, 20)}
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-lg font-semibold">{title}</h2>
         {line && <p className="truncate text-sm text-muted-foreground">{line}</p>}
