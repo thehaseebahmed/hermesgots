@@ -86,8 +86,8 @@ export interface AutomationOpens {
 
 export interface AutomationViewProps {
   automation: Automation
-  /** The bot whose Places the frame shows. */
-  bot: Bot
+  /** What Back says, where it isn't "Routines". */
+  backTo?: string
   /** The coins and names of the catalogue's bots, by the same ids. */
   bots: Bot[]
   /** Nothing while the host's list is being read. */
@@ -105,9 +105,35 @@ export interface AutomationViewProps {
 
 type Sheet = "" | "menu" | "rename" | "allow-try" | NonNullable<AutomationOpens["sheet"]>
 
-export function AutomationView({
+/**
+ * The view in a frame of its own, as the stories draw it. A live hub places the same parts in its
+ * slots (`useAutomationParts`).
+ */
+export function AutomationView({ bot, ...props }: AutomationViewProps & { bot: Bot }) {
+  const phone = useDevice() === "phone"
+  const { head, body, foot, over } = useAutomationParts(props)
+  return (
+    <PageFrame current="routines" bot={bot} foot={foot} over={over}>
+      {phone ? (
+        <div className="flex flex-col">
+          <div className="sticky top-0 z-10 bg-background">{head}</div>
+          {body}
+        </div>
+      ) : (
+        <div className="flex h-full flex-col">
+          {head}
+          {body}
+        </div>
+      )}
+    </PageFrame>
+  )
+}
+
+/** The view's head, content, phone foot and overlays, for whoever frames them. */
+// oxlint-disable-next-line react/only-export-components
+export function useAutomationParts({
   automation,
-  bot,
+  backTo,
   bots,
   tools,
   run,
@@ -177,8 +203,7 @@ export function AutomationView({
   }
   const allow = (thenTry: boolean) => {
     setSheet("")
-    const turned = actions.turn(true)
-    if (thenTry) void Promise.resolve(turned).then(actions.tryIt, () => {})
+    void Promise.resolve(actions.turn(true)).then(thenTry ? actions.tryIt : undefined, () => {})
   }
 
   const needs = needsOf(automation, tools)
@@ -239,7 +264,7 @@ export function AutomationView({
       )}
     >
       <BackButton
-        to={run ? automation.name : "Routines"}
+        to={run ? automation.name : (backTo ?? "Routines")}
         onClick={() => (run ? open(undefined) : actions.back())}
       />
       <div className="min-w-0 flex-1">
@@ -267,7 +292,9 @@ export function AutomationView({
             aria-label="Turned on"
             checked={automation.on}
             disabled={!automation.on && !ready}
-            onCheckedChange={(on) => (on ? setSheet("allow") : void actions.turn(false))}
+            onCheckedChange={(on) =>
+              on ? setSheet("allow") : void Promise.resolve(actions.turn(false)).catch(() => {})
+            }
           />
         </span>
       )}
@@ -440,50 +467,42 @@ export function AutomationView({
     </>
   )
 
-  return (
-    <PageFrame current="routines" bot={bot} foot={foot || undefined} over={over}>
-      {phone ? (
-        <div className="flex flex-col">
-          <div className="sticky top-0 z-10 bg-background">{head}</div>
-          {list}
-        </div>
-      ) : (
-        <div className="flex h-full flex-col">
-          {head}
-          <div className="flex min-h-0 flex-1">
-            <aside
-              aria-label={automation.name}
-              className={cn(
-                "shrink-0 overflow-y-auto border-r border-border pt-3",
-                device === "tablet" ? "w-[400px]" : "w-[420px]",
-              )}
-            >
-              {detail ? (
-                <Pane
-                  title={detailTitle}
-                  onBack={
-                    <button
-                      type="button"
-                      aria-label="Close"
-                      onClick={() => setPicked(undefined)}
-                      className="inline-flex size-11 items-center justify-center rounded-full bg-muted hover:bg-accent"
-                    >
-                      <XIcon aria-hidden className="size-5" />
-                    </button>
-                  }
-                >
-                  {detail}
-                </Pane>
-              ) : (
-                list
-              )}
-            </aside>
-            <div className="min-w-0 flex-1">{map}</div>
-          </div>
-        </div>
-      )}
-    </PageFrame>
+  const body = phone ? (
+    list
+  ) : (
+    <div className="flex min-h-0 flex-1">
+      <aside
+        aria-label={automation.name}
+        className={cn(
+          "shrink-0 overflow-y-auto border-r border-border pt-3",
+          device === "tablet" ? "w-[400px]" : "w-[420px]",
+        )}
+      >
+        {detail ? (
+          <Pane
+            title={detailTitle}
+            onBack={
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setPicked(undefined)}
+                className="inline-flex size-11 items-center justify-center rounded-full bg-muted hover:bg-accent"
+              >
+                <XIcon aria-hidden className="size-5" />
+              </button>
+            }
+          >
+            {detail}
+          </Pane>
+        ) : (
+          list
+        )}
+      </aside>
+      <div className="min-w-0 flex-1">{map}</div>
+    </div>
   )
+
+  return { head, body, foot: foot || undefined, over }
 }
 
 const RUN_MARK: Record<RunRow["state"], [LucideIcon | typeof WorkSpinner, string]> = {

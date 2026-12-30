@@ -27,6 +27,7 @@ import { EmptyState, FilterChips, GREEN_FILL, type Tone } from "@/components/wor
 import type { Kind } from "@/lib/routine-plan"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { AutomationsSection } from "./automations-home"
 import { ROUTINE_CHIPS, RoutineList, useRoutinesPlace, type RoutinesBoard } from "./routines-place"
 import { useRoutinesBar } from "./routines-selection"
 
@@ -34,6 +35,8 @@ interface With {
   chip: "all" | Kind
   openIn: LineupPlaceProps["openIn"]
 }
+
+const automationRoute = (id: string) => `routines/automation/${encodeURIComponent(id)}`
 
 function RoutinesOf({
   bot,
@@ -51,6 +54,7 @@ function RoutinesOf({
     lineup: { chip },
     onOpen: (id) => id && openIn(bot.id, `routines/${encodeURIComponent(id)}`),
     onOpenRun: (id) => openIn(bot.id, `routines/run/${encodeURIComponent(id)}`),
+    onOpenAutomation: (id) => openIn(bot.id, automationRoute(id)),
     onThread: (id) => openIn(bot.id, `threads/${encodeURIComponent(id)}`),
     onAsk: (words) => openIn(bot.id, "threads/new", { quote: words }),
     onBack: none,
@@ -73,6 +77,7 @@ export function LineupRoutines(props: LineupPlaceProps) {
 
 function Page({
   bots,
+  openIn,
   top,
   slots,
   boards,
@@ -113,6 +118,15 @@ function Page({
     waiting.filter((p) => p.at >= midnight),
   )
   const paused = together(boards, (b) => b.paused)
+  // One list a host, however many of its bots are here.
+  const automations = [
+    ...new Map(
+      boards.flatMap(({ bot, board }) => {
+        const { host, list } = board.automations
+        return host && list ? [[host.baseUrl, { bot, host, list }] as const] : []
+      }),
+    ).values(),
+  ]
   const count = boards.reduce((n, { board }) => n + board.count, 0)
   const settled = boards.every(({ board }) => board.settled)
   const empty = settled && !count && !asking.length
@@ -178,6 +192,15 @@ function Page({
       <RoutineList name="Paused" dot="bg-muted-foreground/50" rows={paused}>
         {drawn}
       </RoutineList>
+      {automations.map(({ bot, host, list }) => (
+        <AutomationsSection
+          key={host.baseUrl}
+          name={automations.length > 1 ? `Automations · ${bot.host}` : undefined}
+          host={host}
+          list={list}
+          onOpen={(id) => openIn(bot.id, automationRoute(id))}
+        />
+      ))}
       <PlaceWriterSlots slots={slots} enabled={!picking.bar} scope="lineup-routines" title="Routines" bot={faces.bot} dock={(launcher) => <>
         {picking.bar ?? (
           <PlaceBox

@@ -91,6 +91,7 @@ import {
   type Planned,
 } from "@/lib/routine-plan"
 import { jobsOwner, shareJobs } from "@/lib/routines-today"
+import { AutomationsSection, useHostAutomations, type HostAutomations } from "./automations-home"
 import { useRoutinesBar, type RoutineBatch } from "./routines-selection"
 import {
   ROUTINE_FEATURES as F,
@@ -120,6 +121,8 @@ export interface RoutinesPlaceOptions extends PlaceStartOptions {
   onOpenRun: (id: string) => void
   /** Opens a routine's page, or the home with none. */
   onOpen: (id: string | undefined) => void
+  /** Opens one of the host's automations. */
+  onOpenAutomation: (id: string) => void
   /** Opens one of the bot's chats. */
   onThread: (chatId: string) => void
   /** Opens a new chat with its box already filled in. */
@@ -148,6 +151,8 @@ export interface RoutinesBoard {
   later: Part[]
   paused: Part[]
   over: ReactNode
+  /** The host's automations, where this bot shows them. */
+  automations: HostAutomations
   /** What the bot's routines answer to Lineup's selection. */
   batch: RoutineBatch
   /** Asks for a routine; `failed` puts the words back where the host never took them. */
@@ -206,6 +211,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const info = usePluginInfo(onScreen ? host : undefined)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const now = useMinute()
+  const automations = useHostAutomations(bot.id, onScreen && !open && !openRun)
 
   const [asking, setAsking] = useState<Asking[]>([])
   const [started, setStarted] = useState<Record<string, number>>({})
@@ -648,6 +654,13 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       <RoutineList name="Paused" dot="bg-muted-foreground/50" rows={plan.paused}>
         {pausedRow}
       </RoutineList>
+      {automations.host && automations.list && (
+        <AutomationsSection
+          host={automations.host}
+          list={automations.list}
+          onOpen={options.onOpenAutomation}
+        />
+      )}
       {noPlugin && routines && routines.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Update {updateTarget(info)} on {bot.host} to see each routine’s runs.
@@ -974,6 +987,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       later: plan.later.map(planned),
       paused: plan.paused.map((r) => part(r, 0, pausedRow(r))),
       over,
+      automations,
       batch,
       ask: (words, failed) => void ask(words, failed),
       form: () => setSheet("new"),
