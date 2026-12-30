@@ -153,8 +153,9 @@ line here fails the tests.
 
 - Works today: `GET usage?provider=` gives one provider’s label, percent used, reset time, detail,
   scope, plan, deciding window and hashed login identity. Hermes reads Claude, Codex, OpenRouter and
-  OpenCode Go. The app reads every bot’s host and puts bots with the same provider and identity in
-  one tank.
+  OpenCode Go. A provider whose snapshot carries no identity takes the hashed login Hermes resolved
+  for the profile, where it names one login. The app reads every bot’s host and puts bots with the
+  same provider and identity in one tank.
 - Needs plugin work:
   - the login’s label or email, for telling two accounts apart. Codex carries an account id, so two
     sign-ins to one account fold into one. Claude gives only a fingerprint of the token, so two
