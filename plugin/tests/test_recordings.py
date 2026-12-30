@@ -85,6 +85,8 @@ class RecordingsTest(unittest.TestCase):
             [group(Bonjour=clip(seconds=float("nan")))],
             [group(Bonjour=clip(marks=["a"]))],
             [group(Bonjour=clip(marks=[2]))],
+            [group(Bonjour=clip(seconds=10**400))],
+            [group(Bonjour=clip(marks=[-(10**400)]))],
             [group(**{"x" * 301: clip()})],
             [group(**{"a\nb": clip()})],
         ):
@@ -99,6 +101,7 @@ class RecordingsTest(unittest.TestCase):
         made = gallery.install(
             self.path, bot_id="bot-1", slug="habit-tracker", plugin_version=shelf.VERSION
         )
+        self.assertEqual(made["documents"], 1)
         self.assertEqual(
             self.kept(made["id"]), {("recordings", "fr-1"): {"clips": {"Bonjour !": clip()}}}
         )

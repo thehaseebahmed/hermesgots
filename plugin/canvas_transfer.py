@@ -306,7 +306,7 @@ def import_(
         canvases.discard(path, canvas_id, chat)
         raise
     events.note("canvas", found["session_id"], path, True)
-    return {**written, "documents": len(parts["data"])}
+    return {**written, "documents": len(parts["recordings"]) + len(parts["data"])}
 
 
 def unmet_tools(tools: List[str], servers: List[str]) -> List[str]:

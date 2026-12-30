@@ -1,6 +1,7 @@
 # A Gallery canvas may carry recordings
 
-**Amends [ADR 0180](0180-the-gallery-installs-what-its-index-pins.md) and
+**Amends [ADR 0179](0179-a-canvas-travels-as-one-file.md),
+[ADR 0180](0180-the-gallery-installs-what-its-index-pins.md) and
 [ADR 0181](0181-a-gallery-update-is-a-version.md)** (2026-12-30).
 
 A Gallery canvas carries no data, because data is what a reader wrote and an export can hold it by
@@ -30,7 +31,8 @@ the canvas.
   like sound too, and an export with its data would then pass as a store package.
 - **Letting an export carry recordings without its data.** A canvas that records its reader could keep
   them in a collection of that name. An export writes what it always did, and an author adds
-  `recordings` to the package by hand.
+  `recordings` to the package by hand. With its data switched on, an export holds a canvas's recordings
+  as the documents they are.
 - **Fetching the sound from the store when it plays.** A canvas's page reaches nothing on the web, and a
   canvas works with no connection.
 

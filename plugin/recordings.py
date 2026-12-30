@@ -24,9 +24,6 @@ from . import canvases
 from .canvases import CanvasError
 
 COLLECTION = "recordings"
-# The first plugin that keeps a package's recordings: an older one installs the canvas silent, so a
-# package that has them has to require this.
-SINCE = "0.182.0"
 MOST_GROUPS = 1000
 MOST_CLIPS = 1000
 MOST_MARKS = 200
@@ -68,7 +65,8 @@ def _number(value: Any, least: float, most: float) -> bool:
     return (
         isinstance(value, (int, float))
         and not isinstance(value, bool)
-        and math.isfinite(value)
+        # Asked of a float alone: an int is always finite, and one past a float's range would raise.
+        and not (isinstance(value, float) and not math.isfinite(value))
         and least <= value <= most
     )
 
