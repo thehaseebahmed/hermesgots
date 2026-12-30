@@ -7,7 +7,6 @@
  * app asks to restart on a Mac or opens the phone's installer on Android. Nothing shows where there
  * is no channel to pick: a browser, or a Mac build made without the updater's key.
  */
-import { Capacitor } from "@capacitor/core"
 import { ChevronDownIcon, DownloadIcon, RefreshCwIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
@@ -19,8 +18,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/updates"
+import { isNative } from "@/lib/platform"
 import { tell } from "@/lib/tell"
+import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/updates"
 
 const CHANNELS: { id: UpdateChannel; title: string; sub: string }[] = [
   { id: "stable", title: "Stable", sub: "Each release" },
@@ -34,7 +34,7 @@ export function UpdateChannelRow({
   read = updateChannel,
   write = setUpdateChannel,
   check = checkForUpdate,
-  phone = Capacitor.isNativePlatform(),
+  phone = isNative(),
 }: {
   read?: () => Promise<UpdateChannel | undefined>
   write?: (channel: UpdateChannel) => Promise<void>

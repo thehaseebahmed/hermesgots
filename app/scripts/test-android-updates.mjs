@@ -119,10 +119,23 @@ test("the CLI prints the refusal and exits 1", () => {
 test("android.yml names the build and its code, and publishes the APK before its feed", () => {
   const workflow = readFileSync(new URL("android.yml", WORKFLOWS), "utf8")
   assert.match(workflow, /code=\$\(node "\$GITHUB_WORKSPACE\/\.github\/scripts\/build-code\.mjs"\)/)
+  assert.match(workflow, /echo "version=\$version" >> "\$GITHUB_OUTPUT"/)
   assert.match(workflow, /echo "name=\$version-\$sha" >> "\$GITHUB_OUTPUT"/)
   assert.match(workflow, /echo "code=\$code" >> "\$GITHUB_OUTPUT"/)
+  assert.match(workflow, /version: \$\{\{ steps\.version\.outputs\.version \}\}/)
   assert.match(workflow, /name: \$\{\{ steps\.version\.outputs\.name \}\}/)
   assert.match(workflow, /code: \$\{\{ steps\.version\.outputs\.code \}\}/)
+  assert.match(workflow, /VERSION: \$\{\{ needs\.apk\.outputs\.version \}\}/)
+  assert.match(
+    workflow,
+    /apk="gots_\$\{VERSION\}_\$\{GITHUB_SHA::6\}_android\.apk"/,
+    "the install file is named for the app's version and the commit, as every install file is",
+  )
+  assert.doesNotMatch(
+    workflow,
+    /apk="gots_\$\{VERSION_NAME\}_/,
+    "the version name already carries the commit, so naming the file with it repeats it",
+  )
   assert.match(
     workflow,
     /android-updates\.mjs feed "\$feed" --version "\$VERSION_NAME" --code "\$VERSION_CODE" --tag latest --apk "\$out"/,
@@ -258,6 +271,35 @@ test("the Settings row asks the shared updates module, not a Mac-only one", () =
     "utf8",
   )
   assert.match(row, /from "@\/lib\/updates"/)
+  assert.match(row, /import \{ isNative \} from "@\/lib\/platform"/)
+  assert.doesNotMatch(row, /Capacitor\.isNativePlatform\(\)/)
   assert.ok(row.includes("Which builds this phone installs"))
   assert.ok(row.includes("Which builds this Mac installs"))
+})
+
+test("the Android page bridge reads the platform once, through the app's own rule", () => {
+  const updates = readFileSync(new URL("../src/lib/updates.ts", import.meta.url), "utf8")
+  assert.match(updates, /import \{ isNative \} from "\.\/platform\.ts"/)
+  assert.doesNotMatch(updates, /Capacitor\.isNativePlatform\(\)/)
+})
+
+test("a channel switch clears on the updater's own thread, and a failed launch keeps the build", () => {
+  const manager = readFileSync(new URL("UpdateManager.kt", NATIVE), "utf8")
+  const start = manager.indexOf("fun setChannel")
+  const end = manager.indexOf("/** Checks the picked channel now")
+  assert.ok(start >= 0 && end > start, "setChannel is where the check finds it")
+  const switching = manager.slice(start, end)
+  assert.match(switching, /submitCheck\(/, "the switch is queued on the single check thread")
+  assert.doesNotMatch(
+    switching,
+    /clearPending\(/,
+    "the caller's thread must not clear a pending build while a check holds it",
+  )
+  assert.match(manager, /private fun clearUpdates\(context: Context\)/, "a switch sweeps the channel's files")
+  assert.match(manager, /private fun launch\(activity: Activity, intent: Intent\): Boolean/)
+  assert.match(
+    manager,
+    /if \(!launch\(activity, installIntent\)\) return\s+clearPending\(activity, deleteFile = false\)/,
+    "pending stays when the installer cannot start",
+  )
 })

@@ -93,7 +93,7 @@ class UpdateRulesTest {
     fun anyOtherVersionInstallsWhenItsCodeIsNotLower() {
         assertTrue("newer code", UpdateRules.installs("0.1.0", 10L, feed("0.2.0", 11)))
         assertFalse("same version", UpdateRules.installs("0.2.0", 10L, feed("0.2.0", 11)))
-        assertFalse("older code", UpdateRules.installs("0.2.0", 12L, feed("0.2.0", 11)))
+        assertFalse("older code", UpdateRules.installs("0.2.0", 12L, feed("0.1.0", 11)))
         assertTrue("same code, another version", UpdateRules.installs("0.2.0", 11L, feed("0.1.0", 11)))
     }
 

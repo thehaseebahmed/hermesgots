@@ -6,6 +6,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core"
 
 import * as desktop from "./desktop.ts"
 import type { UpdateChannel } from "./desktop.ts"
+import { isNative } from "./platform.ts"
 
 export type { UpdateChannel }
 
@@ -19,9 +20,7 @@ const Updates = registerPlugin<UpdatesBridge>("Updates")
 
 /** The Android app's bridge, or nothing in a browser or a build without the plugin. */
 export function androidUpdates(): UpdatesBridge | undefined {
-  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("Updates")
-    ? Updates
-    : undefined
+  return isNative() && Capacitor.isPluginAvailable("Updates") ? Updates : undefined
 }
 
 /** The channel the app follows, or nothing where there is none to pick. */

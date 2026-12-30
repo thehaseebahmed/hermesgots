@@ -83,6 +83,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       latest: ${{ steps.latest.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
       name: ${{ steps.version.outputs.name }}
       code: ${{ steps.version.outputs.code }}
     env:
@@ -152,6 +153,7 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           code=$(node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs")
           echo "ANDROID_VERSION_NAME=$version-$sha" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "name=$version-$sha" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
@@ -256,6 +258,9 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
       - uses: actions/download-artifact@v7
         with:
           name: android-latest
@@ -265,6 +270,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILT: ${{ runner.temp }}/built
+          VERSION: ${{ needs.apk.outputs.version }}
           VERSION_NAME: ${{ needs.apk.outputs.name }}
           VERSION_CODE: ${{ needs.apk.outputs.code }}
         run: |
@@ -276,7 +282,7 @@ jobs:
           fi
           # `gots_<version>_<commit>_<platform>`, as every install file is named: the latest builds
           # share a version, so the commit is what tells them apart.
-          apk="gots_${VERSION_NAME}_${GITHUB_SHA::6}_android.apk"
+          apk="gots_${VERSION}_${GITHUB_SHA::6}_android.apk"
           out="$RUNNER_TEMP/$apk"
           cp "${apks[0]}" "$out"
           feed="$RUNNER_TEMP/android.json"

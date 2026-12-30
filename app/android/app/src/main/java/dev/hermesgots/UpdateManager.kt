@@ -110,8 +110,13 @@ object UpdateManager {
         val app = context.applicationContext
         val previous = channel(app)
         prefs(app).edit().putString(KEY_CHANNEL, next.word()).apply()
-        if (previous != next) clearPending(app, deleteFile = true)
-        submitCheck(app) {}
+        submitCheck(
+            app,
+            callback = {},
+            beforeCheck = {
+                if (previous != next) clearUpdates(app)
+            },
+        )
         return true
     }
 
@@ -144,6 +149,12 @@ object UpdateManager {
         }
     }
 
+    /** Clears a pending build and every APK left in the updates folder, on the check thread. */
+    private fun clearUpdates(context: Context) {
+        clearPending(context, deleteFile = true)
+        updatesDir(context).listFiles()?.forEach { it.delete() }
+    }
+
     private fun scheduleAfter(delay: Long, context: Context) {
         synchronized(lock) {
             if (!started) return
@@ -164,9 +175,14 @@ object UpdateManager {
         if (result !is UpdateResult.Ready) scheduleAfter(EVERY_MS, context)
     }
 
-    private fun submitCheck(context: Context, callback: (UpdateResult) -> Unit) {
+    private fun submitCheck(
+        context: Context,
+        callback: (UpdateResult) -> Unit,
+        beforeCheck: (() -> Unit)? = null,
+    ) {
         start(context)
         executor?.execute {
+            beforeCheck?.invoke()
             val result = runCheck(context)
             if (result !is UpdateResult.Ready) scheduleAfter(EVERY_MS, context)
             callback(result)
@@ -322,7 +338,7 @@ object UpdateManager {
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${activity.packageName}"),
             )
-            activity.startActivity(intent)
+            launch(activity, intent)
             return
         }
         val file = File(updatesDir(activity), UpdateRules.fileName(version))
@@ -330,12 +346,18 @@ object UpdateManager {
             clearPending(activity, deleteFile = false)
             return
         }
-        clearPending(activity, deleteFile = false)
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        activity.startActivity(intent)
+        if (!launch(activity, installIntent)) return
+        clearPending(activity, deleteFile = false)
     }
+
+    /** Opens a system screen; a phone with no handler keeps the pending build instead of crashing. */
+    private fun launch(activity: Activity, intent: Intent): Boolean =
+        runCatching { activity.startActivity(intent) }
+            .onFailure { Log.w(TAG, "couldn't open the installer", it) }
+            .isSuccess
 }

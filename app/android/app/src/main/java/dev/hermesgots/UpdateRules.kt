@@ -42,7 +42,7 @@ data class UpdateFeed(
     val sha256: String,
 )
 
-/** The update rules mother both platforms share, with no Android type in them. */
+/** The update rules, with no Android type in them. */
 object UpdateRules {
 
     /** Reads a feed, or null when any part of it is missing or malformed. */
