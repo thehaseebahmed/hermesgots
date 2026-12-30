@@ -4,6 +4,10 @@ status: accepted
 
 # A host is removed, and its address edited, from its page
 
+**Amended by [ADR 0357](0357-a-hosts-connection-edit-clears-caches-and-member.md): the connection
+editor also edits the API key, an address save forgets host answers and media under old addresses no
+remaining row uses, and removing a member host also removes its member record from the sync server.**
+
 **Amends [ADR 0258](0258-a-host-is-deleted-from-its-page-s-menu.md) where the host page's menu
 unlinks a host at the registry.**
 
