@@ -378,6 +378,19 @@ test("two bots on one login share a tank", async () => {
   })
 })
 
+test("Usage reads a bot whose host needs no key", async () => {
+  setLayout("spotlight")
+  await db.profiles.put({ ...profile, apiKey: "" })
+  host()
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(
+      () => find('button[aria-label="Show Claude’s limits"]') !== null,
+      "a keyless host's account draws",
+    )
+  })
+})
+
 test("Usage greys the providers still to set up and opens Providers on a tap", async () => {
   setLayout("spotlight")
   await db.profiles.put(profile)

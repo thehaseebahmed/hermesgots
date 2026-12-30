@@ -1,8 +1,8 @@
 /**
- * Every bot's usage accounts from its host: the first read shows the known provider names in empty
- * tanks until the hosts answer, and a refresh keeps the numbers already on screen until the new
- * ones land. Accounts on one login share a tank, and each bot's fallback chain comes along for the
- * week-ahead plan rows.
+ * The page's usage accounts from their hosts: the first read shows the known provider names in
+ * empty tanks until the hosts answer, and a refresh keeps the numbers already on screen until the
+ * new ones land. Accounts on one login share a tank, and each bot's fallback chain comes along for
+ * the week-ahead plan rows.
  */
 import { useCallback, useEffect, useState } from "react"
 

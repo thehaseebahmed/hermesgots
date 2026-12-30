@@ -390,6 +390,10 @@ export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
   )
 }
 
+/** The height and bot size a tank takes at this layout and account count. */
+const tankHeight = (phone: boolean, many: boolean) => (phone ? (many ? 108 : 176) : 188)
+const tankCoin = (phone: boolean, many: boolean) => (phone ? (many ? 30 : 38) : many ? 42 : 50)
+
 /** A provider Hermes reads usage for that has no account yet: a greyed-out tank to set up. */
 function SetUpTank({
   provider,
@@ -415,8 +419,8 @@ function SetUpTank({
         <UsageTank
           standing="unread"
           bots={[]}
-          height={phone ? (many ? 108 : 176) : 188}
-          coin={phone ? (many ? 30 : 38) : many ? 42 : 50}
+          height={tankHeight(phone, many)}
+          coin={tankCoin(phone, many)}
         />
         <span className="flex w-full flex-col items-center text-center">
           <span
@@ -478,8 +482,8 @@ function AccountTank({
         standing={standing}
         bots={bots}
         botOf={botOf}
-        height={phone ? (many ? 108 : 176) : 188}
-        coin={phone ? (many ? 30 : 38) : many ? 42 : 50}
+        height={tankHeight(phone, many)}
+        coin={tankCoin(phone, many)}
         back={waiting ? undefined : backWords(account, at)}
         splash={splash}
         waiting={waiting}

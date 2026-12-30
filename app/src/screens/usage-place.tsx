@@ -34,7 +34,7 @@ export function UsagePlace({
   const sources = useMemo<UsageBotHost[]>(
     () =>
       profiles
-        .filter((one) => !one.disabled && one.baseUrl.trim() && one.apiKey.trim())
+        .filter((one) => !one.disabled && one.baseUrl.trim())
         .map((one) => ({
           bot: one.id,
           host: { baseUrl: one.baseUrl, apiKey: one.apiKey },
