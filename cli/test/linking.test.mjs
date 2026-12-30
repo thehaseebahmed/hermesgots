@@ -5,12 +5,7 @@ import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-import {
-  HostLinkError,
-  hostBotId,
-  linkHost,
-  parseHostLink,
-} from "../../app/src/lib/link-host.ts"
+import { HostLinkError, hostBotId, linkHost, parseHostLink } from "../../app/src/lib/link-host.ts"
 import { mergeDocs } from "../../app/src/lib/merge.ts"
 import { pluginRequest, readRefusal } from "../../app/src/lib/plugin-request.ts"
 import { startsCode } from "../../app/src/lib/session-work.ts"
