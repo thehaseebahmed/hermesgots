@@ -37,6 +37,7 @@ It answers with the plugin's version and a list of the features this host offers
 | `config/…` | Advanced settings |
 | `skills`, `mcp`, `market` | What it can use, and adding more |
 | `peers`, `external-agents`, `mcp-bridge`, `agents` | Talking to other agents |
+| `automations` | Steps the host runs by hand or on a timer |
 | `speed-tests` | How fast a model answers |
 
 ### Chats

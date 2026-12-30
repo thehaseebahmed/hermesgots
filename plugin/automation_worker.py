@@ -26,8 +26,8 @@ def _answer(asked: dict) -> dict:
     context.set_time_limit(limits["seconds"])
     try:
         call = context.eval(_CALL)
-        work = context.eval("(function (inputs) {'use strict';\n" + asked["code"] + "\n})")
-        text = call(work, json.dumps(asked["inputs"]))
+        program = f"(function (inputs) {{'use strict';\n{asked['code']}\n}})"
+        text = call(context.eval(program), json.dumps(asked["inputs"]))
     except quickjs.JSException as error:
         said = str(error).strip().splitlines()[0] if str(error).strip() else "The code failed."
         if "interrupted" in said:
