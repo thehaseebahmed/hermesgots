@@ -197,6 +197,10 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
     let inputDone = false
     const pendingSteers: string[] = []
     const incomingTurns: string[] = []
+    const jobOutputs = new Map<
+      string,
+      { output: string; total_bytes: number; truncated: boolean }
+    >()
     const messageIds = new Map<string, string>()
     let wakeInput: (() => void) | undefined
     activeSessions += 1
@@ -658,6 +662,12 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
             ...extra,
           } as unknown as SDKMessage)
         const job = { task_id: taskId, task_type: "local_bash", description: "Long job" }
+        const jobOutput = "server ready on :3000\n"
+        jobOutputs.set(taskId, {
+          output: jobOutput,
+          total_bytes: Buffer.byteLength(jobOutput),
+          truncated: false,
+        })
         system("background_tasks_changed", { tasks: [job] })
         system("task_started", { ...job, tool_use_id: toolUseId, is_backgrounded: true })
         emitToolUseAndResult(
@@ -1473,6 +1483,11 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
       async setModel(model?: string) {
         if (model && model === fakeOptions.refuseModel) throw new Error(`Unknown model: ${model}`)
         call.model = model
+      },
+      async getTaskOutput(taskId: string) {
+        const found = jobOutputs.get(taskId)
+        if (!found) throw new Error(`Unknown background task: ${taskId}`)
+        return { ...found, task_id: taskId }
       },
       async supportedModels() {
         return [

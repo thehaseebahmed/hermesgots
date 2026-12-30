@@ -1066,6 +1066,51 @@ test("Background jobs (claude): a running job is listed until it ends, and the c
   }
 })
 
+test("Background jobs (claude): a running job's output is read through the host route", async () => {
+  const rt = await createClaudeRuntime({ fakeOptions: { jobMs: 60_000 } })
+  try {
+    await startJob(rt, "gots-job-output", "job-text")
+    const live = await liveRuns(rt)
+    const job = live.jobs["gots-job-output"]?.[0]
+    assert.ok(job, "the job is listed while it runs")
+    const res = await fetch(`${rt.url}/api/plugins/gots/sessions/gots-job-output/jobs/${job.id}`, {
+      headers: { Authorization: `Bearer ${rt.key}` },
+    })
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.deepEqual(
+      {
+        object: body.object,
+        session_id: body.session_id,
+        id: body.id,
+        description: body.description,
+        status: body.status,
+        output: body.output,
+        truncated: body.truncated,
+      },
+      {
+        object: "gots.job",
+        session_id: "gots-job-output",
+        id: job.id,
+        description: "Long job",
+        status: "running",
+        output: "server ready on :3000\n",
+        truncated: false,
+      },
+    )
+    assert.equal(body.total_bytes, Buffer.byteLength(body.output))
+
+    const missing = await fetch(
+      `${rt.url}/api/plugins/gots/sessions/gots-job-output/jobs/bmissing`,
+      { headers: { Authorization: `Bearer ${rt.key}` } },
+    )
+    assert.equal(missing.status, 404)
+    assert.equal((await missing.json()).error.code, "job_not_found")
+  } finally {
+    await rt.cleanup()
+  }
+})
+
 test("Background jobs (claude): a restart names the jobs it lost, once", async () => {
   const rt = await createClaudeRuntime({ fakeOptions: { jobMs: 60_000 } })
   try {

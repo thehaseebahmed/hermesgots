@@ -60,14 +60,15 @@ test("a run held on an approval waits on the reader, and a waking session still 
   assert.equal(threadOf(chat(), runs({ subagents: { s1: 2 } }), NOW).line, "2 sub-agents at work")
 })
 
-test("a chat at rest over a background job says so and isn't working", () => {
+test("a chat with a background job works and says so", () => {
   const job = (id: string) => ({ id, description: "pnpm dev" })
   const one = threadOf(chat({ lastLine: "Started it" }), runs({ jobs: { s1: [job("a")] } }), NOW)
-  assert.equal(one.state, undefined)
+  assert.equal(one.state, "working")
   assert.equal(one.line, "1 job running")
   const two = runs({ jobs: { s1: [job("a"), job("b")] } })
+  assert.equal(threadOf(chat(), two, NOW).state, "working")
   assert.equal(threadOf(chat(), two, NOW).line, "2 jobs running")
-  assert.equal(threadOf(chat(), { ...two, running: new Set(["s1"]) }, NOW).line, "Working")
+  assert.equal(threadOf(chat(), { ...two, running: new Set(["s1"]) }, NOW).line, "2 jobs running")
   assert.equal(threadOf(chat({ archived: true, lastLine: "Done" }), NO_RUNS, NOW).line, "Done")
 })
 

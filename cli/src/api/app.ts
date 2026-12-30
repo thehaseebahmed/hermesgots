@@ -1486,6 +1486,32 @@ export function createApp(options: CreateAppOptions): Hono {
     handleGetHelpers(c, c.req.param("profile"), c.req.param("id")),
   )
 
+  // Background jobs: the running job's last output, for the app's job view
+  const handleGetJob = async (
+    c: Context,
+    profileName: string,
+    sessionId: string,
+    jobId: string,
+  ) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      validateSessionId(jobId)
+      return c.json(await sup.readJobOutput(profileName, sessionId, jobId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get(`${PLUGIN_PREFIX}/sessions/:id/jobs/:jobId`, (c) =>
+    handleGetJob(c, "default", c.req.param("id"), c.req.param("jobId")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/jobs/:jobId`, (c) =>
+    handleGetJob(c, c.req.param("profile"), c.req.param("id"), c.req.param("jobId")),
+  )
+
   // Projects and workspaces
   const handleListProjects = async (c: Context, profileName: string) => {
     const auth = await requireProfileKey(c, profileName)

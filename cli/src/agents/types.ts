@@ -144,6 +144,13 @@ export interface AgentJob {
   description: string
 }
 
+/** The tail of a running background job's output, as Claude Code keeps it. */
+export interface AgentJobOutput {
+  output: string
+  totalBytes: number
+  truncated: boolean
+}
+
 /**
  * Where an agent sends the whole list of a chat's jobs each time it changes. `lost` marks a list
  * emptied by the agent's own end, neither by the jobs' nor by the user's Stop.
@@ -158,6 +165,12 @@ export interface Agent {
   setHelperSink?(sink: HelperSink): void
   /** Takes the host's job channel; an agent that leaves nothing running needs none. */
   setJobSink?(sink: JobSink): void
+  /** Reads the tail of a running background job's output; undefined when the job is gone. */
+  readJobOutput?(
+    profile: string,
+    sessionId: string,
+    jobId: string,
+  ): Promise<AgentJobOutput | undefined>
   /** Takes the host's way to open such a run; an agent that never starts a turn itself needs none. */
   setOwnTurnOpener?(open: OwnTurnOpener): void
   /** Ends what the agent keeps for a chat the user closed, its background jobs with it. */

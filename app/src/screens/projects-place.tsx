@@ -234,6 +234,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         const runs = runsByProfile.get(c.profileId) ?? NO_RUNS
         const wait = runs.waiting[id]
         const helpers = runs.subagents[id] ?? 0
+        const jobs = runs.jobs[id]?.length ?? 0
         const task =
           c.task && typeof c.task === "object" ? (c.task as Record<string, unknown>) : undefined
         const issueNumber =
@@ -256,8 +257,9 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           at: c.updatedAt,
           resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
           wait: wait ? { kind: wait.kind, text: reasonText(wait) } : undefined,
-          running: runs.running.has(id) || helpers > 0,
+          running: runs.running.has(id) || helpers > 0 || jobs > 0,
           helpers,
+          jobs,
           prs: prs[id] ?? prsIn(c.prs),
         }
       })

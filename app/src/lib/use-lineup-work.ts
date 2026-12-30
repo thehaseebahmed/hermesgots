@@ -166,7 +166,10 @@ function mainRow(bot: Bot, chat: Conversation | undefined, runs: LiveRuns, now: 
     }
   const session = chat.hermesSessionId
   const wait = waitOf(chat, runs)
-  const working = runs.running.has(session) || (runs.subagents[session] ?? 0) > 0
+  const helpers = runs.subagents[session] ?? 0
+  const waking = runs.waking[session] ?? 0
+  const jobs = runs.jobs[session]?.length ?? 0
+  const working = runs.running.has(session) || helpers > 0 || waking > 0 || jobs > 0
   const readAt = typeof chat.readAt === "number" ? chat.readAt : 0
   return asLeft(
     {

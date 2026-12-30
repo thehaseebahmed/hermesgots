@@ -380,7 +380,7 @@ export class ChatDriver {
     void this.loadEarlier()
   }
 
-  /** Whether the host counts this session at work: a run, a sub-agent or a wake it still owes. */
+  /** Whether the host counts this session at work: a run, a sub-agent, a wake it still owes or a job. */
   private hostWorking() {
     const session = this.session
     if (!session) return false
@@ -390,7 +390,8 @@ export class ChatDriver {
     return (
       (!stale && this.live.running.has(session)) ||
       (this.live.subagents[session] ?? 0) > 0 ||
-      (this.live.waking[session] ?? 0) > 0
+      (this.live.waking[session] ?? 0) > 0 ||
+      (this.live.jobs[session]?.length ?? 0) > 0
     )
   }
 

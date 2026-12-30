@@ -97,17 +97,17 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     ? "resolved"
     : wait
       ? "waiting"
-      : runs.running.has(session) || helpers > 0 || waking > 0
+      : runs.running.has(session) || helpers > 0 || waking > 0 || jobs > 0
         ? "working"
         : undefined
   const line =
     state === "working"
       ? helpers > 0
         ? `${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"} at work`
-        : "Working"
-      : jobs > 0
-        ? jobWords(jobs)
-        : (chat.lastLine as string | undefined) || ""
+        : jobs > 0
+          ? jobWords(jobs)
+          : "Working"
+      : (chat.lastLine as string | undefined) || ""
   return {
     id: chat.id,
     kind,
