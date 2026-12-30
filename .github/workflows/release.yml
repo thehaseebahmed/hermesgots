@@ -15,7 +15,7 @@ name: Release
 # The publishes are dispatched at the tag from here rather than triggered by it: a push made with a
 # run's own token doesn't start another workflow, so a tag this workflow pushes would publish nothing.
 # Each is the workflow a hand-run uses, and dispatching them is also how a publish that was refused
-# (a team out of credits is refused on the production deploy alone) is run again — see the notes.
+# (a team out of credits is refused on the production deploy alone) is run again: docs/wiki/releases.md.
 #
 # A merge still publishes nothing: the candidate Deploy posts on a merge is the development and testing
 # state (ADR 0003).

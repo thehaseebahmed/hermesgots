@@ -108,8 +108,7 @@ export function decideRelease(state) {
 
 /**
  * The release's record, and the only place the app's and the plugin's versions are tied together. It
- * says what is in the release, what it installs as, and how to publish the app again if the publish
- * was refused.
+ * says what is in the release and what it installs as.
  */
 function releaseNotes(state) {
   const { tag, commit, appVersion, pluginVersion, pluginMoved, previous, commitsSince, siteUrl } = state
@@ -148,18 +147,6 @@ function releaseNotes(state) {
     "",
   )
   if (siteUrl) lines.push(`The app is at ${siteUrl}.`, "")
-
-  lines.push(
-    "## If the app was refused",
-    "",
-    "A production deploy is the one call Netlify meters, and a team out of credits is refused on it " +
-      "alone. The tag stands either way; this is how to publish it afterwards:",
-    "",
-    "```",
-    `gh workflow run deploy.yml --ref ${tag} -f promote=true`,
-    "```",
-    "",
-  )
   return lines.join("\n")
 }
 

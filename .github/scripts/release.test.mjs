@@ -113,15 +113,18 @@ describe("the release decision", () => {
 describe("the release's notes", () => {
   const row = (notes, name) => notes.split("\n").find((line) => line.startsWith(`| ${name} |`))
 
-  it("name the release, its commit, its versions and how to recover", () => {
+  it("name the release, its commit and its versions", () => {
     const { notes } = decideRelease(state())
     assert.match(notes, /^# v0\.2\.0$/m)
     assert.match(notes, /From `0123456` on/)
     assert.match(notes, /4 commits after the last release, v0\.1\.0-beta/)
     assert.match(notes, /0\.47\.0/)
     assert.match(notes, /0\.42\.0/)
-    assert.match(notes, /gh workflow run deploy\.yml --ref v0\.2\.0 -f promote=true/)
     assert.match(notes, /hermesgots\.dev/)
+  })
+
+  it("leave out how to run a workflow again, which is the maintainer's to know", () => {
+    assert.doesNotMatch(decideRelease(state()).notes, /gh workflow run/)
   })
 
   it("install the plugin at the full commit, the only --ref Hermes takes", () => {
