@@ -635,7 +635,8 @@ class _Walk:
 
     def _open(self, step: Dict[str, Any]) -> int:
         self.rounds[step["id"]] = self.rounds.get(step["id"], 0) + 1
-        item = next((loop.round for loop in reversed(self.loops) if loop.items is not None), None)
+        inside = next((loop for loop in reversed(self.loops) if loop.items is not None), None)
+        item = _kept(inside.items[inside.round])[0] if inside is not None else None
         return self.conn.execute(
             "INSERT INTO automation_steps (run_id, step_id, round, item, state, started_at)"
             " VALUES (?, ?, ?, ?, 'running', ?)",
@@ -830,9 +831,10 @@ def read_run(path: Path, run_id: str) -> Dict[str, Any]:
             "automation": {"id": run["automation_id"], **json.loads(run["body"])},
             "steps": [
                 {
-                    **{key: row[key] for key in ("step_id", "round", "item", "state", "error", "went", "started_at", "ended_at")},
+                    **{key: row[key] for key in ("step_id", "round", "state", "error", "went", "started_at", "ended_at")},
                     "result": json.loads(row["result"]) if row["result"] is not None else None,
                     "cut": bool(row["cut"]),
+                    **({"item": json.loads(row["item"])} if row["item"] is not None else {}),
                 }
                 for row in rows
             ],

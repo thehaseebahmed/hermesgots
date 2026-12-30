@@ -242,7 +242,14 @@ class FlowTest(AutomationCase):
         )))
         self.assertEqual(run["state"], "done")
         self.assertEqual(self.calls[-1][2], {"all": ["A", "B"]})
-        self.assertEqual([(step["step_id"], step["item"]) for step in run["steps"]], [("s1", None), ("s2", 0), ("s2", 1), ("s3", None)])
+        self.assertEqual([step["step_id"] for step in run["steps"]], ["s1", "s2", "s2", "s3"])
+        self.assertEqual([step["item"] for step in run["steps"] if "item" in step], [{"name": "a"}, {"name": "b"}])
+
+    def test_an_item_that_is_null_is_told_apart_from_no_item(self) -> None:
+        run = self.ran(self.made(by_hand(
+            self.step("each", "s1", ways(each="s2", done=None), list=value([None])), tool_step("s2", "s1"),
+        )))
+        self.assertEqual([("item" in step, step.get("item")) for step in run["steps"]], [(False, None), (True, None)])
 
     def test_for_each_over_nothing_goes_straight_on_and_over_too_much_or_no_list_fails(self) -> None:
         def over(items: Any) -> Dict[str, Any]:

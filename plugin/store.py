@@ -1676,7 +1676,7 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    run_id TEXT NOT NULL,
                    step_id TEXT NOT NULL,
                    round INTEGER NOT NULL DEFAULT 1,
-                   item INTEGER,
+                   item TEXT,
                    state TEXT NOT NULL,
                    result TEXT,
                    cut INTEGER NOT NULL DEFAULT 0,
