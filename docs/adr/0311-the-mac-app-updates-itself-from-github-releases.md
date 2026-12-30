@@ -6,6 +6,8 @@ status: accepted
 
 **Amended by [ADR 0359](0359-a-release-is-named-after-the-app-version.md):** a release is named after the app's version and always builds the Mac app, so no release carries an earlier one's feed forward.
 
+**Amended by [ADR 0360](0360-the-android-app-updates-itself-from-github-releases.md):** the Android app shares the two channels and the Settings › Updates row, reading its own `android.json` feeds.
+
 The Mac app (ADR 0308) is not in the App Store, and until now a new build was a dmg downloaded from a
 workflow run by hand. It now updates itself with Tauri's updater plugin, reading a feed on the
 repository's own GitHub releases.
@@ -24,9 +26,9 @@ repository's own GitHub releases.
   config` writes the `--config` overlay a workflow passes to `tauri build`. A build without it — a
   local build, or any run before the key exists — has no `plugins.updater`, and the shell skips the
   updater rather than refusing to start (`src-tauri/src/update.rs`).
-- **Two channels: Stable and Latest.** Settings › This device › Updates, in the Mac app
-  only, picks one, and the shell keeps the choice in a file of its own (`update-channel` in the app's
-  config folder; Stable when there is none). Latest reads `mac.json` on the rolling
+- **Two channels: Stable and Latest.** Settings › This device › Updates, in the Mac and Android apps, picks one; the Mac
+  shell keeps the choice in a file of its own (`update-channel` in the app's config folder; Stable
+  when there is none) and Android keeps its own in SharedPreferences (ADR 0360). Latest reads `mac.json` on the rolling
   `latest` pre-release, whose Mac files every merge's run of `macos.yml` replaces, feed last. The
   release is named for what it holds rather than for the Mac, so other platforms' latest builds can
   join it, each with a feed of its own. A pre-release is never
