@@ -134,7 +134,7 @@ export function ChatUsageCard({
   onClose,
 }: {
   run: ChatRun
-  context: ChatContext
+  context?: ChatContext
   now: number
   /** The ring, which the card stands over on a wider screen. */
   anchor: RefObject<HTMLElement | null>
@@ -145,18 +145,20 @@ export function ChatUsageCard({
   const moved = on !== own
   const body = (
     <>
-      <SheetHead title="Usage" sub={context.model} onClose={onClose} />
+      <SheetHead title="Usage" sub={context?.model} onClose={onClose} />
       <div className="flex flex-col gap-5 px-1 pt-2 pb-1">
-        <ul style={{ "--tint": "var(--foreground)" } as CSSProperties}>
-          <WindowLine
-            window={{
-              label: "This chat’s context",
-              usedPercent: (context.used / context.size) * 100,
-              detail: `${thousands(context.size - context.used)} of ${thousands(context.size)} tokens left`,
-            }}
-            now={now}
-          />
-        </ul>
+        {context && (
+          <ul style={{ "--tint": "var(--foreground)" } as CSSProperties}>
+            <WindowLine
+              window={{
+                label: "This chat’s context",
+                usedPercent: (context.used / context.size) * 100,
+                detail: `${thousands(context.size - context.used)} of ${thousands(context.size)} tokens left`,
+              }}
+              now={now}
+            />
+          </ul>
+        )}
         {moved && (
           <p className="text-sm text-muted-foreground">
             {calledOf(own)} is out{until ? ` until ${whenWords(until, now)}` : ""}. This chat runs

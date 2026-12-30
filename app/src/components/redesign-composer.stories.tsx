@@ -26,7 +26,7 @@ import { BOTS, botById } from "./bots"
 import { ChangeBox } from "./canvas-parts"
 import { CoinFace } from "./coin-face"
 import { COMPOSER_SINGLE_ROW, Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
-import { ThinkingButton, ThinkingLevels, ThinkingPicker } from "./thinking-chip"
+import { EffortPicker } from "./thinking-meter"
 import { ThinkingMeter } from "./thinking-meter"
 import { ThinkingSlider } from "./thinking-slider"
 import { THINKING_LEVELS, type Thinking as ThinkingLevel } from "@/lib/thinking-level"
@@ -143,7 +143,7 @@ function CompactPhoneIntentsDemo() {
   )
 }
 
-/** Two-row Chat composer: message on top, + and thinking chip on bottom-left, mic and Send on bottom-right. Tap the mic to test the in-box voice switch. */
+/** Two-row Chat composer: message on top, + and effort meter on bottom-left, mic and Send on bottom-right. Tap the mic to test the in-box voice switch. */
 export const Empty: Story = {
   render: () => <ChatInteractiveDemo />,
 }
@@ -169,7 +169,7 @@ export const Offline: Story = {
     <Composer botName="Hermes" value="" edge={<EdgeNote>Hermes is offline</EdgeNote>} />
   ),
 }
-/** With Developer's Model selector switch on, the model pill stands beside + in the controls row in place of the thinking chip, with its provider mark and no score. */
+/** With Developer's Model selector switch on, the model pill stands beside + in the controls row in place of the effort meter, with its provider mark and no score. */
 export const ModelSelector: Story = {
   render: () => (
     <Composer
@@ -199,7 +199,7 @@ export const MicOff: Story = {
   ),
 }
 
-/** A coding session's box: the mode badge sits on its + button, with the thinking chip beside it. */
+/** A coding session's box: the mode badge sits on its + button, with the effort meter beside it. */
 export const WithMode: Story = {
   render: () => <ToolDemo start="" />,
 }
@@ -209,7 +209,7 @@ export const Wrapped: Story = {
     <ToolDemo start="Check the failing tests on the sync branch and fix what they show." />
   ),
 }
-/** How hard it thinks: a chip beside + in the box, and the ladder it opens. */
+/** How hard it thinks: the effort meter beside + in the box, and the slider it opens. */
 export const Thinking: Story = {
   render: () => <ThinkingDemo />,
 }
@@ -228,7 +228,7 @@ export const VoiceLocal: Story = {
   render: () => <VoiceLocalDemo />,
 }
 
-/** Threads composer: one way in with no choice row, staged files inside top, + and thinking chip bottom-left, mic and Send bottom-right. */
+/** Threads composer: one way in with no choice row, staged files inside top, + and effort meter bottom-left, mic and Send bottom-right. */
 export const Threads: Story = {
   render: () => <ThreadsDemo />,
 }
@@ -282,7 +282,7 @@ function ChatInteractiveDemo({ edge }: { edge?: ReactNode }) {
       onSend={() => setText("")}
       onTalk={() => setVoice("listening")}
       edge={edge}
-      tools={<ThinkingPicker level={level} onPick={setLevel} />}
+      tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
       voice={
         voice ? (
           <VoiceBar
@@ -318,7 +318,7 @@ function StagedDemo() {
       onChange={setText}
       ready={held.length > 0}
       onTalk={() => setVoice("listening")}
-      tools={<ThinkingPicker level={level} onPick={setLevel} />}
+      tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
       voice={
         voice ? (
           <VoiceBar
@@ -362,16 +362,11 @@ function StagedDemo() {
 function ThinkingDemo() {
   const [level, setLevel] = useState<ThinkingLevel>("medium")
   return (
-    <div className="flex flex-col gap-4">
-      <Composer
-        botName="Hermes"
-        value=""
-        tools={<ThinkingButton level={level} open onClick={() => undefined} />}
-      />
-      <div className="w-[280px] rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border">
-        <ThinkingLevels level={level} onPick={setLevel} />
-      </div>
-    </div>
+    <Composer
+      botName="Hermes"
+      value=""
+      tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
+    />
   )
 }
 
@@ -386,7 +381,7 @@ function BusyDemo() {
       onChange={setText}
       busy
       steer={now}
-      tools={<ThinkingPicker level={level} onPick={setLevel} />}
+      tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
       edge={text.trim() ? <SendChoice botName="Hermes" now={now} onChange={setNow} /> : undefined}
     />
   )
@@ -401,7 +396,7 @@ function ToolDemo({ start }: { start: string }) {
       value={text}
       onChange={setText}
       mode="auto"
-      tools={<ThinkingPicker level={level} onPick={setLevel} />}
+      tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
     />
   )
 }
@@ -415,7 +410,7 @@ function SkillsDemo() {
         botName="Hermes"
         value={text}
         onChange={setText}
-        tools={<ThinkingPicker level={level} onPick={setLevel} />}
+        tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
         marks={[
           { start: 0, end: 5 },
           { start: 14, end: 20 },
@@ -474,7 +469,7 @@ function VoiceHostedDemo() {
         value={text}
         onChange={setText}
         onTalk={() => setMode("listening")}
-        tools={<ThinkingPicker level={level} onPick={setLevel} />}
+        tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
         voice={
           mode !== "typing" ? (
             <VoiceBar
@@ -527,7 +522,7 @@ function VoiceLocalDemo() {
         value={text}
         onChange={setText}
         onTalk={() => setMode("listening")}
-        tools={<ThinkingPicker level={level} onPick={setLevel} />}
+        tools={<EffortPicker level={level} own="medium" onPick={setLevel} />}
         voice={
           mode !== "typing" ? (
             <LocalVoiceBar
@@ -578,7 +573,7 @@ function ThreadsDemo() {
             <PlusIcon className="size-5" />
           </button>
           <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
-            <ThinkingPicker level={level} onPick={setLevel} />
+            <EffortPicker level={level} own="medium" onPick={setLevel} />
           </span>
         </>
       }
@@ -850,7 +845,7 @@ function CodeDemo() {
             <ModeBadge mode="accept_edits" />
           </button>
           <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
-            <ThinkingPicker level={level} onPick={setLevel} />
+            <EffortPicker level={level} own="medium" onPick={setLevel} />
           </span>
         </>
       }
@@ -931,7 +926,7 @@ function MentionAgentsDemo() {
   )
 }
 
-/** The meter proposed in the thinking chip's place: every level at button size, and the slider it opens. */
+/** The effort meter: every level at button size, and the slider it opens. */
 export const Meter: Story = {
   name: "Effort meter",
   render: () => <MeterDemo />,

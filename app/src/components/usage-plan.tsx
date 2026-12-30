@@ -3,14 +3,23 @@
  * fallback set in their own settings have one, and that is where it is changed.
  */
 import { planWords, type OutPlan } from "@/lib/provider-usage"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 
-export function OutPlans({ plans, now }: { plans: OutPlan[]; now: number }) {
+export function OutPlans({
+  plans,
+  now,
+  botOf = botById,
+}: {
+  plans: OutPlan[]
+  now: number
+  /** Resolves a bot's id to the face its row draws; the sample bots where left out. */
+  botOf?: (id: string) => Bot
+}) {
   return (
     <ul aria-label="Bots with a fallback" className="flex flex-col gap-2">
       {plans.map((plan) => {
-        const bot = botById(plan.bot)
+        const bot = botOf(plan.bot)
         return (
           <li
             key={`${plan.account.id} ${plan.bot}`}

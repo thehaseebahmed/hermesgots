@@ -367,6 +367,101 @@ export function backWords(account: UsageAccount, now: number): string | undefine
   return back ? `Back\n${whenWords(back, now)}` : "Out"
 }
 
+/** The providers Hermes reads usage for by itself, in the order the app lists them. */
+export const USAGE_PROVIDERS = ["anthropic", "openai-codex", "opencode-go", "openrouter"] as const
+
+/** What the app calls each provider the host may report usage for. */
+const PROVIDER_NAMES: Record<string, string> = {
+  anthropic: "Claude",
+  "openai-codex": "Codex",
+  "opencode-go": "OpenCode Go",
+  openrouter: "OpenRouter",
+  "ollama-cloud": "Ollama Cloud",
+  nous: "Nous Portal",
+}
+
+/** A provider's display name, falling back to the host's own id where it is one the app doesn't know. */
+export const usageProviderName = (provider: string) => PROVIDER_NAMES[provider] ?? provider
+
+const stampOf = (value: unknown): number | undefined => {
+  if (typeof value === "number" && Number.isFinite(value))
+    return value > 1e11 ? value : value * 1000
+  if (typeof value !== "string" || !value.trim()) return undefined
+  const at = Date.parse(value)
+  return Number.isFinite(at) ? at : undefined
+}
+
+const countOf = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined
+
+/**
+ * One provider account from the host's `usage` route answer. Only what the route says is read:
+ * windows keep the provider's own labels and order, and a route that reports no limits at all is
+ * no account (a host not signed in, a provider Hermes cannot read, or a read that failed).
+ */
+export function usageAccountIn(
+  body: unknown,
+  {
+    provider,
+    bot,
+    name = usageProviderName(provider),
+  }: { provider: string; bot: string; name?: string },
+): UsageAccount | undefined {
+  if (!body || typeof body !== "object") return undefined
+  const raw = body as Record<string, unknown>
+  const listed = Array.isArray(raw.windows) ? raw.windows : []
+  const windows: UsageWindow[] = []
+  for (const entry of listed) {
+    if (!entry || typeof entry !== "object") continue
+    const one = entry as Record<string, unknown>
+    const label = typeof one.label === "string" ? one.label.trim() : ""
+    const usedPercent = countOf(one.used_percent)
+    if (!label || usedPercent === undefined) continue
+    const resetsAt = stampOf(one.resets_at)
+    const lengthMs = countOf(one.length_ms) ?? countOf(one.lengthMs)
+    windows.push({
+      label,
+      usedPercent,
+      ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(lengthMs !== undefined ? { lengthMs } : {}),
+      ...(one.scope === "model" ? { scope: "model" as const } : {}),
+      ...(typeof one.detail === "string" && one.detail ? { detail: one.detail } : {}),
+    })
+  }
+  const facts: { label: string; value: string }[] = []
+  if (Array.isArray(raw.facts)) {
+    for (const entry of raw.facts) {
+      if (!entry || typeof entry !== "object") continue
+      const one = entry as Record<string, unknown>
+      if (typeof one.label === "string" && typeof one.value === "string" && one.label && one.value)
+        facts.push({ label: one.label, value: one.value })
+    }
+  }
+  if (!windows.length && !facts.length) return undefined
+  const decidingRaw = raw.deciding
+  const deciding =
+    typeof decidingRaw === "string"
+      ? decidingRaw
+      : decidingRaw && typeof decidingRaw === "object"
+        ? ((decidingRaw as { label?: unknown }).label as string | undefined)
+        : undefined
+  const login = typeof raw.login === "string" && raw.login.trim() ? raw.login.trim() : undefined
+  const plan = typeof raw.plan === "string" && raw.plan.trim() ? raw.plan.trim() : undefined
+  const readAt = stampOf(raw.fetched_at ?? raw.read_at)
+  return {
+    id: provider,
+    provider,
+    name,
+    bots: [bot],
+    windows,
+    ...(deciding ? { deciding } : {}),
+    facts,
+    ...(plan ? { plan } : {}),
+    ...(login ? { login } : {}),
+    ...(readAt !== undefined ? { readAt } : {}),
+  }
+}
+
 /** What one chat runs on: its bot's own account, or its fallback's while that is out. */
 export interface ChatRun {
   own: UsageAccount

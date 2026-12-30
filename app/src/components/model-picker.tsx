@@ -30,9 +30,9 @@ import { modelSuffixes, trimModelName } from "@/lib/model-name"
 import { samePick } from "@/lib/model-pick"
 import { FIRST_SORT, MODEL_SORTS, nextSort, sortModels, type SortPick } from "@/lib/model-sort"
 import { benchScore, rankedOn } from "@/lib/rankings"
-import { THINKING_WORDS, type Thinking } from "@/lib/thinking-level"
+import { EFFORT_WORDS, type Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
-import { ThinkingLevels } from "./thinking-chip"
+import { ThinkingLevels } from "./thinking-levels"
 
 /** Widths of every suffix in the pill's own font, measured in a probe outside the button. */
 function suffixWidths(label: HTMLElement, options: string[]): number[] {
@@ -185,7 +185,7 @@ export interface ModelChooserProps {
    * where neither the pill nor the rows show a score.
    */
   scores?: boolean
-  /** Thinking as a row inside the selector, where the composer's thinking chip lives while it is on. */
+  /** Effort as a row inside the selector, where the composer's effort meter lives while it is on. */
   thinking?: { level: Thinking; onPick: (level: Thinking) => void }
 }
 
@@ -347,7 +347,7 @@ export function ModelChooser({
             <ChevronLeftIcon className="size-5" />
           </IconButton>
           <h2 className="min-w-0 flex-1 truncate pl-2 text-lg font-semibold tracking-tight">
-            Thinking
+            Effort
           </h2>
           <IconButton label="Close" onClick={onClose}>
             <XIcon className="size-[18px]" />
@@ -471,7 +471,7 @@ export function ModelChooser({
                   {thinking && (
                     <button
                       type="button"
-                      aria-label={`Thinking: ${THINKING_WORDS[thinking.level]}`}
+                      aria-label={`Effort: ${EFFORT_WORDS[thinking.level]}`}
                       onClick={() => setThinkingOpen(true)}
                       className="flex min-h-14 items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-muted"
                     >
@@ -481,9 +481,9 @@ export function ModelChooser({
                       >
                         <BrainIcon className="size-5" />
                       </span>
-                      <span className="min-w-0 flex-1 text-base">Thinking</span>
+                      <span className="min-w-0 flex-1 text-base">Effort</span>
                       <span className="text-[13px] whitespace-nowrap text-muted-foreground">
-                        {THINKING_WORDS[thinking.level]}
+                        {EFFORT_WORDS[thinking.level]}
                       </span>
                       <ChevronRightIcon
                         aria-hidden

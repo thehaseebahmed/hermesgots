@@ -158,4 +158,4 @@ line here fails the tests.
     `fetch_account_usage`.
 - Claude’s usage answer names no plan, so none is shown.
 - The plugin also reads Ollama Cloud itself. It is left off the first five, which are Hermes’s own.
-- The live sidebar draws no Usage button until the app has this screen.
+- The live sidebar draws the Usage button in every bot hub, beside Settings.
