@@ -29,11 +29,9 @@ Then, on GitHub, open **Actions › Release › Run workflow** on `main`. It:
 
 If one of the publishing steps fails, run that one again by hand on the tag. The release page says which.
 
-Nobody publishes the plugin: Hermes installs it straight from this repository. People get what's on `main`, unless they ask for a release:
+Nobody publishes the plugin: Hermes installs it straight from this repository. People get what's on `main`, which can be newer than the last release. A newer plugin has to keep working with the released app.
 
-```bash
-hermes plugins install thehaseebahmed/hermesgots/plugin --ref v0.1.0-beta --enable
-```
+To install the plugin exactly as a release had it, use the command on its release page. That copy stays put: `hermes plugins update gots` won't move it.
 
 > [!NOTE]
 > Publishing a site to production uses Netlify credits, 15 each time. A release publishes two, the app and its share page. Test versions are free. That's why merges to the app don't publish it.

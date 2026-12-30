@@ -115,7 +115,7 @@ function releaseNotes(state) {
   const { tag, commit, appVersion, pluginVersion, pluginMoved, previous, commitsSince, siteUrl } = state
   const lines = [`# ${tag}`, ""]
 
-  const from = `From \`${commit}\` on \`main\``
+  const from = `From \`${commit.slice(0, 7)}\` on \`main\``
   if (previous) {
     lines.push(`${from}, ${commitsSince} commits after the last release, ${previous.tag}.`, "")
   } else {
@@ -132,7 +132,7 @@ function releaseNotes(state) {
       `takes, attached below |`,
     `| Windows | \`${appVersion}\` | the setup executable, attached below (ADR 0347) |`,
     pluginMoved
-      ? `| Plugin | \`${pluginVersion}\` | install it at this tag |`
+      ? `| Plugin | \`${pluginVersion}\` | new in this release |`
       : `| Plugin | \`${pluginVersion}\` | unchanged since ${previous.tag} |`,
     "| Website | — | not part of a release: Netlify publishes it on a merge |",
     "",
@@ -143,7 +143,7 @@ function releaseNotes(state) {
     "## Installing this release",
     "",
     "```",
-    `hermes plugins install ${PLUGIN_INSTALL} --ref ${tag}`,
+    `hermes plugins install ${PLUGIN_INSTALL} --ref ${commit}`,
     "```",
     "",
   )
@@ -212,7 +212,7 @@ async function decide(args) {
 
   const decision = decideRelease({
     tags,
-    commit: git("rev-parse", "--short=7", "HEAD"),
+    commit: git("rev-parse", "HEAD"),
     commitsSince: previousTag ? Number(git("rev-list", "--count", `${previousTag}..HEAD`)) : null,
     // The first release carries a plugin nobody has had yet, so it counts as moved.
     pluginMoved: !previousTag || git("diff", "--name-only", previousTag, "HEAD", "--", "plugin") !== "",

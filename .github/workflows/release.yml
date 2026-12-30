@@ -7,10 +7,10 @@ name: Release
 # newer plugin than the release carries — and
 # `docs/adr/0356-a-release-is-named-after-the-app-version.md` is the decision itself.
 #
-# The tag publishes the app: to production (15 credits, and 15 for the share page), and as the signed APK, the Mac's files and the
-# Windows installer. Nobody deploys the plugin — a release records its version, and it is installed with
-# `hermes plugins install thehaseebahmed/hermesgots/plugin --ref v0.1.0-beta`. The GitHub release
-# carries the record: the commit and the versions.
+# The tag publishes the app: to production (15 credits, and 15 for the share page), and as the signed
+# APK, the Mac's files and the Windows installer. Nobody deploys the plugin: hosts install it from
+# main, and a release records its version and the command that installs it at the release's commit. The
+# GitHub release carries the record: the commit and the versions.
 #
 # The publishes are dispatched at the tag from here rather than triggered by it: a push made with a
 # run's own token doesn't start another workflow, so a tag this workflow pushes would publish nothing.

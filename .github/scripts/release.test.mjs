@@ -16,7 +16,7 @@ const SCRIPT = fileURLToPath(new URL("./release.mjs", import.meta.url))
 function state(over = {}) {
   return {
     tags: ["v0.1.0-beta"],
-    commit: "abc1234",
+    commit: "0123456789abcdef0123456789abcdef01234567",
     commitsSince: 4,
     pluginMoved: false,
     appVersion: "0.2.0",
@@ -116,13 +116,18 @@ describe("the release's notes", () => {
   it("name the release, its commit, its versions and how to recover", () => {
     const { notes } = decideRelease(state())
     assert.match(notes, /^# v0\.2\.0$/m)
-    assert.match(notes, /abc1234/)
+    assert.match(notes, /From `0123456` on/)
     assert.match(notes, /4 commits after the last release, v0\.1\.0-beta/)
     assert.match(notes, /0\.47\.0/)
     assert.match(notes, /0\.42\.0/)
-    assert.match(notes, /--ref v0\.2\.0/)
     assert.match(notes, /gh workflow run deploy\.yml --ref v0\.2\.0 -f promote=true/)
     assert.match(notes, /hermesgots\.dev/)
+  })
+
+  it("install the plugin at the full commit, the only --ref Hermes takes", () => {
+    const { notes } = decideRelease(state())
+    const install = notes.split("\n").find((line) => line.startsWith("hermes plugins install"))
+    assert.match(install, / --ref 0123456789abcdef0123456789abcdef01234567$/)
   })
 
   it("name every platform's file", () => {
@@ -136,7 +141,7 @@ describe("the release's notes", () => {
     const still = decideRelease(state())
     assert.match(row(still.notes, "Plugin"), /unchanged since v0\.1\.0-beta/)
     const moved = decideRelease(state({ pluginMoved: true, pluginVersion: "0.48.0" }))
-    assert.match(row(moved.notes, "Plugin"), /install it at this tag/)
+    assert.match(row(moved.notes, "Plugin"), /new in this release/)
   })
 })
 
