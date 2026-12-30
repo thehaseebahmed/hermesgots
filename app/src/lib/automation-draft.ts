@@ -1,17 +1,30 @@
 /**
  * The automation on screen while it is edited. An edit shows at once and is saved after a short
  * pause. Writes go to the host one at a time, and an answer never replaces what was typed after it
- * was asked.
+ * was asked. Each names the copy it was made from, so the host refuses one that another device's edit
+ * overtook, and the reader says which of the two stays.
  */
 import type { Automation } from "@/lib/automation-plan"
-import { turnAutomation, updateAutomation } from "@/lib/automations-host"
-import type { HostConnection } from "@/lib/plugin-info"
+import {
+  readAutomation,
+  removeAutomation,
+  turnAutomation,
+  updateAutomation,
+} from "@/lib/automations-host"
+import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { PluginRefused, type HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 
 export const SAVE_PAUSE_MS = 700
+
+/** Which of two copies stays, where two devices changed one automation. */
+export type Stays = "mine" | "theirs" | "later"
+
 /** A browser sends no larger body for a page that is going away. */
 const KEEPALIVE_BYTES = 60_000
+
+const overtaken = (error: unknown) => error instanceof PluginRefused && error.code === "changed"
 
 /** The parts of an automation only the host decides. */
 const standing = ({ on, needs, next_at, last_run, updated_at }: Automation) => ({
@@ -27,6 +40,7 @@ export class AutomationDraft {
   private value: Automation
   private hostHasOn: boolean
   private unsaved = false
+  private other: Automation | undefined
   private writing = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private queue: Promise<unknown> = Promise.resolve()
@@ -45,11 +59,27 @@ export class AutomationDraft {
 
   get = () => this.value
 
+  /** The host's copy, where another device changed it under an edit made here. */
+  getOther = () => this.other
+
   edit = (next: Automation) => {
     this.unsaved = true
     this.show(next)
-    clearTimeout(this.timer)
-    this.timer = setTimeout(() => void this.save(), SAVE_PAUSE_MS)
+    this.saveSoon()
+  }
+
+  /**
+   * Saves this device's copy over the other one, or takes the other one in its place. Left for later,
+   * the edit stays here and the next save asks again.
+   */
+  settle = (stays: Stays) => {
+    const other = this.other
+    if (!other) return
+    this.other = undefined
+    if (stays === "later") return this.show(this.value)
+    if (stays === "theirs") this.discard()
+    this.take(other)
+    if (stays === "mine") void this.save()
   }
 
   /** Sends what isn't saved. False where the host refused it, and the draft stays. */
@@ -65,6 +95,7 @@ export class AutomationDraft {
           this.host,
           sent.id,
           sent,
+          sent.updated_at,
           leaving && new Blob([JSON.stringify(sent)]).size < KEEPALIVE_BYTES,
         )
         this.take(saved)
@@ -78,7 +109,8 @@ export class AutomationDraft {
         return true
       } catch (error) {
         this.unsaved = true
-        tell(words(error, "Couldn’t save it"), "failure")
+        if (!(overtaken(error) && (await this.readOther())))
+          tell(words(error, "Couldn’t save it"), "failure")
         return false
       }
     })
@@ -89,25 +121,67 @@ export class AutomationDraft {
     if (!(await this.save()) && on) throw new Error("not saved")
     await this.write(async () => {
       try {
-        this.take(await turnAutomation(this.host, this.value.id, on))
+        this.take(await turnAutomation(this.host, this.value.id, on, this.value.updated_at))
       } catch (error) {
-        tell(words(error, "Couldn’t switch it"), "failure")
+        if (!(overtaken(error) && (await this.readOther())))
+          tell(words(error, "Couldn’t switch it"), "failure")
+        else if (!this.other)
+          tell("It was changed on another device. Look it over, then turn it on.", "warning")
         throw error
       }
     })
   }
 
-  /** A later read of the host's copy. One that raced a write is dropped. */
+  /** Deletes it on the host. What isn't saved is only forgotten once it is gone. */
+  remove = () => {
+    clearTimeout(this.timer)
+    return this.write(async () => {
+      try {
+        await removeAutomation(this.host, this.value.id)
+        this.discard()
+      } catch (error) {
+        if (this.unsaved) this.saveSoon()
+        throw error
+      }
+    })
+  }
+
+  /** A later read of the host's copy. One that raced a write, or would pass for the copy an edit here
+   * was made from, is dropped. */
   refresh = (read: Automation) => {
     if (this.writing || read.updated_at < this.value.updated_at) return
+    if (this.unsaved && read.updated_at !== this.value.updated_at) return
     if (JSON.stringify(standing(read)) === JSON.stringify(standing(this.value))) return
     this.take(read)
   }
 
-  /** Forgets what isn't saved, for one that is being deleted. */
+  /** Forgets what isn't saved. */
   discard = () => {
     clearTimeout(this.timer)
     this.unsaved = false
+  }
+
+  private saveSoon() {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => void this.save(), SAVE_PAUSE_MS)
+  }
+
+  /** Reads the copy that overtook this one. It is shown at once, unless there is an edit here to lose. */
+  private async readOther() {
+    try {
+      const read = await readAutomation(
+        this.host,
+        this.value.id,
+        AbortSignal.timeout(READ_TIMEOUT_MS),
+      )
+      if (this.unsaved) {
+        this.other = read
+        this.show(this.value)
+      } else this.take(read)
+      return true
+    } catch {
+      return false
+    }
   }
 
   private take(answer: Automation) {

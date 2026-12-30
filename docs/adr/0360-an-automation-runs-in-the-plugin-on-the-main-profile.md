@@ -32,6 +32,13 @@ Gots could call a tool without a bot's turn around it. AFK stays as it is.
 7. **Nothing runs twice by itself.** A timer missed by more than five minutes is let pass, a timer that
    comes due during a run is let pass, and a run that a restart cut short ends as failed.
 8. **Only a loop can be gone back to,** and each loop has a bound, so every run ends.
+9. **One run at a time, stopped ones included.** A step at work can't be called back, so the next run is
+   refused until it has ended.
+10. **A write names the copy it was made from** (`base`, the `updated_at` it was read with). An older one
+    gets 409 `changed`, so one device can't undo another's edit, or turn on steps it never showed.
+11. **A server is only off the record once it is out of the file.** A bot whose `config.yaml` can't be read
+    keeps its grant noted, and the timer's pass tries again. The list is read from the file itself, because
+    Hermes's reader answers a broken file with an empty configuration.
 
 ## Considered options
 

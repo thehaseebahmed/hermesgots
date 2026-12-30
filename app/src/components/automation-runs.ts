@@ -43,7 +43,7 @@ export function timesWords(step: Step, entries: RunStep[]) {
   const last = entries.at(-1)
   if (!last) return ""
   // A finished For each returns one result for each item it went through.
-  if (step.kind === "each" && Array.isArray(last.result)) return itemsWords(last.result.length)
+  if (step.kind === "each" && last.count !== undefined) return itemsWords(last.count)
   if (last.item !== undefined) return itemsWords(entries.length)
   return last.round > 1 ? `Round ${last.round}` : tookWords(last)
 }

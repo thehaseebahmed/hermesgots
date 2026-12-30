@@ -62,7 +62,12 @@ interface FakeRun {
 }
 
 /** What the plugin sends: an empty error, way taken or end time is null, and `item` is left out. */
-const stepRow = (step: Step, done: boolean): Record<keyof Omit<RunStep, "item">, unknown> => ({
+const stepRow = (
+  step: Step,
+  done: boolean,
+): Record<keyof Omit<RunStep, "item" | "more">, unknown> => ({
+  seq: 1,
+  count: null,
   step_id: step.id,
   round: 1,
   state: done ? "done" : "running",
@@ -82,9 +87,14 @@ function fakeHost({
   const runs: FakeRun[] = []
   const writes: { path: string; key: string; body: Record<string, unknown> }[] = []
   const asked: { path: string; key: string }[] = []
-  const hold: { update?: Promise<unknown>; refuse?: string; finishAfter: number } = {
-    finishAfter: 2,
-  }
+  const hold: {
+    update?: Promise<unknown>
+    refuse?: string
+    refuseRemove?: string
+    /** A result too long to come with its run. */
+    long?: string
+    finishAfter: number
+  } = { finishAfter: 2 }
   let made = 0
 
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -104,7 +114,12 @@ function fakeHost({
     return {
       ...runRow(run),
       automation: { id, name, when, first, steps },
-      steps: reached.map((s, i) => stepRow(s, run.state === "done" || i < run.reads)),
+      steps: reached.map((s, i) => {
+        const row = stepRow(s, run.state === "done" || i < run.reads)
+        return hold.long && row.state === "done"
+          ? { ...row, result: hold.long.slice(0, 10), more: true }
+          : row
+      }),
     }
   }
   const view = (a: Automation) => {
@@ -146,9 +161,11 @@ function fakeHost({
       automations.set(automation.id, automation)
       return json({ automation }, 201)
     }
-    const run = /^\/automations\/runs\/([^/]+)/.exec(path)
+    const run = /^\/automations\/runs\/([^/]+)(\/steps\/)?/.exec(path)
     if (run) {
       const held = runs.find((r) => r.id === run[1])!
+      if (run[2])
+        return json({ step: { ...stepRow(held.automation.steps[0], true), result: hold.long } })
       if (held.state === "running") {
         held.reads += 1
         if (held.reads >= hold.finishAfter) held.state = "done"
@@ -160,8 +177,18 @@ function fakeHost({
     if (!held) return json({ error: "This automation is gone." }, 404)
     if (route === "runs")
       return json({ runs: runs.filter((r) => r.automation.id === id).map(runRow) })
+    const stale = () =>
+      body.base !== held.updated_at &&
+      json({ error: { message: "It was changed somewhere else.", code: "changed" } }, 409)
+    if (route === "remove") {
+      if (hold.refuseRemove) return json({ error: hold.refuseRemove }, 503)
+      automations.delete(id)
+      return json({})
+    }
     if (route === "on") {
-      const next = { ...held, on: body.on as boolean, updated_at: Date.now() }
+      const refused = body.on && stale()
+      if (refused) return refused
+      const next = { ...held, on: body.on as boolean }
       automations.set(id, next)
       return json({ automation: view(next) })
     }
@@ -178,7 +205,10 @@ function fakeHost({
     if (post) {
       await hold.update
       if (hold.refuse) return json({ error: hold.refuse }, 400)
-      const next = { ...held, ...body, updated_at: Date.now() } as Automation
+      const refused = stale()
+      if (refused) return refused
+      const { base: _, ...saved } = body
+      const next = { ...held, ...saved, updated_at: held.updated_at + 1 } as Automation
       automations.set(id, next)
       return json({ automation: view(next) })
     }
@@ -368,6 +398,84 @@ test("a refused save keeps the draft, and holds back turning on", async () => {
     await settle()
     assert.ok(!host.writes.some((w) => w.path.endsWith("/on")))
     assert.ok(starting("Tally"), "the draft is still on screen")
+  })
+})
+
+/** The same automation, saved from another device since it was read here. */
+const elsewhere = (host: Host, title: string) => {
+  const held = host.automations.get("seeded")!
+  host.automations.set("seeded", {
+    ...held,
+    steps: [{ ...held.steps[0], title }],
+    updated_at: held.updated_at + 1,
+  })
+}
+
+for (const [choice, kept] of [
+  ["Use the other one", "Phone"],
+  ["Keep mine", "Laptop"],
+])
+  test(`an edit made on two devices is the reader's to settle: ${choice}`, async () => {
+    const host = fakeHost()
+    host.automations.set("seeded", seeded())
+    await on(host, "/bot/p1/routines/automation/seeded", only(`both-${kept}`), async () => {
+      await pressStarting("Count")
+      await nameBox()
+      elsewhere(host, "Phone")
+      await type(await nameBox(), "Laptop")
+      await waitFor(() => button(choice), "the choice")
+      assert.equal(host.automations.get("seeded")!.steps[0].title, "Phone")
+      await press(choice)
+      await waitFor(() => !button(choice), "the choice to close")
+      await waitFor(() => host.automations.get("seeded")!.steps[0].title === kept, "the host's")
+      assert.equal((await nameBox()).value, kept)
+    })
+  })
+
+test("steps changed elsewhere are shown before they can be turned on", async () => {
+  const host = fakeHost()
+  host.automations.set("seeded", seeded())
+  await on(host, "/bot/p1/routines/automation/seeded", only("unseen"), async () => {
+    await waitFor(() => starting("Count"), "the step")
+    elsewhere(host, "Delete everything")
+    await click(await field('[aria-label="Turned on"]'))
+    await press("Turn on")
+    await waitFor(() => starting("Delete everything"), "the newer step")
+    assert.equal(host.automations.get("seeded")!.on, false)
+    await click(await field('[aria-label="Turned on"]'))
+    await press("Turn on")
+    await waitFor(() => host.automations.get("seeded")!.on, "turned on")
+  })
+})
+
+test("a delete the host refused keeps what was still waiting", async () => {
+  const host = fakeHost()
+  host.automations.set("seeded", seeded())
+  host.hold.refuseRemove = "Couldn’t reach it."
+  await on(host, "/bot/p1/routines/automation/seeded", only("undeleted"), async () => {
+    await pressStarting("Count")
+    await type(await nameBox(), "Tally")
+    await press("Close")
+    await press("Automation options")
+    await press("Delete")
+    await waitFor(() => shows("Keep it"), "the question")
+    await press("Delete")
+    await waitFor(() => host.writes.some((w) => w.path.endsWith("/remove")), "the delete")
+    await waitFor(() => host.automations.get("seeded")!.steps[0].title === "Tally", "the save")
+  })
+})
+
+test("a long result is read whole when it is asked for", async () => {
+  const host = fakeHost()
+  host.automations.set("seeded", seeded({ on: true }))
+  host.hold.long = `The start${" and more".repeat(9)}, to the last word`
+  await on(host, "/bot/p1/routines/automation/seeded", only("long"), async () => {
+    await press("Try it")
+    await waitFor(() => shows("Finished in"), "the run to finish")
+    await pressStarting("Count")
+    assert.ok(!shows("the last word"))
+    await press("Show all of it")
+    await waitFor(() => shows("the last word"), "the whole result")
   })
 })
 

@@ -278,10 +278,12 @@ const ran = (
   seconds: number,
   more: Partial<RunStep> = {},
 ): RunStep => ({
+  seq: 1,
   step_id,
   round: 1,
   state: "done",
   result,
+  ...(Array.isArray(result) && { count: result.length }),
   cut: false,
   went: "on",
   started_at: START,

@@ -122,6 +122,10 @@ unlike its line here fails the tests.
   From the options: newest first, with what set each off and how it stands. A tap opens one.
 - **Its runs** · `runs` · Works today · desktop
   The same moment on a desktop.
+- **Changed on two devices** · `both` · Works today · phone
+  A save the host refused, since another device changed it first. One of the two copies stays. Closed, it keeps the edit on screen and asks again at the next save.
+- **Changed on two devices** · `both` · Works today · desktop
+  The same moment on a desktop.
 - **Delete** · `delete` · Works today · phone
   Asked once. Its runs go with it.
 
@@ -130,7 +134,9 @@ unlike its line here fails the tests.
 - **It can’t run half made.** A step says what it still needs in its own row, the header counts them, and until none are left Try it and the switch stay off.
 - **Turning it on is the permission.** It says what the automation may do, for which bots, with nobody asked, before it turns on. Try it on one that is off asks the same first.
 - **Nothing gets lost.** A step no way out leads to stands at the foot of the list, under “Nothing leads here yet”.
-- **A result is text.** What a step returned is never drawn as HTML or markdown.
+- **A result is text.** What a step returned is never drawn as HTML or markdown. A long one shows its start, with Show all of it.
+- **Nothing is turned on unseen.** If its steps changed on another device, they are shown first, and the switch stays off.
+- **The end ends the run.** Picked inside a loop, it leaves the loop too: no more items, and nothing after it.
 - **A run is read where it was made.** The same list, drawing the automation as it ran, with what each step returned. Back leaves the run for the steps, and Change this step opens that step’s settings.
 - **A step reads only what has surely run.** It offers the results every way to it has made, and inside For each the current item. A finished For each gives the list of what its steps returned, a finished Repeat until what its last step did. An If gives nothing.
 - **A way out never closes a circle.** Only a loop’s body goes back, and only to its loop.

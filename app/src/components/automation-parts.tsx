@@ -525,11 +525,13 @@ export function RunNote({
 export function StepSaid({
   step,
   run,
+  onReadStep,
   onRetry,
   onEdit,
 }: {
   step: Step
   run: Run
+  onReadStep: ReadStep
   onRetry: () => void
   onEdit: () => void
 }) {
@@ -564,7 +566,13 @@ export function StepSaid({
               <RunNote entry={entry} onRetry={i === entries.length - 1 ? onRetry : undefined} />
             ) : (
               entry.result !== null &&
-              entry.result !== undefined && <Result result={entry.result} />
+              entry.result !== undefined && (
+                <Result
+                  key={entry.seq}
+                  result={entry.result}
+                  onAll={entry.more ? () => onReadStep(entry) : undefined}
+                />
+              )
             )}
             {facts.length > 0 && (
               <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p>
@@ -579,17 +587,47 @@ export function StepSaid({
   )
 }
 
-/** A result, always as text: what a tool or a bot returned is never markup. */
-function Result({ result }: { result: unknown }) {
+/** Reads a step's whole result. Rejects, having said why, where it couldn't. */
+export type ReadStep = (entry: RunStep) => Promise<unknown>
+
+/**
+ * A result, always as text: what a tool or a bot returned is never markup. `onAll` is there where this
+ * is only its start.
+ */
+function Result({ result, onAll }: { result: unknown; onAll?: () => Promise<unknown> }) {
+  const [all, setAll] = useState<{ result: unknown }>()
+  const [reading, setReading] = useState(false)
+  const shown = all ? all.result : result
   return (
-    <p
-      className={cn(
-        "max-h-60 overflow-auto break-words whitespace-pre-wrap",
-        typeof result !== "string" && "rounded-2xl bg-muted px-4 py-3 font-mono text-[13px]",
+    <>
+      <p
+        className={cn(
+          "max-h-60 overflow-auto break-words whitespace-pre-wrap",
+          typeof shown !== "string" && "rounded-2xl bg-muted px-4 py-3 font-mono text-[13px]",
+        )}
+      >
+        {asText(shown)}
+        {onAll && !all && "…"}
+      </p>
+      {onAll && !all && (
+        <PillButton
+          size={44}
+          className="self-start"
+          disabled={reading}
+          onClick={() => {
+            setReading(true)
+            onAll()
+              .then(
+                (whole) => setAll({ result: whole }),
+                () => undefined,
+              )
+              .finally(() => setReading(false))
+          }}
+        >
+          Show all of it
+        </PillButton>
       )}
-    >
-      {asText(result)}
-    </p>
+    </>
   )
 }
 

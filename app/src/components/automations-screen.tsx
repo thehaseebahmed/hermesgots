@@ -38,6 +38,7 @@ export type AutomationsStart =
   | "said"
   | "loop"
   | "runs"
+  | "both"
   | "delete"
 
 /** The automation a moment opens on; nothing for the page before there is one. */
@@ -109,6 +110,7 @@ const tried = (automation: Automation): Run => ({
   automation,
   steps: [
     {
+      seq: 1,
       step_id: automation.first,
       round: 1,
       state: "running",
@@ -129,6 +131,7 @@ export function AutomationsScreen({ start = "list" }: { start?: AutomationsStart
   )
   const [opens, setOpens] = useState(OPENS[start])
   const [toast, setToast] = useState("")
+  const [both, setBoth] = useState(start === "both")
 
   if (!automation)
     return (
@@ -170,6 +173,8 @@ export function AutomationsScreen({ start = "list" }: { start?: AutomationsStart
       runs={automation.id === TRIAGE.id ? PAST : []}
       actions={actions}
       onLoadTools={async (bot, server) => setTools((held) => read(held, bot, server))}
+      onReadStep={async (entry) => entry.result}
+      onSettle={both ? () => setBoth(false) : undefined}
       opens={opens}
       toast={toast}
     />

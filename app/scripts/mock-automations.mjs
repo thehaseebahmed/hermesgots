@@ -256,13 +256,15 @@ function runOf(run) {
     automation: { id, name, when, first, steps },
     steps: plan.entries
       .filter((e) => e.from <= passed)
-      .map(({ from, to, result, failed, went, ...entry }) => {
+      .map(({ from, to, result, failed, went, ...entry }, seq) => {
         const ended = to <= passed
         const state = !ended ? "running" : failed ? "failed" : "done"
         return {
           ...entry,
+          seq,
           state,
           result: state === "done" ? result : null,
+          count: state === "done" && Array.isArray(result) ? result.length : null,
           cut: false,
           error: state === "failed" ? "The step stopped with an error." : null,
           went: state === "done" ? went : null,
@@ -322,6 +324,7 @@ export async function handleAutomations(req, res, pathname, { named, json, readB
   if (route[0] === "runs") {
     const run = runs.find((r) => r.id === route[1])
     if (!run) return refuse(404, "This run is gone.")
+    if (route[2] === "steps") return answer({ step: runOf(run).steps[Number(route[3])] })
     if (route[2] === "stop" && stateOf(run).state === "running") run.stopped_at = Date.now()
     return answer({ run: runOf(run) })
   }
@@ -340,10 +343,13 @@ export async function handleAutomations(req, res, pathname, { named, json, readB
     automations.delete(id)
     return answer({})
   }
+  const stale = () => body.base !== held.updated_at
+  const CHANGED = [409, "It was changed somewhere else.", "changed"]
   if (action === "on") {
+    if (body.on && stale()) return refuse(...CHANGED)
     if (body.on && !held.first) return refuse(409, "Add a step first.")
     if (body.on && Object.keys(needsOf(held)).length) return refuse(409, "Finish its steps first.")
-    const next = { ...held, on: body.on === true, updated_at: Date.now() }
+    const next = { ...held, on: body.on === true }
     automations.set(id, next)
     return answer({ automation: view(next) })
   }
@@ -361,8 +367,13 @@ export async function handleAutomations(req, res, pathname, { named, json, readB
     return answer({ run: runOf(run) }, 202)
   }
   if (!post) return answer({ automation: view(held) })
+  if (stale()) return refuse(...CHANGED)
   const allowed = new Set(reaches(held))
-  const next = { ...held, ...bodyOf(body), updated_at: Date.now() }
+  const next = {
+    ...held,
+    ...bodyOf(body),
+    updated_at: Math.max(Date.now(), held.updated_at + 1),
+  }
   next.on =
     held.on &&
     Boolean(next.first) &&

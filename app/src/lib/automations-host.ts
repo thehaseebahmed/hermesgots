@@ -24,9 +24,10 @@ const automationOf = (wire: Automation): Automation => ({
 })
 
 // `item` is left as it came: the key is there only inside a For each, where null is a real item.
-const stepOf = ({ error, went, ...step }: Wire<RunStep>) =>
+const stepOf = ({ error, went, count, ...step }: Wire<RunStep>) =>
   ({
     ...step,
+    ...(typeof count === "number" && { count }),
     ...(error && { error }),
     ...(went && { went }),
   }) as RunStep
@@ -76,17 +77,19 @@ export async function createAutomation(host: HostConnection, body: AutomationBod
   return one(await send(host, route(), bodyOf(body)))
 }
 
+/** `base` is the `updated_at` of the copy the write was made from: the host refuses an older one. */
 export async function updateAutomation(
   host: HostConnection,
   id: string,
   body: AutomationBody,
+  base: number,
   keepalive?: boolean,
 ) {
-  return one(await send(host, route(id), bodyOf(body), { keepalive }))
+  return one(await send(host, route(id), { ...bodyOf(body), base }, { keepalive }))
 }
 
-export async function turnAutomation(host: HostConnection, id: string, on: boolean) {
-  return one(await send(host, route(id, "/on"), { on }))
+export async function turnAutomation(host: HostConnection, id: string, on: boolean, base: number) {
+  return one(await send(host, route(id, "/on"), { on, base }))
 }
 
 export async function runAutomation(host: HostConnection, id: string) {
@@ -109,6 +112,14 @@ export async function listRuns(host: HostConnection, id: string, signal?: AbortS
 
 export async function readRun(host: HostConnection, runId: string, signal?: AbortSignal) {
   return runOf((await pluginCall<{ run: Run }>(host, runRoute(runId), { signal })).run)
+}
+
+/** One step of a run with its whole result, where the run came with only the start of it. */
+export async function readRunStep(host: HostConnection, runId: string, seq: number) {
+  const { step } = await pluginCall<{ step?: RunStep }>(host, runRoute(runId, `/steps/${seq}`), {
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  return stepOf(mustBe(step))
 }
 
 export async function readTools(host: HostConnection): Promise<Catalogue> {

@@ -37,10 +37,19 @@ import {
 } from "@/lib/automation-plan"
 import { cn } from "@/lib/utils"
 import { Switch } from "@/components/ui/switch"
+import type { Stays } from "@/lib/automation-draft"
 import { AutomationMap } from "./automation-canvas"
 import { AutomationList } from "./automation-list"
 import { subOf } from "./automation-marks"
-import { AddSheet, AllowSheet, Pane, StepForm, StepSaid, WhenForm } from "./automation-parts"
+import {
+  AddSheet,
+  AllowSheet,
+  Pane,
+  StepForm,
+  StepSaid,
+  WhenForm,
+  type ReadStep,
+} from "./automation-parts"
 import { dateWords, setOffWords, stateWords } from "./automation-runs"
 import { ToolPicker, type LoadTools } from "./automation-tools"
 import type { Bot } from "./bots"
@@ -99,6 +108,10 @@ export interface AutomationViewProps {
   actions: AutomationActions
   /** Connects one server and resolves once `tools` holds its group. */
   onLoadTools: LoadTools
+  /** Reads the whole of a result the open run holds only the start of. */
+  onReadStep: ReadStep
+  /** Another device changed it under an edit made here: told which of the two stays. */
+  onSettle?: (stays: Stays) => void
   opens?: AutomationOpens
   toast?: string
 }
@@ -140,6 +153,8 @@ export function useAutomationParts({
   runs,
   actions,
   onLoadTools,
+  onReadStep,
+  onSettle,
   opens = {},
   toast,
 }: AutomationViewProps) {
@@ -223,7 +238,13 @@ export function useAutomationParts({
   /** What a tapped step opens: its settings, or in a run, what it returned. */
   const detail = run ? (
     step && (
-      <StepSaid step={step} run={run} onRetry={tryIt} onEdit={() => actions.openRun(undefined)} />
+      <StepSaid
+        step={step}
+        run={run}
+        onReadStep={onReadStep}
+        onRetry={tryIt}
+        onEdit={() => actions.openRun(undefined)}
+      />
     )
   ) : picked === "when" ? (
     <WhenForm when={automation.when} onChange={(when) => actions.change({ ...automation, when })} />
@@ -441,6 +462,22 @@ export function useAutomationParts({
           }}
           onClose={() => setSheet("")}
         />
+      )}
+      {onSettle && (
+        <PageSheet title="Changed on another device" onClose={() => onSettle("later")}>
+          <p className="text-muted-foreground">
+            “{automation.name}” was changed somewhere else while you were editing it here. Only one of
+            the two can stay.
+          </p>
+          <div className="flex gap-2">
+            <PillButton size={44} className="flex-1" onClick={() => onSettle("theirs")}>
+              Use the other one
+            </PillButton>
+            <PillButton size={44} className="flex-1" onClick={() => onSettle("mine")}>
+              Keep mine
+            </PillButton>
+          </div>
+        </PageSheet>
       )}
       {sheet === "delete" && (
         <PageSheet title={`Delete “${automation.name}”?`} onClose={() => setSheet("")}>

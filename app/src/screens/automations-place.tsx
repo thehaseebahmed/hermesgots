@@ -19,7 +19,7 @@ import {
   readRun,
   readServerTools,
   readTools,
-  removeAutomation,
+  readRunStep,
   runAutomation,
   stopRun,
 } from "@/lib/automations-host"
@@ -166,6 +166,7 @@ function Builder({
 }) {
   const phone = useDevice() === "phone"
   const automation = useSyncExternalStore(draft.subscribe, draft.get)
+  const other = useSyncExternalStore(draft.subscribe, draft.getOther)
   const [tools, setTools] = useTools(host)
   const { run, setRun } = useRun(host, runId, onScreen, onCloseRun)
   const runs = useRuns(host, draft, onScreen, run?.state)
@@ -221,9 +222,8 @@ function Builder({
     },
     remove: async () => {
       const { name } = draft.get()
-      draft.discard()
       try {
-        await removeAutomation(host, id)
+        await draft.remove()
         dropDraft(host, id)
         tell(`Deleted “${name}”`)
         onBack()
@@ -242,6 +242,15 @@ function Builder({
     runs,
     actions,
     backTo,
+    onSettle: other && draft.settle,
+    onReadStep: async (entry) => {
+      try {
+        return (await readRunStep(host, runId ?? "", entry.seq)).result
+      } catch (error) {
+        refused(error, "Couldn’t read the rest")
+        throw error
+      }
+    },
     onLoadTools: async (owner, server) => {
       try {
         const group = await readServerTools(host, owner, server)

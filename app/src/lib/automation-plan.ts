@@ -112,12 +112,19 @@ export interface RunRow {
 }
 
 export interface RunStep {
+  /** Its place in the run, which its whole result is asked for by. */
+  seq: number
   step_id: string
   /** Which time this step ran, from 1. */
   round: number
   item?: unknown
   state: "running" | "done" | "failed"
   result: unknown
+  /** `result` is only the start, as text. The host has the rest. */
+  more?: boolean
+  /** How many the result lists, where it is a list. */
+  count?: number
+  /** Too long for the host to keep whole. */
   cut: boolean
   error?: string
   went?: string
