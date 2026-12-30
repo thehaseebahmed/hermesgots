@@ -27,7 +27,13 @@ Then, on GitHub, open **Actions › Release › Run workflow** on `main`. It:
 3. writes the release page;
 4. publishes the app, and adds each file to the page as it's built.
 
-If one of the publishing steps fails, run that one again by hand on the tag. The release page says which.
+If one of the publishing steps fails, run that one again on the release's tag. For the web app, which Netlify refuses when the team is out of credits:
+
+```bash
+gh workflow run deploy.yml --ref v0.1.0-beta -f promote=true
+```
+
+The others are `android-release.yml`, `macos-release.yml` and `windows.yml`, without the `-f` part.
 
 Nobody publishes the plugin: Hermes installs it straight from this repository. People get what's on `main`, which can be newer than the last release. A newer plugin has to keep working with the released app.
 

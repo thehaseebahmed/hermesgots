@@ -83,6 +83,8 @@ unlike its line here fails the tests.
   Hermes has a fallback model set, so when Claude ran out the chat carried on with it, on OpenRouter. A line in the log marks where, and the note says until when.
 - **Out, with no fallback** · `spent` · Needs plugin work
   No fallback model is set, so the turn failed on the limit. The note says when Claude is back.
+- **A provider with no usage** · `silent` · Works today
+  The provider reports no limits, so the ring is blank and fills with this chat’s context; its card holds the context alone.
 - **Effort** · `thinking` · New in the app
   The effort meter, opened: a horizontal slider through a signal of bars, calm at Faster and restless at Deeper, with the level’s name on top.
 - **Bot offline** · `offline` · Works today
@@ -202,8 +204,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Usage in a chat
 
 - The controls read +, the usage ring, then the effort meter.
-- The ring is 44 px: the mark of the provider the chat runs on, ringed by what is left of its account. It is grey with room, amber at 20% or less, and red when out. A bot whose provider reports no usage has none.
-- A tap opens the card: a sheet on a phone, a 380 px card over the ring on a wider screen. It holds this chat’s context with its model, and the account’s limits as Usage draws them. A Fallback line shows only where the bot has a fallback model set. Nothing in it is a control: a fallback is set in the bot’s settings, and every account is in Usage, from the sidebar. It takes the place of today’s usage sheet.
+- The ring is 44 px: the mark of the provider the chat runs on, ringed by what is left of its account. It is grey with room, amber at 20% or less, and red when out.
+- The ring is always there. Where the provider reports no usage it has no mark, and fills with how much of this chat’s context is used. Until the account’s first answer it is an empty ring, and a refresh that fails leaves the last reading standing.
+- A tap opens the card: a sheet on a phone, a 380 px card over the ring on a wider screen. It holds this chat’s context with its model, and the account’s limits, where it reports any, as Usage draws them. A Fallback line shows only where the bot has a fallback model set. Nothing in it is a control: a fallback is set in the bot’s settings, and every account is in Usage, from the sidebar. It takes the place of today’s usage sheet.
 - The note on the edge shows only when the account is low or out, never for an account merely on course to run out later in the week. It can be dismissed, and stays away until it would say something new.
 - Being offline and the Next or Right now choice take the edge first; the note takes it ahead of the made-files chip.
 - The log keeps one quiet line where the bot switches to its fallback model, and back, so a change in its answers has its reason beside it.

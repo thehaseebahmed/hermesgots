@@ -224,8 +224,8 @@ release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Ma
 merge's `macos.yml` run replaces.
 
 `macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches
-it; `app/scripts/mac-updates.mjs` writes the build's updater config and
-the feed. The updater needs its own key pair, which has nothing to do with Apple. Make it once:
+it, or for an earlier release when it is run with `-f tag=v0.1.0-beta`; `app/scripts/mac-updates.mjs`
+writes the build's updater config and the feed. The updater needs its own key pair, which has nothing to do with Apple. Make it once:
 
 ```bash
 cd app

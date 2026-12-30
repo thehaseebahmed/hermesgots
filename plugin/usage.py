@@ -72,6 +72,25 @@ def _identity_hash(identity: Any) -> Optional[str]:
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
 
 
+def _login_identity(provider: str) -> Optional[str]:
+    """The non-secret id core resolves for this profile's one login of ``provider``, or None.
+
+    Providers answered through a usage hook (OpenCode Go, Ollama Cloud) carry no identity on
+    their snapshot. Core's own login id for the profile is the same on every bot signed in to
+    that account, so hashing it lets those bots share a tank too. Two or more logins on one
+    profile, no login at all, an unreadable store or a core too old to name it give None.
+    """
+    try:
+        from agent.account_usage_cache import _login_id
+
+        login = _login_id(provider)
+    except Exception:  # an older core, or a store this host cannot read
+        return None
+    if not isinstance(login, str) or not login or login == "ambiguous":
+        return None
+    return login
+
+
 def serialize(snapshot: Any, now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
     """Turn an ``AccountUsageSnapshot`` into a JSON-ready dict, or None.
 
@@ -112,6 +131,16 @@ def serialize(snapshot: Any, now: Optional[datetime] = None) -> Optional[Dict[st
         "deciding": deciding(windows),
         "identity": _identity_hash(getattr(snapshot, "identity", None)),
     }
+
+
+def _serialized(snapshot: Any, provider: str) -> Optional[Dict[str, Any]]:
+    """``serialize`` with the profile's login filling an identity the snapshot lacks."""
+    result = serialize(snapshot)
+    if result is not None and result.get("identity") is None:
+        fallback = _identity_hash(_login_identity(provider))
+        if fallback:
+            result["identity"] = fallback
+    return result
 
 
 def _names_read_only(fetcher: Callable[..., Any]) -> bool:
@@ -164,10 +193,10 @@ def fetch(provider: str) -> Optional[Dict[str, Any]]:
         logger.debug("gots: couldn't read %s's usage from Hermes", provider, exc_info=True)
         return None
     if snapshot is not None:
-        return serialize(snapshot)
+        return _serialized(snapshot, provider)
     if provider == usage_ollama.PROVIDER:
         try:
-            return serialize(usage_ollama.fetch_windows())
+            return _serialized(usage_ollama.fetch_windows(), provider)
         except Exception:
             logger.debug("gots: couldn't read %s's balance", provider, exc_info=True)
             return None

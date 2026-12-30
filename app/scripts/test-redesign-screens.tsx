@@ -181,6 +181,7 @@ const SAYS = new Map<string, Record<string, string>>([
       switched: "On fallback OpenRouter until",
       thinking: "Deeper",
       spent: "Claude is out until",
+      silent: "116k of 200k tokens left",
     },
   ],
   [

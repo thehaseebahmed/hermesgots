@@ -889,6 +889,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     model: currentModel,
     session: openSession,
     offered: usageOffered,
+    contextOffered: info?.features.includes("context") === true,
     fallbacksOffered,
     onScreen,
     working,
@@ -925,10 +926,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         }}
       />
     ) : null
-  const usageRing = chatUsage.run ? (
+  const usageRing = (
     <UsageRing
       ref={usageAnchor}
       run={chatUsage.run}
+      // Held back until the account answers, so the ring never fills with one and then the other.
+      context={chatUsage.reading ? undefined : chatUsage.context}
       open={usageOpen}
       onOpen={() => {
         setPlus(false)
@@ -937,7 +940,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         setUsageOpen((open) => !open)
       }}
     />
-  ) : null
+  )
   const thinkingChip = thinking.offered ? (
     <EffortPicker
       level={thinking.level}
@@ -976,12 +979,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     ) : (
       (tools ?? thinkingChip)
     )
-    return usageRing || rest ? (
+    return (
       <>
         {usageRing}
         {rest}
       </>
-    ) : undefined
+    )
   }
 
   const dockWith = (parts: Parameters<typeof boxWith>[0]) =>
@@ -1202,7 +1205,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           )}
         </Presence>
         <Presence>
-          {usageOpen && chatUsage.run && (
+          {usageOpen && (
             <ChatUsageCard
               run={chatUsage.run}
               context={chatUsage.context}
