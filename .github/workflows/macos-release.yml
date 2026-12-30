@@ -1,14 +1,21 @@
 name: macOS release
 
-# The Mac app for a release's tag (`v0.1.0-beta`, cut by `release.yml`), or for that tag run by hand. It
-# attaches three things to the release: the dmg a new Mac installs from, the signed update bundle, and
-# `latest.json`, the feed every installed Mac app on Stable checks (ADR 0311).
+# The Mac app for a release's tag (`v0.1.0-beta`, cut by `release.yml`), or for that tag run by hand. A
+# tag never moves, so a release whose own copy of this workflow is broken is built by a later one: run
+# it on main with `-f tag=v0.1.0-beta`. The app is always the tag's.
+#
+# It attaches three things to the release: the dmg a new Mac installs from, the signed update bundle,
+# and `latest.json`, the feed every installed Mac app on Stable checks (ADR 0311).
 #
 # The update bundle is signed with the updater's own key (`tauri signer generate`), which has nothing
 # to do with Apple: no Developer ID and no App Store. docs/agents/desktop.md says how to make the key.
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release to build, when it isn't the ref this runs on"
+        required: false
 
 concurrency:
   group: macos-release-${{ github.ref }}
@@ -39,9 +46,11 @@ jobs:
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           named=()
           [ "$REF_TYPE" != tag ] || named=(--tag "$REF_NAME")
+          [ -z "$INPUT_TAG" ] || named=(--tag "$INPUT_TAG")
           # `--experimental-strip-types` is what the app's `test:unit` passes: release.mjs imports the
           # app's own `.ts` version grammar, and a runner older than Node 22.18 refuses that import.
           node --experimental-strip-types .github/scripts/release.mjs describe "${named[@]}"
@@ -88,6 +97,11 @@ jobs:
         working-directory: app
         run: pnpm install --frozen-lockfile
 
+      # The gots CLI the bundle carries, which `bundle.resources` copies in (macos.yml does the same).
+      - name: Stage the gots CLI
+        working-directory: app
+        run: pnpm desktop:cli
+
       # LiteRT's prebuilt dylibs, which the bundle's `macOS.frameworks` copies in (macos.yml does the same).
       - name: Fetch the LiteRT runtime
         working-directory: app
@@ -115,6 +129,9 @@ jobs:
           node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json" --artifacts
           pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
 
+      - name: Check the bundle
+        run: app/scripts/check-mac-bundle.sh
+
       - name: Name the files and write the feed
         id: files
         env:
@@ -126,8 +143,10 @@ jobs:
           update="Gots_${VERSION}_universal.app.tar.gz"
           cp "$BUNDLE/macos/Gots.app.tar.gz" "$out/$update"
           cp "$BUNDLE/macos/Gots.app.tar.gz.sig" "$out/$update.sig"
-          # `gots_<version>_<commit>_<platform>`, as every install file is named.
-          cp "$BUNDLE"/dmg/*.dmg "$out/gots_${VERSION}_${GITHUB_SHA::6}_macos.dmg"
+          # `gots_<version>_<commit>_<platform>`, as every install file is named: the tag's commit,
+          # which isn't GITHUB_SHA when a tag is named by hand.
+          commit=$(git rev-parse HEAD)
+          cp "$BUNDLE"/dmg/*.dmg "$out/gots_${VERSION}_${commit::6}_macos.dmg"
           node app/scripts/mac-updates.mjs feed "$out/latest.json" \
             --version "$VERSION" --tag "$TAG" --bundle "$update" --signature "$out/$update.sig"
           cat "$out/latest.json"

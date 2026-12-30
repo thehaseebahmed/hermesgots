@@ -54,6 +54,23 @@ describe("the Mac app has one build", () => {
     }
   })
 
+  it("stages everything the bundle carries, and checks the bundle, in each workflow", () => {
+    const { scripts } = JSON.parse(
+      readFileSync(new URL("../../app/package.json", import.meta.url), "utf8"),
+    )
+    const staged = scripts["desktop:build"].match(/pnpm desktop:\w+/g)
+    assert.ok(staged.length > 0, "desktop:build stages nothing")
+    for (const name of ["macos.yml", "macos-release.yml"]) {
+      const text = read(name)
+      const build = text.indexOf("tauri build")
+      for (const step of staged) {
+        const at = text.indexOf(`run: ${step}\n`)
+        assert.ok(at >= 0 && at < build, `${name} doesn't run ${step} before it packages the app`)
+      }
+      assert.ok(text.indexOf("run: app/scripts/check-mac-bundle.sh") > build, `${name} checks no bundle`)
+    }
+  })
+
   it("runs no Mac job on a self-hosted runner", () => {
     for (const name of ["macos.yml", "macos-release.yml"])
       assert.doesNotMatch(read(name), /runs-on:\s*self-hosted\b/, name)
