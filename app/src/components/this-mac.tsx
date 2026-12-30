@@ -81,9 +81,12 @@ function tailscaleSub(state: LocalHostState) {
  */
 export function ThisMacSetup({
   onLinked,
+  onBusy,
   host,
 }: {
   onLinked?: () => void
+  /** Told as the setup starts and ends, for a page that shows it. */
+  onBusy?: (busy: boolean) => void
   host?: ReturnType<typeof useLocalHost>
 }) {
   const own = useLocalHost()
@@ -97,6 +100,7 @@ export function ThisMacSetup({
 
   const run = async () => {
     setBusy(true)
+    onBusy?.(true)
     setError(undefined)
     setStep(undefined)
     let stop: (() => void) | undefined
@@ -113,6 +117,7 @@ export function ThisMacSetup({
     } finally {
       stop?.()
       setBusy(false)
+      onBusy?.(false)
     }
   }
 

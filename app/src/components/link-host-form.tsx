@@ -6,43 +6,61 @@ import { useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { HostLinkError, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry } from "@/lib/link-host-runtime"
+import type { LinkState } from "@/lib/setup-threads"
 import { play } from "@/lib/sounds"
+import { cn } from "@/lib/utils"
 
-export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
-  const [url, setUrl] = useState("")
-  const [key, setKey] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-  const can = url.trim() !== "" && key.trim() !== "" && !busy
-  const submit = async () => {
-    if (!can) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      await linkHostFromEntry(url, key)
-      play("connect")
-      setUrl("")
-      setKey("")
-      onLinked?.()
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Couldn’t link the host.")
-      play("failure")
-    } finally {
-      setBusy(false)
-    }
+const ROW = "flex h-[52px] items-center pl-4 focus-within:ring-[3px] focus-within:ring-ring/60"
+const FIELD =
+  "h-full flex-1 rounded-none border-0 bg-transparent px-0 pr-4 text-base focus-visible:ring-0 md:text-base dark:bg-transparent"
+
+/** What a refused key says. The host only answers with its status. */
+function linkErrorText(reason: unknown) {
+  if (reason instanceof HostLinkError && reason.status === 401)
+    return "The host didn’t accept that key."
+  return reason instanceof Error ? reason.message : "Couldn’t link the host."
+}
+
+/** The two fields and their button. The whole `gots://link` address pasted in either fills both. */
+export function HostFields({
+  url,
+  hostKey,
+  busy = false,
+  error,
+  onChange,
+  onSubmit,
+}: {
+  url: string
+  hostKey: string
+  busy?: boolean
+  error?: string
+  onChange: (url: string, key: string) => void
+  onSubmit: () => void
+}) {
+  const can = url.trim() !== "" && hostKey.trim() !== "" && !busy
+  const change = (nextUrl: string, nextKey: string, typed: string) => {
+    const link = parseHostLink(typed.trim())
+    if (link) onChange(link.url, link.key)
+    else onChange(nextUrl, nextKey)
   }
   return (
     <form
-      className="flex flex-col gap-2.5"
+      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault()
-        void submit()
+        if (can) onSubmit()
       }}
     >
-      <div className="flex flex-col gap-2">
-        <label className="flex flex-col gap-1.5">
-          <span className="px-1 text-[13px] font-semibold text-muted-foreground">Host address</span>
+      <div
+        className={cn(
+          "overflow-hidden rounded-[18px] bg-muted",
+          error && "ring-2 ring-destructive ring-inset",
+        )}
+      >
+        <label className={cn(ROW, "rounded-t-[18px]")}>
+          <span className="w-[78px] shrink-0 text-[15px] font-semibold">Address</span>
           <Input
             aria-label="Host address"
             type="url"
@@ -51,46 +69,37 @@ export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
             spellCheck={false}
             value={url}
             placeholder="https://host.example"
-            onChange={(event) => {
-              setUrl(event.target.value)
-              setError(undefined)
-            }}
-            className="h-11 rounded-[14px] border-border bg-muted/60 px-3.5 text-[15px]"
+            onChange={(event) => change(event.target.value, hostKey, event.target.value)}
+            className={FIELD}
           />
         </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="px-1 text-[13px] font-semibold text-muted-foreground">API key</span>
+        <label className={cn(ROW, "rounded-b-[18px] border-t border-border")}>
+          <span className="w-[78px] shrink-0 text-[15px] font-semibold">API key</span>
           <Input
             aria-label="API key"
             type="password"
             autoComplete="off"
             spellCheck={false}
-            value={key}
-            placeholder="Paste the host’s API key"
-            onChange={(event) => {
-              setKey(event.target.value)
-              setError(undefined)
-            }}
-            className="h-11 rounded-[14px] border-border bg-muted/60 px-3.5 text-[15px]"
+            value={hostKey}
+            placeholder="Paste the key"
+            onChange={(event) => change(url, event.target.value, event.target.value)}
+            className={FIELD}
           />
         </label>
       </div>
       {error && (
-        <p
-          role="alert"
-          className="m-0 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] leading-snug text-destructive-ink"
-        >
+        <p role="alert" className="m-0 text-[15px] leading-snug font-medium text-destructive-ink">
           {error}
         </p>
       )}
       <button
         type="submit"
         disabled={!can}
-        className="flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-[15px] font-semibold whitespace-nowrap text-primary-foreground transition-opacity disabled:bg-muted disabled:text-muted-foreground"
+        className="flex h-[52px] items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
       >
         {busy ? (
           <>
-            <Spinner className="size-4" />
+            <Spinner className="size-[18px]" />
             Linking…
           </>
         ) : (
@@ -98,5 +107,53 @@ export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
         )}
       </button>
     </form>
+  )
+}
+
+export function LinkHostForm({
+  onLinked,
+  onState,
+}: {
+  onLinked?: () => void
+  /** Told where the link stands, for a page that shows it. */
+  onState?: (state: LinkState) => void
+}) {
+  const [url, setUrl] = useState("")
+  const [key, setKey] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const submit = async () => {
+    setBusy(true)
+    setError(undefined)
+    onState?.("linking")
+    try {
+      await linkHostFromEntry(url, key)
+      play("connect")
+      setUrl("")
+      setKey("")
+      onState?.("linked")
+      onLinked?.()
+    } catch (reason) {
+      setError(linkErrorText(reason))
+      onState?.("failed")
+      play("failure")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <HostFields
+      url={url}
+      hostKey={key}
+      busy={busy}
+      error={error}
+      onChange={(nextUrl, nextKey) => {
+        setUrl(nextUrl)
+        setKey(nextKey)
+        if (error) onState?.("idle")
+        setError(undefined)
+      }}
+      onSubmit={() => void submit()}
+    />
   )
 }

@@ -75,6 +75,15 @@
   --band-vault: oklch(0.945 0.022 201.1);
   --band-board: oklch(0.945 0.025 262.09);
   --band-link: oklch(0.935 0.012 271.2);
+  /* First run's threads run through the app mark's own sweep; the light is what travels along them. */
+  --thread-from: #00873f;
+  --thread-mid: #1d6fd1;
+  --thread-to: #c93da8;
+  --thread-light: oklch(0.99 0.03 90);
+  /* The mark keeps its colours in either mode, as its files do. */
+  --thread-mark-from: #00873f;
+  --thread-mark-mid: #1d6fd1;
+  --thread-mark-to: #c93da8;
   /* A terminal stays dark in both themes, as a host's own does (Mocha's Crust, Text and Green). */
   --terminal: oklch(0.1828 0.0204 284.2);
   --terminal-foreground: oklch(0.8787 0.0426 272.28);
@@ -152,6 +161,10 @@
   --band-vault: oklch(0.27 0.025 182.75);
   --band-board: oklch(0.27 0.03 259.88);
   --band-link: oklch(0.26 0.015 280.15);
+  --thread-from: oklch(0.75 0.158 151);
+  --thread-mid: oklch(0.75 0.15 256);
+  --thread-to: oklch(0.78 0.2 338);
+  --thread-light: oklch(1 0 0);
 
   --usage-input: oklch(0.7664 0.1113 259.88);
   --usage-output: oklch(0.8237 0.1015 52.63);
@@ -610,7 +623,9 @@
   }
 }
 
-/* Setup's art (components/setup): the onboarding board's entrances and floats. */
+/* First run (components/setup) and the small arrivals other cards share. First run is the one place
+   that moves for its own sake (DESIGN.md, First run). Every control answers from the first frame:
+   these only bring in what is drawn, and nothing waits for them. */
 .setup-fade {
   animation: setup-fade 200ms ease both;
 }
@@ -620,21 +635,69 @@
 .setup-pop {
   animation: setup-pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
-.setup-float1 {
-  animation: setup-float 5s ease-in-out infinite;
-}
-.setup-float2 {
-  animation: setup-float 6s ease-in-out -2s infinite;
-}
-.setup-float3 {
-  animation: setup-float 7s ease-in-out -4s infinite;
-}
 .setup-spin {
   animation: setup-spin 1.2s linear infinite;
   transform-origin: 50% 50%;
 }
 .setup-pulse {
   animation: setup-pulse 1.6s ease-in-out infinite;
+}
+.setup-card {
+  animation: setup-card var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.setup-line {
+  animation: setup-line 700ms var(--ease-emphasized-decelerate) both;
+}
+/* The mark, and the first bot out of the cable, once its lines are on their way round it. */
+.setup-grow {
+  animation: setup-grow 620ms cubic-bezier(0.25, 1.35, 0.45, 1) both;
+}
+[data-setup="meet"] .setup-grow {
+  animation-delay: 300ms;
+}
+.setup-turn {
+  animation: setup-turn 420ms var(--ease-emphasized-decelerate) both;
+}
+.setup-join {
+  animation: setup-pop 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+[data-setup="meet"] .setup-late {
+  animation: setup-fade var(--dur-medium2) 560ms var(--ease-standard) both;
+}
+.setup-tick path {
+  stroke-dasharray: 24;
+  animation: setup-tick var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* Eyes follow the pointer: `threads-canvas.tsx` says how far, in the coin's own units. */
+[data-setup] [data-threads] .bc-look {
+  translate: var(--look-x, 0) var(--look-y, 0);
+  transition: translate var(--dur-short4) var(--ease-standard);
+}
+@keyframes setup-card {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@keyframes setup-line {
+  from {
+    transform: translateY(105%) rotate(4deg);
+  }
+}
+@keyframes setup-grow {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes setup-turn {
+  from {
+    transform: perspective(900px) rotateY(180deg) scale(0.9);
+  }
+}
+@keyframes setup-tick {
+  from {
+    stroke-dashoffset: 24;
+  }
 }
 @keyframes setup-fade {
   from {
@@ -664,15 +727,6 @@
     opacity: 1;
   }
 }
-@keyframes setup-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
 @keyframes setup-spin {
   to {
     transform: rotate(360deg);
@@ -691,12 +745,18 @@
   .setup-fade,
   .setup-rise,
   .setup-pop,
-  .setup-float1,
-  .setup-float2,
-  .setup-float3,
   .setup-spin,
-  .setup-pulse {
+  .setup-pulse,
+  .setup-line,
+  .setup-grow,
+  .setup-turn,
+  .setup-join,
+  [data-setup="meet"] .setup-late,
+  .setup-tick path {
     animation: none;
+  }
+  .setup-card {
+    animation: setup-fade var(--dur-short2) var(--ease-standard) both;
   }
 }
 

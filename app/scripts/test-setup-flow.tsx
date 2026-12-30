@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router"
 
 import App from "@/App"
 import { LinkHostForm } from "@/components/link-host-form"
-import { LinkStep, SHOW_GOTS_CLI_LINK } from "@/components/setup/setup"
+import { LinkStep, SHOW_GOTS_CLI_LINK } from "@/components/link-step"
 import { SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
 import { defaultFace, READY_FACES, readyFace, sameFace } from "@/lib/face"
@@ -31,6 +31,63 @@ async function until(check: () => boolean, message: string, ms = 1500) {
     })
   }
   assert.ok(check(), message)
+}
+
+const words = () => document.body.textContent ?? ""
+const button = (name: string) =>
+  [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name) ?? null
+
+async function type(selector: string, value: string) {
+  const field = find(selector) as HTMLInputElement | null
+  assert.ok(field, `${selector} is drawn`)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+/** First run on a device that has a sync server and these bots, with every host answering `answer`. */
+async function firstRun(
+  bots: Profile[],
+  run: () => Promise<void>,
+  // Hosts answer their health check and nothing else, so nothing here can be renamed.
+  answer: (url: string, init?: RequestInit) => Response = (url) =>
+    /\/health$/.test(url)
+      ? new Response('{"status":"ok"}', { status: 200 })
+      : new Response(null, { status: 404 }),
+) {
+  await clearDevice()
+  localStorage.setItem(
+    "gots-next:sync-server",
+    JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
+  )
+  await db.profiles.bulkPut(bots)
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    answer(String(input), init)) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+      run,
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+}
+
+/** Settings are read rather than the page, since the chat that opens draws words of its own. */
+const isDone = async (message: string) => {
+  let done = false
+  for (let i = 0; i < 100 && !done; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    done = (await db.settings.get("setupDone"))?.value === true
+  }
+  assert.ok(done, message)
 }
 
 async function clearDevice() {
@@ -149,145 +206,110 @@ test("the link step shows gots link with its copy button only when the CLI row i
   }
 })
 
-test("a bot pulled from sync that already wears a face skips the Make it yours step", async () => {
-  await clearDevice()
-  localStorage.setItem(
-    "gots-next:sync-server",
-    JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
-  )
-  await db.profiles.put({ ...profile("p1", "Scout"), face: readyFace(4) })
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.includes("/sync/docs/")) return new Response(null, { status: 404 })
-    return new Response("{}", { status: 200 })
-  }) as typeof fetch
-  try {
-    await mount(
-      <MemoryRouter initialEntries={["/"]}>
-        <App />
-      </MemoryRouter>,
-      async () => {
-        await until(
-          () => (document.body.textContent ?? "").includes("Scout is here"),
-          "the synced bot is announced",
-        )
-        const next = [...document.querySelectorAll("button")].find(
-          (button) => button.textContent?.trim() === "Next",
-        )
-        await click(next ?? null)
-        await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 30))
-        })
-        await settle()
-        assert.equal(
-          (await db.settings.get("setupDone"))?.value,
-          true,
-          "the setup finishes without asking for a face",
-        )
-        assert.doesNotMatch(
-          document.body.textContent ?? "",
-          /Make it yours/,
-          "Make it yours is skipped",
-        )
-      },
-    )
-  } finally {
-    globalThis.fetch = realFetch
-    await clearDevice()
-  }
+test("a bot that already wears a face is shown with nothing to pick", async () => {
+  await firstRun([{ ...profile("p1", "Scout"), face: readyFace(4) }], async () => {
+    await until(() => words().includes("Your bot is here"), "the synced bot is announced")
+    assert.equal(find('div[aria-label="Face"]'), null, "no face is asked for")
+    await click(button("Open Gots"))
+    await isDone("the setup finishes without asking for a face")
+    const kept = (await db.profiles.get("p1"))?.face
+    assert.ok(kept && sameFace(kept, readyFace(4)), "it keeps the face it came with")
+  })
 })
 
-test("a new bot with no face still asks to pick a face and name", async () => {
-  await clearDevice()
-  localStorage.setItem(
-    "gots-next:sync-server",
-    JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
-  )
-  await db.profiles.put(profile("p1", "Hermes"))
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
-  try {
-    await mount(
-      <MemoryRouter initialEntries={["/"]}>
-        <App />
-      </MemoryRouter>,
-      async () => {
-        await until(
-          () => (document.body.textContent ?? "").includes("Hermes is here"),
-          "the new bot is announced",
-        )
-        const next = [...document.querySelectorAll("button")].find(
-          (button) => button.textContent?.trim() === "Next",
-        )
-        await click(next ?? null)
-        await until(
-          () => (document.body.textContent ?? "").includes("Make it yours"),
-          "the new bot asks for its face and name",
-        )
-      },
-    )
-  } finally {
-    globalThis.fetch = realFetch
-    await clearDevice()
-  }
+test("a new bot gets a free face to start from, kept when Gots opens", async () => {
+  await firstRun([profile("p1", "Hermes")], async () => {
+    await until(() => words().includes("Make it yours"), "the new bot asks for its face")
+    const picked = find('div[aria-label="Face"] [aria-checked="true"]')?.getAttribute("aria-label")
+    assert.ok(picked, "one face is worn from the start")
+    await click(button("Open Gots"))
+    await isDone("the setup finishes")
+    const kept = (await db.profiles.get("p1"))?.face
+    const at = READY_FACES.findIndex(({ name }) => name === picked)
+    assert.ok(kept && sameFace(kept, readyFace(at)), "the face on screen is the one saved")
+  })
 })
 
-test("a face that arrives while Make it yours is open ends setup rather than going back to welcome", async () => {
-  await clearDevice()
-  localStorage.setItem(
-    "gots-next:sync-server",
-    JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
+test("a face picked for one bot and then another saves both", async () => {
+  await firstRun(
+    [profile("p1", "Hermes"), { ...profile("p2", "Scout"), createdAt: 2, face: readyFace(4) }],
+    async () => {
+      await until(() => words().includes("Make it yours"), "the first bot is in the middle")
+      await click(find(`div[aria-label="Face"] [aria-label="${READY_FACES[2].name}"]`))
+      await click(find('button[aria-label^="Scout"]'))
+      assert.equal((find('input[aria-label="Name"]') as HTMLInputElement).value, "Scout")
+      assert.ok(
+        find(`[aria-label="${READY_FACES[2].name} (already used)"]`)?.hasAttribute("disabled"),
+        "a face picked a moment ago is taken",
+      )
+      await click(find(`div[aria-label="Face"] [aria-label="${READY_FACES[7].name}"]`))
+      await click(button("Open Gots"))
+      await isDone("the setup finishes")
+      const [hermes, scout] = await db.profiles.bulkGet(["p1", "p2"])
+      assert.ok(hermes?.face && sameFace(hermes.face, readyFace(2)))
+      assert.ok(scout?.face && sameFace(scout.face, readyFace(7)))
+    },
   )
-  await db.profiles.put(profile("p1", "Hermes"))
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
-  try {
-    await mount(
-      <MemoryRouter initialEntries={["/"]}>
-        <App />
-      </MemoryRouter>,
-      async () => {
-        await until(
-          () => (document.body.textContent ?? "").includes("Hermes is here"),
-          "the bot is announced",
-        )
-        const next = [...document.querySelectorAll("button")].find(
-          (button) => button.textContent?.trim() === "Next",
-        )
-        await click(next ?? null)
-        await until(
-          () => (document.body.textContent ?? "").includes("Make it yours"),
-          "the bot asks for its face and name",
-        )
-        await act(async () => {
-          await db.profiles.update("p1", { face: readyFace(4) })
-        })
-        await settle()
-        const skip = [...document.querySelectorAll("button")].find(
-          (button) => button.textContent?.trim() === "Skip",
-        )
-        await click(skip ?? null)
-        await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 30))
-        })
-        await settle()
-        assert.equal(
-          (await db.settings.get("setupDone"))?.value,
-          true,
-          "the setup finishes instead of returning to welcome",
-        )
-        assert.doesNotMatch(
-          document.body.textContent ?? "",
-          /All your bots/,
-          "the welcome step is not drawn again",
-        )
-      },
+})
+
+test("a bot whose host is away sleeps under a name that can't be typed over", async () => {
+  await firstRun(
+    [profile("p1", "Hermes")],
+    async () => {
+      await until(() => words().includes("p1.invalid is offline."), "its host is named")
+      assert.equal(find('input[aria-label="Name"]'), null, "its name is its host's to change")
+      await click(button("Open Gots"))
+      await isDone("a host that is away holds nobody here")
+    },
+    () => new Response(null, { status: 503 }),
+  )
+})
+
+test("a name that can't be saved says so and offers a way on", async () => {
+  await firstRun([profile("p1", "Hermes")], async () => {
+    await until(() => words().includes("Make it yours"), "the bot is shown")
+    await type('input[aria-label="Name"]', "Ada")
+    assert.equal(button("Skip"), null, "nothing to skip before anything failed")
+    await click(button("Open Gots"))
+    await until(() => Boolean(find('[role="alert"]')), "the reason is shown")
+    assert.equal(await db.settings.get("setupDone"), undefined, "the setup stays open")
+    await click(button("Skip"))
+    await isDone("Skip opens Gots")
+    assert.equal((await db.profiles.get("p1"))?.name, "Hermes", "the name is as it was")
+  })
+})
+
+test("a face that arrives while a bot is being dressed leaves the reader where they are", async () => {
+  await firstRun([profile("p1", "Hermes")], async () => {
+    await until(() => words().includes("Make it yours"), "the bot asks for its face")
+    await act(async () => {
+      await db.profiles.update("p1", { face: readyFace(4) })
+    })
+    await settle()
+    assert.match(words(), /Make it yours/, "the picker stays")
+    assert.equal(
+      find('div[aria-label="Face"] [aria-checked="true"]')?.getAttribute("aria-label"),
+      READY_FACES[4].name,
+      "and shows the face that came",
     )
-  } finally {
-    globalThis.fetch = realFetch
-    await clearDevice()
-  }
+    await click(button("Open Gots"))
+    await isDone("the setup finishes instead of returning to welcome")
+  })
+})
+
+test("the whole link pasted in either field fills both", async () => {
+  await mount(<LinkHostForm />, async () => {
+    const link = "gots://link?url=https%3A%2F%2Fhost.example&key=secret"
+    for (const field of ["Host address", "API key"]) {
+      await type(`input[aria-label="${field}"]`, link)
+      const value = (name: string) =>
+        (find(`input[aria-label="${name}"]`) as HTMLInputElement).value
+      assert.equal(value("Host address"), "https://host.example")
+      assert.equal(value("API key"), "secret")
+      await type('input[aria-label="Host address"]', "")
+      await type('input[aria-label="API key"]', "")
+    }
+  })
 })
 
 test("a host in another sync group names its sync server in the alert", async () => {
@@ -419,25 +441,19 @@ test("settings has a hosts page listing every linked host and marking the sync s
   }
 })
 
-
-test("onboarding disables ready coins used by visible and hidden bots and picks an unused one", async () => {
-  await clearDevice()
-  localStorage.setItem("gots-next:sync-server", JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }))
+test("a face another bot wears, seen or hidden, can't be picked", async () => {
   const heldDefault = defaultFace("p1")
   const usedIndex = READY_FACES.findIndex((f) => sameFace(f, heldDefault))
   const visibleIndex = (usedIndex + 1) % READY_FACES.length
-  await db.profiles.bulkPut([
-    profile("p1", "Hermes"),
-    { ...profile("z-hidden", "Hidden"), disabled: true, face: heldDefault },
-    { ...profile("z-visible", "Visible"), face: readyFace(visibleIndex), createdAt: 2 },
-  ])
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
-  try {
-    await mount(<MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>, async () => {
-      await until(() => (document.body.textContent ?? "").includes("Hermes is here"), "first bot announced")
-      await click([...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Next") ?? null)
-      await until(() => (document.body.textContent ?? "").includes("Make it yours"), "face picker shown")
+  await firstRun(
+    [
+      profile("p1", "Hermes"),
+      { ...profile("z-hidden", "Hidden"), disabled: true, face: heldDefault },
+      { ...profile("z-visible", "Visible"), face: readyFace(visibleIndex), createdAt: 2 },
+    ],
+    async () => {
+      await until(() => words().includes("Make it yours"), "face picker shown")
+      assert.doesNotMatch(words(), /Hidden/, "a hidden bot isn't shown")
       for (const index of [usedIndex, visibleIndex]) {
         const name = READY_FACES[index].name
         const occupied = find(`button[role="radio"][aria-label="${name} (already used)"]`)
@@ -446,8 +462,6 @@ test("onboarding disables ready coins used by visible and hidden bots and picks 
       }
       const selected = find('div[aria-label="Face"] button[aria-checked="true"]')
       assert.ok(selected && !selected.hasAttribute("disabled"), "default is a free face")
-      assert.notEqual(selected.getAttribute("aria-label"), READY_FACES[usedIndex].name)
-      assert.notEqual(selected.getAttribute("aria-label"), READY_FACES[visibleIndex].name)
-    })
-  } finally { globalThis.fetch = realFetch; await clearDevice() }
+    },
+  )
 })

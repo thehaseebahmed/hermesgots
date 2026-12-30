@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import type { Bot } from "@/components/bots"
 import { INPUT, PageSheet, SheetField } from "@/components/page-frame"
-import { LinkStep } from "@/components/setup/setup"
+import { LinkStep } from "@/components/link-step"
 import { hostLabel } from "@/lib/bots"
 import { saveLocalProfile, type Profile } from "@/lib/db"
 import { createHostProfile } from "@/lib/hermes"
@@ -45,7 +45,7 @@ export function NewBotSheet({
 
   if (profiles && (linking || hosts.length === 0)) {
     return (
-      <PageSheet title="Link a host" sub="Run on your computer" onClose={onClose}>
+      <PageSheet title="Link a host" onClose={onClose}>
         <LinkStep />
       </PageSheet>
     )
