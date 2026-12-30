@@ -1,14 +1,16 @@
 /**
  * A code session's work panel, the run still going and ended: the step it is on spins only while the
  * session runs, and a stopped session draws that step with a pause mark and no spinner. A run the
- * host cannot stream still goes, so its step spins.
+ * host cannot stream still goes, so its step spins and moves on as the agent's list does.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { refreshRuns } from "@/lib/live-runs"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -71,14 +73,31 @@ const ROWS = [
   { id: 4, role: "assistant", content: "Half way through.", finish_reason: "stop", timestamp: 4 },
 ]
 
+/** The rows once the agent has finished the step it was on and taken up the next. */
+const MOVED_ON = ROWS.map((row) =>
+  row.role === "tool"
+    ? {
+        ...row,
+        content: JSON.stringify({
+          revision: 4,
+          todos: TODOS.todos.map((todo) => ({
+            ...todo,
+            status: todo.id === "4" ? "in_progress" : "completed",
+          })),
+        }),
+      }
+    : row,
+)
+
 interface Host {
   /** The sessions the plugin's live answer names: {} when the run has ended. */
   running: Record<string, string>
   /** Hermes dropped the run's event stream, which it does minutes after nobody watches it. */
   streamGone?: boolean
+  rows?: typeof ROWS
 }
 
-/** The plugin and its Hermes host. */
+/** The plugin and its Hermes host, read afresh on every request so a test can move it on. */
 function serve(host: Host) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -104,7 +123,7 @@ function serve(host: Host) {
       )
     if (path.startsWith("/prs?")) return new Response(JSON.stringify({ prs: {} }))
     if (/^\/api\/sessions\/[^/]+\/messages$/.test(path))
-      return new Response(JSON.stringify({ data: ROWS }))
+      return new Response(JSON.stringify({ data: host.rows ?? ROWS }))
     return new Promise(() => undefined)
   }) as typeof fetch
 }
@@ -124,7 +143,7 @@ function onDesktop(body: () => Promise<void>) {
 }
 
 /** Opens the session from the Code board, on whichever band the host's answer puts it, and reads its steps. */
-async function openSession(host: Host, read: () => void) {
+async function openSession(host: Host, read: () => void | Promise<void>) {
   const realFetch = globalThis.fetch
   globalThis.fetch = serve(host)
   try {
@@ -161,7 +180,7 @@ async function openSession(host: Host, read: () => void) {
           )
           await settle()
           await settle()
-          read()
+          await read()
         },
       )
     })
@@ -222,5 +241,22 @@ test("a session whose run the host cannot stream still wears a spinning step", a
     const running = stepRows().find((row) => row.text === "Run the sync tests")
     assert.equal(running?.spinner, true, "so the step it is on spins")
     assert.equal(running?.paused, false, "and wears no pause mark")
+  })
+})
+
+test("the steps move on while the host cannot stream the run", async () => {
+  const host: Host = { running: RUNNING, streamGone: true }
+  await openSession(host, async () => {
+    host.rows = MOVED_ON
+    await act(async () => refreshRuns(profile))
+    await until(
+      () => stepRows().some((row) => row.text === "Write a case" && row.spinner),
+      "the next step spins once the agent takes it up",
+    )
+    assert.deepEqual(
+      stepRows().map((row) => row.text),
+      ["3 done", "Write a case"],
+      "and the finished one folds with the rest",
+    )
   })
 })
