@@ -38,7 +38,7 @@ import { approvalBody, flatten, paragraphOf, questionBody } from "../push/notice
 import { readProcessStartId } from "../store/fs.ts"
 import { HostStore } from "../store/host-store.ts"
 import { HelperStore, type HelperRow } from "./helpers.ts"
-import { JobStore, lostJobsText, type JobRow } from "./jobs.ts"
+import { JobStore, lostJobsText, type JobDetail, type JobRow } from "./jobs.ts"
 import { QueueStore, type QueuedAttachment, type QueuedItem } from "./queue.ts"
 import { RunStore } from "./store.ts"
 
@@ -292,6 +292,28 @@ export class RunSupervisor {
   async listHelpers(profile: string, sessionId: string): Promise<HelperRow[]> {
     await this.#helpers.settled()
     return this.#helpers.list(profile, sessionId)
+  }
+
+  /** A running background job with the end of its output, for its open view. */
+  async readJobOutput(profile: string, sessionId: string, jobId: string): Promise<JobDetail> {
+    const job = this.#jobs.running(profile)[sessionId]?.find((one) => one.id === jobId)
+    if (!job) throw new RunError("Job not found.", 404, "job_not_found")
+    const profileCfg = await this.#hostStore.getProfile(profile)
+    if (!profileCfg) throw new RunError("Profile not found.", 404, "not_found")
+    const agent = this.#agents[profileCfg.agent]
+    const tail = await agent?.readJobOutput?.(profile, sessionId, jobId)
+    if (!tail) throw new RunError("That job's output is not available.", 404, "job_not_found")
+    return {
+      object: "gots.job",
+      session_id: sessionId,
+      id: job.id,
+      description: job.description,
+      started_at: job.started_at,
+      status: "running",
+      output: tail.output,
+      total_bytes: tail.totalBytes,
+      truncated: tail.truncated,
+    }
   }
 
   /** Says in the chat which jobs went with Claude Code, once for each list of them. */

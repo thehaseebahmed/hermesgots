@@ -11,6 +11,16 @@ export interface JobRow {
   started_at: number
 }
 
+/** A running background job with the end of its output, for its open view. */
+export interface JobDetail extends JobRow {
+  object: "gots.job"
+  session_id: string
+  status: "running"
+  output: string
+  total_bytes: number
+  truncated: boolean
+}
+
 type JobsBySession = Record<string, JobRow[]>
 
 interface JobsFile {
