@@ -88,7 +88,10 @@ import { todosOf, type SessionTodos } from "./todos"
 export interface ChatSnapshot {
   thread: ThreadState
   turns: Turn[]
-  /** A run is being followed or started: the composer stops rather than sends. */
+  /**
+   * A run is being followed or started, or the host names one it cannot stream: the composer stops
+   * rather than sends.
+   */
   busy: boolean
   /** The bot works: a run is followed, or the host counts a run, a sub-agent or an owed wake. */
   working: boolean
@@ -320,7 +323,8 @@ export class ChatDriver {
     const origin = same
       ? next.origin
       : originOf({ turns: base.turns ?? [], origin: next.origin }, turns)
-    const busy = thread.running || Boolean(this.following) || this.starting
+    const busy =
+      thread.running || Boolean(this.following) || this.starting || Boolean(this.unstreamed())
     // A seam in the turned rows or the plugin's compaction record is the word that the host holds
     // archived rows above the live transcript. The reader asks for them once.
     // A read behind rows this device already draws is not the reader's to wait for: no spinner.
@@ -399,9 +403,11 @@ export class ChatDriver {
     const session = this.session
     const endedBefore = session ? this.live.ended[session] : undefined
     const first = this.live === NO_RUNS
+    const lost = this.unstreamed()
     this.live = live
     const after = this.hostWorking()
-    if (before !== after) this.set({})
+    const going = this.unstreamed()
+    if (before !== after || lost !== going) this.set({})
     if (session && !live.running.has(session) && !live.runs[session]) this.noteRest()
     // Work this page never followed — a wake after a helper, a turn sent from elsewhere, a Main turn
     // the host ran with no run to join — ends with the poll alone saying so: its reply is read then,
@@ -410,10 +416,13 @@ export class ChatDriver {
     // the open's read is the news: the host may have written the reply after that read.
     const ended = session ? live.ended[session] : undefined
     const moved = ended !== undefined && (first ? ended > this.readAt : ended !== endedBefore)
-    if (!after && (before || moved || (!this.opening && this.unfinished()))) void this.catchUp()
-    // A run the host cannot stream tells this page of no to-do call, so its list is asked for here.
-    const run = session ? live.runs[session] : undefined
-    if (run && this.noStream.has(run)) void this.readList()
+    if (going) this.readAlong(going)
+    if (lost && lost !== going) {
+      void this.finishUnstreamed()
+      return
+    }
+    if (!going && !after && (before || moved || (!this.opening && this.unfinished())))
+      void this.catchUp()
     this.joinLive()
   }
 
@@ -451,6 +460,66 @@ export class ChatDriver {
 
   /** One read of the newest rows at a time, for work that ended without this page following it. */
   private catching = false
+
+  /** The read of an unstreamed run's rows on its way: the read of its end waits for it. */
+  private along?: Promise<void>
+  /** An unstreamed run's end is being read, which the next run is joined after. */
+  private finishing = false
+
+  /** The run the host works for this session but keeps no stream of, by the last poll's word. */
+  private unstreamed(): string | undefined {
+    const run = this.session ? this.live.runs[this.session] : undefined
+    return run && this.noStream.has(run) ? run : undefined
+  }
+
+  /**
+   * Reads what a run the host cannot stream has written since, and the prompt it waits on: with no
+   * events, each poll that still names the run is the only word this page gets of either.
+   */
+  private readAlong(run: string) {
+    const session = this.session
+    if (!session || this.along || this.catching) return
+    if (this.snap.thread.status === "loading" || !this.canAsk()) return
+    this.along = this.readUnstreamed(run, session).finally(() => (this.along = undefined))
+  }
+
+  private async readUnstreamed(run: string, session: string) {
+    const { signal } = this.alive
+    const { thread } = this.snap
+    const asks = this.live.waiting[session] || this.live.approval.has(session)
+    try {
+      const [read, waiting] = await Promise.all([
+        readNewest(this.connection, session, signal, thread.rows),
+        asks ? readRun(this.connection, run, signal) : undefined,
+      ])
+      if (signal.aborted || this.unstreamed() !== run || this.following) return
+      const { rows } = this.snap.thread
+      // A read that brought nothing new draws nothing again.
+      if (!read.joined || !equal(rows.slice(-read.rows.length), read.rows)) {
+        this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+        const todos = todosOf(this.snap.thread.rows)
+        if (todos) this.set({ todos })
+      }
+      if (waiting) this.apply({ type: "waiting", waiting })
+    } catch {
+      // The next poll reads it.
+    }
+  }
+
+  /**
+   * An unstreamed run is over: its last rows are read before the next run is joined, since a joined
+   * run's stream is the thread's last turn. What was queued behind it is read off the queue, so the
+   * words that started the next run are drawn.
+   */
+  private async finishUnstreamed() {
+    this.finishing = true
+    await this.along
+    await this.catchUp()
+    if (this.alive.signal.aborted) return
+    if (this.snap.thread.queue?.items.length) await this.pickUpQueue()
+    this.finishing = false
+    this.joinLive()
+  }
 
   /** Reads the rows the host wrote since the ones held, when nothing this page follows will. */
   private async catchUp() {
@@ -504,7 +573,7 @@ export class ChatDriver {
   /** Joins the run the shared answer names for this session, unless this page is already on it. */
   private joinLive() {
     const session = this.session
-    if (!session || this.snap.thread.status === "loading") return
+    if (!session || this.finishing || this.snap.thread.status === "loading") return
     const run = this.live.runs[session]
     if (!run || this.following || this.joined.has(run) || this.noStream.has(run)) return
     this.joined.add(run)
@@ -1211,7 +1280,7 @@ export class ChatDriver {
 
   /** Stops the run at work. The turn keeps what it wrote, and the next message starts fresh. */
   async stop(): Promise<boolean> {
-    const run = this.following ?? this.snap.thread.run
+    const run = this.following ?? this.unstreamed() ?? this.snap.thread.run
     // The send is still on its way: the run it starts is stopped as soon as the host names it.
     if (!run && this.starting) {
       this.stopWanted?.(true)

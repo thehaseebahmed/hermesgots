@@ -179,8 +179,8 @@ export function useCodeSession(
   }))
   const openedHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
   /**
-   * Whether the session still runs, as the chat and the sidebar say it: `busy` alone would miss a run
-   * the host works but can no longer stream. A sub-agent it left at work counts too.
+   * Whether the session still runs, as the chat and the sidebar say it: a run, a wake the host still
+   * owes, or a sub-agent it left at work.
    * A to-do item left in progress by an ended run is the step it stopped on, not work in hand.
    */
   const live =

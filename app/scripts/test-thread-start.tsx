@@ -250,7 +250,7 @@ test("the full writer draws the Thinking chip and a disabled Send before typing"
       async () => {
         const controls = find("[data-slot='composer-controls']")
         if (!controls) throw new Error("no controls row")
-        const chipSel = 'button[aria-label^="How hard it thinks"]'
+        const chipSel = 'button[aria-label^="Effort:"]'
         await until(
           () => Boolean(find(chipSel)) && Boolean(find('button[aria-label="Send"]')),
           "the thinking chip beside + and Send standing in the row",
@@ -292,7 +292,11 @@ test("a code start box activates its composer on click or focus", async () => {
       </DeviceProvider>,
       async () => {
         await until(() => Boolean(find("textarea")), "the compact field draws")
-        assert.equal(find('button[aria-label^="How hard it thinks"]'), null, "thinking stays in the full writer")
+        assert.equal(
+          find('button[aria-label^="Effort:"]'),
+          null,
+          "the effort meter stays in the full writer",
+        )
         assert.equal(
           find("textarea")?.getAttribute("inputmode"),
           "none",
@@ -330,7 +334,7 @@ test("the full Code and Threads writers pull the Thinking chip in against +", as
       headers: { "content-type": "application/json" },
     })
   }) as typeof fetch
-  const chipSel = 'button[aria-label^="How hard it thinks"]'
+  const chipSel = 'button[aria-label^="Effort:"]'
   try {
     for (const fixedCode of [true, false]) {
       await mount(

@@ -19,13 +19,13 @@ means a phone). The note under it is what the moment shows.
 line here fails the tests.
 
 - **Every account** · `home` · Needs plugin work
-  The five providers Hermes reads usage for by itself: Claude, Codex, OpenCode Go, Nous Portal and OpenRouter. A line says Codex runs out on Wednesday, the tanks show how much each has, and every limit is listed below.
+  The five providers Hermes reads usage for by itself: Claude, Codex, OpenCode Go, Nous Portal and OpenRouter. The tanks show how much each has, and every limit is listed below.
 - **Two days ahead** · `ahead` · Needs plugin work
   The track dragged to Thursday. Codex is empty, Coder has moved in with Claude, and every number on the screen is Thursday’s.
 - **Two accounts, one provider** · `logins` · Needs plugin work
   Coder and Critic each on a Codex login of their own, Hermes and Scout each on a Claude one. Every login is a tank, named by its email where Hermes has one and by its bots where it doesn’t.
 - **From the sidebar** · `menu` · New in the app
-  The phone’s menu with Usage beside Settings, its mark a bot afloat.
+  The phone’s menu with Usage beside Settings, its mark a gauge.
 - **With today’s plugin** · `today` · New in the app
   One bot’s accounts from the `usage` route as it is: levels, resets and plan. No pace, so no week ahead; no money, and no Nous.
 - **Two run out** · `spent` · Needs plugin work
@@ -75,6 +75,8 @@ line here fails the tests.
 - A tank is one login, not one bot: two bots on one Claude account float in one tank.
 - Its level is the limit the host judged deciding, else the account’s tightest. It says what is
   **left**, as every number on the screen does.
+- Whether an account is out is the host’s answer (`deciding`), so a spent Opus week never reads as
+  Claude being out, and credits in hand mean the account still runs.
 - Its colour is the provider’s, one of nine drawn from the chart colours, and says nothing about health. The
   number does: amber at 20% left or less, red when out.
 - The bots show it too: at ease with room, wide-eyed when low, gone or asleep when out.
@@ -103,13 +105,6 @@ line here fails the tests.
 - It is an estimate, so it always says “at this pace”, and Now brings the real numbers back.
 - With no window lengths from the host there is no track.
 
-### The line on top
-
-- Who is out and until when, who will run out and how long before the refill, who is low, who
-  couldn’t be read, then the rest.
-- Whether an account is out is the host’s answer (`deciding`), so a spent Opus week never reads as
-  Claude being out, and credits in hand mean the account still runs.
-
 ### Every limit
 
 - Limits keep the provider’s own names and order, and the app never reads meaning from a label.
@@ -118,7 +113,7 @@ line here fails the tests.
 
 ### In the sidebar and in chats
 
-- The sidebar’s button is a bot afloat, in the cog’s weight, and bobs under a pointer. It never shows a
+- The sidebar’s button is a gauge, in the cog’s weight, its needle stirring under a pointer. It never shows a
   level or a dot. How an account stands is said in the chats that
   run on it, and here.
 - A chat’s own ring, note and card are in [chat.md](chat.md), under Usage in a chat. They read the
@@ -158,4 +153,4 @@ line here fails the tests.
     `fetch_account_usage`.
 - Claude’s usage answer names no plan, so none is shown.
 - The plugin also reads Ollama Cloud itself. It is left off the first five, which are Hermes’s own.
-- The live sidebar draws no Usage button until the app has this screen.
+- The live sidebar draws the Usage button in every bot hub, beside Settings.

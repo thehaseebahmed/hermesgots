@@ -1,0 +1,265 @@
+/**
+ * The live side of Usage: a bot's accounts read from its host's `usage` route, and a chat's ring,
+ * note and card read from the same route plus its session context. Both leave the screen as it is
+ * when the host advertises no usage feature.
+ */
+import assert from "node:assert/strict"
+import test, { afterEach } from "node:test"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { forgetPluginInfo } from "@/lib/plugin-info"
+import { forgetModelMenus } from "@/lib/use-model-menu"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { click, find, mount, settle, until } from "./component-kit"
+
+const HOST = "https://live-usage.invalid"
+const realFetch = globalThis.fetch
+
+afterEach(async () => {
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+  await db.conversations.clear()
+  forgetModelMenus()
+  forgetPluginInfo()
+})
+
+const profile: Profile = {
+  id: "p1",
+  name: "Hermes",
+  baseUrl: `${HOST}/v1`,
+  apiKey: "test-key",
+  model: "",
+  botId: "p1",
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+const mainChat: Conversation = {
+  id: "c-main",
+  profileId: "p1",
+  hermesSessionId: "s-main",
+  title: "Main",
+  main: true,
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+const says = (text: string) => (document.body.textContent ?? "").includes(text)
+
+function host({
+  features = ["usage", "fallbacks", "llm_providers"],
+  claudeUsed = 90,
+  chain = [] as { provider: string; model: string }[],
+  empty = false,
+} = {}) {
+  const state = { claudeUsed, chain, empty }
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/info")) return json({ features })
+    if (url.endsWith("/v1/capabilities"))
+      return json({ features: { run_submission: true, run_events_sse: true } })
+    if (url.includes("/api/model/options"))
+      return json({
+        model: "claude-opus",
+        provider: "anthropic",
+        providers: [
+          { slug: "anthropic", name: "Anthropic", models: ["claude-opus"] },
+          { slug: "openrouter", name: "OpenRouter", models: ["openrouter/auto"] },
+        ],
+      })
+    if (url.includes("/api/plugins/gots/usage?")) {
+      const provider = new URL(url).searchParams.get("provider") ?? ""
+      const reset = new Date(Date.now() + 3_600_000).toISOString()
+      if (state.empty) return json({ object: "gots.usage", provider, plan: null, windows: [] })
+      if (provider === "anthropic")
+        return json({
+          object: "gots.usage",
+          provider,
+          plan: "Pro",
+          windows: [
+            {
+              label: "Session",
+              used_percent: state.claudeUsed,
+              resets_at: reset,
+              detail: "Resets in an hour",
+              scope: null,
+            },
+          ],
+          deciding: { label: "Session" },
+        })
+      if (provider === "openrouter")
+        return json({
+          object: "gots.usage",
+          provider,
+          plan: null,
+          windows: [{ label: "Week", used_percent: 10, resets_at: reset }],
+          deciding: { label: "Week" },
+        })
+      return json({ object: "gots.usage", provider, plan: null, windows: [] })
+    }
+    if (url.includes("/api/plugins/gots/fallbacks")) return json({ fallbacks: state.chain })
+    if (url.includes("/api/plugins/gots/sessions/s-main/context"))
+      return json({
+        object: "gots.context",
+        id: "s-main",
+        prompt_tokens: 30000,
+        output_tokens: 100,
+        context_length: 100000,
+        model: "claude-opus",
+        provider: "anthropic",
+        at: Math.floor(Date.now() / 1000),
+      })
+    if (url.includes("/messages?")) return json({ data: [] })
+    if (url.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (method === "POST" && url.includes("/api/plugins/gots/")) return json({ ok: true })
+    return json({}, 404)
+  }) as typeof fetch
+  return state
+}
+
+function Where() {
+  const here = useLocation()
+  return <p data-slot="where">{here.pathname}</p>
+}
+
+const atRoute = (path: string) => (
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route
+        path="/bot/:botId/*"
+        element={
+          <>
+            <BotHubScreen />
+            <Where />
+          </>
+        }
+      />
+      <Route path="*" element={<Where />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("the usage screen reads the bot's host accounts, refreshes them and lists a fallback out", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ claudeUsed: 90, chain: [{ provider: "openrouter", model: "auto" }] })
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(() => says("Claude") && says("OpenRouter"), "the host's accounts draw")
+    assert.ok(says("Usage"), "the page heads Usage")
+    assert.ok(says("10%"), "Claude shows what is left")
+    assert.ok(says("Pro"), "and the plan it reports")
+    assert.ok(says("Session"), "with the provider's window label")
+    assert.ok(says("Updated"), "and when the read landed")
+    assert.equal(says("switches to its fallback"), false, "no fallback row while Claude can run")
+
+    fake.claudeUsed = 100
+    await click(find('button[aria-label="Refresh usage"]'))
+    await until(() => says("0%") || says("Out"), "a refresh reads the host again")
+    await until(
+      () => says("is on its fallback, OpenRouter"),
+      "an out block shows the fallback plan",
+    )
+  })
+})
+
+test("a host with no signed-in provider offers the way to add one", async () => {
+  await db.profiles.put(profile)
+  host({ empty: true })
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(() => says("Sign in to a provider that reports usage"), "the empty screen draws")
+    const add = [...document.querySelectorAll("button")].find(
+      (one) => one.textContent?.trim() === "Add a provider",
+    )
+    await click(add ?? null)
+    await settle()
+    await until(
+      () => (find('[data-slot="where"]')?.textContent ?? "") === "/bot/p1/profile/providers",
+      "Add a provider opens the profile's provider page",
+    )
+  })
+})
+
+test("the phone menu opens Usage beside Settings", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put(mainChat)
+  host()
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await settle()
+    const menu = () => find('button[aria-label^="Menu"]')
+    await until(() => menu() !== null, "the phone header draws")
+    await click(menu())
+    const usage = () =>
+      [...document.querySelectorAll('button[aria-label="Usage"]')].find(
+        (one) => one.getAttribute("aria-current") !== "page",
+      ) ?? null
+    await until(() => usage() !== null, "the menu offers Usage")
+    assert.ok(
+      usage()?.previousElementSibling?.getAttribute("aria-label") === "Settings",
+      "Usage stands beside Settings",
+    )
+    await click(usage())
+    await until(
+      () => (find('[data-slot="where"]')?.textContent ?? "") === "/bot/p1/usage",
+      "Usage opens the usage screen",
+    )
+    await settle()
+    await until(() => says("Usage") && says("Claude"), "the usage screen reads the host")
+  })
+})
+
+test("a chat shows the live ring, note and card for its account", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put(mainChat)
+  host({ claudeUsed: 90 })
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await settle()
+    await until(() => find('[aria-label^="Usage: Claude"]') !== null, "the ring draws")
+    assert.equal(
+      find('[aria-label^="Usage: Claude"]')?.getAttribute("aria-label"),
+      "Usage: Claude, 10% left",
+    )
+    await until(() => says("Claude has 10% left"), "the edge note names what is left")
+    await click(find('[aria-label^="Usage: Claude"]'))
+    const dialog = () => find('[role="dialog"][aria-label="Usage"]')
+    await until(() => dialog() !== null, "the card opens")
+    assert.ok(dialog()?.textContent?.includes("This chat’s context"))
+    assert.ok(dialog()?.textContent?.includes("claude-opus"), "with the session's model")
+    assert.ok(dialog()?.textContent?.includes("70k of 100k tokens left"))
+    assert.equal(dialog()?.textContent?.includes("Fallback"), false, "no fallback is set")
+  })
+})
+
+test("a chat card carries the fallback only where the bot has one set", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put(mainChat)
+  host({ claudeUsed: 90, chain: [{ provider: "openrouter", model: "auto" }] })
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await settle()
+    await until(() => find('[aria-label^="Usage: Claude"]') !== null, "the ring draws")
+    await click(find('[aria-label^="Usage: Claude"]'))
+    const dialog = () => find('[role="dialog"][aria-label="Usage"]')
+    await until(() => dialog() !== null, "the card opens")
+    await until(() => (dialog()?.textContent ?? "").includes("Fallback"), "the fallback row draws")
+    assert.ok(dialog()?.textContent?.includes("OpenRouter"))
+  })
+})
+
+test("a bare host with no usage feature draws no ring or note", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put(mainChat)
+  host({ features: [] })
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await settle()
+    await until(() => find("form textarea") !== null, "the chat draws")
+    await new Promise((done) => setTimeout(done, 120))
+    assert.equal(find('[aria-label^="Usage:"]'), null, "no ring without the feature")
+    assert.equal(document.body.textContent?.includes("Claude has"), false, "nor a note")
+  })
+})

@@ -37,7 +37,11 @@ import { usePickKeys } from "@/components/use-pick-keys"
 import { Presence } from "@/components/presence"
 import { BottomSheet, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
-import { ThinkingPicker } from "@/components/thinking-chip"
+import { EffortPicker, ThinkingCard } from "@/components/thinking-meter"
+import { useChatUsage } from "@/lib/use-chat-usage"
+import { useNow } from "@/components/use-now"
+import { chatNotice } from "@/lib/provider-usage"
+import { ChatUsageCard, UsageNote, UsageRing } from "@/components/usage-chat"
 import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
 import { useFinding } from "@/screens/use-finding"
@@ -329,7 +333,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [plus, setPlus] = useState(false)
   const finding = useFinding(find, `${bot.id}:${opens}`)
   const [modelOpen, setModelOpen] = useState(false)
+  const [usageOpen, setUsageOpen] = useState(false)
+  const [thinkingOpen, setThinkingOpen] = useState(false)
+  const [dismissed, setDismissed] = useState("")
   const plusAnchor = useRef<HTMLButtonElement>(null)
+  const usageAnchor = useRef<HTMLButtonElement>(null)
+  const thinkingAnchor = useRef<HTMLButtonElement>(null)
+  const now = useNow()
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
   /** Files quoted from an open Previewer, already on the host, for the next message. */
@@ -350,7 +360,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (!carry || opens !== null || carry.current?.botId !== bot.id) return
     const save = () => {
       if (carry.current?.botId !== bot.id) return
-      carry.current = { ...carry.current, text: draft.get(), files: staged.map((one) => one.file), mentions }
+      carry.current = {
+        ...carry.current,
+        text: draft.get(),
+        files: staged.map((one) => one.file),
+        mentions,
+      }
     }
     save()
     return draft.subscribe(save)
@@ -422,6 +437,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setSteer(false)
     setPlus(false)
     setModelOpen(false)
+    setUsageOpen(false)
+    setThinkingOpen(false)
+    setDismissed("")
     setStaged(stagedFrom(startFiles))
     setQuoted([])
     setMentions(sendMentions ?? [])
@@ -457,7 +475,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
-  const modelMenu = useModelMenu(host, modelPicker)
+  const info = usePluginInfo(host)
+  const usageOffered = info?.features.includes("usage") === true
+  const fallbacksOffered = info?.features.includes("fallbacks") === true
+  const modelMenu = useModelMenu(host, modelPicker || usageOffered)
   // A command in the bot's work opens whole beside the chat, as a file does; one of the two at a time.
   const calls = useCallPanel({ onOpen: () => preview.close() })
   /** Puts a host file in the box for the next message, without uploading it again. */
@@ -609,9 +630,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const chooseModel = (pick: ModelChoice | undefined) => {
     setModelOpen(false)
     if (!driver) return
-    void driver.choose(pick).then(() => {
-      if (carry?.current?.botId === bot.id) carry.current = { ...carry.current, modelChoice: storedPick(pick) }
-    }).catch(() => tell("Couldn’t change this chat’s model.", "failure"))
+    void driver
+      .choose(pick)
+      .then(() => {
+        if (carry?.current?.botId === bot.id)
+          carry.current = { ...carry.current, modelChoice: storedPick(pick) }
+      })
+      .catch(() => tell("Couldn’t change this chat’s model.", "failure"))
   }
 
   const send = (words: string) => {
@@ -689,7 +714,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (!driver || (!words.trim() && !staged.length && !quoted.length)) return false
     const accepted = send(words)
     if (accepted !== false) {
-      if (carry?.current?.botId === bot.id) carry.current = { botId: bot.id, text: "", files: [], mentions: [] }
+      if (carry?.current?.botId === bot.id)
+        carry.current = { botId: bot.id, text: "", files: [], mentions: [] }
     }
     return accepted
   }
@@ -773,7 +799,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     () => (server !== undefined && key !== undefined ? { server, key } : undefined),
     [server, key],
   )
-  const info = usePluginInfo(host)
   const speaks = hostSpeaks(info)
   const speaker = useMemo<Speaker | undefined>(
     () =>
@@ -845,8 +870,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   ) : typedWhileBusy && !own ? (
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
-  const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
-  const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
   const currentModel = snap?.pick?.model ?? modelMenu.menu?.model ?? profile?.hostModel?.model
   const currentProvider =
     snap?.pick?.provider ??
@@ -859,6 +882,34 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     modelMenu.menu !== undefined &&
     modelMenu.menu !== null &&
     (modelMenu.menu.providers.length > 0 || Boolean(modelMenu.menu.model) || Boolean(snap?.pick))
+  const chatUsage = useChatUsage({
+    host,
+    botId: bot.id,
+    provider: currentProvider,
+    model: currentModel,
+    session: openSession,
+    offered: usageOffered,
+    fallbacksOffered,
+    onScreen,
+    working,
+  })
+  const usageNotice = chatUsage.run ? chatNotice(chatUsage.run, now) : undefined
+  const usageEdge =
+    usageNotice && usageNotice.key !== dismissed ? (
+      <UsageNote
+        notice={usageNotice}
+        onOpen={() => {
+          setPlus(false)
+          setModelOpen(false)
+          setThinkingOpen(false)
+          setUsageOpen(true)
+        }}
+        onDismiss={() => setDismissed(usageNotice.key)}
+      />
+    ) : null
+  const todos =
+    !own && !note && !usageEdge && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
+  const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
   const modelPill =
     modelPicker && modelOffered ? (
       <ModelPill
@@ -866,20 +917,72 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         provider={currentProvider}
         providerName={currentProviderName}
         open={modelOpen}
-        onClick={() => setModelOpen((open) => !open)}
+        onClick={() => {
+          setPlus(false)
+          setUsageOpen(false)
+          setThinkingOpen(false)
+          setModelOpen((open) => !open)
+        }}
       />
     ) : null
+  const usageRing = chatUsage.run ? (
+    <UsageRing
+      ref={usageAnchor}
+      run={chatUsage.run}
+      open={usageOpen}
+      onOpen={() => {
+        setPlus(false)
+        setModelOpen(false)
+        setThinkingOpen(false)
+        setUsageOpen((open) => !open)
+      }}
+    />
+  ) : null
   const thinkingChip = thinking.offered ? (
-    <ThinkingPicker level={thinking.level} onPick={thinking.pick} />
+    <EffortPicker
+      level={thinking.level}
+      own={thinking.own}
+      onPick={thinking.pick}
+      open={thinkingOpen}
+      onOpen={() => {
+        setPlus(false)
+        setModelOpen(false)
+        setUsageOpen(false)
+        setThinkingOpen(true)
+      }}
+      onClose={() => setThinkingOpen(false)}
+      card={false}
+      buttonRef={thinkingAnchor}
+    />
   ) : null
   const edgeWith = (steps = true) =>
-    micSay || note || (steps && todos) ? (
+    micSay || note || (steps && usageEdge) || (steps && todos) ? (
       <>
         {micSay}
         {note}
+        {steps && usageEdge}
         {steps && todos}
       </>
     ) : null
+
+  const toolRow = (tools?: ReactNode) => {
+    const rest = modelPill ? (
+      <>
+        {modelPill}
+        {tools}
+      </>
+    ) : modelPicker ? (
+      tools
+    ) : (
+      (tools ?? thinkingChip)
+    )
+    return usageRing || rest ? (
+      <>
+        {usageRing}
+        {rest}
+      </>
+    ) : undefined
+  }
 
   const dockWith = (parts: Parameters<typeof boxWith>[0]) =>
     finding.bar ? (
@@ -922,7 +1025,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onStop={() => void stop()}
         busy={busy && !own}
         steer={steer}
-        onPlus={() => setPlus((open) => !open)}
+        onPlus={() => {
+          setModelOpen(false)
+          setUsageOpen(false)
+          setThinkingOpen(false)
+          setPlus((open) => !open)
+        }}
         plusAnchor={plusAnchor}
         plusOpen={plus}
         onTalk={voiceTake.onTalk}
@@ -942,18 +1050,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             {practiceTip}
           </>
         }
-        tools={
-          modelPill ? (
-            <>
-              {modelPill}
-              {tools}
-            </>
-          ) : modelPicker ? (
-            tools
-          ) : (
-            (tools ?? thinkingChip)
-          )
-        }
+        tools={toolRow(tools)}
         mode={mode?.value}
         menu={menu}
         onFieldKey={pickKeys.onKey}
@@ -1102,6 +1199,28 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                 onClose={() => setModelOpen(false)}
               />
             </BottomSheet>
+          )}
+        </Presence>
+        <Presence>
+          {usageOpen && chatUsage.run && (
+            <ChatUsageCard
+              run={chatUsage.run}
+              context={chatUsage.context}
+              now={now}
+              anchor={usageAnchor}
+              onClose={() => setUsageOpen(false)}
+            />
+          )}
+        </Presence>
+        <Presence>
+          {thinkingOpen && thinking.offered && (
+            <ThinkingCard
+              level={thinking.level}
+              own={thinking.own}
+              anchor={thinkingAnchor}
+              onPick={thinking.pick}
+              onClose={() => setThinkingOpen(false)}
+            />
           )}
         </Presence>
         {agent && connection ? (
