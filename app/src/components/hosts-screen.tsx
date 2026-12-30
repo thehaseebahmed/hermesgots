@@ -8,7 +8,7 @@ import { useState } from "react"
 import { BOTS, botById } from "./bots"
 import {
   ExternalAgentEditor,
-  HostAddressEditor,
+  HostConnectionEditor,
   HostDetailView,
   PeerEditor,
   type ExternalAgentItem,
@@ -106,6 +106,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
   )
   const [editingAddress, setEditingAddress] = useState(start === "host-address")
   const [hostUrl, setHostUrl] = useState(HOST_URL)
+  const [apiKeySet, setApiKeySet] = useState(true)
   const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(() => {
     if (
       start === "agent-outbound" ||
@@ -133,11 +134,12 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
     >
       <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-[max(0.5rem,var(--safe-top))]">
         {editingAddress ? (
-          <HostAddressEditor
+          <HostConnectionEditor
             hostUrl={hostUrl}
             onBack={() => setEditingAddress(false)}
-            onSave={(address) => {
-              setHostUrl(address)
+            onSave={(draft) => {
+              setHostUrl(draft.address)
+              if (draft.apiKey) setApiKeySet(true)
               setEditingAddress(false)
             }}
           />
@@ -227,6 +229,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
           <HostDetailView
             hostName={HOST_NAME}
             hostUrl={hostUrl}
+            apiKeySet={apiKeySet}
             bots={bots}
             peers={peers}
             agents={agents}

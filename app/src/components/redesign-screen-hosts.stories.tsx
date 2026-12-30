@@ -28,7 +28,7 @@ export const Host: Story = {
 }
 
 export const HostAddress: Story = {
-  name: "Host address editor",
+  name: "Host connection editor",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

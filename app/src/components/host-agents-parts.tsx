@@ -237,6 +237,7 @@ function VersionRow({
 export function HostDetailView({
   hostName,
   hostUrl,
+  apiKeySet = false,
   bots,
   peers,
   agents,
@@ -258,6 +259,8 @@ export function HostDetailView({
 }: {
   hostName: string
   hostUrl: string
+  /** Whether the host's representative profile has an API key. */
+  apiKeySet?: boolean
   bots: (Bot & { shown: boolean })[]
   peers: HostPeerItem[]
   agents: ExternalAgentItem[]
@@ -325,6 +328,12 @@ export function HostDetailView({
           icon={ServerIcon}
           title="Address"
           value={hostUrl.replace(/^https?:\/\//, "")}
+          onClick={onEditAddress}
+        />
+        <SettingsRow
+          icon={KeyRoundIcon}
+          title="API key"
+          value={apiKeySet ? "••••••••" : NOT_SET}
           onClick={onEditAddress}
         />
       </SettingsSection>
@@ -582,17 +591,18 @@ export function PeerEditor({
   )
 }
 
-export function HostAddressEditor({
+export function HostConnectionEditor({
   hostUrl,
   onBack,
   onSave,
 }: {
   hostUrl: string
   onBack?: () => void
-  onSave?: (address: string) => void | Promise<void>
+  onSave?: (draft: { address: string; apiKey: string }) => void | Promise<void>
 }) {
   const wide = useDevice() !== "phone"
   const [address, setAddress] = useState(hostUrl)
+  const [apiKey, setApiKey] = useState("")
   const canSave = Boolean(address.trim())
 
   return (
@@ -601,7 +611,7 @@ export function HostAddressEditor({
       onSubmit={(e) => {
         e.preventDefault()
         if (!canSave) return
-        void onSave?.(address.trim())
+        void onSave?.({ address: address.trim(), apiKey: apiKey.trim() })
       }}
     >
       <div className="flex min-h-14 items-center gap-2">
@@ -613,7 +623,7 @@ export function HostAddressEditor({
           </FloatButton>
         )}
         <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
-          Host address
+          Host connection
         </h1>
       </div>
 
@@ -625,6 +635,16 @@ export function HostAddressEditor({
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="https://mac-mini.ts.net:8642"
+            className={FIELD}
+          />
+        </Field>
+        <Field id="host-api-key" label="API key">
+          <input
+            id="host-api-key"
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder="Leave blank to keep the current key"
             className={FIELD}
           />
         </Field>

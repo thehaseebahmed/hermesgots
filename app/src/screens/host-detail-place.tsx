@@ -7,17 +7,22 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Bot } from "@/components/bots"
 import {
   ExternalAgentEditor,
-  HostAddressEditor,
+  HostConnectionEditor,
   HostDetailView,
   PeerEditor,
   type ExternalAgentItem,
   type HostPeerItem,
 } from "@/components/host-agents-parts"
 import { hostLabel } from "@/lib/bots"
-import { deleteHostBots, deleteProfile, updateProfile } from "@/lib/db"
+import { db, deleteHostBots, deleteProfile, forgetHostCaches, updateProfile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
 import { isDefaultProfile } from "@/lib/hermes"
-import { removeHost, rewriteHostAddress } from "@/lib/host-rules"
+import {
+  modifyHostKey,
+  orphanHostAddresses,
+  removeHost,
+  rewriteHostAddress,
+} from "@/lib/host-rules"
 import { normalizeHostAddress, readSyncServer, writeSyncServer } from "@/lib/link-host"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import {
@@ -136,10 +141,10 @@ export function HostDetailPlace({
 
   if (editingAddress) {
     return (
-      <HostAddressEditor
+      <HostConnectionEditor
         hostUrl={host.url}
         onBack={() => setEditingAddress(false)}
-        onSave={async (address) => {
+        onSave={async ({ address, apiKey }) => {
           const next = normalizeHostAddress(address)
           const stored = readSyncServer()
           const rewrite = next ? rewriteHostAddress(host, next, stored) : undefined
@@ -148,16 +153,28 @@ export function HostDetailPlace({
             return
           }
           try {
+            const oldBaseUrls = host.bots.map((bot) => bot.baseUrl)
             for (const row of rewrite.rows) {
               await updateProfile(row.id, { baseUrl: row.baseUrl })
             }
-            if (stored && rewrite.server && rewrite.server !== stored) {
-              writeSyncServer(rewrite.server)
+            const newKey = apiKey.trim()
+            const keyChanges = newKey ? modifyHostKey(host, newKey, rep?.apiKey ?? "") : []
+            for (const change of keyChanges) {
+              await updateProfile(change.id, { apiKey: change.apiKey })
             }
+            let server = rewrite.server ?? stored
+            const syncKeyMoves =
+              keyChanges.length > 0 &&
+              stored !== null &&
+              normalizeHostAddress(stored.url) === normalizeHostAddress(host.url)
+            if (syncKeyMoves && server) server = { ...server, key: newKey }
+            if (server && server !== stored) writeSyncServer(server)
+            const remaining = (await db.profiles.toArray()).map((row) => row.baseUrl)
+            await forgetHostCaches(orphanHostAddresses(oldBaseUrls, remaining))
             void syncNow()
             setEditingAddress(false)
           } catch (err) {
-            said(err, "Couldn’t update host address")
+            said(err, "Couldn’t update host connection")
           }
         }}
       />
@@ -284,6 +301,7 @@ export function HostDetailPlace({
     <HostDetailView
       hostName={label}
       hostUrl={host.url}
+      apiKeySet={Boolean(rep?.apiKey.trim())}
       bots={bots}
       peers={peers}
       agents={agents}

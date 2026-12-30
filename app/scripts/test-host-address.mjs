@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { rewriteHostAddress } from "../src/lib/host-rules.ts"
+import {
+  modifyHostKey,
+  orphanHostAddresses,
+  rewriteHostAddress,
+} from "../src/lib/host-rules.ts"
 
 const oldHost = "https://old.example"
 const newHost = "https://new.example"
@@ -47,4 +51,51 @@ test("a sync-server record naming another host stays put", () => {
 
 test("an invalid address rewrites nothing", () => {
   assert.equal(rewriteHostAddress(group, "ftp://bad.example", null), undefined)
+})
+
+const keyGroup = {
+  url: oldHost,
+  bots: [
+    { id: "host:https://old.example", apiKey: "shared-key" },
+    { id: "host:https://old.example/p/chef", apiKey: "chef-key" },
+    { id: "host:https://old.example/p/scout", apiKey: "shared-key" },
+  ],
+}
+
+test("a key rewrite changes the rows sharing the host key and leaves a named profile's own key", () => {
+  assert.deepEqual(
+    modifyHostKey(keyGroup, "rotated-key", "shared-key"),
+    [
+      { id: "host:https://old.example", apiKey: "rotated-key" },
+      { id: "host:https://old.example/p/scout", apiKey: "rotated-key" },
+    ],
+    "rows holding the shared key take the new key while the named row keeps its own",
+  )
+})
+
+test("a key rewrite with no old key writes every row", () => {
+  assert.deepEqual(
+    modifyHostKey(keyGroup, "rotated-key", ""),
+    [
+      { id: "host:https://old.example", apiKey: "rotated-key" },
+      { id: "host:https://old.example/p/chef", apiKey: "rotated-key" },
+      { id: "host:https://old.example/p/scout", apiKey: "rotated-key" },
+    ],
+    "every row takes the new key when no row holds an old key",
+  )
+})
+
+test("a blank new key changes no row", () => {
+  assert.deepEqual(modifyHostKey(keyGroup, "   ", "shared-key"), [])
+})
+
+test("orphan addresses exclude one a remaining row still uses", () => {
+  assert.deepEqual(
+    orphanHostAddresses(
+      [`${oldHost}/v1`, `${oldHost}/p/chef/v1`, `${oldHost}/p/chef/v1`],
+      [`${newHost}/v1`, `${oldHost}/p/chef/v1`],
+    ),
+    [`${oldHost}/v1`],
+    "an old address another row still uses is not forgotten",
+  )
 })

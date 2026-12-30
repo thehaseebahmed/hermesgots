@@ -12,8 +12,10 @@ import { act } from "react"
 
 import { db, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
+import { answerKey } from "@/lib/host-answers"
 import { readSyncServer, writeSyncServer } from "@/lib/link-host"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
+import { mediaKey } from "@/lib/media-key"
 import { PLUGIN_MANIFEST_URL } from "@/lib/plugin-release"
 import { HostDetailPlace } from "@/screens/host-detail-place"
 import { SettingsPage } from "@/screens/settings-place"
@@ -62,6 +64,8 @@ async function clearHostTest() {
   await db.profiles.clear()
   await db.tombstones.clear()
   await db.settings.clear()
+  await db.hostAnswers.clear()
+  await db.mediaCache.clear()
 }
 
 async function untilTrue(check: () => boolean | Promise<boolean>, words: string) {
@@ -772,6 +776,35 @@ test("the host address editor writes every row", async () => {
   }
   await clearHostTest()
   await db.profiles.bulkPut([defaultBot, chefBot])
+  const otherHost = "https://other.example"
+  const at = Date.now()
+  const oldAnswerRow = (host: string, item: string) => ({
+    key: answerKey(host, "meetings", item),
+    host,
+    kind: "meetings",
+    item,
+    body: { item },
+    size: 12,
+    at,
+    usedAt: at,
+  })
+  const oldMediaRow = (server: string, path: string) => ({
+    key: mediaKey(server, path),
+    blob: new Blob(["old"], { type: "image/png" }),
+    type: "image/png",
+    size: 3,
+    at,
+  })
+  await db.hostAnswers.bulkPut([
+    oldAnswerRow(`${host}/v1`, "default"),
+    oldAnswerRow(`${host}/p/chef/v1`, "chef"),
+    oldAnswerRow(`${otherHost}/v1`, "other"),
+  ])
+  await db.mediaCache.bulkPut([
+    oldMediaRow(`${host}/v1`, "face/hermes"),
+    oldMediaRow(`${host}/p/chef/v1`, "face/chef"),
+    oldMediaRow(`${otherHost}/v1`, "face/other"),
+  ])
   writeSyncServer({ url: host, key: "sync-key", group: "group-1" })
   const restore = stubFetch(async (url) => {
     if (url.endsWith("/api/plugins/gots/info")) return json({ features: [] })
@@ -838,10 +871,133 @@ test("the host address editor writes every row", async () => {
           "the sync-server record keeps its key and group",
         )
         await untilTrue(
+          async () =>
+            (await db.hostAnswers.toArray()).every((row) => !row.host.startsWith(host)),
+          "host answers under the old addresses are forgotten",
+        )
+        await untilTrue(
+          async () => (await db.mediaCache.toArray()).every((row) => !row.key.startsWith(host)),
+          "media under the old addresses is forgotten",
+        )
+        assert.deepEqual(
+          (await db.hostAnswers.toArray()).map((row) => row.host),
+          [`${otherHost}/v1`],
+          "another host's cached answers stay",
+        )
+        assert.deepEqual(
+          (await db.mediaCache.toArray()).map((row) => row.key),
+          [mediaKey(`${otherHost}/v1`, "face/other")],
+          "another host's cached media stays",
+        )
+        await untilTrue(
           () => Boolean(find(`[data-host="${newHost}"]`)),
           "the page lands on the Hosts list at the new address",
         )
         assert.ok(document.body.textContent?.includes("Linked hosts"), "the Hosts list is drawn")
+      },
+    )
+  } finally {
+    restore()
+    await clearHostTest()
+  }
+})
+
+test("the host API key editor writes the rows that share the key", async () => {
+  const host = "https://key-host.example"
+  const hostId = "host-key"
+  const defaultId = "host:https://key-host.example"
+  const chefId = "host:https://key-host.example/p/chef"
+  const scoutId = "host:https://key-host.example/p/scout"
+  const defaultBot: Profile = {
+    ...makeBot(host, defaultId, "Hermes"),
+    baseUrl: `${host}/v1`,
+    apiKey: "shared-key",
+    hermesProfile: "default",
+    hostId,
+  }
+  const chefBot: Profile = {
+    ...makeBot(host, chefId, "Chef"),
+    baseUrl: `${host}/p/chef/v1`,
+    apiKey: "chef-key",
+    hermesProfile: "chef",
+    hostId,
+  }
+  const scoutBot: Profile = {
+    ...makeBot(host, scoutId, "Scout"),
+    baseUrl: `${host}/p/scout/v1`,
+    apiKey: "shared-key",
+    hermesProfile: "scout",
+    hostId,
+  }
+  await clearHostTest()
+  await db.profiles.bulkPut([defaultBot, chefBot, scoutBot])
+  writeSyncServer({ url: host, key: "shared-key", group: "group-key" })
+  const restore = stubFetch(async (url) => {
+    if (url.endsWith("/api/plugins/gots/info")) return json({ features: [] })
+    return json({}, 404)
+  })
+  try {
+    await mount(
+      <SettingsPage
+        section="hosts"
+        hostUrl={host}
+        onOpen={() => undefined}
+        onBack={() => undefined}
+      />,
+      async () => {
+        await until(
+          () => Boolean(document.body.textContent?.includes("Bots on this host")),
+          "the host page loads",
+        )
+        const keyRow = [...document.querySelectorAll("button")].find((button) =>
+          button.textContent?.includes("API key"),
+        )
+        assert.ok(keyRow, "the host page has an API key row")
+        assert.ok(keyRow.textContent?.includes("••••••••"), "a set key reads as masked")
+        await click(keyRow)
+        await until(
+          () =>
+            Boolean(document.body.textContent?.includes("Host connection")) &&
+            Boolean(find("#host-api-key")),
+          "the host connection editor opens with an API key field",
+        )
+        const addressField = find("#host-address")
+        assert.equal(
+          addressField instanceof HTMLInputElement ? addressField.value : undefined,
+          host,
+          "the connection editor opens with the current address",
+        )
+        await typeInto(find("#host-api-key"), "rotated-key")
+        const save = [...document.querySelectorAll("button")].find(
+          (button) => button.textContent?.trim() === "Save",
+        )
+        await click(save ?? null)
+        await untilTrue(
+          async () =>
+            (await db.profiles.get(defaultId))?.apiKey === "rotated-key" &&
+            (await db.profiles.get(scoutId))?.apiKey === "rotated-key",
+          "rows sharing the host key move to the new key",
+        )
+        assert.equal(
+          (await db.profiles.get(chefId))?.apiKey,
+          "chef-key",
+          "the named profile keeps its own key",
+        )
+        assert.equal(
+          (await db.profiles.get(defaultId))?.baseUrl,
+          `${host}/v1`,
+          "the address stays the same",
+        )
+        assert.equal(
+          (await db.profiles.get(chefId))?.baseUrl,
+          `${host}/p/chef/v1`,
+          "the named profile's address stays the same",
+        )
+        assert.deepEqual(
+          readSyncServer(),
+          { url: host, key: "rotated-key", group: "group-key" },
+          "the sync-server record keeps its url and group and moves its key",
+        )
       },
     )
   } finally {

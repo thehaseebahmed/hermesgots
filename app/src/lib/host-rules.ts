@@ -46,6 +46,23 @@ export interface SyncServerRef {
   group: string
 }
 
+/** A row of a host group whose API key an edit moves. */
+export interface HostKeyRowRef {
+  id: string
+  apiKey: string
+}
+
+/** A host and the rows whose keys an edit moves. */
+export interface HostKeyGroupRef {
+  bots: readonly HostKeyRowRef[]
+}
+
+/** One row's new API key. */
+export interface HostKeyChange {
+  id: string
+  apiKey: string
+}
+
 /** What an address edit writes: the new address, each row's new baseUrl and the sync-server record. */
 export interface HostAddressRewrite {
   url: string
@@ -77,6 +94,35 @@ export function rewriteHostAddress(
   })
   const moved = server && sameHost(server.url, group.url) ? { ...server, url } : server
   return { url, rows, server: moved }
+}
+
+/**
+ * Which rows of a host group a typed API key rewrites: rows holding the host's representative key
+ * move to the new key, while rows with another key keep theirs. With no representative key every
+ * row takes the new key; a blank new key changes nothing.
+ */
+export function modifyHostKey(
+  group: HostKeyGroupRef,
+  key: string,
+  representativeKey: string,
+): HostKeyChange[] {
+  const next = key.trim()
+  if (!next) return []
+  const representative = representativeKey.trim()
+  return group.bots
+    .filter((bot) => !representative || !bot.apiKey.trim() || bot.apiKey.trim() === representative)
+    .map((bot) => ({ id: bot.id, apiKey: next }))
+}
+
+/** Old base URLs no remaining profile row uses, so their cached answers and media can be forgotten. */
+export function orphanHostAddresses(
+  oldBaseUrls: readonly string[],
+  remainingBaseUrls: readonly string[],
+): string[] {
+  const remaining = new Set(remainingBaseUrls.map((url) => url.trim()))
+  return [...new Set(oldBaseUrls.map((url) => url.trim()))].filter(
+    (url) => Boolean(url) && !remaining.has(url),
+  )
 }
 
 /**

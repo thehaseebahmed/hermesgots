@@ -25,9 +25,9 @@ line here fails the tests.
   The host detail page: a Gots card on top with the plugin's version, bots on this host with their
   coins and Show in Gots switches, its Hermes peers with an in-place enable/disable toggle and
   tap-to-edit, and its external agents wearing their vendor marks — OpenAI and Anthropic kinds hidden while the Developer switch is off.
-- **Host address editor** · `host-address` · New in the app
-  Full-page screen with an Address field holding the host's current address and the neutral
-  Cancel | Save bar on the page floor.
+- **Host connection editor** · `host-address` · New in the app
+  Full-page screen with an Address field holding the host's current address, an empty API key
+  field and the neutral Cancel | Save bar on the page floor.
 - **Delete host question** · `host-delete` · New in the app
   The host page with the … menu's AskOnce asking Delete Home Server? and saying its bots leave every
   device in the sync group while their chats stay on the server.
@@ -92,11 +92,18 @@ line here fails the tests.
   the bots document on the sync server so every device drops the host; it then clears the local
   sync-server record when it names that host. Removing a member host also removes its member record
   from the sync server. Its Hermes profiles and chats stay on the server.
-- The Address row under the Host section opens the full-page host address editor holding the
-  current address, with Cancel | Save on the page floor.
+- The Address row under the Host section opens the full-page host connection editor holding the
+  current address and a blank API key field, with Cancel | Save on the page floor. The API key row
+  sits under Address and reads `••••••••` when the host has a key or Not set when it has none; it
+  opens the same editor.
 - Saving an address rewrites every row of the host group to the new origin, keeping each row's id,
   its `/v1` or `/p/<slug>/v1` path and its API key; the sync-server record moves when it names that
-  host, and the edit syncs.
+  host, the edit syncs, and cached host answers and media under old addresses no remaining row uses
+  are forgotten.
+- Saving a key replaces the key on every row holding the host's current key (the default profile's
+  key when it has one, else the first keyed row) and leaves a named profile's own key alone; when
+  no row holds an old key, every row takes the new key. A blank key changes none. When the host is
+  the sync server, its stored record moves to the new key and keeps its url and group.
 
 ### Gots
 
