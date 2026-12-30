@@ -1,8 +1,9 @@
 /**
- * Host rules: what removing a host does to this device's rows and its sync-server record.
- * Import-light (the pure host-url rule and type imports only), so a unit test can run it.
+ * Host rules: what removing a host does to this device's rows and its sync-server record, and how
+ * a host address edit moves them. Import-light (the pure host-url rules and type imports only), so
+ * a unit test can run it.
  */
-import { normalizeWebAddress } from "./host-url.ts"
+import { hostOriginUrl, normalizeWebAddress } from "./host-url.ts"
 
 /** One profile row of a host group: its id and the host link it carries, where it has one. */
 export interface HostRowRef {
@@ -25,9 +26,56 @@ export interface HostRemovalDeps {
   writeSyncServer: (record: null) => void
 }
 
+/** A row of a host group whose address an edit moves. */
+export interface HostAddressRowRef {
+  id: string
+  baseUrl: string
+}
+
+/** A host and the rows whose addresses an edit moves. */
+export interface HostAddressGroupRef {
+  url: string
+  bots: readonly HostAddressRowRef[]
+}
+
+/** The stored sync-server record's fields that an address edit carries over. */
+export interface SyncServerRef {
+  url: string
+  key: string
+  group: string
+}
+
+/** What an address edit writes: the new address, each row's new baseUrl and the sync-server record. */
+export interface HostAddressRewrite {
+  url: string
+  rows: { id: string; baseUrl: string }[]
+  server: SyncServerRef | null
+}
+
 function sameHost(one: string, other: string): boolean {
   const a = normalizeWebAddress(one)
   return Boolean(a && a === normalizeWebAddress(other))
+}
+
+/**
+ * Rewrites a host group to a new address: every row keeps its id and its `/v1` or
+ * `/p/<slug>/v1` path under the new origin, and the sync-server record follows when it names the
+ * old host. Returns undefined for an address the app may not call.
+ */
+export function rewriteHostAddress(
+  group: HostAddressGroupRef,
+  address: string,
+  server: SyncServerRef | null,
+): HostAddressRewrite | undefined {
+  const url = normalizeWebAddress(address)
+  if (!url) return undefined
+  const rows = group.bots.map((bot) => {
+    const base = bot.baseUrl.trim().replace(/\/+$/, "")
+    const path = base.slice(hostOriginUrl(base).length)
+    return { id: bot.id, baseUrl: `${url}${path}` }
+  })
+  const moved = server && sameHost(server.url, group.url) ? { ...server, url } : server
+  return { url, rows, server: moved }
 }
 
 /**

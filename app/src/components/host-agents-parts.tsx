@@ -252,6 +252,7 @@ export function HostDetailView({
   onEditPeer,
   onAddAgent,
   onEditAgent,
+  onEditAddress,
 }: {
   hostName: string
   hostUrl: string
@@ -278,6 +279,7 @@ export function HostDetailView({
   onEditPeer?: (peer: HostPeerItem) => void
   onAddAgent?: () => void
   onEditAgent?: (agent: ExternalAgentItem) => void
+  onEditAddress?: () => void
 }) {
   const wide = useDevice() !== "phone"
   const shownAgents = agents.filter((agent) => agentKindAllowed(agent.kind, apiAgentsShown))
@@ -311,6 +313,15 @@ export function HostDetailView({
       {plugin?.version && (
         <VersionRow version={plugin.version} runtime={plugin.runtime} latest={plugin.latest} />
       )}
+
+      <SettingsSection title="Host">
+        <SettingsRow
+          icon={ServerIcon}
+          title="Address"
+          value={hostUrl.replace(/^https?:\/\//, "")}
+          onClick={onEditAddress}
+        />
+      </SettingsSection>
 
       <SettingsSection title="Bots on this host" aside={hostUrl.replace(/^https?:\/\//, "")}>
         {bots.map((bot) => (
@@ -562,6 +573,61 @@ export function PeerEditor({
         )}
       </Presence>
     </>
+  )
+}
+
+export function HostAddressEditor({
+  hostUrl,
+  onBack,
+  onSave,
+}: {
+  hostUrl: string
+  onBack?: () => void
+  onSave?: (address: string) => void | Promise<void>
+}) {
+  const wide = useDevice() !== "phone"
+  const [address, setAddress] = useState(hostUrl)
+  const canSave = Boolean(address.trim())
+
+  return (
+    <form
+      className="mx-auto flex min-h-full w-full max-w-[600px] flex-col gap-5 pb-[max(2rem,var(--safe-bottom))]"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!canSave) return
+        void onSave?.(address.trim())
+      }}
+    >
+      <div className="flex min-h-14 items-center gap-2">
+        {wide ? (
+          <BackButton to="Host" onClick={onBack} />
+        ) : (
+          <FloatButton aria-label="Back" onClick={onBack}>
+            <ArrowLeftIcon />
+          </FloatButton>
+        )}
+        <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
+          Host address
+        </h1>
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <Field id="host-address" label="Address">
+          <input
+            id="host-address"
+            type="url"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="https://mac-mini.ts.net:8642"
+            className={FIELD}
+          />
+        </Field>
+      </div>
+
+      <FormFoot>
+        <FormActions onCancel={onBack} disabled={!canSave} submit />
+      </FormFoot>
+    </form>
   )
 }
 

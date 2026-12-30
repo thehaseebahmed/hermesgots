@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Bot } from "@/components/bots"
 import {
   ExternalAgentEditor,
+  HostAddressEditor,
   HostDetailView,
   PeerEditor,
   type ExternalAgentItem,
@@ -16,8 +17,8 @@ import { hostLabel } from "@/lib/bots"
 import { deleteHostBots, deleteProfile, updateProfile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
 import { isDefaultProfile } from "@/lib/hermes"
-import { removeHost } from "@/lib/host-rules"
-import { readSyncServer, writeSyncServer } from "@/lib/link-host"
+import { removeHost, rewriteHostAddress } from "@/lib/host-rules"
+import { normalizeHostAddress, readSyncServer, writeSyncServer } from "@/lib/link-host"
 import {
   deleteExternalAgent,
   EXTERNAL_AGENTS_FEATURE,
@@ -79,6 +80,7 @@ export function HostDetailPlace({
   const [agents, setAgents] = useState<ExternalAgentItem[]>([])
   const [editingPeer, setEditingPeer] = useState<"new" | HostPeerItem | null>(null)
   const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(null)
+  const [editingAddress, setEditingAddress] = useState(false)
 
   const loadAll = useCallback(
     (signal?: AbortSignal) => {
@@ -126,6 +128,36 @@ export function HostDetailPlace({
       })),
     [host.bots, label],
   )
+
+  if (editingAddress) {
+    return (
+      <HostAddressEditor
+        hostUrl={host.url}
+        onBack={() => setEditingAddress(false)}
+        onSave={async (address) => {
+          const next = normalizeHostAddress(address)
+          const stored = readSyncServer()
+          const rewrite = next ? rewriteHostAddress(host, next, stored) : undefined
+          if (!rewrite) {
+            tell.error("Enter a valid address")
+            return
+          }
+          try {
+            for (const row of rewrite.rows) {
+              await updateProfile(row.id, { baseUrl: row.baseUrl })
+            }
+            if (stored && rewrite.server && rewrite.server !== stored) {
+              writeSyncServer(rewrite.server)
+            }
+            void syncNow()
+            setEditingAddress(false)
+          } catch (err) {
+            said(err, "Couldn’t update host address")
+          }
+        }}
+      />
+    )
+  }
 
   if (editingPeer) {
     return (
@@ -300,6 +332,7 @@ export function HostDetailPlace({
       onEditPeer={(peer) => setEditingPeer(peer)}
       onAddAgent={() => setEditingAgent("new")}
       onEditAgent={(agent) => setEditingAgent(agent)}
+      onEditAddress={() => setEditingAddress(true)}
     />
   )
 }
