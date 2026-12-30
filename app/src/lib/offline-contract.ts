@@ -386,6 +386,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A pin, mute, rename, archive or delete is written here first and travels to the host afterwards.",
   },
   {
+    item: "src/lib/usage-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "Account usage, session context and fallback chains are read live from the host; with it away no copy is drawn, so the ring and note stay off and Usage has no numbers.",
+  },
+  {
     item: "src/lib/browse-host.ts",
     kind: "host-read",
     contract: "online-only",
