@@ -293,7 +293,6 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
     "gots-next:sync-server",
     JSON.stringify({ url: "https://p3.invalid", key: "k", group: "group-1" }),
   )
-  localStorage.setItem("gots-next:legacy-import-done", "1")
   const asked: { url: string; body: unknown }[] = []
   const docs = new Map<string, { etag: string; data: Record<string, unknown> }>()
   const realFetch = globalThis.fetch
@@ -382,7 +381,6 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
   } finally {
     globalThis.fetch = realFetch
     localStorage.removeItem("gots-next:sync-server")
-    localStorage.removeItem("gots-next:legacy-import-done")
     await db.profiles.clear()
   }
 })

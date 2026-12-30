@@ -33,7 +33,7 @@ test("with the experiment on, every type is", () => {
 
 /** The rest is text: `createChannel` and the registry need Capacitor and a deploy, so the lines are pinned. */
 const push = read("push.ts")
-const registry = read("../../../app/netlify/lib/fcm.ts")
+const registry = read("../../netlify/lib/fcm.ts")
 const manifest = read("../../android/app/src/main/AndroidManifest.xml")
 
 test("launch makes the channels this phone can reach, not all fifteen", () => {

@@ -103,8 +103,8 @@ function netlifyRules(): Plugin {
           })
         this.emitFile({
           type: "asset",
-          fileName: "favicon.png",
-          source: readFileSync(path.resolve(import.meta.dirname, "public/favicon.png")),
+          fileName: "favicon-96.png",
+          source: readFileSync(path.resolve(import.meta.dirname, "public/favicon-96.png")),
         })
         for (const type of [...TYPED_PREVIEW_PAGES, "default"])
           this.emitFile({

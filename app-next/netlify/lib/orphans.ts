@@ -45,7 +45,8 @@ export async function orphansOf(stores: OrphanStores, owner: string): Promise<Or
   if (!Array.isArray(kept)) return []
   return kept.filter(
     (one): one is Orphan =>
-      typeof (one as Orphan | null)?.id === "string" && typeof (one as Orphan | null)?.at === "number",
+      typeof (one as Orphan | null)?.id === "string" &&
+      typeof (one as Orphan | null)?.at === "number",
   )
 }
 

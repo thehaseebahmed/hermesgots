@@ -49,7 +49,7 @@ export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "").replace(/\/+$/, ""
 /**
  * The site this build is served from: the deploy baked into the Android and Mac apps, whose webviews
  * sit on `https://localhost` and `tauri://localhost`, or the origin of the page serving the site. One rule for everything that has
- * to name this site — the legacy import, a Server access flow's return page, the start that hands
+ * to name this site — a Server access flow's return page, the start that hands
  * the host its address — since a copy per caller is an answer that drifts.
  */
 export function siteUrl() {

@@ -320,7 +320,11 @@ export function cleanDays(
  * can't be read is dropped without costing the rest of the report. A custom endpoint names no
  * provider, and a model the catalogue doesn't list counts for none.
  */
-export function cleanProviders(value: unknown, now: number, catalog?: Catalog | null): ProviderDays {
+export function cleanProviders(
+  value: unknown,
+  now: number,
+  catalog?: Catalog | null,
+): ProviderDays {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {}
   const oldest = dateOf(now, KEEP_DAYS - 1)
   const newest = dateOf(now, -1)
@@ -877,13 +881,13 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     if (!named) return error("This account is shown by its GitHub username.", 409)
     const input = await body(req)
     const asked = typeof input?.login === "string" ? input.login : ""
-    if (asked.trim().toLowerCase() === account.login) return joined(account.login, account.via, github)
+    if (asked.trim().toLowerCase() === account.login)
+      return joined(account.login, account.via, github)
     // The login GitHub proved is allowed although GitHub holds it: it is where this account proved it.
     const own = Boolean(github) && asked.trim().toLowerCase() === github
     let next: string
     if (own) {
-      if (await read(ctx.store, memberKey(github!)))
-        return error("That name is taken.", 409)
+      if (await read(ctx.store, memberKey(github!))) return error("That name is taken.", 409)
       next = github!
     } else {
       const claim = await claimName(ctx, asked)

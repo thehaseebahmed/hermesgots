@@ -116,7 +116,6 @@ test("the mounted editor pushes through syncNow; an offline edit is kept until r
         group: "test-group",
       }),
     )
-    localStorage.setItem("gots-next:legacy-import-done", "1")
     globalThis.fetch = (async (input, init) => {
       if (offline) throw new Error("offline")
       const doc = /\/sync\/docs\/([^?]+)/.exec(String(input))?.[1]

@@ -5,7 +5,7 @@
  * of BenchLM's surface merge until one comes back short (so a build ships every ranked model, not
  * the first hundred), a surface without an `items` array is refused and leaves the committed file
  * exactly as it was (so a bad answer never replaces a good payload), and the file the script writes
- * is a module `overallScoreOf` scores from — the one the app imports.
+ * is a module `benchScore` scores from — the one the app imports.
  */
 import assert from "node:assert/strict"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -87,7 +87,7 @@ test("a payload without an items array is refused and writes nothing", async () 
   }
 })
 
-test("the file it writes is the one overallScoreOf scores from", async () => {
+test("the file it writes is the one benchScore scores from", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "rankings-bake-"))
   try {
     // The writer's own text, loaded as a module: a TS module, since the tsconfigs resolve no JSON.
@@ -114,13 +114,13 @@ test("the file it writes is the one overallScoreOf scores from", async () => {
     "the committed file is exactly what the script writes for its own payload",
   )
   // The module the picker scores through, over a row the committed payload really carries.
-  const { overallScoreOf } = await import(
+  const { benchScore } = await import(
     pathToFileURL(path.join(here, "../src/lib/rankings.ts")).href
   )
   const [ranked] = committed.RANKINGS.items
   assert.equal(
-    overallScoreOf({ model: ranked.modelKey }),
-    ranked.score,
-    "and overallScoreOf scores the payload's own row",
+    benchScore(ranked.modelKey),
+    Math.round(ranked.score),
+    "and benchScore scores the payload's own row",
   )
 })

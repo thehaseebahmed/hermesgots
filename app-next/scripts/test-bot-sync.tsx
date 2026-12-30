@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act, useEffect } from "react"
 
 import { renameBot } from "@/lib/bots"
 import { db, deleteHostBots, saveLocalProfile, saveProfiles, type Profile } from "@/lib/db"
@@ -8,10 +7,8 @@ import { defaultFace, faceOf, readyFace, sameFace } from "@/lib/face"
 import { faceType } from "@/lib/new-face"
 import { hostBotId } from "@/lib/link-host"
 import { linkHostFromInput } from "@/lib/link-host-runtime"
-import { legacyImportDone } from "@/lib/legacy-netlify"
 import { discoverProfiles } from "@/lib/profile-discovery"
-import { syncNow, useSyncState } from "@/lib/sync"
-import { mount, settle } from "./component-kit"
+import { syncNow } from "@/lib/sync"
 
 const DEFAULT_KEY = ["k", "host-default"].join("-")
 const ALPHA_KEY = ["k", "host-alpha"].join("-")
@@ -42,7 +39,6 @@ function useSyncServer() {
     "gots-next:sync-server",
     JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
   )
-  localStorage.setItem("gots-next:legacy-import-done", "1")
 }
 
 const json = (body: unknown, status = 200) =>
@@ -365,85 +361,6 @@ test("sync renames a bot row when the host renames its profile", async () => {
   } finally {
     globalThis.fetch = realFetch
     await clearDevice()
-  }
-})
-
-async function seedOldVaultKey() {
-  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-    "encrypt",
-    "decrypt",
-  ])
-  const opening = indexedDB.open("gots", 5)
-  opening.onupgradeneeded = () => {
-    opening.result.createObjectStore("vault", { keyPath: "id" })
-  }
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    opening.onsuccess = () => resolve(opening.result)
-    opening.onerror = () => reject(opening.error)
-  })
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction("vault", "readwrite")
-    transaction.objectStore("vault").put({ id: "key", userId: "old-account", key })
-    transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error)
-  })
-  database.close()
-}
-
-async function dropOldVault() {
-  await new Promise<void>((resolve) => {
-    const removing = indexedDB.deleteDatabase("gots")
-    removing.onsuccess = removing.onerror = removing.onblocked = () => resolve()
-  })
-}
-
-test("a failing old Netlify session never blocks host sync or shows an error", async () => {
-  await clearDevice()
-  await dropOldVault()
-  useSyncServer()
-  localStorage.removeItem("gots-next:legacy-import-done")
-  await seedOldVaultKey()
-  document.cookie = `nf_jwt=${encodeURIComponent("old-session")}`
-  const remote = {
-    at: 100,
-    value: {
-      name: "Remote",
-      baseUrl: "https://remote.example/v1",
-      apiKey: "remote-key",
-      model: "hermes-agent",
-      botId: "bubble",
-      createdAt: 100,
-    },
-  }
-  const host = fakeHost({ bots: { remote } })
-  const realFetch = globalThis.fetch
-  const errorRef = { current: undefined as string | undefined }
-  function Watch() {
-    const sync = useSyncState()
-    useEffect(() => {
-      errorRef.current = sync.error
-    }, [sync.error])
-    return null
-  }
-  try {
-    await mount(<Watch />, async () => {
-      await act(async () => {
-        await syncNow()
-      })
-      await settle()
-      assert.equal(errorRef.current, undefined, "the old Netlify failure is not a sync error")
-      assert.ok(
-        host.calls.some((call) => call.method === "GET" && call.doc === "bots"),
-        "the host bots document was still pulled",
-      )
-      assert.equal((await db.profiles.get("remote"))?.apiKey, "remote-key")
-      assert.equal(legacyImportDone(), false, "the import stays pending for a later pass")
-    })
-  } finally {
-    document.cookie = "nf_jwt=; expires=Thu, 01 Jan 1970 00:00:00 GMT"
-    globalThis.fetch = realFetch
-    await clearDevice()
-    await dropOldVault()
   }
 })
 

@@ -430,10 +430,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
       {phone && <PhoneTop search="Search research" />}
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <PageTitle
-            title="Research"
-            sub={<LeadParts parts={lead} />}
-          />
+          <PageTitle title="Research" sub={<LeadParts parts={lead} />} />
         </div>
         {wide && (
           <HeadAction
@@ -810,17 +807,17 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
               />
             ) : (
               <StartBox
-              className="px-0"
-              choices={kindChoices}
-              value={kind}
-              onChoice={setKind}
-              text={ask}
-              onText={setAsk}
-              onSend={() => begin()}
-              placeholder={KINDS[kind].ex}
-              label={`Start research: ${KINDS[kind].short}`}
-              after={(typed) => <StartSend label="Start research" typed={typed} />}
-            />
+                className="px-0"
+                choices={kindChoices}
+                value={kind}
+                onChoice={setKind}
+                text={ask}
+                onText={setAsk}
+                onSend={() => begin()}
+                placeholder={KINDS[kind].ex}
+                label={`Start research: ${KINDS[kind].short}`}
+                after={(typed) => <StartSend label="Start research" typed={typed} />}
+              />
             )}
           </FootSlot>
         ) : undefined

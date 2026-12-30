@@ -556,6 +556,7 @@ export function VisitWorkspace({
   onLocate,
   locating = [],
   onExternalLink = openLink,
+  maps = true,
 }: {
   content: Content
   guide: VisitGuide
@@ -566,6 +567,8 @@ export function VisitWorkspace({
   onLocate?: (part: VisitPart) => void
   locating?: VisitPart[]
   onExternalLink?: (url: string) => void
+  /** Whether a map can be drawn: the share page's policy allows no map tiles. */
+  maps?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
@@ -606,6 +609,7 @@ export function VisitWorkspace({
   const allMapCards = active ? placeCards(guide, active) : []
   const pending = !!part && locating.includes(part)
   const canMap =
+    maps &&
     !!active &&
     (allMapCards.some((c) => c.point) ||
       (!!onLocate && allMapCards.length > 0 && !guide.located.includes(part!)))

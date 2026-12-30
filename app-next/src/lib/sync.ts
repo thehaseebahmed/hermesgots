@@ -10,10 +10,7 @@ import {
   type Profile,
 } from "@/lib/db"
 import { readSyncServer, writeSyncServer } from "@/lib/link-host"
-import { importLegacyNetlify, LEGACY_IMPORT_DONE_KEY } from "@/lib/legacy-netlify"
-import { writeLocal } from "@/lib/local"
 import { discoverProfiles } from "@/lib/profile-discovery"
-import { siteUrl } from "@/lib/native"
 import { botsSync, botRow, type BotStore, type BotTombstone } from "@/lib/sync-bots"
 import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
@@ -114,7 +111,6 @@ export function syncNow(): Promise<boolean> {
       const server = readSyncServer()
       if (!server) break
       const host = hostDocs(server)
-      await importLegacyNetlify(siteUrl(), host).catch(() => undefined)
       try {
         const documents = {
           bots: botsSync(bots),
@@ -149,7 +145,6 @@ export function syncNow(): Promise<boolean> {
 /** Resets the local keys that belong to this device's sync link, for Forget this device. */
 export function resetSyncLocal() {
   writeSyncServer(null)
-  writeLocal(LEGACY_IMPORT_DONE_KEY, null)
 }
 
 /** Forgets this device's local data and sync server, leaving the host's documents alone. */

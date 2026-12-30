@@ -155,7 +155,6 @@ test("a bot pulled from sync that already wears a face skips the Make it yours s
     "gots-next:sync-server",
     JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
   )
-  localStorage.setItem("gots-next:legacy-import-done", "1")
   await db.profiles.put({ ...profile("p1", "Scout"), face: readyFace(4) })
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -205,7 +204,6 @@ test("a new bot with no face still asks to pick a face and name", async () => {
     "gots-next:sync-server",
     JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
   )
-  localStorage.setItem("gots-next:legacy-import-done", "1")
   await db.profiles.put(profile("p1", "Hermes"))
   const realFetch = globalThis.fetch
   globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
@@ -241,7 +239,6 @@ test("a face that arrives while Make it yours is open ends setup rather than goi
     "gots-next:sync-server",
     JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
   )
-  localStorage.setItem("gots-next:legacy-import-done", "1")
   await db.profiles.put(profile("p1", "Hermes"))
   const realFetch = globalThis.fetch
   globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
@@ -364,7 +361,6 @@ test("settings has a hosts page listing every linked host and marking the sync s
     "gots-next:sync-server",
     JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }),
   )
-  localStorage.setItem("gots-next:legacy-import-done", "1")
   const asked: string[] = []
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -427,7 +423,6 @@ test("settings has a hosts page listing every linked host and marking the sync s
 test("onboarding disables ready coins used by visible and hidden bots and picks an unused one", async () => {
   await clearDevice()
   localStorage.setItem("gots-next:sync-server", JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }))
-  localStorage.setItem("gots-next:legacy-import-done", "1")
   const heldDefault = defaultFace("p1")
   const usedIndex = READY_FACES.findIndex((f) => sameFace(f, heldDefault))
   const visibleIndex = (usedIndex + 1) % READY_FACES.length

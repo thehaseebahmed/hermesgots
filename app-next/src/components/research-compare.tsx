@@ -101,7 +101,10 @@ export function CompareMemo({
           </div>
         </section>
       ) : (
-        <section aria-label="No pick" className="flex flex-col gap-3.5 rounded-[26px] bg-muted/60 p-[22px]">
+        <section
+          aria-label="No pick"
+          className="flex flex-col gap-3.5 rounded-[26px] bg-muted/60 p-[22px]"
+        >
           <span className={cn("font-bold tracking-tight", phone ? "text-[26px]" : "text-[30px]")}>
             {allOut ? "Every option is ruled out" : "No pick"}
           </span>
@@ -219,8 +222,7 @@ export function CompareMemo({
             className="flex flex-col gap-1 rounded-[18px] bg-muted/60 px-4 py-3"
           >
             <span className="text-xs text-muted-foreground">
-              {opts[col]} · {row.name} ·{" "}
-              {cell.score === null ? "No score" : `${cell.score} of 10`}
+              {opts[col]} · {row.name} · {cell.score === null ? "No score" : `${cell.score} of 10`}
             </span>
             {cell.why.length > 0 && (
               <p className="text-[15px] leading-normal">
@@ -275,7 +277,9 @@ export function CompareMemo({
                   className="flex min-h-14 items-center gap-3 py-2.5 text-left"
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-[17px] font-semibold">The case for {c.name}</span>
+                    <span className="truncate text-[17px] font-semibold">
+                      The case for {c.name}
+                    </span>
                     {!on && first && (
                       <span className="truncate text-[13px] text-muted-foreground">{first}</span>
                     )}

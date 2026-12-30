@@ -201,9 +201,7 @@ async function read<T>(store: RegistryStore, key: string) {
 
 /** A host caller resolved from its token: a new credential, a retired legacy token, or neither. */
 export type HostAuth =
-  | { kind: "credential"; userId: string; hostId: string }
-  | { kind: "retired" }
-  | { kind: "unknown" }
+  { kind: "credential"; userId: string; hostId: string } | { kind: "retired" } | { kind: "unknown" }
 
 /** Resolves a host bearer token against the new credential records, with legacy tokens refused. */
 export async function resolveHost(store: RegistryStore, token: string): Promise<HostAuth> {
@@ -212,10 +210,7 @@ export async function resolveHost(store: RegistryStore, token: string): Promise<
   if (entry) {
     // A concurrent rotation can leave an older credential entry behind; the host record is the
     // authority on which token is current, so an orphan entry never resolves.
-    const host = await read<Host>(
-      store,
-      `users/${entry.data.userId}/hosts/${entry.data.hostId}`,
-    )
+    const host = await read<Host>(store, `users/${entry.data.userId}/hosts/${entry.data.hostId}`)
     if (host?.data.tokenHash === hash)
       return { kind: "credential", userId: entry.data.userId, hostId: entry.data.hostId }
     return { kind: "unknown" }
@@ -320,7 +315,8 @@ async function signOutSignedInDevice(
     await store.delete(`device_sessions/${record.data.tokenHash}`)
     await store.delete(path)
   }
-  const remaining = (await store.list({ prefix: `users/${userId}/signed_in_devices/` })).blobs.length
+  const remaining = (await store.list({ prefix: `users/${userId}/signed_in_devices/` })).blobs
+    .length
   let revoked = 0
   if (remaining === 0) {
     for (const { key } of (await store.list({ prefix: `users/${userId}/hosts/` })).blobs) {
@@ -592,7 +588,9 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
 
   if (
     caller.kind === "device" &&
-    !["POST devices", "PATCH devices", "DELETE devices", "POST dismiss", "POST push-test"].includes(op)
+    !["POST devices", "PATCH devices", "DELETE devices", "POST dismiss", "POST push-test"].includes(
+      op,
+    )
   ) {
     return error("Not found", 404)
   }
@@ -621,20 +619,24 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
       return error("Invalid adopts", 400)
     }
     let missing = false
-    const { value: record } = await update<BotRecord>(store, `users/${userId}/bots/${id}`, (current) => {
-      if (!current) {
-        missing = true
-        return null
-      }
-      const { adopts: _previous, ...rest } = current
-      const keep = adopts === undefined ? current.adopts : (adopts ?? undefined)
-      return {
-        ...rest,
-        enabled: enabled ?? current.enabled,
-        ...(keep ? { adopts: keep } : {}),
-        updatedAt: now,
-      }
-    })
+    const { value: record } = await update<BotRecord>(
+      store,
+      `users/${userId}/bots/${id}`,
+      (current) => {
+        if (!current) {
+          missing = true
+          return null
+        }
+        const { adopts: _previous, ...rest } = current
+        const keep = adopts === undefined ? current.adopts : (adopts ?? undefined)
+        return {
+          ...rest,
+          enabled: enabled ?? current.enabled,
+          ...(keep ? { adopts: keep } : {}),
+          updatedAt: now,
+        }
+      },
+    )
     if (missing || !record) return error("Not found", 404)
     return json({ bot: record })
   }

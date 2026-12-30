@@ -61,7 +61,8 @@ export function LearnWorkspace({
   revision?: number
   references?: boolean
   navigation?: { chapter: number; key: number }
-  onMake: (format: string) => void
+  /** Asks the host for another format; none on a shared page, which offers only what it holds. */
+  onMake?: (format: string) => void
   onClaim: (id: string) => void
   onSource?: (source: Source) => void
   onMore?: () => void
@@ -73,6 +74,13 @@ export function LearnWorkspace({
   const phone = device === "phone"
   // A phone can be rotated with Sources open. The guide and sidebar then replace that tab.
   const mode = !phone && selectedMode === "Sources" ? "Guide" : selectedMode
+  const offered = (item: Mode) =>
+    item === "Sources"
+      ? phone
+      : Boolean(onMake) ||
+        (item === "Practice"
+          ? made.includes("Quiz")
+          : made.includes("Guide") || made.includes("Glossary"))
   const [chapterIndex, setChapter] = useState(0)
   const chapter = Math.min(chapterIndex, Math.max(0, sample.secs.length - 1))
   const [seenNavigation, setSeenNavigation] = useState<number | undefined>()
@@ -109,26 +117,24 @@ export function LearnWorkspace({
         aria-label="Learning workspace"
         className={cn("flex gap-1 rounded-full bg-muted p-1", phone ? "w-full" : "self-start")}
       >
-        {modes
-          .filter((item) => phone || item !== "Sources")
-          .map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="tab"
-              aria-selected={mode === item}
-              onClick={() => setMode(item)}
-              className={cn(
-                "h-11 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
-                phone && "min-w-0 flex-1",
-                mode === item
-                  ? "bg-foreground text-background"
-                  : "text-muted-foreground hover:bg-accent",
-              )}
-            >
-              {item}
-            </button>
-          ))}
+        {modes.filter(offered).map((item) => (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={mode === item}
+            onClick={() => setMode(item)}
+            className={cn(
+              "h-11 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
+              phone && "min-w-0 flex-1",
+              mode === item
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-accent",
+            )}
+          >
+            {item}
+          </button>
+        ))}
       </div>
       {pending && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -140,12 +146,14 @@ export function LearnWorkspace({
           {mode === "Guide" && (
             <article className="flex min-w-0 flex-col gap-5">
               {!made.includes("Guide") ? (
-                <MakeFormat
-                  name="Guide"
-                  busy={Boolean(making || pending || makingRequest)}
-                  making={making === "Guide"}
-                  onMake={() => onMake("Guide")}
-                />
+                onMake && (
+                  <MakeFormat
+                    name="Guide"
+                    busy={Boolean(making || pending || makingRequest)}
+                    making={making === "Guide"}
+                    onMake={() => onMake("Guide")}
+                  />
+                )
               ) : (
                 <>
                   {sample.learnSummary?.length ? (
@@ -222,32 +230,36 @@ export function LearnWorkspace({
                         >
                           Previous
                         </PillButton>
-                        <PillButton
-                          dark
-                          size={44}
-                          onClick={() =>
-                            chapter + 1 < sample.secs.length
-                              ? setChapter(chapter + 1)
-                              : setMode("Practice")
-                          }
-                        >
-                          {chapter + 1 < sample.secs.length ? "Next section" : "Test yourself"}
-                        </PillButton>
+                        {(chapter + 1 < sample.secs.length || offered("Practice")) && (
+                          <PillButton
+                            dark
+                            size={44}
+                            onClick={() =>
+                              chapter + 1 < sample.secs.length
+                                ? setChapter(chapter + 1)
+                                : setMode("Practice")
+                            }
+                          >
+                            {chapter + 1 < sample.secs.length ? "Next section" : "Test yourself"}
+                          </PillButton>
+                        )}
                       </div>
                     </section>
                   )}
                 </>
               )}
-              <button
-                type="button"
-                onClick={() => setGlossary((v) => !v)}
-                aria-expanded={glossary}
-                className="flex min-h-11 items-center gap-2 self-start text-sm font-semibold underline underline-offset-4"
-              >
-                <BookOpenIcon className="size-4" aria-hidden />{" "}
-                {glossary ? "Hide glossary" : "Key terms"}
-              </button>
-              {glossary && !made.includes("Glossary") && (
+              {(onMake || made.includes("Glossary")) && (
+                <button
+                  type="button"
+                  onClick={() => setGlossary((v) => !v)}
+                  aria-expanded={glossary}
+                  className="flex min-h-11 items-center gap-2 self-start text-sm font-semibold underline underline-offset-4"
+                >
+                  <BookOpenIcon className="size-4" aria-hidden />{" "}
+                  {glossary ? "Hide glossary" : "Key terms"}
+                </button>
+              )}
+              {glossary && onMake && !made.includes("Glossary") && (
                 <MakeFormat
                   name="Glossary"
                   busy={Boolean(making || pending || makingRequest)}
@@ -286,7 +298,7 @@ export function LearnWorkspace({
                   Try again
                 </PillButton>
               </div>
-              {!made.includes("Quiz") && (
+              {onMake && !made.includes("Quiz") && (
                 <MakeFormat
                   name="Quiz"
                   busy={Boolean(making || pending || makingRequest)}

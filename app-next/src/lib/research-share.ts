@@ -1,12 +1,9 @@
 /**
- * A delivered research mission shared with someone who has no Gots, the way the existing app shares
- * one, so a link made here opens on the same share page: the mission as the host holds it now, cut
- * to what a reader needs (the envelope, version 1), sealed on this device with a key that only ever
+ * A delivered research mission shared with someone who has no Gots: the mission as the host
+ * holds it now, cut to what a reader needs (the envelope, version 1, `share-format.ts`), sealed on this device with a key that only ever
  * travels in the link's fragment, and stored by the site's `share` function as bytes it can't open.
  *
- * The links live on this device. The existing app also keeps them in the account's `shares`
- * document, so its other devices can copy or take one down; this app doesn't read or write that
- * document yet.
+ * The links live on this device alone: another device can't copy one or take it down.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 
@@ -16,101 +13,11 @@ import type { HostConnection } from "@/lib/plugin-info"
 import { pluginCall } from "@/lib/plugin-info"
 import type { HostType } from "@/lib/research-plan"
 import { sealShare, toBase64Url, type ShareDays } from "@/lib/share-crypto"
+import { isRaw, shareEnvelope, type ShareOptions } from "@/lib/share-format"
 import { shareSiteFor } from "@/lib/share-site"
 
 export { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
-
-/** The envelope's version the share page reads. */
-const SHARE_VERSION = 1
-
-/**
- * The fields of the plugin's mission a share carries. Who ran it (the bot, its models) and how it
- * got there (revisions, follow-ups, suggestions, diagnostics, errors) never travel, nor the question
- * as it was typed.
- */
-const CARRIED = [
-  "type",
-  "title",
-  "goal",
-  "format",
-  "audience",
-  "depth",
-  "outline",
-  "source_kinds",
-  "formats",
-  "found",
-  "claims",
-  "options",
-  "criteria",
-  "decision",
-  "restatement",
-  "parts",
-  "terms",
-  "strictness",
-  "verdict",
-  "review",
-  "funnel",
-  "visit",
-  "ledger",
-  "outputs",
-] as const
-
-/** A visit's brief as the page draws it. */
-const VISIT_KEPT = ["place", "covers", "month", "stay_kinds", "plan", "day_trips"] as const
-/** What the visitor eats, likes, spends and noted, shared only when they include it. */
-const VISIT_PREFERENCES = ["diets", "diet_note", "interests", "budget", "stay_note"] as const
-
-/** What the sharer chooses: a visit's preferences and a verification's searches start off. */
-export interface ShareOptions {
-  preferences: boolean
-  searches: boolean
-}
-
-type Raw = Record<string, unknown>
-const isRaw = (value: unknown): value is Raw =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-const rows = (value: unknown) => (Array.isArray(value) ? value.filter(isRaw) : [])
-
-function privateVisit(raw: Raw, options: ShareOptions): Raw {
-  const visit = raw.visit
-  if (!isRaw(visit)) return raw
-  const brief: Raw = {}
-  for (const key of options.preferences ? [...VISIT_KEPT, ...VISIT_PREFERENCES] : VISIT_KEPT)
-    if (key in visit) brief[key] = visit[key]
-  const out: Raw = { ...raw, visit: brief }
-  if (options.preferences) return out
-  const outputs = raw.outputs
-  if (isRaw(outputs) && isRaw(outputs.visit))
-    out.outputs = {
-      ...outputs,
-      visit: {
-        ...outputs.visit,
-        hidden: 0,
-        venues: rows(outputs.visit.venues).map((venue) => ({ ...venue, diets: [] })),
-      },
-    }
-  const ledger = raw.ledger
-  if (isRaw(ledger))
-    out.ledger = {
-      ...ledger,
-      claims: rows(ledger.claims).map(({ diet: _diet, ...claim }) => claim),
-    }
-  return out
-}
-
-/** The envelope the share page opens: the host's own mission, cut to what the sharer chose. */
-export function shareEnvelope(raw: Raw, options: ShareOptions, now = Date.now()) {
-  if (raw.stage !== "delivered") throw new Error("Only a finished mission can be shared.")
-  const mission: Raw = {}
-  for (const key of CARRIED) if (key in raw) mission[key] = structuredClone(raw[key])
-  if (options.searches && isRaw(raw.searches)) mission.searches = structuredClone(raw.searches)
-  return {
-    v: SHARE_VERSION,
-    type: raw.type,
-    sharedAt: now,
-    mission: privateVisit(mission, options),
-  }
-}
+export { shareEnvelope, type ShareOptions } from "@/lib/share-format"
 
 /** A share's link: the type rides in the path, so a messenger's preview can say what it is. */
 export const shareLink = (site: string, type: HostType, id: string, key: string) =>

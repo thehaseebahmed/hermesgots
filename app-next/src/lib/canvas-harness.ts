@@ -33,11 +33,11 @@ import {
   themeTokens,
   type CanvasLibrarySource,
   type CanvasMode,
-  type CanvasWidgetSize,
 } from "./canvas-document.ts"
 import { canvasClasses, compileCanvasCss } from "./canvas-tailwind.ts"
 import { loadLibraries, librarySource } from "./canvas-library-sources.ts"
 import { WIDGET_FONT_CSS } from "./widget-font.ts"
+import type { WidgetSize } from "./widget-sizes.ts"
 import { findHead } from "./sandboxed-document.ts"
 
 /** What a check is handed: the document, the canvas's data, and the tests to run against it. */
@@ -82,7 +82,7 @@ export interface CanvasWidgetRenderRequest {
   data: Record<string, CanvasDoc[]>
   partial?: boolean
   foreign?: boolean
-  size: CanvasWidgetSize
+  size: WidgetSize
 }
 
 /** What one widget render answered before the screenshot is taken. */
@@ -481,9 +481,7 @@ export async function renderWidget(
       raf(() => finish({ ready: true, console: lastConsole }))
     }
 
-    const bridge = bridgeHandler(
-      widgetHost(() => frame.contentWindow, copy, onActivity),
-    )
+    const bridge = bridgeHandler(widgetHost(() => frame.contentWindow, copy, onActivity))
 
     const hear = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow) return

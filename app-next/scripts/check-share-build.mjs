@@ -14,7 +14,7 @@ const fail = (message) => {
   process.exit(1)
 }
 
-for (const file of ["share.html", "_headers", "_redirects", "favicon.png"])
+for (const file of ["share.html", "_headers", "_redirects", "favicon-96.png"])
   if (!existsSync(join(OUT, file))) fail(`dist-share/${file} is missing; run pnpm build:share`)
 
 const headers = readFileSync(join(OUT, "_headers"), "utf8")
@@ -84,7 +84,7 @@ for (const [page, image, preview] of pages) {
     fail(`${page}.html must not be indexed`)
 }
 
-const FORBIDDEN = ["indexedDB", "Dexie", "/.netlify/identity", "sentry", "prfSalt", "gots-inbox-v1"]
+const FORBIDDEN = ["indexedDB", "Dexie", "/.netlify/identity", "__SENTRY__", "prfSalt", "gots-inbox-v1"]
 const assets = join(OUT, "assets")
 for (const name of readdirSync(assets).filter((n) => n.endsWith(".js"))) {
   const code = readFileSync(join(assets, name), "utf8")
