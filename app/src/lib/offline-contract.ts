@@ -224,6 +224,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5).",
   },
   {
+    item: "src/lib/job-output.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A running job's output is the host's answer now; the view says it could not read the job when the host is away.",
+  },
+  {
     item: "src/lib/link-host-runtime.ts",
     kind: "host-read",
     contract: "online-only",
