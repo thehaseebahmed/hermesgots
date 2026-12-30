@@ -36,6 +36,7 @@ from . import (
     approvals,
     attachments,
     automation_calls,
+    automation_code,
     automations,
     bot_chat,
     builds,
@@ -1844,7 +1845,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
     def automation_route(work: Callable[..., Any], key: Optional[str], status: int = 200, takes: bool = False):
         """One of the automations' routes. An automation can use any bot's tools, so only the host's
-        main profile opens them: a named bot's own key must not reach its siblings'."""
+        main profile opens them: a named bot's own key must not reach its siblings'. ``key`` names the
+        answer; without one, ``work`` answers the body's own fields."""
 
         async def handler(request: "web.Request") -> "web.Response":
             denied = unauthorized(request)
@@ -1867,7 +1869,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             except Exception:
                 logger.warning("gots: an automations route failed", exc_info=True)
                 return _error(web, "Couldn't reach this host's automations.", 503)
-            named = {} if key is None else {key: answer}
+            named = answer if key is None else {key: answer}
             return web.json_response({"object": automations.OBJECT, **named}, status=status)
 
         return handler
@@ -1876,6 +1878,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         run_id = automations.begin(path, automation_id, automations.HAND)
         automations.spawn(path, bots, run_id)
         return automations.read_run(path, run_id)
+
+    def list_automation_tools(path: Path, bots: Dict[str, Path]) -> Dict[str, Any]:
+        return {"bots": automation_calls.catalogue(bots), "code": automation_code.engine() is not None}
+
+    def remove_automation(path: Path, bots: Dict[str, Path], automation_id: str) -> Dict[str, Any]:
+        automations.remove(path, bots, automation_id)
+        return {}
 
     def read_automation_tools(path: Path, bots: Dict[str, Path], body: Dict[str, Any]) -> Dict[str, Any]:
         if body.get("bot") not in bots or not isinstance(body.get("server"), str):
@@ -4557,7 +4566,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # The fixed paths come first: the router takes the first that fits, and an id would fit them too.
     app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}", automation_route(lambda path, bots, run: automations.read_run(path, run), "run"))
     app.router.add_post(f"{PREFIX}/automations/runs/{{run_id}}/stop", automation_route(lambda path, bots, run: automations.stop(path, run), "run"))
-    app.router.add_get(f"{PREFIX}/automations/tools", automation_route(lambda path, bots: automation_calls.catalogue(bots), "bots"))
+    app.router.add_get(f"{PREFIX}/automations/tools", automation_route(list_automation_tools, None))
     app.router.add_post(f"{PREFIX}/automations/tools/read", automation_route(read_automation_tools, "group", takes=True))
     app.router.add_get(f"{PREFIX}/automations", automation_route(automations.every, "automations"))
     app.router.add_post(f"{PREFIX}/automations", automation_route(lambda path, bots, body: automations.create(path, body, bots), "automation", 201, takes=True))
@@ -4565,7 +4574,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/automations/{{automation_id}}", automation_route(automations.update, "automation", takes=True))
     app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/on", automation_route(lambda path, bots, one, body: automations.set_on(path, bots, one, body.get("on") is True), "automation", takes=True))
     app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/run", automation_route(run_automation, "run", 202))
-    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/remove", automation_route(automations.remove, None))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/remove", automation_route(remove_automation, None))
     app.router.add_get(f"{PREFIX}/automations/{{automation_id}}/runs", automation_route(lambda path, bots, one: automations.runs(path, one), "runs"))
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)

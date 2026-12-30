@@ -308,6 +308,13 @@ class FlowTest(AutomationCase):
         with self.assertRaises(automation_calls.StepFailed):
             automations._holds("more", "many", 3)
 
+    def test_a_half_filled_test_is_kept_as_a_draft_and_cannot_be_turned_on(self) -> None:
+        for test in ({"op": "not_empty"}, {"op": "is", "left": value(1)}):
+            held = self.made(by_hand(self.step("if", "s1", ways(yes=None, no=None), test=test)), on=False)
+            self.assertEqual(automations.one(self.path, self.bots, held["id"])["needs"], {"s1": "Say what to check"})
+            with self.assertRaises(automations.Refused):
+                automations.set_on(self.path, self.bots, held["id"], True)
+
     def test_unfinished_flow_steps_say_what_they_need(self) -> None:
         held = self.made(by_hand(
             self.step("if", "s1", ways(yes="s2", no="s3"), test={"left": {"from": "step", "step": "gone"}, "op": "empty"}),
@@ -543,6 +550,12 @@ class RouteTest(AutomationCase):
             refused = self.ask(method, path, {"on": True}, profile="coder", automation_id="x")
             self.assertEqual(refused["status"], 403, (method, path))
         self.assertEqual(self.calls, [])
+
+    def test_the_tools_list_says_whether_the_host_runs_code(self) -> None:
+        for folder, runs in ((None, False), (Path("/engine"), True)):
+            with mock.patch.object(automation_code, "engine", return_value=folder), \
+                 mock.patch.object(automation_calls, "catalogue", return_value=[]):
+                self.assertEqual(self.ask("GET", "/tools")["payload"], {"object": automations.OBJECT, "bots": [], "code": runs})
 
     def test_one_is_made_turned_on_and_run_over_its_routes(self) -> None:
         made = self.ask("POST", "", by_hand(tool_step()))["payload"]["automation"]

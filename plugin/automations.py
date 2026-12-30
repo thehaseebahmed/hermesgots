@@ -192,8 +192,7 @@ def _is_test(test: Any) -> bool:
     return (
         isinstance(test, dict)
         and test.get("op") in OPS
-        and _is_input(test.get("left"))
-        and (test["op"] in LONE or _is_input(test.get("right")))
+        and all(test.get(side) is None or _is_input(test[side]) for side in ("left", "right"))
     )
 
 
@@ -218,8 +217,9 @@ def _own_need(step: Dict[str, Any], bots: Bots, ids: Set[str]) -> Optional[str]:
     if step["kind"] == EACH:
         return inside if step.get("list") and _known(step["list"], ids) else "Pick a list"
     if step["kind"] in (IF, REPEAT):
-        test = step.get("test")
-        known = test and all(_known(test[side], ids) for side in ("left", "right") if test.get(side))
+        test = step.get("test") or {}
+        sides = ("left",) if test.get("op") in LONE else ("left", "right")
+        known = all(test.get(side) and _known(test[side], ids) for side in sides)
         return inside if known else "Say what to check"
     if step["kind"] == CODE:
         if automation_code.engine() is None:
