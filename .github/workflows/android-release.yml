@@ -3,7 +3,7 @@ name: Android release
 # The signed APK for a release's tag (`v0.1.0-beta`, cut by `release.yml`), or for that tag run by hand.
 #
 # docs/adr/0182-a-builds-version-code-is-when-it-was-built.md
-# docs/adr/0355-a-release-is-named-after-the-app-version.md
+# docs/adr/0356-a-release-is-named-after-the-app-version.md
 
 on:
   push:

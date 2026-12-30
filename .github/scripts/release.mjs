@@ -8,7 +8,7 @@
 // `decide` reads the repository's state (git and the version files), decides, and either writes the
 // outputs and the notes and exits 0, or says why it refuses and exits 1 — so a run that refuses cuts
 // no tag. `describe` answers which release a tag is, or the head commit's with no tag named, for the
-// workflows that build one. docs/adr/0355-a-release-is-named-after-the-app-version.md is what this
+// workflows that build one. docs/adr/0356-a-release-is-named-after-the-app-version.md is what this
 // implements.
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
