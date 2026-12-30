@@ -87,6 +87,16 @@ export const Advanced: Story = {
   ),
 }
 
+export const Connection: Story = {
+  name: "Its connection",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="connection" />
+    </Screen>
+  ),
+}
+
 export const Delete: Story = {
   name: "Delete, asked once",
   tags: ["works-today"],

@@ -749,6 +749,7 @@ export function WorkList({
   onOpenChange,
   onOpenMade,
   onOpenHelper,
+  onOpenJob,
   className,
 }: {
   prs?: PullRequest[]
@@ -764,6 +765,7 @@ export function WorkList({
   onOpenChange?: (path: string) => void
   onOpenMade?: (file: WorkListMade) => void
   onOpenHelper?: (helper: WorkListHelper) => void
+  onOpenJob?: (job: BackgroundJob) => void
   className?: string
 }) {
   const [stepsOpen, setStepsOpen] = useState(false)
@@ -971,7 +973,11 @@ export function WorkList({
       {jobs.length > 0 && (
         <WorkGroup name="Jobs" note={`${jobs.length} running`}>
           {jobs.map((job) => (
-            <WorkListRow key={job.id}>
+            <WorkListRow
+              key={job.id}
+              label={onOpenJob ? `Open job: ${job.description}` : undefined}
+              onClick={onOpenJob ? () => onOpenJob(job) : undefined}
+            >
               <SquareTerminalIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate" title={job.description}>
                 {job.description}

@@ -1,5 +1,9 @@
 # A bot's profile is its own screen, and its settings are Advanced
 
+**Amended by [ADR 0357](0357-a-hosts-connection-edit-clears-caches-and-member.md): the address and
+key rows for a bot this device links to no host of its own stand in Advanced settings' Gots section
+and open a full-page Connection editor at `profile/connection`, keeping the row id.**
+
 **Amended by [ADR 0229](0229-a-bots-threads-tab-lists-its-coding-sessions.md):** the first tab draws
 the bot's coding sessions beside its chats and rooms.
 

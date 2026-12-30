@@ -130,6 +130,22 @@ export async function clearLinkedHostCredentials(): Promise<void> {
   await Promise.allSettled(profiles.map((profile) => clearHostCredential(hostOf(profile))))
 }
 
+/**
+ * Revokes every host credential of the account, then clears each linked bot profile's stored
+ * credential. A refused answer throws so the Account page shows the site's refusal.
+ */
+export async function revokeAccountHosts(): Promise<{ revoked: number }> {
+  const response = await callFunction(
+    "POST",
+    functionUrl("registry", { route: "hosts/revoke" }),
+    {},
+  )
+  if (!response.ok) throw await failure(response)
+  const body = (await response.json().catch(() => null)) as { revoked?: unknown } | null
+  await clearLinkedHostCredentials()
+  return { revoked: typeof body?.revoked === "number" ? body.revoked : 0 }
+}
+
 let registering: Promise<void> | undefined
 
 /**

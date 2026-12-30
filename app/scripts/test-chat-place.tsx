@@ -2650,6 +2650,14 @@ test("a run started elsewhere joins the open chat and shows it working", async (
         await poll({ sessions: {}, run_ids: {}, subagents: { s1: 1 } })
         assert.ok(find('[role="status"]'), "the working sign shows while a sub-agent works")
 
+        // A background job keeps the session working too, with no run in flight.
+        await poll({
+          sessions: {},
+          run_ids: {},
+          jobs: { s1: [{ id: "b1", description: "Run the dev server" }] },
+        })
+        assert.ok(find('[role="status"]'), "the working sign shows while a background job runs")
+
         // A run starts elsewhere: the poll names it, and the open chat follows it.
         await poll({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
         await waitFor(() => streams === 1)

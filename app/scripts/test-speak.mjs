@@ -5,7 +5,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { blockWords, carriesProse, REFUSED, refusalOf, replyWords } from "../src/lib/speak.ts"
+import {
+  blockWords,
+  carriesProse,
+  REFUSED,
+  refusalOf,
+  replyWords,
+  spokenPieces,
+} from "../src/lib/speak.ts"
 
 test("a block's words lose only the space around them", () => {
   assert.equal(
@@ -67,4 +74,19 @@ test("a press that never landed, timed out or was blocked is told apart from a r
   assert.equal(refusalOf({ name: "TimeoutError" }), "slow")
   assert.equal(refusalOf({ name: "NotAllowedError" }), "blocked")
   assert.equal(refusalOf({ name: "NotSupportedError", status: 200 }), "blocked")
+})
+
+test("a short block is one piece and a long one splits where a reader would pause", () => {
+  assert.deepEqual(spokenPieces("Hello there."), ["Hello there."])
+  const a = "a".repeat(2500)
+  const b = "b".repeat(2500)
+  assert.deepEqual(spokenPieces(`${a} x. y\n\n${b}`), [`${a} x. y`, b], "at a paragraph")
+  assert.deepEqual(spokenPieces(`${a} x. y ${b}`), [`${a} x.`, `y ${b}`], "else at a sentence")
+  assert.deepEqual(spokenPieces(`${a} ${b}`), [a, b], "else between words")
+})
+
+test("a piece never passes the 4,000 characters a host counts, nor splits one of them", () => {
+  assert.deepEqual(spokenPieces("a".repeat(4000)), ["a".repeat(4000)])
+  assert.deepEqual(spokenPieces("a".repeat(4001)), ["a".repeat(4000), "a"])
+  assert.deepEqual(spokenPieces("🙂".repeat(4001)), ["🙂".repeat(4000), "🙂"])
 })

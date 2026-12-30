@@ -7,15 +7,24 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Bot } from "@/components/bots"
 import {
   ExternalAgentEditor,
+  HostConnectionEditor,
   HostDetailView,
   PeerEditor,
   type ExternalAgentItem,
   type HostPeerItem,
 } from "@/components/host-agents-parts"
 import { hostLabel } from "@/lib/bots"
-import { updateProfile } from "@/lib/db"
+import { db, deleteHostBots, deleteProfile, forgetHostCaches, updateProfile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
 import { isDefaultProfile } from "@/lib/hermes"
+import {
+  modifyHostKey,
+  orphanHostAddresses,
+  removeHost,
+  rewriteHostAddress,
+} from "@/lib/host-rules"
+import { normalizeHostAddress, readSyncServer, writeSyncServer } from "@/lib/link-host"
+import { useSyncServer } from "@/lib/link-host-runtime"
 import {
   deleteExternalAgent,
   EXTERNAL_AGENTS_FEATURE,
@@ -34,7 +43,7 @@ import {
 } from "@/lib/host-agents"
 import { agentKindAllowed } from "@/lib/developer-settings"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { pluginCall, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { useLatestHostVersion } from "@/lib/plugin-release"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
@@ -77,6 +86,11 @@ export function HostDetailPlace({
   const [agents, setAgents] = useState<ExternalAgentItem[]>([])
   const [editingPeer, setEditingPeer] = useState<"new" | HostPeerItem | null>(null)
   const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(null)
+  const [editingAddress, setEditingAddress] = useState(false)
+  const server = useSyncServer()
+  const deleteBody = server && host.bots.some((bot) => bot.hostId?.trim())
+    ? "Its bots leave every device in your sync group. Their chats stay on your server."
+    : "Its bots leave this device. Their chats stay on your server."
 
   const loadAll = useCallback(
     (signal?: AbortSignal) => {
@@ -124,6 +138,58 @@ export function HostDetailPlace({
       })),
     [host.bots, label],
   )
+
+  if (editingAddress) {
+    return (
+      <HostConnectionEditor
+        hostUrl={host.url}
+        onBack={() => setEditingAddress(false)}
+        onSave={async ({ address, apiKey }) => {
+          const next = normalizeHostAddress(address)
+          const stored = readSyncServer()
+          const rewrite = next ? rewriteHostAddress(host, next, stored) : undefined
+          if (!rewrite) {
+            tell.error("Enter a valid address")
+            return
+          }
+          try {
+            const oldBaseUrls = host.bots.map((bot) => bot.baseUrl)
+            const currentBase = new Map(host.bots.map((bot) => [bot.id, bot.baseUrl]))
+            const currentKey = new Map(host.bots.map((bot) => [bot.id, bot.apiKey]))
+            let changed = false
+            for (const row of rewrite.rows) {
+              if (row.baseUrl === currentBase.get(row.id)) continue
+              await updateProfile(row.id, { baseUrl: row.baseUrl })
+              changed = true
+            }
+            const newKey = apiKey.trim()
+            const keyChanges = newKey ? modifyHostKey(host, newKey, rep?.apiKey ?? "") : []
+            for (const change of keyChanges) {
+              if (change.apiKey === currentKey.get(change.id)) continue
+              await updateProfile(change.id, { apiKey: change.apiKey })
+              changed = true
+            }
+            let server = rewrite.server ?? stored
+            const syncKeyMoves =
+              keyChanges.length > 0 &&
+              stored !== null &&
+              normalizeHostAddress(stored.url) === normalizeHostAddress(host.url)
+            if (syncKeyMoves && server) server = { ...server, key: newKey }
+            if (server && server !== stored) {
+              writeSyncServer(server)
+              changed = true
+            }
+            const remaining = (await db.profiles.toArray()).map((row) => row.baseUrl)
+            await forgetHostCaches(orphanHostAddresses(oldBaseUrls, remaining))
+            if (changed) void syncNow()
+            setEditingAddress(false)
+          } catch (err) {
+            said(err, "Couldn’t update host connection")
+          }
+        }}
+      />
+    )
+  }
 
   if (editingPeer) {
     return (
@@ -245,6 +311,7 @@ export function HostDetailPlace({
     <HostDetailView
       hostName={label}
       hostUrl={host.url}
+      apiKeySet={Boolean(rep?.apiKey.trim())}
       bots={bots}
       peers={peers}
       agents={agents}
@@ -253,6 +320,30 @@ export function HostDetailPlace({
       peersSupported={peersSupported}
       agentsSupported={agentsSupported}
       onBack={onBack}
+      deleteBody={deleteBody}
+      onDeleteHost={async () => {
+        try {
+          await removeHost(host, {
+            deleteHostBots,
+            deleteProfile,
+            syncNow,
+            readSyncServer,
+            writeSyncServer,
+            removeSyncMember: async (hostId) => {
+              const stored = readSyncServer()
+              if (!stored) return
+              await pluginCall(
+                { baseUrl: stored.url, apiKey: stored.key },
+                "/sync/members",
+                { method: "DELETE", body: { group: stored.group, hostId } },
+              )
+            },
+          })
+          onBack()
+        } catch (err) {
+          said(err, "Couldn’t delete host")
+        }
+      }}
       onToggleBot={async (botId, shown) => {
         try {
           await updateProfile(botId, { disabled: !shown })
@@ -284,6 +375,7 @@ export function HostDetailPlace({
       onEditPeer={(peer) => setEditingPeer(peer)}
       onAddAgent={() => setEditingAgent("new")}
       onEditAgent={(agent) => setEditingAgent(agent)}
+      onEditAddress={() => setEditingAddress(true)}
     />
   )
 }

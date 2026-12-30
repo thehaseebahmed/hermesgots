@@ -492,6 +492,21 @@ export async function forgetSessions(sessions: readonly string[]) {
 }
 
 /**
+ * Forgets what hosts answered and the media they painted under base URLs no profile row uses any
+ * more, so an address edit cannot show the previous host's cached data under the new address.
+ */
+export async function forgetHostCaches(addresses: readonly string[]) {
+  const unique = [...new Set(addresses.map((address) => address.trim()).filter(Boolean))]
+  if (!unique.length) return
+  await db.transaction("rw", [db.mediaCache, db.hostAnswers], async () => {
+    for (const address of unique) {
+      await db.mediaCache.where("key").startsWith(mediaKeyPrefix(address)).delete()
+      await db.hostAnswers.where("host").equals(address).delete()
+    }
+  })
+}
+
+/**
  * Removes a bot from this device. A removal made here leaves a tombstone, so the next sync carries it
  * to every device; one that came from sync (`remote`) needs none.
  */

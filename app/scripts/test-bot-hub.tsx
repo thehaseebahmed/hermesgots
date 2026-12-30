@@ -18,6 +18,8 @@ import {
 
 import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
+import { answerKey } from "@/lib/host-answers"
+import { mediaKey } from "@/lib/media-key"
 import { SETUP_PROMPT } from "@/lib/browse"
 import { saveSettings } from "@/lib/device-settings"
 import { defaultFace, faceOf } from "@/lib/face"
@@ -2006,6 +2008,199 @@ test("a page opened from Advanced settings names Advanced as its back target on 
     HTMLElement.prototype.getBoundingClientRect = wasRect
     globalThis.fetch = realFetch
     await db.profiles.clear()
+  }
+})
+
+test("the bot connection editor writes the address and key", async () => {
+  const oldBase = "https://unlinked-old.invalid/v1"
+  const newBase = "https://unlinked-new.invalid/v1"
+  const linkedBase = "https://linked-bot.invalid/v1"
+  const at = Date.now()
+  await db.hostAnswers.clear()
+  await db.mediaCache.clear()
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: oldBase, apiKey: "old-key" },
+    {
+      ...profile("linked", "Linked", 2),
+      baseUrl: linkedBase,
+      apiKey: "linked-key",
+      hostId: "host-1",
+    },
+    {
+      ...profile("plain", "Plain", 3),
+      baseUrl: "https://unlinked-plain.invalid/v1",
+      apiKey: "",
+    },
+  ])
+  await db.hostAnswers.bulkPut([
+    {
+      key: answerKey(oldBase, "meetings", "old"),
+      host: oldBase,
+      kind: "meetings",
+      item: "old",
+      body: { item: "old" },
+      size: 12,
+      at,
+      usedAt: at,
+    },
+    {
+      key: answerKey(linkedBase, "meetings", "linked"),
+      host: linkedBase,
+      kind: "meetings",
+      item: "linked",
+      body: { item: "linked" },
+      size: 12,
+      at,
+      usedAt: at,
+    },
+  ])
+  await db.mediaCache.bulkPut([
+    {
+      key: mediaKey(oldBase, "face/old"),
+      blob: new Blob(["old"], { type: "image/png" }),
+      type: "image/png",
+      size: 3,
+      at,
+    },
+    {
+      key: mediaKey(linkedBase, "face/linked"),
+      blob: new Blob(["linked"], { type: "image/png" }),
+      type: "image/png",
+      size: 6,
+      at,
+    },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return json({ features: ["push_ntfy"] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const untilTrue = async (check: () => boolean | Promise<boolean>, words: string) => {
+    for (let tries = 0; tries < 200; tries += 1) {
+      if (await check()) return
+      await settle()
+    }
+    assert.ok(await check(), words)
+  }
+  const typeInto = async (input: Element | null, text: string) => {
+    assert.ok(input instanceof HTMLInputElement, "the field is on screen")
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text)
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+  }
+  const route = (id: string, path: string) => (
+    <MemoryRouter initialEntries={[`/bot/${id}/profile/${path}`]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  const row = (title: string) =>
+    [...document.querySelectorAll("main button")].find((button) =>
+      button.textContent?.includes(title),
+    ) ?? null
+  try {
+    await mount(route("p1", "advanced"), async () => {
+      await untilTrue(() => Boolean(row("Address")), "the unlinked bot's Address row draws")
+      const address = row("Address")
+      const key = row("API key")
+      assert.ok(address?.textContent?.includes(oldBase), "Address shows the bot's base URL")
+      assert.ok(key?.textContent?.includes("••••••••"), "a set API key reads masked")
+      assert.ok(key?.textContent?.includes("API key"))
+      await click(address)
+      await untilTrue(() => Boolean(find("#host-address")), "the connection editor opens")
+      assert.equal(find("main h1")?.textContent, "Connection", "the editor is titled Connection")
+      const addressField = find("#host-address")
+      assert.equal(
+        addressField instanceof HTMLInputElement ? addressField.value : undefined,
+        oldBase,
+        "the address field opens at the bot's base URL",
+      )
+      const keyField = find("#host-api-key")
+      assert.equal(
+        keyField instanceof HTMLInputElement ? keyField.value : undefined,
+        "",
+        "the key field starts empty",
+      )
+      assert.equal(
+        keyField?.getAttribute("placeholder"),
+        "Leave blank to keep the current key",
+      )
+      await typeInto(addressField, `  ${newBase}  `)
+      await typeInto(keyField, "new-key")
+      const save = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Save",
+      )
+      await click(save ?? null)
+      await untilTrue(
+        async () =>
+          (await db.profiles.get("p1"))?.baseUrl === newBase &&
+          (await db.profiles.get("p1"))?.apiKey === "new-key",
+        "the row takes the new address and key",
+      )
+      const saved = await db.profiles.get("p1")
+      assert.equal(saved?.id, "p1", "the row id stays the same")
+      assert.equal(
+        (await db.profiles.get("linked"))?.baseUrl,
+        linkedBase,
+        "another bot on its own row is untouched",
+      )
+      await untilTrue(
+        () => find("main h1")?.textContent === "Advanced settings",
+        "Save returns to Advanced settings",
+      )
+      await untilTrue(
+        async () => (await db.hostAnswers.toArray()).every((one) => one.host !== oldBase),
+        "host answers under the old address are forgotten",
+      )
+      assert.ok(
+        (await db.hostAnswers.toArray()).some((one) => one.host === linkedBase),
+        "another bot's cached answers stay",
+      )
+      await untilTrue(
+        async () => (await db.mediaCache.toArray()).every((one) => one.key !== mediaKey(oldBase, "face/old")),
+        "media under the old address is forgotten",
+      )
+      assert.deepEqual(
+        (await db.mediaCache.toArray()).map((one) => one.key),
+        [mediaKey(linkedBase, "face/linked")],
+        "another bot's cached media stays",
+      )
+      const refreshed = row("Address")
+      assert.ok(refreshed?.textContent?.includes(newBase), "the Advanced row shows the new address")
+    })
+
+    await mount(route("linked", "advanced"), async () => {
+      await untilTrue(
+        () => find("main h1")?.textContent === "Advanced settings",
+        "the linked bot's Advanced settings opens",
+      )
+      const page = find("main")?.textContent ?? ""
+      assert.doesNotMatch(page, /Address/, "a linked bot shows no Address row")
+      assert.doesNotMatch(page, /API key/, "a linked bot shows no API key row")
+    })
+
+    await mount(route("plain", "connection"), async () => {
+      await untilTrue(() => Boolean(find("#host-address")), "an unlinked bot with no key opens the connection page")
+      assert.equal(find("main h1")?.textContent, "Connection")
+      assert.equal(
+        find('[aria-label="Back to Advanced settings"]'),
+        null,
+        "a phone names the back control simply Back",
+      )
+    })
+    await mount(route("plain", "advanced"), async () => {
+      await untilTrue(() => Boolean(row("API key")), "the unlinked no-key bot's API key row draws")
+      assert.match(row("API key")?.textContent ?? "", /Not set/, "an unset key reads Not set")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    await db.hostAnswers.clear()
+    await db.mediaCache.clear()
   }
 })
 

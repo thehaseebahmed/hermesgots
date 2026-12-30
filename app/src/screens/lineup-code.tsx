@@ -39,6 +39,7 @@ import { byBot, pickKey, refusedWords } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isThread, titleOf, whenOf } from "@/lib/threads"
+import { jobWords } from "@/lib/words"
 import { readLocal, writeLocal } from "@/lib/local"
 import { useMinute } from "@/lib/use-minute"
 import type { LineupWork } from "@/lib/use-lineup-work"
@@ -137,6 +138,7 @@ export function useLineupCode(
     const session = c.hermesSessionId
     const away = bots.find((b) => b.id === c.profileId)?.presence === "offline"
     const helpers = away ? 0 : (runs.subagents[session] ?? 0)
+    const jobs = away ? 0 : (runs.jobs[session]?.length ?? 0)
     return {
       id: c.id,
       session,
@@ -146,10 +148,10 @@ export function useLineupCode(
       at: c.updatedAt,
       resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
       wait: away ? undefined : runs.waiting[session],
-      running: !away && (runs.running.has(session) || helpers > 0),
+      running: !away && (runs.running.has(session) || helpers > 0 || jobs > 0),
       unread: unreadOf(c, runs),
       helpers,
-      jobs: away ? undefined : runs.jobs[session]?.length,
+      jobs: away ? undefined : jobs,
       prs: prs.held[session] ?? prsIn(c.prs),
     }
   })
@@ -359,7 +361,9 @@ export function useLineupCode(
               "working",
               c.helpers
                 ? `${c.helpers} ${c.helpers === 1 ? "sub-agent" : "sub-agents"} at work`
-                : "Working",
+                : c.jobs
+                  ? jobWords(c.jobs)
+                  : "Working",
             ),
           )}
         </Band>

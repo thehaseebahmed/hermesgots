@@ -28,6 +28,7 @@ import {
 import { useState } from "react"
 
 import { Banner } from "@/components/banner"
+import { HostConnectionEditor } from "@/components/host-agents-parts"
 import { HostSettingsView, type HostSettingsRead } from "@/components/host-settings"
 import { AdvancedSettingsList, ProfileFrame, Upcoming } from "@/components/profile-pages"
 import type { BrowseTab, Size } from "@/lib/browse"
@@ -62,6 +63,7 @@ export type ProfileStart =
   | "middle"
   | "bottom"
   | "advanced"
+  | "connection"
   | "delete"
   | "upcoming"
   | "upcomingreading"
@@ -215,6 +217,7 @@ export function ProfileScreen({
 }) {
   const bot = given ?? BOTS[0]
   if (start === "advanced") return <AdvancedPage bot={bot} />
+  if (start === "connection") return <ConnectionPage bot={bot} />
   if (start === "tab" || start === "taken") return <TabPage bot={bot} taken={start === "taken"} />
   if (start === "phonestuck" || start === "phonetaken")
     return <PhonePage bot={bot} taken={start === "phonetaken"} />
@@ -612,6 +615,24 @@ function AdvancedPage({ bot }: { bot: Bot }) {
         >
           <AdvancedSettingsList ntfy />
         </ProfileFrame>
+      </main>
+    </HubScope>
+  )
+}
+
+/**
+ * The bot's own connection over the profile: its address and API key, with Save and Cancel on the
+ * page floor.
+ */
+function ConnectionPage({ bot }: { bot: Bot }) {
+  return (
+    <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
+      <main className="min-h-0 flex-1 overflow-y-auto px-4">
+        <HostConnectionEditor
+          hostUrl="https://home.example:8642/v1"
+          title="Connection"
+          backTo="Advanced settings"
+        />
       </main>
     </HubScope>
   )

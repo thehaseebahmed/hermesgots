@@ -4333,6 +4333,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return sync_refusal(error)
         return web.json_response({"members": members})
 
+    async def delete_sync_member(request: "web.Request") -> "web.Response":
+        try:
+            body = await read_sync_body(request)
+            members = await asyncio.to_thread(
+                sync.remove_member,
+                store_path(),
+                body.get("group"),
+                body.get("hostId"),
+            )
+        except sync.SyncError as error:
+            return sync_refusal(error)
+        return web.json_response({"members": members})
+
     app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(read_sync_doc))
     for method in ("POST", "PUT"):
         app.router.add_route(
@@ -4348,6 +4361,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     )
     app.router.add_post(
         f"{PREFIX}/sync/members", sync_guarded(sync_profile_refusal)(post_sync_member)
+    )
+    app.router.add_delete(
+        f"{PREFIX}/sync/members", sync_guarded(sync_guard)(delete_sync_member)
     )
 
     # The bot's own files, read and written from its profile (`profile-files`, profile_files.py):

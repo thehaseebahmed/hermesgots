@@ -18,6 +18,7 @@ import { defaultGotsHome } from "../store/paths.ts"
 import type {
   Agent,
   AgentJob,
+  AgentJobOutput,
   AgentModelInfo,
   AgentTurnHandle,
   HelperEvent,
@@ -694,6 +695,34 @@ export class ClaudeAgent implements Agent {
 
   setJobSink(sink: JobSink): void {
     this.#jobSink = sink
+  }
+
+  async readJobOutput(
+    profile: string,
+    sessionId: string,
+    jobId: string,
+  ): Promise<AgentJobOutput | undefined> {
+    const session = this.#sessions.get(`${profile}\0${sessionId}`)
+    if (!session || session.closed) return undefined
+    const query = session.query as unknown as {
+      getTaskOutput?: (taskId: string) => Promise<{
+        output?: unknown
+        total_bytes?: unknown
+        truncated?: unknown
+      }>
+    }
+    if (typeof query.getTaskOutput !== "function") return undefined
+    try {
+      const answer = await query.getTaskOutput(jobId)
+      const total = answer?.total_bytes
+      return {
+        output: typeof answer?.output === "string" ? answer.output : "",
+        totalBytes: typeof total === "number" && Number.isFinite(total) ? total : 0,
+        truncated: answer?.truncated === true,
+      }
+    } catch {
+      return undefined
+    }
   }
 
   #setShellJobs(session: WarmSession, jobs: AgentJob[], lost = false): void {

@@ -66,6 +66,7 @@ import {
 import { refusedWords } from "@/lib/selection"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isThread, titleOf, whenOf } from "@/lib/threads"
+import { jobWords } from "@/lib/words"
 import { cn } from "@/lib/utils"
 import { useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
@@ -185,7 +186,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       at: c.updatedAt,
       resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
       wait: runs.waiting[id],
-      running: runs.running.has(id) || helpers > 0,
+      running: runs.running.has(id) || helpers > 0 || (runs.jobs[id]?.length ?? 0) > 0,
       unread: unreadOf(c, ended),
       helpers,
       jobs: runs.jobs[id]?.length,
@@ -400,7 +401,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   key={card.id}
                   title={card.title}
                   where={card.where}
-                  step={card.steps?.now ?? "Working"}
+                  step={card.steps?.now ?? (card.jobs ? jobWords(card.jobs) : "Working")}
                   steps={card.steps}
                   helpers={card.helpers}
                   when={whenOf(card.at, now)}

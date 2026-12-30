@@ -250,7 +250,7 @@ export interface CodeSession {
   wait?: CodeWait
   running: boolean
   helpers: number
-  /** Commands left running in the background, which leave the session idle. */
+  /** Commands left running in the background, which count as work for the session. */
   jobs?: number
   prs: PullRequest[]
   /** A run that ended since the read point still waits to be opened. */
@@ -278,6 +278,7 @@ export interface CodeCard {
   resolvedAt?: number
   pr?: PullRequest
   helpers: number
+  jobs?: number
   steps?: CodeSession["steps"]
 }
 
@@ -319,6 +320,7 @@ export function codeBoardOf(
     where: s.branch ? `${s.project} · ${s.branch}` : s.project,
     at: s.at,
     helpers: s.helpers,
+    ...(s.jobs ? { jobs: s.jobs } : {}),
     steps: s.steps,
     ...(s.unread ? { unread: true } : {}),
   })
@@ -339,7 +341,8 @@ export function codeBoardOf(
     const failed = s.prs.find(prFailed)
     const ready = s.prs.find(prReady)
     if (s.wait) board.needs.push({ ...base, band: "needs", wait: s.wait })
-    else if (s.running || s.helpers > 0) board.working.push({ ...base, band: "working" })
+    else if (s.running || s.helpers > 0 || (s.jobs ?? 0) > 0)
+      board.working.push({ ...base, band: "working" })
     else if (failed) board.needs.push({ ...base, band: "needs", pr: failed })
     else if (ready)
       board.ready.push({
@@ -349,8 +352,7 @@ export function codeBoardOf(
         sub: `#${ready.number} checks passed`,
       })
     else if (now - s.at < RESTING_MS)
-      board.resting.push({ ...base, band: "resting", sub: s.jobs ? jobWords(s.jobs) : `Idle since ${when(s.at).since}`,
-      })
+      board.resting.push({ ...base, band: "resting", sub: `Idle since ${when(s.at).since}` })
   }
   return board
 }
@@ -603,6 +605,15 @@ export function sessionProgress(input: SessionProgressInput): SessionProgress | 
       dot: "red",
     }
   }
+  if (input.jobs && !busy) {
+    return {
+      frac: steps && done < total ? done / total : null,
+      spin: !steps,
+      line: withExtra(jobWords(input.jobs)),
+      tone: "muted",
+      dot: prDot,
+    }
+  }
   if (steps && done < total && (busy || !pr)) {
     return {
       frac: done / total,
@@ -628,9 +639,6 @@ export function sessionProgress(input: SessionProgressInput): SessionProgress | 
   }
   if (steps) {
     return { frac: 1, spin: false, line: `All ${total} done`, tone: "muted", dot: null }
-  }
-  if (input.jobs) {
-    return { frac: null, spin: false, line: jobWords(input.jobs), tone: "muted", dot: null }
   }
   return { frac: null, spin: false, line: "All 0 done", tone: "muted", dot: null }
 }
