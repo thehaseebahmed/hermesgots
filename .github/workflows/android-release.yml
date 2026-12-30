@@ -1,10 +1,9 @@
 name: Android release
 
-# The signed APK for a dated tag on main (`v2026.09.17`, cut by `release.yml`), or for that tag run by
-# hand. A tag that didn't move `app/**` builds no APK.
+# The signed APK for a release's tag (`v0.1.0-beta`, cut by `release.yml`), or for that tag run by hand.
 #
 # docs/adr/0182-a-builds-version-code-is-when-it-was-built.md
-# docs/adr/0004-a-release-is-a-dated-tag-on-main.md
+# docs/adr/0355-a-release-is-named-after-the-app-version.md
 
 on:
   push:
@@ -18,19 +17,17 @@ permissions:
   contents: write
 
 jobs:
-  # The release's tag, and whether the release moved the app. The tag is the pushed one, or — for a
-  # hand-run — the newest release tag on the head commit.
-  changes:
-    name: What changed
+  # The pushed tag, or — for a hand-run — the newest release tag on the head commit.
+  tag:
+    name: The release's tag
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      app: ${{ steps.describe.outputs.app }}
+      tag: ${{ steps.describe.outputs.tag }}
       app_version: ${{ steps.describe.outputs.app_version }}
     steps:
       - uses: actions/checkout@v7
         with:
-          # The whole history: the previous release's tag is what "moved" is measured against.
+          # Every tag, so a hand-run on main can find the release on its head commit.
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
@@ -38,44 +35,21 @@ jobs:
           # `release.mjs describe` runs on Node, pinned as CI pins it.
           node-version: 22
 
-      - name: The release's tag
-        id: tag
+      - name: The release's tag and version
+        id: describe
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          release='^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$'
-          if [ "$REF_TYPE" = tag ]; then
-            tag="$REF_NAME"
-          else
-            git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*' || true
-            tag=$(git tag --points-at HEAD | grep -E "$release" | sort | tail -n1 || true)
-          fi
-          if [ -z "$tag" ]; then
-            echo "::error::$REF_NAME has no release tag on its head commit. A release is a dated tag on main, cut by the Release workflow."
-            exit 1
-          fi
-          if ! grep -Eq "$release" <<< "$tag"; then
-            echo "::error::$tag isn't a release tag: a release is dated, like v2026.09.17"
-            exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag"
-
-      - name: What this release moved
-        id: describe
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-        run: |
-          # The release's own decision, so what publishes the app and what is built here agree.
+          named=()
+          [ "$REF_TYPE" != tag ] || named=(--tag "$REF_NAME")
           # `--experimental-strip-types` is what the app's `test:unit` passes: release.mjs imports the
           # app's own `.ts` version grammar, and a runner older than Node 22.18 refuses that import.
-          node --experimental-strip-types .github/scripts/release.mjs describe --tag "$TAG"
+          node --experimental-strip-types .github/scripts/release.mjs describe "${named[@]}"
 
   release:
     name: Build the release APK
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
+    needs: tag
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -91,7 +65,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           # The tag's own commit, not a branch head that may have moved past it.
-          ref: ${{ needs.changes.outputs.tag }}
+          ref: ${{ needs.tag.outputs.tag }}
 
       - name: Signing key
         env:
@@ -145,8 +119,8 @@ jobs:
       - name: Version and code
         id: version
         env:
-          TAG: ${{ needs.changes.outputs.tag }}
-          NAME: ${{ needs.changes.outputs.app_version }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          NAME: ${{ needs.tag.outputs.app_version }}
         run: |
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "ANDROID_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
@@ -187,7 +161,7 @@ jobs:
       - name: Attach to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.changes.outputs.tag }}
+          TAG: ${{ needs.tag.outputs.tag }}
           APK: ${{ steps.apk.outputs.path }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
@@ -200,7 +174,7 @@ jobs:
       # page exists.
       - name: Distribute to the release testers
         env:
-          TAG: ${{ needs.changes.outputs.tag }}
+          TAG: ${{ needs.tag.outputs.tag }}
         run: |
           notes="$RUNNER_TEMP/release-notes.txt"
           # Two lines: App Distribution refuses an over-long notes file after the APK has already been

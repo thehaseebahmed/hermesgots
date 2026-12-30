@@ -1,31 +1,26 @@
 name: Release
 
-# A release is an annotated dated tag on main's head — v2026.09.17 — cut by this workflow: it runs the
-# release's checks and only then creates and pushes the tag, so a tag cannot exist without them. The
-# checks are the decision in `.github/scripts/release.mjs` — the app doesn't demand a newer plugin than
-# the release carries, every artifact whose code moved had its version bumped, and the date isn't one
-# already released — and `docs/adr/0004-a-release-is-a-dated-tag-on-main.md` is the decision itself.
+# A release is an annotated tag on main's head named after the app's version — v0.1.0-beta — cut by
+# this workflow: it runs the release's checks and only then creates and pushes the tag, so a tag cannot
+# exist without them. The checks are the decision in `.github/scripts/release.mjs` — the app's version
+# is newer than the last release's, the plugin's is too if its code moved, and the app doesn't demand a
+# newer plugin than the release carries — and
+# `docs/adr/0355-a-release-is-named-after-the-app-version.md` is the decision itself.
 #
-# The tag publishes what moved: the app to production (15 credits) and the signed release APK, both
-# only when app/** moved, because a release publishes what changed rather than re-publishing bytes that
-# are already live. Nobody deploys the plugin — a release records its version, and it is installed with
-# `hermes plugins install thehaseebahmed/hermesgots/plugin --ref v2026.09.17`. The GitHub release carries
-# the record: the commit, the versions, and what moved.
+# The tag publishes the app: to production (15 credits), and as the signed APK, the Mac's files and the
+# Windows installer. Nobody deploys the plugin — a release records its version, and it is installed with
+# `hermes plugins install thehaseebahmed/hermesgots/plugin --ref v0.1.0-beta`. The GitHub release
+# carries the record: the commit and the versions.
 #
 # The publishes are dispatched at the tag from here rather than triggered by it: a push made with a
 # run's own token doesn't start another workflow, so a tag this workflow pushes would publish nothing.
-# Both are the workflows a hand-run uses, and dispatching them is also how a publish that was refused
+# Each is the workflow a hand-run uses, and dispatching them is also how a publish that was refused
 # (a team out of credits is refused on the production deploy alone) is run again — see the notes.
 #
 # A merge still publishes nothing: the candidate Deploy posts on a merge is the development and testing
 # state (ADR 0003).
 on:
   workflow_dispatch:
-    inputs:
-      date:
-        description: The release's date, as YYYY.MM.DD (empty means today)
-        type: string
-        default: ""
 
 # One release at a time, and a release is never cancelled: it is deliberate, and half of it — a tag
 # without its publish, or the reverse — is worse than waiting.
@@ -44,10 +39,6 @@ jobs:
     name: Cut the release
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      tag: ${{ steps.decide.outputs.tag }}
-      app: ${{ steps.decide.outputs.app }}
-      plugin: ${{ steps.decide.outputs.plugin }}
     steps:
       - name: Only from main
         run: |
@@ -59,7 +50,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          # The whole history: the previous release's tag, and its two version files, are what the
+          # The whole history: the previous release's tag, and the plugin it carries, are what the
           # decision measures this one against.
           fetch-depth: 0
 
@@ -70,17 +61,11 @@ jobs:
 
       - name: The release's checks
         id: decide
-        env:
-          # Empty means today, in UTC — the same clock the runner keeps.
-          DATE: ${{ inputs.date }}
         run: |
-          date="$DATE"
-          [ -n "$date" ] || date=$(date -u +%Y.%m.%d)
           # `--experimental-strip-types` for the same reason the app's `test:unit` passes it: the
           # decision imports the app's own `.ts` version grammar, which a runner older than Node
           # 22.18 refuses to load without the flag.
           node --experimental-strip-types .github/scripts/release.mjs decide \
-            --date "$date" \
             --site-url "${{ vars.MEMENTO_SITE_URL }}" \
             --notes "$RUNNER_TEMP/release-notes.md"
 
@@ -94,6 +79,8 @@ jobs:
           git tag -a "$TAG" -m "Gots $TAG"
           git push origin "$TAG"
 
+      # A full release, never a pre-release: installed Mac apps on Stable read the newest full release's
+      # `latest.json` (ADR 0311), whatever its version says.
       - name: The release page
         env:
           GH_TOKEN: ${{ github.token }}
@@ -109,24 +96,11 @@ jobs:
             gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --verify-tag
           fi
 
-      - name: Publish what moved
+      - name: Publish the app
         env:
           GH_TOKEN: ${{ github.token }}
-          APP: ${{ steps.decide.outputs.app }}
           TAG: ${{ steps.decide.outputs.tag }}
         run: |
-          if [ "$APP" != true ]; then
-            # Installed Mac apps read the newest release's latest.json (ADR 0311), so this release
-            # carries the previous one forward rather than leaving every Mac a feed that isn't there.
-            previous=$(gh release list --limit 20 --exclude-pre-releases --json tagName --jq '.[].tagName' \
-              | grep -E '^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$' | grep -vx "$TAG" | head -n1 || true)
-            if [ -n "$previous" ] && gh release download "$previous" -p latest.json -D "$RUNNER_TEMP/feed" 2>/dev/null; then
-              gh release upload "$TAG" "$RUNNER_TEMP/feed/latest.json" --clobber
-            fi
-            echo "The app didn't change in this release: nothing is published, and no APK is built."
-            echo "The plugin is the release's own version, installed at the ref $TAG."
-            exit 0
-          fi
           # Each runs against the tag's own commit, and each is the workflow a hand-run uses: Deploy
           # with `promote` on publishes the production deploy, Android release builds the signed APK,
           # macOS release builds the Mac's files and its feed, and Windows builds the installer; each

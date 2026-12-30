@@ -1,137 +1,104 @@
 //   node --test .github/scripts/release.test.mjs      (from the repository root)
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
 import { compareVersions, versionParts } from "../../app/src/lib/version-compare.ts"
-import { decideRelease, previousRelease, releaseTags, shippedPaths } from "./release.mjs"
+import { decideRelease, releaseTags } from "./release.mjs"
+import { workflows } from "./workflows.mjs"
 
 const SCRIPT = fileURLToPath(new URL("./release.mjs", import.meta.url))
 
-/** A repository state that cuts v2026.09.17, for a test to spoil in one place. */
+/** A repository state that cuts v0.2.0, for a test to spoil in one place. */
 function state(over = {}) {
   return {
-    date: "2026.09.17",
-    today: "2026.09.17",
-    tags: ["v2026.09.10"],
+    tags: ["v0.1.0-beta"],
     commit: "abc1234",
     commitsSince: 4,
-    moved: { app: true, plugin: false },
+    pluginMoved: false,
     appVersion: "0.2.0",
     pluginVersion: "0.47.0",
     minPluginVersion: "0.42.0",
-    previous: { tag: "v2026.09.10", appVersion: "0.1.0-beta", pluginVersion: "0.47.0" },
+    previous: { tag: "v0.1.0-beta", pluginVersion: "0.47.0" },
     siteUrl: "https://hermesgots.dev",
     ...over,
   }
 }
 
+/** The first release: no tag before it, so everything in it is new. */
+const first = (over = {}) =>
+  state({
+    tags: ["latest"],
+    previous: null,
+    commitsSince: null,
+    pluginMoved: true,
+    appVersion: "0.1.0-beta",
+    ...over,
+  })
+
 describe("the release decision", () => {
-  it("cuts the date the repository moved at", () => {
+  it("names the release after the app's version", () => {
     const decision = decideRelease(state())
-    assert.equal(decision.ok, true)
-    assert.equal(decision.tag, "v2026.09.17")
-    assert.deepEqual(decision.moved, { app: true, plugin: false })
+    assert.equal(decision.ok, true, decision.reason)
+    assert.equal(decision.tag, "v0.2.0")
   })
 
-  it("refuses a date that is not shaped like one", () => {
-    for (const date of ["2026-09-17", "2026.9.7", "17.09.2026", "", "today"]) {
-      const decision = decideRelease(state({ date }))
-      assert.equal(decision.ok, false, date)
-      assert.match(decision.reason, /2026\.09\.17/)
-    }
+  it("cuts the first release as v0.1.0-beta", () => {
+    const decision = decideRelease(first())
+    assert.equal(decision.ok, true, decision.reason)
+    assert.equal(decision.tag, "v0.1.0-beta")
+    assert.match(decision.notes, /first release/i)
   })
 
-  it("refuses a date no calendar has", () => {
-    const decision = decideRelease(state({ date: "2026.02.31" }))
+  it("refuses a version that is already a release, saying what to bump", () => {
+    const decision = decideRelease(state({ appVersion: "0.1.0-beta" }))
     assert.equal(decision.ok, false)
-    assert.match(decision.reason, /not a day any calendar has/)
-  })
-
-  it("refuses a date in the future", () => {
-    const decision = decideRelease(state({ date: "2026.09.18" }))
-    assert.equal(decision.ok, false)
-    assert.match(decision.reason, /future/)
-  })
-
-  it("refuses a date that is already a release", () => {
-    const decision = decideRelease(state({ tags: ["v2026.09.10", "v2026.09.17"] }))
-    assert.equal(decision.ok, false)
-    assert.match(decision.reason, /v2026\.09\.17/)
+    assert.match(decision.reason, /v0\.1\.0-beta is already a release/)
+    assert.match(decision.reason, /app\/package\.json/)
     assert.match(decision.reason, /never moved/)
   })
 
-  it("refuses a date nothing moved at, naming the release before it", () => {
-    const decision = decideRelease(state({ moved: { app: false, plugin: false } }))
-    assert.equal(decision.ok, false)
-    assert.match(decision.reason, /nothing to release/i)
-    assert.match(decision.reason, /v2026\.09\.10/)
-  })
-
-  it("refuses an app that moved without its version", () => {
-    const decision = decideRelease(state({ appVersion: "0.1.0-beta" }))
-    assert.equal(decision.ok, false)
-    assert.match(decision.reason, /app\/package\.json/)
-    assert.match(decision.reason, /0\.1\.0-beta/)
-  })
-
   it("refuses an app version that went backwards", () => {
-    const decision = decideRelease(
-      state({ appVersion: "0.1.0", previous: { ...state().previous, appVersion: "0.3.0" } }),
-    )
+    const previous = { tag: "v0.3.0", pluginVersion: "0.47.0" }
+    const decision = decideRelease(state({ tags: ["v0.3.0"], previous }))
     assert.equal(decision.ok, false)
     assert.match(decision.reason, /backwards/)
-    assert.match(decision.reason, /older than the one before it/)
+    assert.match(decision.reason, /v0\.3\.0/)
   })
 
-  it("reads a word prerelease the way the app does, not by its trailing number", () => {
-    const forward = decideRelease(
-      state({
-        appVersion: "1.2.3-rc.1",
-        previous: { ...state().previous, appVersion: "1.2.3-beta.5" },
-      }),
-    )
-    assert.equal(forward.ok, true, forward.reason)
-
-    const backward = decideRelease(
-      state({
-        appVersion: "1.2.3-beta.5",
-        previous: { ...state().previous, appVersion: "1.2.3-rc.1" },
-      }),
-    )
-    assert.equal(backward.ok, false)
-    assert.match(backward.reason, /backwards/)
-  })
-
-  it("refuses a release whose previous version it cannot read", () => {
-    const decision = decideRelease(
-      state({ previous: { ...state().previous, appVersion: "unknown" } }),
-    )
-    assert.equal(decision.ok, false)
-    assert.match(decision.reason, /can't read/)
-  })
-
-  it("refuses a version nothing can read, rather than passing the check silently", () => {
-    const app = decideRelease(state({ appVersion: "not-a-version" }))
-    assert.equal(app.ok, false)
-    assert.match(app.reason, /app\/package\.json/)
-
-    const plugin = decideRelease(
-      state({ moved: { app: false, plugin: true }, pluginVersion: "unknown" }),
-    )
-    assert.equal(plugin.ok, false)
-    assert.match(plugin.reason, /plugin\/plugin\.yaml/)
+  it("refuses an app version that can't name a release", () => {
+    for (const appVersion of ["not-a-version", "0.2", "v0.2.0", " 0.2.0", "", undefined]) {
+      const decision = decideRelease(state({ appVersion }))
+      assert.equal(decision.ok, false, String(appVersion))
+      assert.match(decision.reason, /app\/package\.json/)
+    }
   })
 
   it("refuses a plugin that moved without its version", () => {
-    const decision = decideRelease(
-      state({ moved: { app: false, plugin: true }, pluginVersion: "0.47.0" }),
-    )
+    const decision = decideRelease(state({ pluginMoved: true }))
     assert.equal(decision.ok, false)
     assert.match(decision.reason, /plugin\/plugin\.yaml/)
+    assert.match(decision.reason, /bump it/)
+  })
+
+  it("refuses a plugin version that went backwards", () => {
+    const decision = decideRelease(state({ pluginMoved: true, pluginVersion: "0.46.0" }))
+    assert.equal(decision.ok, false)
+    assert.match(decision.reason, /backwards/)
+  })
+
+  it("refuses a plugin version nothing can read, now or in the last release", () => {
+    const now = decideRelease(state({ pluginMoved: true, pluginVersion: "unknown" }))
+    assert.equal(now.ok, false)
+    assert.match(now.reason, /plugin\/plugin\.yaml/)
+
+    const previous = { tag: "v0.1.0-beta", pluginVersion: "unknown" }
+    const before = decideRelease(state({ pluginMoved: true, previous }))
+    assert.equal(before.ok, false)
+    assert.match(before.reason, /can't read/)
   })
 
   it("refuses an app that needs a newer plugin than the release carries", () => {
@@ -141,127 +108,44 @@ describe("the release decision", () => {
     assert.match(decision.reason, /0\.47\.0/)
     assert.match(decision.reason, /MIN_PLUGIN_VERSION/)
   })
-
-  it("cuts a plugin-only release, and says the app was left alone", () => {
-    const decision = decideRelease(
-      state({
-        moved: { app: false, plugin: true },
-        appVersion: "0.1.0-beta",
-        pluginVersion: "0.48.0",
-      }),
-    )
-    assert.equal(decision.ok, true)
-    assert.deepEqual(decision.moved, { app: false, plugin: true })
-    assert.match(decision.notes, /plugin\/plugin\.yaml|0\.48\.0/)
-    assert.match(decision.notes, /--ref v2026\.09\.17/)
-    assert.doesNotMatch(decision.notes, /promote=true/)
-  })
-
-  it("cuts the first release, where everything has moved", () => {
-    const decision = decideRelease(
-      state({
-        tags: [],
-        previous: null,
-        commitsSince: null,
-        moved: { app: true, plugin: true },
-        pluginVersion: "0.48.0",
-      }),
-    )
-    assert.equal(decision.ok, true)
-    assert.match(decision.notes, /first release/i)
-  })
-
-  it("writes notes that name the release, its commit, its versions and how to recover", () => {
-    const decision = decideRelease(state())
-    assert.equal(decision.ok, true)
-    assert.match(decision.notes, /v2026\.09\.17/)
-    assert.match(decision.notes, /abc1234/)
-    assert.match(decision.notes, /0\.2\.0/)
-    assert.match(decision.notes, /0\.47\.0/)
-    assert.match(decision.notes, /0\.42\.0/)
-    assert.match(decision.notes, /--ref v2026\.09\.17/)
-    assert.match(decision.notes, /gh workflow run deploy\.yml --ref v2026\.09\.17 -f promote=true/)
-    assert.match(decision.notes, /hermesgots\.dev/)
-  })
-
-  it("says the APK installs over any older build, and names no code", () => {
-    const decision = decideRelease(state())
-    assert.equal(decision.ok, true)
-    const row = decision.notes.split("\n").find((line) => line.startsWith("| Android |"))
-    assert.match(row, /installs over any older build/)
-    assert.doesNotMatch(decision.notes, /version code/i)
-  })
-
-  it("names the Mac build when the app moved, and the carried feed when it didn't", () => {
-    const moved = decideRelease(state())
-    const mac = moved.notes.split("\n").find((line) => line.startsWith("| Mac |"))
-    assert.match(mac, /dmg/)
-    const still = decideRelease(
-      state({ moved: { app: false, plugin: true }, appVersion: "0.1.0-beta", pluginVersion: "0.48.0" }),
-    )
-    assert.equal(still.ok, true, still.reason)
-    const app = still.notes.split("\n").find((line) => line.startsWith("| App |"))
-    assert.match(app, /no Mac build/)
-    assert.match(app, /carried forward/)
-    assert.equal(still.notes.split("\n").find((line) => line.startsWith("| Mac |")), undefined)
-  })
-
-  it("names the Windows installer when the app moved, and no row when it didn't", () => {
-    const moved = decideRelease(state())
-    assert.equal(moved.ok, true, moved.reason)
-    const windows = moved.notes.split("\n").find((line) => line.startsWith("| Windows |"))
-    assert.match(windows, /setup executable/)
-    assert.match(windows, /attached below/)
-    const still = decideRelease(
-      state({ moved: { app: false, plugin: true }, appVersion: "0.1.0-beta", pluginVersion: "0.48.0" }),
-    )
-    assert.equal(still.ok, true, still.reason)
-    const app = still.notes.split("\n").find((line) => line.startsWith("| App |"))
-    assert.match(app, /no Windows installer/)
-    assert.equal(still.notes.split("\n").find((line) => line.startsWith("| Windows |")), undefined)
-  })
 })
 
-describe("what a release ships", () => {
-  it("ships the app for the app", () => {
-    assert.deepEqual(shippedPaths(["app/src/lib/chat.ts"]), { app: true, plugin: false })
-    assert.deepEqual(shippedPaths(["app/android/app/build.gradle"]), { app: true, plugin: false })
+describe("the release's notes", () => {
+  const row = (notes, name) => notes.split("\n").find((line) => line.startsWith(`| ${name} |`))
+
+  it("name the release, its commit, its versions and how to recover", () => {
+    const { notes } = decideRelease(state())
+    assert.match(notes, /^# v0\.2\.0$/m)
+    assert.match(notes, /abc1234/)
+    assert.match(notes, /4 commits after the last release, v0\.1\.0-beta/)
+    assert.match(notes, /0\.47\.0/)
+    assert.match(notes, /0\.42\.0/)
+    assert.match(notes, /--ref v0\.2\.0/)
+    assert.match(notes, /gh workflow run deploy\.yml --ref v0\.2\.0 -f promote=true/)
+    assert.match(notes, /hermesgots\.dev/)
   })
 
-  it("ships the plugin for the plugin", () => {
-    assert.deepEqual(shippedPaths(["plugin/plugin.yaml"]), { app: false, plugin: true })
-    assert.deepEqual(shippedPaths(["app/package.json", "plugin/community.py"]), {
-      app: true,
-      plugin: true,
-    })
+  it("name every platform's file", () => {
+    const { notes } = decideRelease(state())
+    assert.match(row(notes, "Android"), /installs over any older build/)
+    assert.match(row(notes, "Mac"), /dmg/)
+    assert.match(row(notes, "Windows"), /setup executable/)
   })
 
-  it("ships nothing for documentation, the website, the CI or the site config", () => {
-    const nothing = { app: false, plugin: false }
-    assert.deepEqual(shippedPaths([]), nothing)
-    assert.deepEqual(shippedPaths(["README.md"]), nothing)
-    assert.deepEqual(shippedPaths(["docs/adr/0004-a-release-is-a-dated-tag-on-main.md"]), nothing)
-    assert.deepEqual(shippedPaths(["website/src/pages/index.astro"]), nothing)
-    assert.deepEqual(shippedPaths([".github/workflows/release.yml"]), nothing)
-    // It belongs in the app's gates, which is where `changed-areas.sh` puts it — not in a release.
-    assert.deepEqual(shippedPaths(["netlify.toml"]), nothing)
+  it("say whether the plugin is new in this release", () => {
+    const still = decideRelease(state())
+    assert.match(row(still.notes, "Plugin"), /unchanged since v0\.1\.0-beta/)
+    const moved = decideRelease(state({ pluginMoved: true, pluginVersion: "0.48.0" }))
+    assert.match(row(moved.notes, "Plugin"), /install it at this tag/)
   })
 })
 
 describe("the tags a release is measured from", () => {
-  it("counts dated tags only", () => {
-    assert.deepEqual(releaseTags(["v2026.09.10", "v1.2.3", "nightly", "v2026.09.02"]), [
-      "v2026.09.02",
-      "v2026.09.10",
-    ])
-  })
-
-  it("takes the newest dated tag before the one being cut", () => {
-    const tags = ["v2026.09.10", "v2026.09.02", "v2026.08.20"]
-    assert.equal(previousRelease(tags, "v2026.09.17"), "v2026.09.10")
-    assert.equal(previousRelease(tags, "v2026.09.02"), "v2026.08.20")
-    assert.equal(previousRelease(tags, "v2026.01.01"), null)
-    assert.equal(previousRelease([], "v2026.01.01"), null)
+  it("counts version tags only, oldest first", () => {
+    assert.deepEqual(
+      releaseTags(["v0.10.0", "latest", "v0.2.0", "cli-v0.3.0", "v0.2.0-beta", "0.4.0", "nightly"]),
+      ["v0.2.0-beta", "v0.2.0", "v0.10.0"],
+    )
   })
 })
 
@@ -294,11 +178,8 @@ describe("the order versions compare in", () => {
   })
 })
 
-/**
- * A throwaway repository: a release at v2026.09.16, a plugin-only release at v2026.09.17, and a plugin
- * bump after it that no date has been cut for yet.
- */
-function repository({ appVersion = "0.2.0", floor = "0.42.0", previousHasApp = true } = {}) {
+/** A throwaway repository: a release at v0.1.0, one at v0.2.0, and a plugin bump after them. */
+function repository({ appVersion = "0.3.0", floor = "0.42.0" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "release-"))
   const run = (...args) => execFileSync(args[0], args.slice(1), { cwd: dir, encoding: "utf8" })
   run("git", "init", "-q")
@@ -306,117 +187,125 @@ function repository({ appVersion = "0.2.0", floor = "0.42.0", previousHasApp = t
   run("git", "config", "user.email", "release@example.com")
   mkdirSync(join(dir, "app/src/lib"), { recursive: true })
   mkdirSync(join(dir, "plugin"), { recursive: true })
-  const app = () => {
-    writeFileSync(join(dir, "app/package.json"), JSON.stringify({ version: appVersion }))
-    if (floor)
-      writeFileSync(join(dir, "app/src/lib/plugin-version.ts"), `export const MIN_PLUGIN_VERSION = "${floor}"\n`)
-  }
-  if (previousHasApp) app()
-  const plugin = (version) =>
-    writeFileSync(join(dir, "plugin/plugin.yaml"), `version: "${version}"\n`)
-  const commit = (pluginVersion) => {
-    plugin(pluginVersion)
+  if (floor)
+    writeFileSync(
+      join(dir, "app/src/lib/plugin-version.ts"),
+      `export const MIN_PLUGIN_VERSION = "${floor}"\n`,
+    )
+  const commit = (app, plugin) => {
+    writeFileSync(join(dir, "app/package.json"), JSON.stringify({ version: app }))
+    writeFileSync(join(dir, "plugin/plugin.yaml"), `version: "${plugin}"\n`)
     run("git", "add", "-A")
-    run("git", "commit", "-qm", pluginVersion)
+    run("git", "commit", "-qm", `${app} ${plugin}`)
   }
-  commit("0.47.0")
-  run("git", "tag", "v2026.09.16")
-  if (!previousHasApp) app()
-  commit("0.48.0")
-  run("git", "tag", "v2026.09.17")
-  commit("0.49.0")
-  return dir
+  commit("0.1.0", "0.47.0")
+  run("git", "tag", "v0.1.0")
+  commit("0.2.0", "0.48.0")
+  run("git", "tag", "v0.2.0")
+  commit(appVersion, "0.49.0")
+  return { dir, run }
+}
+
+/** One run of the script in `cwd`: its exit code, what it printed, and the outputs a workflow reads. */
+function cli(cwd, ...args) {
+  const file = join(cwd, "github-output.txt")
+  writeFileSync(file, "")
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", SCRIPT, ...args],
+    { cwd, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: file, GITHUB_STEP_SUMMARY: "" } },
+  )
+  return { status, stdout, stderr, outputs: readFileSync(file, "utf8") }
 }
 
 describe("the CLI", () => {
-  it("describes what a release tag moved, and the release before it", () => {
-    const out = execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "describe", "--tag", "v2026.09.17"], {
-      cwd: repository(),
-      encoding: "utf8",
-    })
-    assert.match(out, /^tag=v2026\.09\.17$/m)
-    assert.match(out, /^previous=v2026\.09\.16$/m)
-    assert.match(out, /^app=false$/m)
-    assert.match(out, /^plugin=true$/m)
-    assert.match(out, /^app_version=0\.2\.0$/m)
+  it("cuts the app's version and writes the outputs the workflow reads", () => {
+    const { status, stderr, outputs } = cli(repository().dir, "decide")
+    assert.equal(status, 0, stderr)
+    assert.equal(outputs, "tag=v0.3.0\n")
   })
 
-  it("refuses a tag that moved the app whose version is not a version", () => {
-    let failure
-    try {
-      execFileSync(
-        process.execPath,
-        ["--experimental-strip-types", SCRIPT, "describe", "--tag", "v2026.09.16"],
-        { cwd: repository({ appVersion: "0.2" }), encoding: "utf8" },
-      )
-    } catch (error) {
-      failure = error
-    }
-    assert.equal(failure?.status, 1)
-    assert.match(String(failure?.stderr), /is not a version/)
+  it("cuts a first release where the only tag is the rolling one", () => {
+    const { dir, run } = repository({ appVersion: "0.1.0-beta" })
+    run("git", "tag", "-d", "v0.1.0", "v0.2.0")
+    run("git", "tag", "latest")
+    const { status, stdout, stderr, outputs } = cli(dir, "decide")
+    assert.equal(status, 0, stderr)
+    assert.equal(outputs, "tag=v0.1.0-beta\n")
+    assert.match(stdout, /first release/)
   })
 
-  it("still describes a plugin-only tag whose app version is not a version", () => {
-    // No APK is built for a tag that didn't move the app, so its package.json names nothing a release
-    // needs: refusing here would block a plugin release over a file nothing publishes.
-    const out = execFileSync(
-      process.execPath,
-      ["--experimental-strip-types", SCRIPT, "describe", "--tag", "v2026.09.17"],
-      { cwd: repository({ appVersion: "0.2" }), encoding: "utf8" },
-    )
-    assert.match(out, /^app=false$/m)
-    assert.match(out, /^app_version=0\.2$/m)
+  it("fails a version that is already a release, and names no tag", () => {
+    const { status, stderr, outputs } = cli(repository({ appVersion: "0.2.0" }).dir, "decide")
+    assert.equal(status, 1)
+    assert.match(stderr, /already a release/)
+    assert.equal(outputs, "")
+  })
+
+  it("fails a version older than the newest release", () => {
+    const { status, stderr } = cli(repository({ appVersion: "0.1.5" }).dir, "decide")
+    assert.equal(status, 1)
+    assert.match(stderr, /backwards/)
   })
 
   it("refuses to decide when the app's plugin floor cannot be read", () => {
-    let failure
-    try {
-      execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "decide", "--date", "2026.09.18"], {
-        cwd: repository({ floor: null }),
-      })
-    } catch (error) {
-      failure = error
+    const { status, stderr } = cli(repository({ floor: null }).dir, "decide")
+    assert.equal(status, 1)
+    assert.match(stderr, /plugin-version\.ts cannot be read/)
+  })
+
+  it("describes a release tag by the version it carries", () => {
+    const { status, stderr, outputs } = cli(repository().dir, "describe", "--tag", "v0.1.0")
+    assert.equal(status, 0, stderr)
+    assert.equal(outputs, "tag=v0.1.0\napp_version=0.1.0\n")
+  })
+
+  it("describes the release on the head commit when no tag is named", () => {
+    const { dir, run } = repository()
+    run("git", "tag", "v0.3.0")
+    run("git", "tag", "latest")
+    const { status, stderr, outputs } = cli(dir, "describe")
+    assert.equal(status, 0, stderr)
+    assert.equal(outputs, "tag=v0.3.0\napp_version=0.3.0\n")
+  })
+
+  it("refuses to describe a head commit with no release on it", () => {
+    const { status, stderr, outputs } = cli(repository().dir, "describe")
+    assert.equal(status, 1)
+    assert.match(stderr, /no release tag/)
+    assert.equal(outputs, "")
+  })
+
+  it("refuses to describe a tag that isn't here, isn't a release, or isn't its app's version", () => {
+    const { dir, run } = repository()
+    run("git", "tag", "nightly")
+    run("git", "tag", "v0.9.0")
+    for (const tag of ["v0.4.0", "nightly", "v0.9.0"]) {
+      const { status, stderr, outputs } = cli(dir, "describe", "--tag", tag)
+      assert.equal(status, 1, tag)
+      assert.match(stderr, new RegExp(tag.replaceAll(".", "\\.")))
+      assert.equal(outputs, "", tag)
     }
-    assert.equal(failure?.status, 1)
-    assert.match(String(failure?.stderr), /plugin-version\.ts cannot be read/)
+  })
+})
+
+describe("the workflows a release runs", () => {
+  const code = (name) => workflows().find((workflow) => workflow.name === name).code
+
+  it("leave what a release tag looks like to the release script", () => {
+    for (const workflow of workflows())
+      assert.doesNotMatch(workflow.code, /\[0-9\]\{4\}/, `${workflow.name} looks for a dated tag`)
+    for (const name of ["android-release.yml", "macos-release.yml"])
+      assert.match(code(name), /release\.mjs describe/, name)
   })
 
-  it("cuts a release whose previous tag predates the app's package.json", () => {
-    const dir = repository({ previousHasApp: false })
-    const outputs = join(dir, "github-output.txt")
-    execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "decide", "--date", "2026.09.18"], {
-      cwd: dir,
-      encoding: "utf8",
-      env: { ...process.env, GITHUB_OUTPUT: outputs },
-    })
-    const written = readFileSync(outputs, "utf8")
-    assert.match(written, /^tag=v2026\.09\.18$/m)
-    assert.match(written, /^plugin=true$/m)
+  it("publish a full release, since the Mac's Stable feed is never a pre-release's", () => {
+    assert.match(code("release.yml"), /gh release create/)
+    assert.doesNotMatch(code("release.yml"), /--prerelease|--draft/)
   })
 
-  it("cuts a date and writes the outputs the workflow reads", () => {
-    const dir = repository()
-    const outputs = join(dir, "github-output.txt")
-    execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "decide", "--date", "2026.09.18"], {
-      cwd: dir,
-      encoding: "utf8",
-      env: { ...process.env, GITHUB_OUTPUT: outputs },
-    })
-    const written = readFileSync(outputs, "utf8")
-    assert.match(written, /^tag=v2026\.09\.18$/m)
-    assert.match(written, /^app=false$/m)
-    assert.match(written, /^plugin=true$/m)
-    assert.match(written, /^plugin_version=0\.49\.0$/m)
-  })
-
-  it("fails a date that is already a release, saying so", () => {
-    let failure
-    try {
-      execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "decide", "--date", "2026.09.17"], { cwd: repository() })
-    } catch (error) {
-      failure = error
-    }
-    assert.equal(failure?.status, 1)
-    assert.match(String(failure?.stderr), /already a release/)
+  it("publish the app everywhere it ships", () => {
+    for (const name of ["deploy", "android-release", "macos-release", "windows"])
+      assert.match(code("release.yml"), new RegExp(`gh workflow run ${name}\\.yml --ref "\\$TAG"`))
   })
 })
