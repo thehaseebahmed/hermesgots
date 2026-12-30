@@ -1,71 +1,65 @@
 /**
- * The forms an automation is set up with: what starts it, a step's own settings with the ways it can
- * end, and the sheet a new step is picked from. Paths are set with the
- * phone's own picker, so linking two steps never takes a drag.
+ * The forms an automation is set up with: what starts it, a step's own settings with where it goes
+ * next, the sheet a new step is picked from, what turning it on allows, and a step read back from a
+ * run. Ways are set with the phone's own picker, so linking two steps never takes a drag.
  */
-import {
-  BotIcon,
-  CheckIcon,
-  CopyIcon,
-  LinkIcon,
-  MinusIcon,
-  PlusIcon,
-  SendIcon,
-  TerminalIcon,
-  UserIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { BotIcon, CheckIcon, MinusIcon, PlusIcon, type LucideIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { copyText, useCopied } from "@/lib/copied"
-import { cn } from "@/lib/utils"
 import {
-  pointed,
-  stepById,
-  whoLine,
+  allowsOf,
+  asText,
+  fieldsOf,
+  groupOf,
+  isBack,
+  targetsOf,
+  toolOf,
+  usableBy,
+  whenWords,
   type Automation,
-  type Path,
+  type Catalogue,
+  type Field,
+  type Run,
+  type RunStep,
   type Step,
+  type StepChange,
   type StepKind,
-  type StepRun,
+  type StepOf,
   type When,
-  type WhenKind,
-} from "./automation-data"
-import { WHEN_ICON } from "./automation-marks"
+} from "@/lib/automation-plan"
+import { PRESETS, PRESET_DEFAULT, PRESET_FIELD } from "@/lib/routine-plan"
+import { choiceOf, scheduleOf, type SchedulePreset } from "@/lib/schedule"
+import { cn } from "@/lib/utils"
+import { FieldRow, InputChooser, NamedInputs, TestForm, ToolFields } from "./automation-inputs"
+import { KIND_ICON, WHEN_ICON, botOf } from "./automation-marks"
+import { entriesOf, tookWords } from "./automation-runs"
+import { GroupState, type LoadTools } from "./automation-tools"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-
-import { Acts, INPUT, PageSheet, PillButton, SheetField, type Act } from "./page-frame"
-import { PRESETS, PRESET_DEFAULT, PRESET_FIELD, presetWords, type Preset } from "./routines-data"
+import { INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
 import { SheetRow } from "./sheets"
 import { FilterChips, WorkSpinner } from "./work-marks"
 
-const WORDS_LABEL: Record<StepKind, string> = {
-  bot: "What it does",
-  script: "Command",
-  you: "What it asks you",
-  send: "What to send",
-}
-
 const BOX = "overflow-hidden rounded-2xl bg-muted ring-1 ring-transparent focus-within:ring-ring"
+
+const TEXT = "block w-full resize-y bg-transparent px-4 py-3 text-base outline-none"
+
+interface FormProps {
+  automation: Automation
+  bots: Bot[]
+  tools?: Catalogue
+  onChange: (more: StepChange) => void
+  onPickTool: () => void
+  onLoadTools: LoadTools
+}
 
 /** A step's settings. */
 export function StepForm({
-  automation,
-  bots: all,
   step,
-  onChange,
   onRemove,
-}: {
-  automation: Automation
-  bots: Bot[]
-  step: Step
-  onChange: (more: Partial<Step>) => void
-  onRemove?: () => void
-}) {
-  const [picking, setPicking] = useState(false)
-  const bots = all.filter((b) => b.host === automation.host)
+  ...form
+}: FormProps & { step: Step; onRemove: () => void }) {
+  const { automation, onChange } = form
   return (
     <div className="flex flex-col gap-5">
       <SheetField label="Name">
@@ -75,89 +69,202 @@ export function StepForm({
           onChange={(e) => onChange({ title: e.target.value })}
         />
       </SheetField>
-      {(step.kind === "bot" || step.kind === "send") && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">{step.kind === "bot" ? "Who" : "Where to"}</span>
-          <div className="rounded-2xl bg-muted p-1">
-            {(picking ? bots : bots.filter((b) => b.id === step.who)).map((b) => (
-              <SheetRow
-                key={b.id}
-                lead={<CoinFace coin={b} size={36} />}
-                title={b.name}
-                end={
-                  picking && b.id === step.who ? (
-                    <CheckIcon aria-hidden className="mr-2 size-5" />
-                  ) : !picking ? (
-                    <span className="mr-2 text-sm text-muted-foreground">Change</span>
-                  ) : undefined
-                }
-                onClick={() => {
-                  if (picking) onChange({ who: b.id, to: undefined })
-                  setPicking(!picking)
-                }}
-              />
-            ))}
-            {step.kind === "send" && (picking || !step.who) && (
-              <SheetRow
-                icon={LinkIcon}
-                title="A web address"
-                end={
-                  picking && !step.who ? (
-                    <CheckIcon aria-hidden className="mr-2 size-5" />
-                  ) : !picking ? (
-                    <span className="mr-2 text-sm text-muted-foreground">Change</span>
-                  ) : undefined
-                }
-                onClick={() => {
-                  if (picking) onChange({ who: undefined, to: step.to ?? "" })
-                  setPicking(!picking)
-                }}
-              />
-            )}
-          </div>
-        </div>
-      )}
-      {step.kind === "send" && !step.who && (
-        <SheetField label="Web address">
-          <input
-            className={INPUT}
-            inputMode="url"
-            value={step.to ?? ""}
-            onChange={(e) => onChange({ to: e.target.value })}
-          />
-        </SheetField>
-      )}
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">{WORDS_LABEL[step.kind]}</span>
-        <div className={cn(BOX, step.kind === "script" && "bg-terminal text-terminal-foreground")}>
-          <textarea
-            rows={step.kind === "bot" ? 4 : 2}
-            value={step.words}
-            onChange={(e) => onChange({ words: e.target.value })}
-            className={cn(
-              "block w-full resize-none bg-transparent px-4 py-3 text-base outline-none",
-              step.kind === "script" && "font-mono",
-            )}
-          />
-        </div>
-      </label>
-      <PathsForm automation={automation} step={step} onChange={(paths) => onChange({ paths })} />
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="-mx-2 min-h-11 self-start rounded-full px-4 text-sm font-semibold whitespace-nowrap text-destructive-ink hover:bg-accent"
-        >
-          Remove step
-        </button>
-      )}
+      <KindForm step={step} {...form} />
+      <PathsForm automation={automation} step={step} onChange={onChange} />
+      <button
+        type="button"
+        onClick={onRemove}
+        className="-mx-2 min-h-11 self-start rounded-full px-4 text-sm font-semibold whitespace-nowrap text-destructive-ink hover:bg-accent"
+      >
+        Remove step
+      </button>
     </div>
   )
 }
 
-const END = "end"
+function KindForm({ step, ...form }: FormProps & { step: Step }) {
+  const { automation, tools, onChange } = form
+  const usable = usableBy(automation, step.id)
+  switch (step.kind) {
+    case "tool":
+      return <ToolForm step={step} {...form} />
+    case "ask":
+      return (
+        <>
+          <BotField step={step} {...form} />
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">What to ask</span>
+            <div className={BOX}>
+              <textarea
+                rows={4}
+                className={TEXT}
+                value={step.words}
+                onChange={(e) => onChange({ words: e.target.value })}
+              />
+            </div>
+          </label>
+          <FieldRow label="Add to it">
+            <NamedInputs
+              inputs={step.inputs}
+              usable={usable}
+              onChange={(inputs) => onChange({ inputs })}
+            />
+          </FieldRow>
+        </>
+      )
+    case "code":
+      return (
+        <>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">Code</span>
+            {tools?.code === false && (
+              <span className="text-sm text-warning-ink">This host can’t run code</span>
+            )}
+            <div
+              className={cn(
+                BOX,
+                "bg-terminal text-terminal-foreground",
+                tools?.code === false && "opacity-50",
+              )}
+            >
+              <textarea
+                rows={6}
+                spellCheck={false}
+                autoCapitalize="off"
+                disabled={tools?.code === false}
+                className={cn(TEXT, "font-mono")}
+                value={step.code}
+                onChange={(e) => onChange({ code: e.target.value })}
+              />
+            </div>
+          </label>
+          <FieldRow label="Inputs">
+            <NamedInputs
+              inputs={step.inputs}
+              usable={usable}
+              onChange={(inputs) => onChange({ inputs })}
+            />
+          </FieldRow>
+        </>
+      )
+    case "if":
+      return <TestForm test={step.test} usable={usable} onChange={(test) => onChange({ test })} />
+    case "each":
+      return (
+        <FieldRow label="List" note="100 at most">
+          <InputChooser
+            field={{ name: "List", label: "List", type: "json", required: true }}
+            input={step.list}
+            usable={usable}
+            onChange={(list) => onChange({ list })}
+          />
+        </FieldRow>
+      )
+    case "repeat":
+      return (
+        <>
+          <TestForm test={step.test} usable={usable} onChange={(test) => onChange({ test })} />
+          <div className="flex items-center gap-1 rounded-2xl bg-muted py-1 pr-1 pl-4">
+            <span className="min-w-0 flex-1 text-sm font-medium">Times at most</span>
+            <Nudge
+              label="Fewer times"
+              icon={MinusIcon}
+              off={step.times <= 1}
+              go={() => onChange({ times: step.times - 1 })}
+            />
+            <span className="w-7 text-center font-semibold tabular-nums">{step.times}</span>
+            <Nudge
+              label="More times"
+              icon={PlusIcon}
+              off={step.times >= 50}
+              go={() => onChange({ times: step.times + 1 })}
+            />
+          </div>
+        </>
+      )
+  }
+}
 
-/** The ways a step can end, and where each goes on to. */
+function ToolForm({
+  step,
+  automation,
+  bots,
+  tools,
+  onChange,
+  onPickTool,
+  onLoadTools,
+}: FormProps & { step: StepOf<"tool"> }) {
+  const tool = toolOf(step, tools)
+  const group = groupOf(step, tools)
+  // Without its schema, what the step already holds is still shown.
+  const fields: Field[] = tool
+    ? fieldsOf(tool.schema)
+    : [...new Set([...step.required, ...Object.keys(step.inputs)])].map((name) => ({
+        name,
+        label: name,
+        type: "json",
+        required: step.required.includes(name),
+      }))
+  return (
+    <>
+      <div className="rounded-2xl bg-muted p-1">
+        <SheetRow
+          lead={<CoinFace coin={botOf(bots, step.bot)} size={36} />}
+          title={step.tool || "Pick a tool"}
+          sub={[step.server ?? "Built-in", botOf(bots, step.bot).name].join(" · ")}
+          end={<span className="mr-2 text-sm text-muted-foreground">Change</span>}
+          onClick={onPickTool}
+        />
+      </div>
+      {group && group.state !== "ready" && (
+        <GroupState bot={step.bot} group={group} onLoadTools={onLoadTools} />
+      )}
+      <ToolFields
+        key={step.tool}
+        fields={fields}
+        inputs={step.inputs}
+        usable={usableBy(automation, step.id)}
+        onChange={(inputs) => onChange({ inputs })}
+      />
+    </>
+  )
+}
+
+/** Which bot a step asks. */
+function BotField({ step, bots, tools, onChange }: FormProps & { step: StepOf<"ask"> }) {
+  const [picking, setPicking] = useState(!step.bot)
+  const ids = tools?.bots.map((b) => b.bot) ?? bots.map((b) => b.id)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">Who</span>
+      <div className="rounded-2xl bg-muted p-1">
+        {(picking ? ids : [step.bot]).map((id) => {
+          const bot = botOf(bots, id)
+          return (
+            <SheetRow
+              key={id}
+              lead={<CoinFace coin={bot} size={36} />}
+              title={bot.name}
+              end={
+                picking && id === step.bot ? (
+                  <CheckIcon aria-hidden className="mr-2 size-5" />
+                ) : !picking ? (
+                  <span className="mr-2 text-sm text-muted-foreground">Change</span>
+                ) : undefined
+              }
+              onClick={() => {
+                if (picking) onChange({ bot: id })
+                setPicking(!picking)
+              }}
+            />
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** Where a step goes next: once, or once for each of its ways. */
 function PathsForm({
   automation,
   step,
@@ -165,91 +272,45 @@ function PathsForm({
 }: {
   automation: Automation
   step: Step
-  onChange: (paths: Path[]) => void
+  onChange: (more: StepChange) => void
 }) {
-  const { paths } = step
-  const set = (id: string, more: Partial<Path>) =>
-    onChange(paths.map((p) => (p.id === id ? { ...p, ...more } : p)))
-  const goTo = (p: Path, to: string) =>
-    set(p.id, pointed(automation, step.id, p, to === END ? null : to))
-  const only = paths.length === 1 && !paths[0].name
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium">{only ? "Then" : "It can end with"}</span>
-      {paths.map((p) => (
-        <div key={p.id} className="flex flex-col gap-1 rounded-2xl bg-muted p-1">
-          <div className="flex items-center">
-            {!only && (
-              <input
-                aria-label="A way it can end"
-                className="h-11 w-0 min-w-0 flex-[2] rounded-xl bg-transparent px-3 text-base font-medium outline-none focus:bg-background"
-                value={p.name}
-                placeholder="Passed"
-                onChange={(e) => set(p.id, { name: e.target.value })}
-              />
-            )}
-            <select
-              aria-label={p.name ? `After ${p.name}, go to` : "Go to"}
-              value={p.to ?? END}
-              onChange={(e) => goTo(p, e.target.value)}
-              className="h-11 w-0 min-w-0 flex-[3] truncate rounded-xl bg-transparent px-2 text-base text-muted-foreground outline-none focus:bg-background"
-            >
-              {automation.steps.map((s) => (
+      {step.paths.map((path) => (
+        <label key={path.id} className="flex items-center gap-2 rounded-2xl bg-muted py-1 pl-4">
+          <span className="shrink-0 text-sm font-medium">{path.name || "Then"}</span>
+          <select
+            aria-label={path.name ? `After ${path.name}, go to` : "Go to"}
+            value={path.to ?? ""}
+            onChange={(e) =>
+              onChange({
+                paths: step.paths.map((p) =>
+                  p.id === path.id ? { ...p, to: e.target.value || null } : p,
+                ),
+              })
+            }
+            className="h-11 w-0 min-w-0 flex-1 truncate rounded-xl bg-transparent px-2 text-right text-base text-muted-foreground outline-none focus:bg-background"
+          >
+            {automation.steps
+              .filter(
+                // A way the host already holds stays listed, whatever the app would offer.
+                (s) =>
+                  s.id === path.to ||
+                  targetsOf(automation, step.id, path.id).some((t) => t.id === s.id),
+              )
+              .map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.title}
+                  {s.id === step.id
+                    ? "Nothing yet"
+                    : isBack(automation, step.id, s.id)
+                      ? `Back to ${s.title}`
+                      : s.title}
                 </option>
               ))}
-              <option value={END}>The end</option>
-            </select>
-            {!only && (
-              <button
-                type="button"
-                aria-label={`Remove ${p.name || "this way"}`}
-                onClick={() => {
-                  const rest = paths.filter((x) => x.id !== p.id)
-                  onChange(rest.length === 1 ? [{ ...rest[0], name: "" }] : rest)
-                }}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-              >
-                <XIcon aria-hidden className="size-4" />
-              </button>
-            )}
-          </div>
-          {p.times && (
-            <div className="flex items-center gap-1 pl-3 text-sm text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate">Times before it stops</span>
-              <Nudge
-                label="Fewer times"
-                icon={MinusIcon}
-                off={p.times < 2}
-                go={() => set(p.id, { times: (p.times ?? 2) - 1 })}
-              />
-              <span className="w-5 text-center font-semibold text-foreground tabular-nums">
-                {p.times}
-              </span>
-              <Nudge
-                label="More times"
-                icon={PlusIcon}
-                off={p.times > 8}
-                go={() => set(p.id, { times: (p.times ?? 1) + 1 })}
-              />
-            </div>
-          )}
-        </div>
+            <option value="">The end</option>
+          </select>
+        </label>
       ))}
-      <button
-        type="button"
-        onClick={() =>
-          onChange([
-            ...paths.map((p) => (p.name ? p : { ...p, name: "Passed" })),
-            { id: `p${Date.now()}`, name: "Failed", to: null },
-          ])
-        }
-        className="inline-flex min-h-11 items-center gap-2 self-start rounded-full px-3 text-sm font-semibold whitespace-nowrap hover:bg-accent"
-      >
-        <PlusIcon aria-hidden className="size-4" />
-        Another way it can end
-      </button>
     </div>
   )
 }
@@ -278,336 +339,257 @@ function Nudge({
   )
 }
 
-const KINDS: [StepKind, LucideIcon, string, string][] = [
-  ["bot", BotIcon, "Ask a bot", "It gets what the last step said"],
-  ["script", TerminalIcon, "Run a script", "On the host, without a bot"],
-  ["you", UserIcon, "Ask me", "Waits for your answer"],
-  ["send", SendIcon, "Send it on", "To a chat or a web address"],
+const KINDS: [StepKind, string, string][] = [
+  ["tool", "Use a tool", "Any tool a bot has switched on"],
+  ["ask", "Ask a bot", "Its answer is the result"],
+  ["code", "Run code", "JavaScript"],
+  ["if", "If", "One way or the other"],
+  ["each", "For each", "The same steps for every item"],
+  ["repeat", "Repeat until", "The same steps until a test holds"],
 ]
-
-const FRESH: Record<StepKind, Pick<Step, "title" | "words" | "who">> = {
-  bot: { title: "New step", words: "", who: "hermes" },
-  script: { title: "Run a script", words: "" },
-  you: { title: "Ask me", words: "" },
-  send: {
-    title: "Send it on",
-    words: "What the last step said",
-    who: "hermes",
-  },
-}
 
 export function AddSheet({
   after,
+  code,
   onPick,
   onClose,
 }: {
   /** Where the step goes, in words. */
   after: string
-  onPick: (step: Omit<Step, "id" | "paths">) => void
+  /** Whether the host can run code. */
+  code: boolean
+  onPick: (kind: StepKind) => void
   onClose: () => void
 }) {
   return (
     <PageSheet title="Add a step" sub={after} onClose={onClose}>
       <div className="flex flex-col">
-        {KINDS.map(([kind, icon, title, sub]) => (
-          <SheetRow
-            key={kind}
-            icon={icon}
-            title={title}
-            sub={sub}
-            onClick={() => onPick({ kind, ...FRESH[kind] })}
-          />
-        ))}
+        {KINDS.map(([kind, title, sub]) => {
+          const off = kind === "code" && !code
+          return (
+            <SheetRow
+              key={kind}
+              icon={kind === "ask" ? BotIcon : KIND_ICON[kind]}
+              title={title}
+              sub={off ? "This host can’t run code" : sub}
+              onClick={off ? undefined : () => onPick(kind)}
+            />
+          )
+        })}
       </div>
     </PageSheet>
   )
 }
 
-const WHENS: Record<WhenKind, { title: string; sub: string; fresh: Omit<When, "kind"> }> = {
-  clock: {
-    title: "On a schedule",
-    sub: "Like a routine",
-    fresh: { title: "Every day at 08:00", sub: "On a schedule", preset: "daily", at: "08:00" },
-  },
-  event: {
-    title: "Something happens",
-    sub: "A service calls its web address",
-    fresh: { title: "Something happens", sub: "From a service" },
-  },
-  after: {
-    title: "Another automation ends",
-    sub: "It gets what that one said",
-    fresh: { title: "After Weekly update", sub: "Another automation" },
-  },
-  hand: {
-    title: "Only when I say so",
-    sub: "Try it, or ask a bot to run it",
-    fresh: { title: "Only when I say so", sub: "Try it, or ask a bot" },
-  },
+const fieldOf = (schedule: string) => {
+  const { preset, count, time, expr } = choiceOf(schedule)
+  const at = { daily: time, weekdays: time, custom: expr }
+  return { preset, at: preset in at ? at[preset as keyof typeof at] : String(count) }
 }
 
-export function WhenForm({
-  automation,
-  others,
-  onChange,
-}: {
-  automation: Automation
-  /** The automations one can start after. */
-  others: Automation[]
-  onChange: (w: When) => void
-}) {
-  const { when } = automation
-  const { copied, noteCopied } = useCopied()
-  const address = `home-server/webhooks/${automation.id}`
-  // What each kind held, so a look at another one loses nothing.
-  const [held, setHeld] = useState<Partial<Record<WhenKind, When>>>({ [when.kind]: when })
-  const set = (more: Partial<When>) => {
-    const next = { ...when, ...more }
-    setHeld({ ...held, [next.kind]: next })
-    onChange(next)
+const stored = (preset: SchedulePreset, at: string) =>
+  scheduleOf({ preset, count: Number(at), time: at, expr: at })
+
+const WHENS: Record<When["kind"], string> = { hand: "Manual trigger", clock: "Timer" }
+
+export function WhenForm({ when, onChange }: { when: When; onChange: (when: When) => void }) {
+  // The timer's fields as typed, kept while Manual trigger is looked at.
+  const [{ preset, at }, setField] = useState(() =>
+    fieldOf(when.kind === "clock" ? when.schedule : stored("daily", PRESET_DEFAULT.daily)),
+  )
+  const clock = (preset: SchedulePreset, at: string) => {
+    setField({ preset, at })
+    onChange({ kind: "clock", schedule: stored(preset, at) })
   }
-  const clock = (preset: Preset, at: string) => set({ preset, at, title: presetWords(preset, at) })
-  const preset = when.preset ?? "daily"
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col">
-        {(Object.keys(WHENS) as WhenKind[]).map((kind) => (
+        {(Object.keys(WHENS) as When["kind"][]).map((kind) => (
           <SheetRow
             key={kind}
             icon={WHEN_ICON[kind]}
-            title={WHENS[kind].title}
-            sub={WHENS[kind].sub}
+            title={WHENS[kind]}
             end={when.kind === kind ? <CheckIcon aria-hidden className="mr-2 size-5" /> : undefined}
-            onClick={() => onChange(held[kind] ?? { kind, ...WHENS[kind].fresh })}
+            onClick={() => (kind === "clock" ? clock(preset, at) : onChange({ kind }))}
           />
         ))}
       </div>
-      {when.kind === "event" && (
-        <>
-          <SheetField label="Name">
-            <input
-              className={INPUT}
-              value={when.title}
-              onChange={(e) => set({ title: e.target.value })}
-            />
-          </SheetField>
-          <SheetField label="Web address">
-            <span className="flex h-12 items-center gap-2 rounded-2xl bg-muted pr-1 pl-4 font-mono text-[13px]">
-              <span className="min-w-0 flex-1 truncate">{address}</span>
-              <button
-                type="button"
-                aria-label={copied ? "Copied" : "Copy the web address"}
-                onClick={() => void copyText(address, noteCopied)}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-              >
-                {copied ? (
-                  <CheckIcon aria-hidden className="size-4" />
-                ) : (
-                  <CopyIcon aria-hidden className="size-4" />
-                )}
-              </button>
-            </span>
-          </SheetField>
-          <SheetField label="Only if" note="Optional">
-            <input
-              className={cn(INPUT, "font-mono text-base")}
-              value={when.only ?? ""}
-              onChange={(e) => set({ only: e.target.value })}
-            />
-          </SheetField>
-        </>
-      )}
       {when.kind === "clock" && (
         <>
           <FilterChips
             label="How often"
             value={preset}
             onChange={(p) => clock(p, PRESET_DEFAULT[p])}
-            items={(Object.keys(PRESETS) as Preset[]).map((k) => ({
-              key: k,
-              name: PRESETS[k],
+            items={(Object.keys(PRESETS) as SchedulePreset[]).map((key) => ({
+              key,
+              name: PRESETS[key],
             }))}
             className="flex-wrap"
           />
           <SheetField label={PRESET_FIELD[preset]}>
             <input
               className={cn(INPUT, preset === "custom" && "font-mono")}
-              value={when.at ?? ""}
+              value={at}
               onChange={(e) => clock(preset, e.target.value)}
             />
           </SheetField>
+          <span className="text-sm text-muted-foreground">
+            {whenWords(when)}, by the host’s clock
+          </span>
         </>
       )}
-      {when.kind === "after" && (
-        <SheetField label="Which one">
-          <select
-            className={INPUT}
-            value={when.title}
-            onChange={(e) => set({ title: e.target.value })}
-          >
-            {others
-              .filter((a) => a.id !== automation.id)
-              .map((a) => (
-                <option key={a.id} value={`After ${a.name}`}>
-                  {a.name}
-                </option>
+    </div>
+  )
+}
+
+/** What turning it on allows, asked before it does. */
+export function AllowSheet({
+  automation,
+  bots,
+  tryIt,
+  onAllow,
+  onClose,
+}: {
+  automation: Automation
+  bots: Bot[]
+  /** Whether a run starts once it is on. */
+  tryIt: boolean
+  onAllow: () => void
+  onClose: () => void
+}) {
+  return (
+    <PageSheet title={`Turn on “${automation.name}”?`} onClose={onClose}>
+      <p className="text-muted-foreground">With nobody asked, it may use:</p>
+      {allowsOf(automation).map(({ bot, servers, tools, asked }) => (
+        <div key={bot} className="flex gap-3">
+          <CoinFace coin={botOf(bots, bot)} size={36} />
+          <div className="min-w-0">
+            <p className="font-semibold">{botOf(bots, bot).name}</p>
+            <ul className="text-sm break-words">
+              {servers.map((s) => (
+                <li key={s}>Every tool on {s} (MCP server)</li>
               ))}
-          </select>
-        </SheetField>
-      )}
-    </div>
-  )
-}
-
-/** What a step in a run has to say: what it is on, why it stopped, or the question it waits with. */
-export function RunNote({
-  automation,
-  bots,
-  step,
-  run,
-  acts,
-  onAnswer,
-  className,
-}: {
-  automation: Automation
-  bots: Bot[]
-  step: Step
-  run: StepRun
-  /** The moves a stopped step offers. */
-  acts?: Act[]
-  onAnswer?: (path: Path, words: string) => void
-  className?: string
-}) {
-  if (run.is === "waits") return <Asking step={step} onAnswer={onAnswer} className={className} />
-  const back = step.paths.find((p) => p.times)
-  if (run.is === "failed")
-    return (
-      <div className={cn("flex flex-col gap-3", className)}>
-        <p className="text-sm font-medium text-destructive-ink">
-          {back
-            ? `Failed ${run.round ?? 1} times. ${nameOf(automation, bots, back)} couldn’t fix it.`
-            : "It failed."}
-        </p>
-        <pre className="overflow-x-auto rounded-2xl bg-terminal px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-terminal-foreground">
-          {run.said}
-        </pre>
-        {acts && <Acts acts={acts} size={44} />}
-      </div>
-    )
-  return (
-    <p className={cn("flex items-start gap-2 text-sm text-muted-foreground", className)}>
-      {run.is === "now" && <WorkSpinner className="mt-0.5 size-4 shrink-0" />}
-      <span className="min-w-0">{run.said}</span>
-    </p>
-  )
-}
-
-/** Who a way back sends the work to. */
-const nameOf = (a: Automation, bots: Bot[], p: Path) => {
-  const s = stepById(a, p.to)
-  return s?.kind === "bot" ? whoLine(s, bots) : (s?.title ?? "It")
-}
-
-/** A step that waits on you: its question, then its answers, or a box where it takes words. */
-function Asking({
-  step,
-  onAnswer,
-  className,
-}: {
-  step: Step
-  onAnswer?: (path: Path, words: string) => void
-  className?: string
-}) {
-  const [words, setWords] = useState("")
-  const named = step.paths.filter((p) => p.name)
-  return (
-    <div className={cn("flex flex-col gap-3", className)}>
-      <p className="font-medium">{step.words}</p>
-      {named.length > 0 ? (
-        <Acts
-          size={44}
-          acts={named.map((p, i) => ({ t: p.name, dark: !i, go: () => onAnswer?.(p, p.name) }))}
-        />
-      ) : (
-        <div className="flex items-center gap-2">
-          <input
-            aria-label="Your answer"
-            className={cn(INPUT, "min-w-0 flex-1")}
-            value={words}
-            placeholder="Your answer"
-            onChange={(e) => setWords(e.target.value)}
-          />
-          <PillButton
-            size={44}
-            dark
-            disabled={!words.trim()}
-            onClick={() => onAnswer?.(step.paths[0], words.trim())}
-          >
-            Answer
-          </PillButton>
+              {tools.map((t) => (
+                <li key={t}>The {t} tool</li>
+              ))}
+              {asked && <li>The bot itself, to answer questions</li>}
+            </ul>
+          </div>
         </div>
-      )}
-    </div>
-  )
-}
-
-/** A step read back from a run: all it said, and the way to change it for next time. */
-export function StepSaid({
-  automation,
-  bots,
-  step,
-  run,
-  acts,
-  onAnswer,
-  onChat,
-  onEdit,
-}: {
-  automation: Automation
-  bots: Bot[]
-  step: Step
-  /** Nothing where the run hasn't come to it. */
-  run?: StepRun
-  acts?: Act[]
-  onAnswer?: (path: Path, words: string) => void
-  onChat: () => void
-  onEdit: () => void
-}) {
-  const went = step.paths.find((p) => p.id === run?.went)
-  const facts = [went?.name, run?.took, run?.round && `try ${run.round}`].filter(Boolean)
-  return (
-    <div className="flex flex-col gap-4">
-      {!run ? (
-        <p className="text-muted-foreground">Not its turn yet.</p>
-      ) : run.is === "done" ? (
-        <div className="flex flex-col gap-1">
-          <p
-            className={cn("whitespace-pre-wrap", step.kind === "script" && "font-mono text-[15px]")}
-          >
-            {run.said}
-          </p>
-          {facts.length > 0 && <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p>}
-        </div>
-      ) : (
-        <RunNote
-          automation={automation}
-          bots={bots}
-          step={step}
-          run={run}
-          acts={acts}
-          onAnswer={onAnswer}
-        />
-      )}
-      <div className="flex flex-wrap gap-2">
-        {run?.is !== "failed" && run && step.kind === "bot" && (
-          <PillButton size={44} dark onClick={onChat}>
-            Open the chat
-          </PillButton>
-        )}
-        <PillButton size={44} onClick={onEdit}>
-          Change this step
+      ))}
+      <div className="flex gap-2">
+        <PillButton size={44} dark className="flex-1" onClick={onAllow}>
+          {tryIt ? "Turn on and try" : "Turn on"}
+        </PillButton>
+        <PillButton size={44} className="flex-1" onClick={onClose}>
+          Keep off
         </PillButton>
       </div>
+    </PageSheet>
+  )
+}
+
+const ERROR =
+  "max-h-60 overflow-auto rounded-2xl bg-terminal px-4 py-3 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap text-terminal-foreground"
+
+/** What a step at work or failed has to say. */
+export function RunNote({
+  entry,
+  onRetry,
+  className,
+}: {
+  entry: RunStep
+  onRetry?: () => void
+  className?: string
+}) {
+  if (entry.state !== "failed")
+    return (
+      <p className={cn("flex items-center gap-2 text-sm text-muted-foreground", className)}>
+        <WorkSpinner className="size-4 shrink-0" />
+        Running
+      </p>
+    )
+  return (
+    <div className={cn("flex flex-col gap-3", className)}>
+      <pre className={ERROR}>{entry.error}</pre>
+      {onRetry && (
+        <PillButton size={44} dark className="self-start" onClick={onRetry}>
+          Try again
+        </PillButton>
+      )}
     </div>
+  )
+}
+
+/** A step read back from a run: what it returned each time, and the way to change it. */
+export function StepSaid({
+  step,
+  run,
+  onRetry,
+  onEdit,
+}: {
+  step: Step
+  run: Run
+  onRetry: () => void
+  onEdit: () => void
+}) {
+  const entries = entriesOf(run.steps, step.id)
+  const looped = entries.length > 1 || entries.some((e) => e.item !== undefined)
+  return (
+    <div className="flex flex-col gap-4">
+      {!entries.length && (
+        <p className="text-muted-foreground">
+          {run.state === "running" ? "Not its turn yet." : "It didn’t run."}
+        </p>
+      )}
+      {entries.map((entry, i) => {
+        const facts = [
+          step.paths.find((p) => p.id === entry.went)?.name,
+          tookWords(entry),
+          entry.cut && "Cut short",
+        ].filter(Boolean)
+        return (
+          <section key={i} className="flex flex-col gap-1.5">
+            {looped && (
+              <h3 className="text-sm font-semibold break-words">
+                {entry.item === undefined ? `Round ${entry.round}` : `Item ${entry.round}`}
+                {entry.item !== undefined && (
+                  <span className="line-clamp-2 font-normal text-muted-foreground">
+                    {asText(entry.item)}
+                  </span>
+                )}
+              </h3>
+            )}
+            {entry.state !== "done" ? (
+              <RunNote entry={entry} onRetry={i === entries.length - 1 ? onRetry : undefined} />
+            ) : (
+              entry.result !== null &&
+              entry.result !== undefined && <Result result={entry.result} />
+            )}
+            {facts.length > 0 && (
+              <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p>
+            )}
+          </section>
+        )
+      })}
+      <PillButton size={44} className="self-start" onClick={onEdit}>
+        Change this step
+      </PillButton>
+    </div>
+  )
+}
+
+/** A result, always as text: what a tool or a bot returned is never markup. */
+function Result({ result }: { result: unknown }) {
+  return (
+    <p
+      className={cn(
+        "max-h-60 overflow-auto break-words whitespace-pre-wrap",
+        typeof result !== "string" && "rounded-2xl bg-muted px-4 py-3 font-mono text-[13px]",
+      )}
+    >
+      {asText(result)}
+    </p>
   )
 }
 

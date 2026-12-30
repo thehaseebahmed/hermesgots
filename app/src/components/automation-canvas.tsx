@@ -1,7 +1,7 @@
 /**
  * An automation as a map, drawn with React Flow (`@xyflow/react`), the React library from the makers
  * of the one n8n's editor uses. The map lays itself out: the main line runs straight down, a side
- * path stands beside it, and a path back runs up the left edge. Nothing is dragged into place, so a
+ * path stands beside it, and a path back to a loop runs up beside it. Nothing is dragged into place, so a
  * thumb never has to arrange anything; it pans, pinches and taps.
  */
 import "@xyflow/react/dist/base.css"
@@ -24,18 +24,21 @@ import {
 import { PlusIcon, RotateCcwIcon } from "lucide-react"
 import { useEffect, useMemo, type CSSProperties } from "react"
 
-import { cn } from "@/lib/utils"
 import {
+  isBack,
+  onwardOf,
   placesOf,
   stepById,
-  needOf,
-  whoLine,
+  targetsOf,
+  whenWords,
   type Automation,
   type Path,
   type Run,
-  type StepRun,
-} from "./automation-data"
-import { StepMark, WhenMark } from "./automation-marks"
+  type RunStep,
+} from "@/lib/automation-plan"
+import { cn } from "@/lib/utils"
+import { StepMark, WhenMark, subOf } from "./automation-marks"
+import { entriesOf } from "./automation-runs"
 import type { Bot } from "./bots"
 
 /** A card on the map, and the room round it for the lines and their words. */
@@ -58,7 +61,7 @@ interface CardData extends Record<string, unknown> {
   sub: string
   /** What the step still needs, in its sub's place. */
   need?: string
-  run?: StepRun
+  state?: RunStep["state"]
   /** Something is running or ran, so a step without a part in it steps back. */
   faded: boolean
   picked: boolean
@@ -71,6 +74,7 @@ interface CardData extends Record<string, unknown> {
 
 interface LineData extends Record<string, unknown> {
   path: Path | null
+  back: boolean
   taken: boolean
   live: boolean
   /** How far out from the cards a path back runs, so two of them don't share a line. */
@@ -84,10 +88,10 @@ type LineEdge = Edge<LineData, "path">
 const SIDES = { t: Position.Top, r: Position.Right, b: Position.Bottom, l: Position.Left } as const
 
 function StepNode({ id, data }: NodeProps<CardNode>) {
-  const { title, sub, need, run, faded, picked, links, automation, bots, onPick } = data
+  const { title, sub, need, state, faded, picked, links, automation, bots, onPick } = data
   const step = stepById(automation, id)
   const mark = step ? (
-    <StepMark step={step} bots={bots} run={run} size={40} />
+    <StepMark step={step} bots={bots} state={state} size={40} />
   ) : (
     <WhenMark when={automation.when} size={40} />
   )
@@ -124,8 +128,7 @@ function StepNode({ id, data }: NodeProps<CardNode>) {
           "flex size-full items-center gap-3 rounded-[20px] bg-card px-3 text-left text-card-foreground shadow-sm ring-1 ring-border transition-opacity",
           picked && "ring-2 ring-(--hub)",
           faded && "opacity-45",
-          run?.is === "failed" && "ring-2 ring-destructive",
-          run?.is === "waits" && "ring-2 ring-info",
+          state === "failed" && "ring-2 ring-destructive",
         )}
       >
         {mark}
@@ -155,7 +158,7 @@ function PathLine({
   targetPosition,
   data,
 }: EdgeProps<LineEdge>) {
-  const back = Boolean(data?.path?.times)
+  const back = Boolean(data?.back)
   const [line, labelX, labelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -231,6 +234,7 @@ interface MapProps {
   picked?: string
   onPick?: (id: string) => void
   onAdd?: (from: string, path: string | null) => void
+  needs: Record<string, string>
   /** Tap one step's dot, then another step. */
   onLink?: (from: string, to: string) => void
   className?: string
@@ -246,7 +250,7 @@ export function AutomationMap(props: MapProps) {
   )
 }
 
-function Map({ automation, bots, run, picked, onPick, onAdd, onLink }: MapProps) {
+function Map({ automation, bots, needs, run, picked, onPick, onAdd, onLink }: MapProps) {
   const spots = useMemo(() => {
     const at = placesOf(automation)
     const spot = (row: number, col: number) => ({
@@ -271,8 +275,8 @@ function Map({ automation, bots, run, picked, onPick, onAdd, onLink }: MapProps)
         title,
         sub,
         need,
-        run: run?.steps[id],
-        faded: Boolean(run) && id !== "when" && !run?.steps[id],
+        state: entriesOf(run?.steps, id).at(-1)?.state,
+        faded: Boolean(run) && id !== "when" && !entriesOf(run?.steps, id).length,
         picked: picked === id,
         links: Boolean(onLink),
         automation,
@@ -281,27 +285,35 @@ function Map({ automation, bots, run, picked, onPick, onAdd, onLink }: MapProps)
       },
     })
     return [
-      card("when", automation.when.title, automation.when.sub),
+      card(
+        "when",
+        whenWords(automation.when),
+        automation.when.kind === "clock" ? "Timer" : "When you tap Try it",
+      ),
       ...automation.steps.map((s) =>
-        card(s.id, s.title, whoLine(s, bots), run ? undefined : needOf(s)),
+        card(s.id, s.title, subOf(automation, s, bots), run ? undefined : needs[s.id]),
       ),
     ]
-  }, [automation, bots, run, picked, onPick, onLink, spots])
+  }, [automation, bots, needs, run, picked, onPick, onLink, spots])
 
   const edges = useMemo<LineEdge[]>(() => {
     let out = 14
     const line = (from: string, path: Path | null, to: string): LineEdge => {
       const a = spots[from]
       const b = spots[to]
-      const back = Boolean(path?.times)
+      const back = Boolean(path) && isBack(automation, from, to)
       if (back) out += 14
       // A step nothing leads to stands at the foot, so its way on can run up the page.
       const up = !back && b.row <= a.row
-      const sourceHandle = back ? "l" : up || b.col > a.col ? "r" : "b"
-      const targetHandle = back ? "l" : up || b.col < a.col ? "r" : "t"
-      const was = run?.steps[from]
-      const went = from === "when" ? Boolean(run) : was?.is === "done" && was.went === path?.id
-      const next = run?.steps[to]?.is
+      // A way back from a side column runs up beside it, else up the left edge.
+      const side = a.col > b.col ? "r" : "l"
+      const sourceHandle = back ? side : up || b.col > a.col ? "r" : "b"
+      const targetHandle = back ? side : up || b.col < a.col ? "r" : "t"
+      const next = entriesOf(run?.steps, to)
+      const went =
+        from === "when"
+          ? Boolean(run)
+          : entriesOf(run?.steps, from).some((e) => e.went === path?.id) && next.length > 0
       return {
         id: `${from}-${path?.id ?? "on"}`,
         type: "path",
@@ -311,9 +323,9 @@ function Map({ automation, bots, run, picked, onPick, onAdd, onLink }: MapProps)
         targetHandle,
         data: {
           path,
+          back,
           taken: went,
-          // On a later try it is the way back that is moving, not the way it first came.
-          live: went && next === "now" && (back || !run?.steps[to].round),
+          live: went && next.at(-1)?.state === "running",
           out,
           onAdd: onAdd && (() => onAdd(from, path?.id ?? null)),
         },
@@ -322,7 +334,7 @@ function Map({ automation, bots, run, picked, onPick, onAdd, onLink }: MapProps)
     return [
       ...(spots[automation.first] ? [line("when", null, automation.first)] : []),
       ...automation.steps.flatMap((s) =>
-        s.paths.flatMap((p) => (p.to && spots[p.to] ? [line(s.id, p, p.to)] : [])),
+        s.paths.flatMap((p) => (p.to && p.to !== s.id && spots[p.to] ? [line(s.id, p, p.to)] : [])),
       ),
     ]
   }, [automation, run, onAdd, spots])
@@ -350,7 +362,12 @@ function Map({ automation, bots, run, picked, onPick, onAdd, onLink }: MapProps)
       nodesConnectable={Boolean(onLink)}
       connectOnClick={Boolean(onLink)}
       onConnect={(link) => onLink?.(link.source, link.target)}
-      isValidConnection={(link) => link.source !== link.target && link.target !== "when"}
+      isValidConnection={(link) => {
+        const from = stepById(automation, link.source)
+        if (!from) return link.target !== "when"
+        const path = onwardOf(from)!.id
+        return targetsOf(automation, from.id, path).some((s) => s.id === link.target)
+      }}
       // A line let go anywhere on a card takes that card.
       connectionRadius={60}
       zoomOnDoubleClick={false}

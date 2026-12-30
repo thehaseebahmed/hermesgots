@@ -11,30 +11,38 @@ import {
   PlayIcon,
   SquareIcon,
   Trash2Icon,
-  UserIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 
+import {
+  insertStep,
+  needsOf,
+  newStep,
+  onwardOf,
+  pickedTool,
+  pointTo,
+  removeStep,
+  stepById,
+  whenWords,
+  type Automation,
+  type Catalogue,
+  type Run,
+  type RunRow,
+  type StepChange,
+  type StepKind,
+  type Tool,
+  type ToolGroup,
+} from "@/lib/automation-plan"
 import { cn } from "@/lib/utils"
 import { Switch } from "@/components/ui/switch"
 import { AutomationMap } from "./automation-canvas"
-import {
-  insertStep,
-  needOf,
-  pointed,
-  removeStep,
-  standsAt,
-  stepById,
-  whoLine,
-  type Automation,
-  type Path,
-  type Run,
-  type Step,
-} from "./automation-data"
 import { AutomationList } from "./automation-list"
-import { AddSheet, Pane, StepForm, StepSaid, WhenForm } from "./automation-parts"
+import { subOf } from "./automation-marks"
+import { AddSheet, AllowSheet, Pane, StepForm, StepSaid, WhenForm } from "./automation-parts"
+import { dateWords, setOffWords, stateWords } from "./automation-runs"
+import { ToolPicker, type LoadTools } from "./automation-tools"
 import type { Bot } from "./bots"
 import { FloatButton } from "./float-button"
 import { Toast } from "./hub"
@@ -47,27 +55,20 @@ import {
   PageSheet,
   PillButton,
   SheetField,
-  type Act,
 } from "./page-frame"
 import { useDevice } from "./responsive"
 import { SheetRow } from "./sheets"
 import { WorkSpinner } from "./work-marks"
 
-export interface PastRun {
-  run: Run
-  at: string
-}
-
 export interface AutomationActions {
+  /** An edit, on every keystroke: the caller keeps it and saves it. */
   change: (next: Automation) => void
-  turn: (on: boolean) => void
-  /** Opens a run, or with nothing, leaves the one that is open. */
-  openRun: (run: Run | undefined) => void
+  /** Switches it on or off. A promise that rejects holds back the run Try it asked for. */
+  turn: (on: boolean) => void | Promise<unknown>
   tryIt: () => void
   stop: () => void
-  answer: (path: Path, words: string) => void
-  retry: () => void
-  openChat: (name: string, about: "error" | "step") => void
+  /** Opens a run by its id, or with nothing, leaves the one that is open. */
+  openRun: (id: string | undefined) => void
   copy: () => void
   remove: () => void
   back: () => void
@@ -75,9 +76,10 @@ export interface AutomationActions {
 
 /** What is open when the view first draws. */
 export interface AutomationOpens {
+  /** A step's id, or "when". */
   picked?: string
   adding?: { from: string; path: string | null }
-  sheet?: "map" | "runs" | "delete"
+  sheet?: "map" | "runs" | "delete" | "tools" | "allow"
   /** The side path that stands open. */
   way?: string
 }
@@ -86,27 +88,32 @@ export interface AutomationViewProps {
   automation: Automation
   /** The bot whose Places the frame shows. */
   bot: Bot
+  /** The coins and names of the catalogue's bots, by the same ids. */
   bots: Bot[]
-  others: Automation[]
-  on: boolean
+  /** Nothing while the host's list is being read. */
+  tools?: Catalogue
+  /** The run that is open. */
   run?: Run
-  past: PastRun[]
+  /** Its past runs, newest first. */
+  runs: RunRow[]
   actions: AutomationActions
+  /** Connects one server and resolves once `tools` holds its group. */
+  onLoadTools: LoadTools
   opens?: AutomationOpens
   toast?: string
 }
 
-type Sheet = "" | "map" | "menu" | "runs" | "rename" | "delete"
+type Sheet = "" | "menu" | "rename" | "allow-try" | NonNullable<AutomationOpens["sheet"]>
 
 export function AutomationView({
   automation,
   bot,
   bots,
-  others,
-  on,
+  tools,
   run,
-  past,
+  runs,
   actions,
+  onLoadTools,
   opens = {},
   toast,
 }: AutomationViewProps) {
@@ -116,6 +123,8 @@ export function AutomationView({
   const [adding, setAdding] = useState(opens.adding ?? null)
   const [sheet, setSheet] = useState<Sheet>(opens.sheet ?? "")
   const menuFrom = useRef<HTMLElement | null>(null)
+  // A run is read on the automation as it ran.
+  const shown = run?.automation ?? automation
 
   const add = useCallback((from: string, path: string | null) => setAdding({ from, path }), [])
   const pick = useCallback((id: string) => {
@@ -123,107 +132,87 @@ export function AutomationView({
     setPicked(id)
   }, [])
   const link = (from: string, to: string) => {
-    if (from === "when") return actions.change({ ...automation, first: to })
-    const onward = stepById(automation, from)?.paths.find((p) => !p.times)
-    actions.change({
-      ...automation,
-      steps: automation.steps.map((s) =>
-        s.id === from
-          ? {
-              ...s,
-              paths: s.paths.map((p) => (p === onward ? pointed(automation, from, p, to) : p)),
-            }
-          : s,
-      ),
-    })
+    const step = stepById(automation, from)
+    actions.change(
+      step ? pointTo(automation, from, onwardOf(step)!.id, to) : { ...automation, first: to },
+    )
   }
-
-  const change = (id: string, more: Partial<Step>) =>
+  const change = (id: string, more: StepChange) =>
     actions.change({
       ...automation,
-      steps: automation.steps.map((s) => (s.id === id ? { ...s, ...more } : s)),
+      steps: automation.steps.map((s) => (s.id === id ? ({ ...s, ...more } as typeof s) : s)),
     })
+  const insert = (kind: StepKind, more?: StepChange) => {
+    const next = insertStep(automation, adding!.from, adding!.path, newStep(kind, more))
+    actions.change(next.automation)
+    setAdding(null)
+    setSheet("")
+    setPicked(next.id)
+  }
+  const pickTool = (from: string, group: ToolGroup, tool: Tool) => {
+    const made = pickedTool(from, group, tool)
+    if (adding) return insert("tool", made)
+    const held = stepById(automation, picked!)
+    // A title typed by hand stays.
+    const title = held?.kind === "tool" && held.title !== held.tool ? held.title : made.title
+    change(picked!, { ...made, title })
+    setSheet("")
+  }
   const close = () => {
     setPicked(undefined)
     setSheet("")
   }
-  const open = (next: Run | undefined) => {
+  const open = (id: string | undefined) => {
     close()
-    actions.openRun(next)
+    actions.openRun(id)
   }
   const tryIt = () => {
     close()
-    actions.tryIt()
+    if (automation.on) actions.tryIt()
+    else setSheet("allow-try")
   }
   const stop = () => {
     close()
     actions.stop()
   }
-  const at = run && standsAt(automation, run)
-  const is = at && run?.steps[at.id].is
-  const step = picked ? stepById(automation, picked) : undefined
-  const needs = automation.steps.filter(needOf).length
-  const ready = automation.steps.length > 0 && !needs
-
-  /** What a stopped step offers: the bot that was sent the work, and another go. */
-  const acts: Act[] = (() => {
-    if (!at || is !== "failed" || !run) return []
-    const sent = stepById(automation, at.paths.find((p) => p.times)?.to ?? null) ?? at
-    const go = () => {
-      close()
-      actions.retry()
-    }
-    if (sent.kind !== "bot") return [{ t: "Try again", dark: true, go }]
-    const name = whoLine(sent, bots)
-    return [
-      {
-        t: `Talk to ${name}`,
-        dark: true,
-        go: () => actions.openChat(name, "error"),
-      },
-      { t: "Try again", go },
-    ]
-  })()
-  const answer = (path: Path, words: string) => {
-    close()
-    actions.answer(path, words)
+  const allow = (thenTry: boolean) => {
+    setSheet("")
+    const turned = actions.turn(true)
+    if (thenTry) void Promise.resolve(turned).then(actions.tryIt, () => {})
   }
+
+  const needs = needsOf(automation, tools)
+  const unfinished = Object.keys(needs).length
+  const ready = automation.steps.length > 0 && !unfinished
+  const running = run?.state === "running"
+  const step = picked ? stepById(shown, picked) : undefined
 
   const after = (() => {
     if (!adding) return ""
     const from = stepById(automation, adding.from)
     const path = from?.paths.find((p) => p.id === adding.path)
-    return `After ${from?.title ?? automation.when.title}${path?.name ? `: ${path.name}` : ""}`
+    const title = from?.title ?? whenWords(automation.when)
+    return `After ${title}${path?.name ? `: ${path.name}` : ""}`
   })()
 
-  /** What a tapped step opens: its settings, or in a run, what it said. */
+  /** What a tapped step opens: its settings, or in a run, what it returned. */
   const detail = run ? (
     step && (
-      <StepSaid
-        automation={automation}
-        bots={bots}
-        step={step}
-        run={run.steps[step.id]}
-        acts={acts}
-        onAnswer={answer}
-        onChat={() => actions.openChat(whoLine(step, bots), "step")}
-        onEdit={() => actions.openRun(undefined)}
-      />
+      <StepSaid step={step} run={run} onRetry={tryIt} onEdit={() => actions.openRun(undefined)} />
     )
   ) : picked === "when" ? (
-    <WhenForm
-      automation={automation}
-      others={others}
-      onChange={(when) => actions.change({ ...automation, when })}
-    />
+    <WhenForm when={automation.when} onChange={(when) => actions.change({ ...automation, when })} />
   ) : (
     step && (
       <StepForm
         key={step.id}
         automation={automation}
         bots={bots}
+        tools={tools}
         step={step}
         onChange={(more) => change(step.id, more)}
+        onPickTool={() => setSheet("tools")}
+        onLoadTools={onLoadTools}
         onRemove={() => {
           actions.change(removeStep(automation, step.id))
           setPicked(undefined)
@@ -234,10 +223,14 @@ export function AutomationView({
   const detailTitle = step?.title ?? "What starts it"
 
   const line = run
-    ? run.line
-    : needs
-      ? `${needs === 1 ? "1 step isn’t" : `${needs} steps aren’t`} finished`
-      : `${on ? "On" : "Off"}, on ${automation.host}`
+    ? `${stateWords(run)} · ${dateWords(run.started_at)}`
+    : unfinished
+      ? `${unfinished === 1 ? "1 step isn’t" : `${unfinished} steps aren’t`} finished`
+      : !automation.on
+        ? "Off"
+        : automation.next_at
+          ? `On, next ${dateWords(automation.next_at)}`
+          : "On"
   const head = (
     <header
       className={cn(
@@ -251,32 +244,30 @@ export function AutomationView({
       />
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-[17px] leading-tight font-semibold">
-          {run ? run.about : automation.name}
+          {run ? setOffWords(run) : automation.name}
         </h1>
         <p
           className={cn(
             "truncate text-[13px]",
-            is === "failed"
+            run?.state === "failed"
               ? "text-destructive-ink"
-              : is === "waits"
-                ? "text-info"
-                : needs && !run
-                  ? "text-warning-ink"
-                  : "text-muted-foreground",
+              : unfinished && !run
+                ? "text-warning-ink"
+                : "text-muted-foreground",
           )}
         >
           {line}
         </p>
       </div>
       {!phone && !run && <Move icon={PlayIcon} words="Try it" off={!ready} onClick={tryIt} />}
-      {!phone && is === "now" && <Move icon={SquareIcon} words="Stop" onClick={stop} />}
+      {!phone && running && <Move icon={SquareIcon} words="Stop" onClick={stop} />}
       {!run && (
         <span className="inline-flex h-11 items-center px-3">
           <Switch
             aria-label="Turned on"
-            checked={on && ready}
-            disabled={!ready}
-            onCheckedChange={actions.turn}
+            checked={automation.on}
+            disabled={!automation.on && !ready}
+            onCheckedChange={(on) => (on ? setSheet("allow") : void actions.turn(false))}
           />
         </span>
       )}
@@ -309,7 +300,7 @@ export function AutomationView({
             <PlayIcon aria-hidden className="size-4" />
             Try it
           </PillButton>
-        ) : is === "now" ? (
+        ) : running ? (
           <PillButton size={48} dark onClick={stop}>
             <SquareIcon aria-hidden className="size-4" />
             Stop
@@ -322,21 +313,22 @@ export function AutomationView({
 
   const list = (
     <AutomationList
-      automation={automation}
+      automation={shown}
       bots={bots}
       run={run}
+      needs={needs}
       picked={picked}
-      acts={acts}
       onPick={pick}
       onAdd={add}
-      onAnswer={answer}
+      onRetry={tryIt}
       opened={opens.way}
     />
   )
   const map = (
     <AutomationMap
-      automation={automation}
+      automation={shown}
       bots={bots}
+      needs={needs}
       run={run}
       picked={picked}
       onPick={pick}
@@ -350,7 +342,7 @@ export function AutomationView({
       {phone && detail && (
         <PageSheet
           title={detailTitle}
-          sub={step ? whoLine(step, bots) : undefined}
+          sub={step ? subOf(shown, step, bots) : undefined}
           onClose={() => setPicked(undefined)}
         >
           {detail}
@@ -361,16 +353,33 @@ export function AutomationView({
           <div className="h-[62dvh]">{map}</div>
         </PageSheet>
       )}
-      {adding && (
+      {adding && sheet !== "tools" && (
         <AddSheet
           after={after}
+          code={tools?.code !== false}
           onClose={() => setAdding(null)}
-          onPick={(made) => {
-            const next = insertStep(automation, adding.from, adding.path, made)
-            actions.change(next.automation)
+          onPick={(kind) => (kind === "tool" ? setSheet("tools") : insert(kind))}
+        />
+      )}
+      {sheet === "tools" && (
+        <ToolPicker
+          tools={tools}
+          bots={bots}
+          onPick={pickTool}
+          onLoadTools={onLoadTools}
+          onClose={() => {
             setAdding(null)
-            setPicked(next.id)
+            setSheet("")
           }}
+        />
+      )}
+      {(sheet === "allow" || sheet === "allow-try") && (
+        <AllowSheet
+          automation={automation}
+          bots={bots}
+          tryIt={sheet === "allow-try"}
+          onAllow={() => allow(sheet === "allow-try")}
+          onClose={() => setSheet("")}
         />
       )}
       {sheet === "menu" && (
@@ -394,7 +403,7 @@ export function AutomationView({
         </OptionsMenu>
       )}
       {sheet === "runs" && (
-        <Runs automation={automation} past={past} onOpen={open} onClose={() => setSheet("")} />
+        <Runs name={automation.name} runs={runs} onOpen={open} onClose={() => setSheet("")} />
       )}
       {sheet === "rename" && (
         <Rename
@@ -477,35 +486,34 @@ export function AutomationView({
   )
 }
 
-const RUN_MARK: Record<"failed" | "waits" | "done", [LucideIcon, string]> = {
-  failed: [XIcon, "bg-destructive/12 text-destructive-ink"],
-  waits: [UserIcon, "bg-info/12 text-info"],
+const RUN_MARK: Record<RunRow["state"], [LucideIcon | typeof WorkSpinner, string]> = {
+  running: [WorkSpinner, "bg-muted"],
   done: [CheckIcon, "bg-success/12 text-success"],
+  failed: [XIcon, "bg-destructive/12 text-destructive-ink"],
+  stopped: [SquareIcon, "bg-muted text-muted-foreground"],
 }
 
 /** Its runs, newest first: what set each off, and how it stands. */
 function Runs({
-  automation,
-  past,
+  name,
+  runs,
   onOpen,
   onClose,
 }: {
-  automation: Automation
-  past: PastRun[]
-  onOpen: (run: Run) => void
+  name: string
+  runs: RunRow[]
+  onOpen: (id: string) => void
   onClose: () => void
 }) {
   return (
-    <PageSheet title="Runs" sub={automation.name} onClose={onClose}>
-      {past.length === 0 && <p className="text-muted-foreground">It hasn’t run yet.</p>}
+    <PageSheet title="Runs" sub={name} onClose={onClose}>
+      {runs.length === 0 && <p className="text-muted-foreground">It hasn’t run yet.</p>}
       <div className="flex flex-col">
-        {past.map(({ run, at }) => {
-          const stood = standsAt(automation, run)
-          const is = stood ? run.steps[stood.id].is : "done"
-          const [Icon, tone] = is === "now" ? [WorkSpinner, "bg-muted"] : RUN_MARK[is]
+        {runs.map((run) => {
+          const [Icon, tone] = RUN_MARK[run.state]
           return (
             <SheetRow
-              key={at}
+              key={run.id}
               lead={
                 <span
                   aria-hidden
@@ -517,9 +525,9 @@ function Runs({
                   <Icon className="size-4" />
                 </span>
               }
-              title={run.about}
-              sub={`${run.line} · ${at}`}
-              onClick={() => onOpen(run)}
+              title={setOffWords(run)}
+              sub={`${stateWords(run)} · ${dateWords(run.started_at)}`}
+              onClick={() => onOpen(run.id)}
             />
           )
         })}

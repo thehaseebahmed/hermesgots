@@ -1,28 +1,16 @@
 /**
- * Automations: a routine with more than one step, and the builder it is made in. The steps are a list
- * on every screen. A phone has the map a tap away, and a wider one keeps it beside the list.
+ * Automations: a routine with more than one step, and the builder it is made in. This is the
+ * Storybook wrapper: it feeds `AutomationView` the sample data and keeps what is changed.
  */
 import { useState } from "react"
 
+import type { Automation, Catalogue, Run } from "@/lib/automation-plan"
 import { cn } from "@/lib/utils"
-import {
-  EXAMPLES,
-  FIXES,
-  PAST,
-  RUNS,
-  again,
-  ended,
-  insertStep,
-  standsAt,
-  tried,
-  type Automation,
-  type Run,
-} from "./automation-data"
-import { StepTrail } from "./automation-marks"
+import { BLANK, CATALOGUE, PAST, RUNS, TRIAGE, UNFINISHED } from "./automation-data"
 import { AutomationView, type AutomationActions, type AutomationOpens } from "./automation-view"
 import { BOTS } from "./bots"
 import { Toast } from "./hub"
-import { AskBox, PageFrame, PageTitle, PageTopBar, PillButton } from "./page-frame"
+import { PageFrame, PageTitle, PageTopBar, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 
 export type AutomationsStart =
@@ -31,15 +19,24 @@ export type AutomationsStart =
   | "list"
   | "way"
   | "add"
+  | "tools"
   | "step"
-  | "when"
-  | "map"
+  | "input"
+  | "ask"
+  | "code"
+  | "nocode"
+  | "if"
+  | "each"
+  | "repeat"
   | "unfinished"
+  | "when"
+  | "allow"
+  | "map"
   | "going"
-  | "waits"
   | "failed"
   | "done"
   | "said"
+  | "loop"
   | "runs"
   | "delete"
 
@@ -47,90 +44,113 @@ export type AutomationsStart =
 const madeAt = (start: AutomationsStart): Automation | null => {
   if (start === "start") return null
   if (start === "blank") return BLANK
-  if (start !== "unfinished") return FIXES
-  const { automation } = insertStep(FIXES, "review", "good", {
-    kind: "script",
-    title: "Run a script",
-    words: "",
-  })
-  return automation
+  if (start === "unfinished") return UNFINISHED
+  return start === "allow" ? { ...TRIAGE, on: false, next_at: null } : TRIAGE
+}
+
+const RUN_AT: Partial<Record<AutomationsStart, Run>> = {
+  going: RUNS.going,
+  failed: RUNS.failed,
+  done: RUNS.done,
+  said: RUNS.done,
+  loop: RUNS.done,
 }
 
 const OPENS: Partial<Record<AutomationsStart, AutomationOpens>> = {
-  step: { picked: "test" },
+  way: { way: "each-each" },
+  add: { adding: { from: "repeat", path: "done" } },
+  tools: { adding: { from: "repeat", path: "done" }, sheet: "tools" },
+  step: { picked: "list" },
+  input: { picked: "label" },
+  ask: { picked: "ask" },
+  code: { picked: "count" },
+  nocode: { picked: "count" },
+  if: { picked: "any" },
+  each: { picked: "each" },
+  repeat: { picked: "repeat" },
   when: { picked: "when" },
-  said: { picked: "review" },
-  add: { adding: { from: "review", path: "good" } },
-  way: { way: "read-unclear" },
+  allow: { sheet: "allow" },
   map: { sheet: "map" },
+  said: { picked: "list" },
+  loop: { picked: "ask" },
   runs: { sheet: "runs" },
   delete: { sheet: "delete" },
 }
 
+/** The sample list after a server is read: an unread one answers, a failed one fails again. */
+const read = (tools: Catalogue, bot: string, server: string): Catalogue => ({
+  ...tools,
+  bots: tools.bots.map((b) =>
+    b.bot !== bot
+      ? b
+      : {
+          ...b,
+          groups: b.groups.map((g) =>
+            g.server !== server || g.state !== "not_read"
+              ? g
+              : {
+                  ...g,
+                  state: "ready",
+                  tools: [{ name: "create_ticket", description: "Open a ticket", schema: {} }],
+                },
+          ),
+        },
+  ),
+})
+
+/** A run begun by hand, at its first step. */
+const tried = (automation: Automation): Run => ({
+  id: "now",
+  automation_id: automation.id,
+  set_off: "hand",
+  state: "running",
+  started_at: Date.now(),
+  ended_at: null,
+  automation,
+  steps: [
+    {
+      step_id: automation.first,
+      round: 1,
+      state: "running",
+      result: null,
+      cut: false,
+      started_at: Date.now(),
+      ended_at: null,
+    },
+  ],
+})
+
 export function AutomationsScreen({ start = "list" }: { start?: AutomationsStart }) {
   const phone = useDevice() === "phone"
   const [automation, setAutomation] = useState(() => madeAt(start))
-  const [run, setRun] = useState<Run | undefined>(
-    start in RUNS ? RUNS[start as keyof typeof RUNS] : start === "said" ? RUNS.done : undefined,
+  const [run, setRun] = useState(RUN_AT[start])
+  const [tools, setTools] = useState<Catalogue>(() =>
+    start === "nocode" ? { ...CATALOGUE, code: false } : CATALOGUE,
   )
-  const [on, setOn] = useState(start !== "blank" && start !== "unfinished")
   const [opens, setOpens] = useState(OPENS[start])
-  const [ask, setAsk] = useState("")
   const [toast, setToast] = useState("")
 
   if (!automation)
     return (
-      <PageFrame
-        current="routines"
-        bot={BOTS[0]}
-        foot={
-          <AskBox
-            label="What should happen, and when?"
-            value={ask}
-            onChange={setAsk}
-            onSend={() => {
-              setAsk("")
-              setToast("Hermes is setting it up")
-            }}
-          />
-        }
-        over={toast ? <Toast>{toast}</Toast> : undefined}
-      >
+      <PageFrame current="routines" bot={BOTS[0]} over={toast ? <Toast>{toast}</Toast> : undefined}>
         <Starting
           phone={phone}
-          onStart={(a) => {
-            setAutomation(a)
-            setOn(a.steps.length > 0)
-            setOpens(a.steps.length ? undefined : { adding: { from: "when", path: null } })
+          onStart={() => {
+            setOpens(undefined)
+            setAutomation(BLANK)
           }}
         />
       </PageFrame>
     )
 
-  const at = run && standsAt(automation, run)
   const actions: AutomationActions = {
     change: setAutomation,
-    turn: setOn,
-    openRun: setRun,
+    turn: (on) => setAutomation((a) => a && { ...a, on, next_at: on ? TRIAGE.next_at : null }),
     tryIt: () => setRun(tried(automation)),
     stop: () => setRun(undefined),
-    answer: (path, words) => {
-      if (run && at) setRun(ended(run, at, path, words))
-    },
-    retry: () => {
-      if (run && at) setRun(again(run, at))
-    },
-    openChat: (name, about) =>
-      setToast(
-        about === "error"
-          ? `Opens ${name}’s chat, with the error in your message`
-          : `Opens ${name}’s chat for this step`,
-      ),
-    copy: () => {
-      setRun(undefined)
-      setAutomation({ ...automation, id: "copy", name: `${automation.name}, copy` })
-      setOn(false)
-    },
+    openRun: (id) => setRun(Object.values(RUNS).find((r) => r.id === id)),
+    copy: () =>
+      setAutomation({ ...automation, id: "copy", name: `${automation.name}, copy`, on: false }),
     remove: () => {
       setRun(undefined)
       setOpens(undefined)
@@ -145,56 +165,26 @@ export function AutomationsScreen({ start = "list" }: { start?: AutomationsStart
       automation={automation}
       bot={BOTS[0]}
       bots={BOTS}
-      others={EXAMPLES}
-      on={on}
+      tools={tools}
       run={run}
-      past={automation.id === FIXES.id ? PAST : []}
+      runs={automation.id === TRIAGE.id ? PAST : []}
       actions={actions}
+      onLoadTools={async (bot, server) => setTools((held) => read(held, bot, server))}
       opens={opens}
       toast={toast}
     />
   )
 }
 
-const BLANK: Automation = {
-  id: "new",
-  name: "New automation",
-  host: "Home server",
-  when: {
-    kind: "hand",
-    title: "Only when I say so",
-    sub: "Try it, or ask a bot",
-  },
-  first: "",
-  steps: [],
-}
-
-/** Nothing made yet: say it in the box, take one that works, or start with nothing. */
-function Starting({ phone, onStart }: { phone: boolean; onStart: (a: Automation) => void }) {
+/** Nothing made yet. */
+function Starting({ phone, onStart }: { phone: boolean; onStart: () => void }) {
   const title = <PageTitle title="New automation" sub="A routine with more than one step" />
   return (
     <div
       className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "max-w-[720px] px-7 pt-7 pb-8")}
     >
       {phone ? <PageTopBar backTo="Routines">{title}</PageTopBar> : title}
-      <section className="flex flex-col gap-3">
-        <h2 className="text-[15px] font-semibold">Start from one of these</h2>
-        {EXAMPLES.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            onClick={() => onStart(a)}
-            className="flex flex-col gap-3 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent"
-          >
-            <span className="min-w-0">
-              <span className="block truncate text-[17px] font-semibold">{a.name}</span>
-              <span className="block truncate text-sm text-muted-foreground">{a.when.title}</span>
-            </span>
-            <StepTrail automation={a} bots={BOTS} size={30} />
-          </button>
-        ))}
-      </section>
-      <PillButton size={44} className="self-start" onClick={() => onStart(BLANK)}>
+      <PillButton size={44} dark className="self-start" onClick={onStart}>
         Start with nothing
       </PillButton>
     </div>
