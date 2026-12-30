@@ -18,7 +18,6 @@ import {
   seatsOf,
   silentLine,
   standingOf,
-  usageLead,
   waitWords,
   windowAt,
   withTags,
@@ -46,15 +45,16 @@ const account = (name, usedPercent, more = {}) => ({
   facts: [],
   ...more,
 })
-const lead = (...accounts) =>
-  usageLead(accounts, NOW)
-    .map((part) => part.t)
-    .join("")
-    .trim()
 
 test("a limit reads spent only when it is, and full only when untouched or nearly", () => {
-  assert.deepEqual([0, 38, 99.8, 100, 130].map((used) => leftOf(limit(used))), [100, 62, 1, 0, 0])
-  assert.deepEqual([79, 80, 100].map((used) => standingOf(limit(used))), ["room", "low", "out"])
+  assert.deepEqual(
+    [0, 38, 99.8, 100, 130].map((used) => leftOf(limit(used))),
+    [100, 62, 1, 0, 0],
+  )
+  assert.deepEqual(
+    [79, 80, 100].map((used) => standingOf(limit(used))),
+    ["room", "low", "out"],
+  )
 })
 
 test("a pace that spends the window before it resets says when", () => {
@@ -83,31 +83,21 @@ test("an account stands as its deciding window does, whatever else is spent", ()
 })
 
 test("accounts order by need and keep the host's order within it", () => {
-  const order = byNeed([
-    account("a", 10),
-    account("unread", 0, { windows: [] }),
-    account("low", 85),
-    account("b", 5),
-    account("soon", 70),
-    account("out", 100),
-  ], NOW)
-  assert.deepEqual(order.map((a) => a.name), ["out", "low", "soon", "a", "b", "unread"])
-})
-
-test("the lead names who is out, low or unread, and never vouches for what it couldn't read", () => {
-  const failed = account("Codex", 0, { windows: [], problem: "failed" })
-  const key = account("Key", 0, { windows: [], problem: "key" })
-  assert.equal(lead(account("Claude", 10), account("Codex", 10)), "Everything has room.")
-  const unpaced = (name, used) =>
-    account(name, 0, { windows: [limit(used, { lengthMs: undefined })] })
-  assert.equal(
-    lead(unpaced("Claude", 85), unpaced("Codex", 90), account("Nous", 1)),
-    "Claude and Codex are running low. The other has room.",
+  const order = byNeed(
+    [
+      account("a", 10),
+      account("unread", 0, { windows: [] }),
+      account("low", 85),
+      account("b", 5),
+      account("soon", 70),
+      account("out", 100),
+    ],
+    NOW,
   )
-  assert.equal(lead(account("Claude", 10), failed), "Couldn’t read Codex. The other has room.")
-  assert.equal(lead(failed), "Couldn’t read Codex.")
-  assert.equal(lead(key), "")
-  assert.equal(lead(), "")
+  assert.deepEqual(
+    order.map((a) => a.name),
+    ["out", "low", "soon", "a", "b", "unread"],
+  )
 })
 
 test("a spent account is back when its last spent window resets, not its first", () => {
@@ -115,10 +105,10 @@ test("a spent account is back when its last spent window resets, not its first",
     account("Codex", 100, {
       windows: [limit(100), limit(100, { label: "Weekly", resetsAt: weekResets })],
     })
-  const both = lead(spent(NOW + 2 * DAY))
-  assert.match(both, /^Codex is out until /)
-  assert.notEqual(both, lead(spent(NOW + 2 * HOUR)))
-  assert.equal(lead(spent(undefined)), "Codex is out.")
+  const far = outlookWords(spent(NOW + 2 * DAY), NOW)
+  assert.match(far, /^Out until /)
+  assert.notEqual(far, outlookWords(spent(NOW + 2 * HOUR), NOW))
+  assert.equal(outlookWords(spent(undefined), NOW), "Out")
 })
 
 test("waits read in their two largest units", () => {
@@ -129,7 +119,10 @@ test("waits read in their two largest units", () => {
 test("the foot names the providers that report nothing", () => {
   assert.equal(silentLine([]), "")
   assert.equal(silentLine(["Groq"]), "Groq doesn’t report usage.")
-  assert.equal(silentLine(["Groq", "xAI", "DeepSeek"]), "Groq, xAI and DeepSeek don’t report usage.")
+  assert.equal(
+    silentLine(["Groq", "xAI", "DeepSeek"]),
+    "Groq, xAI and DeepSeek don’t report usage.",
+  )
 })
 
 const weekly = (usedPercent, more = {}) =>
@@ -162,14 +155,13 @@ test("the week ahead marks the stretch an account is empty, between running out 
   assert.ok(Math.abs(span.from - (NOW + 30 * HOUR)) <= 2 * HOUR)
   assert.equal(span.to, NOW + 48 * HOUR)
   assert.equal(accountStanding(accountAt(codex, NOW, NOW + 40 * HOUR)), "out")
-  assert.match(lead(codex), /^Codex runs out .+, .+ before it refills\.$/)
 })
 
 test("a model's own limit running dry never empties the account", () => {
   const opus = weekly(90, { label: "Opus week", scope: "model" })
   const claude = account("Claude", 0, { windows: [weekly(10), opus], deciding: "Weekly" })
   assert.deepEqual(outSpans(claude, NOW), [])
-  assert.equal(lead(claude), "Everything has room.")
+  assert.equal(accountStanding(claude), "room")
 })
 
 const tagsOf = (...accounts) => withTags(accounts, (id) => id.toUpperCase()).map((a) => a.tag)

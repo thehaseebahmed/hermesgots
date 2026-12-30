@@ -253,45 +253,6 @@ function backAt(account: UsageAccount): number | undefined {
   return resets.every((at) => at !== undefined) ? Math.max(...resets) : undefined
 }
 
-/**
- * The screen's one line: who is out and until when, who will be before their limit resets, who is
- * low or unread, and how the rest stand.
- */
-export function usageLead(accounts: UsageAccount[], now: number): { t: string; out?: boolean }[] {
-  const read = accounts.filter((account) => accountStanding(account) !== "unread")
-  const failed = accounts.filter(
-    (account) => account.problem === "failed" && !read.includes(account),
-  )
-  const out = read.filter((account) => accountStanding(account) === "out")
-  const soon = read.flatMap((account) => {
-    const dry = accountStanding(account) === "out" ? undefined : runsOut(account, now)
-    return dry ? [{ account, ...dry }] : []
-  })
-  const low = read.filter(
-    (account) => accountStanding(account) === "low" && !soon.some((dry) => dry.account === account),
-  )
-  const parts: { t: string; out?: boolean }[] = out.map((account) => {
-    const at = backAt(account)
-    return {
-      t: `${calledOf(account)} is out${at ? ` until ${whenWords(at, now)}` : ""}. `,
-      out: true,
-    }
-  })
-  for (const { account, at, early } of soon)
-    parts.push({
-      t: `${calledOf(account)} runs out ${whenWords(at, now)}, ${waitWords(early)} before it refills. `,
-    })
-  if (low.length)
-    parts.push({
-      t: `${listed(low.map(calledOf))} ${low.length > 1 ? "are" : "is"} running low. `,
-    })
-  if (failed.length) parts.push({ t: `Couldn’t read ${listed(failed.map(calledOf))}. ` })
-  const rest = read.length - out.length - soon.length - low.length
-  if (!parts.length && rest) parts.push({ t: "Everything has room." })
-  else if (rest) parts.push({ t: rest > 1 ? "The rest have room." : "The other has room." })
-  return parts
-}
-
 /** The providers a host holds that report no usage, as the line at the list's foot. */
 export const silentLine = (names: string[]) =>
   names.length ? `${listed(names)} ${names.length > 1 ? "don’t" : "doesn’t"} report usage.` : ""
