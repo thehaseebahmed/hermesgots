@@ -244,6 +244,7 @@ export function HostDetailView({
   apiAgentsShown = false,
   peersSupported = true,
   agentsSupported = true,
+  initialAskDelete = false,
   onBack,
   onDeleteHost,
   onToggleBot,
@@ -271,6 +272,8 @@ export function HostDetailView({
   peersSupported?: boolean
   /** Hidden when the host's plugin `/info` does not advertise `external_agents` or `mcp_bridge`. */
   agentsSupported?: boolean
+  /** Seeds the delete confirmation open for Storybook review. */
+  initialAskDelete?: boolean
   onBack?: () => void
   onDeleteHost?: () => void | Promise<void>
   onToggleBot?: (botId: string, shown: boolean) => void
@@ -284,7 +287,7 @@ export function HostDetailView({
   const wide = useDevice() !== "phone"
   const shownAgents = agents.filter((agent) => agentKindAllowed(agent.kind, apiAgentsShown))
   const [menuOpen, setMenuOpen] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(initialAskDelete)
   const menuFrom = useRef<HTMLElement | null>(null)
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">

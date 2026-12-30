@@ -27,6 +27,26 @@ export const Host: Story = {
   ),
 }
 
+export const HostAddress: Story = {
+  name: "Host address editor",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <HostsScreen start="host-address" />
+    </Screen>
+  ),
+}
+
+export const HostDelete: Story = {
+  name: "Delete host question",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <HostsScreen start="host-delete" />
+    </Screen>
+  ),
+}
+
 export const HostApi: Story = {
   name: "With OpenAI and Anthropic agents",
   tags: ["new-in-the-app"],

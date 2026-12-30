@@ -8,6 +8,7 @@ import { useState } from "react"
 import { BOTS, botById } from "./bots"
 import {
   ExternalAgentEditor,
+  HostAddressEditor,
   HostDetailView,
   PeerEditor,
   type ExternalAgentItem,
@@ -17,6 +18,8 @@ import { HubScope } from "./hub-scope"
 
 export type HostsStart =
   | "host"
+  | "host-address"
+  | "host-delete"
   | "host-api"
   | "plugin-update"
   | "cli-host"
@@ -101,6 +104,8 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
   const [editingPeer, setEditingPeer] = useState<"new" | HostPeerItem | null>(() =>
     start === "peer-add" ? "new" : start === "peer-edit" ? SEED_PEERS[0] : null,
   )
+  const [editingAddress, setEditingAddress] = useState(start === "host-address")
+  const [hostUrl, setHostUrl] = useState(HOST_URL)
   const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(() => {
     if (
       start === "agent-outbound" ||
@@ -127,7 +132,16 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
       className="relative flex size-full flex-col bg-background text-foreground"
     >
       <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-[max(0.5rem,var(--safe-top))]">
-        {editingPeer ? (
+        {editingAddress ? (
+          <HostAddressEditor
+            hostUrl={hostUrl}
+            onBack={() => setEditingAddress(false)}
+            onSave={(address) => {
+              setHostUrl(address)
+              setEditingAddress(false)
+            }}
+          />
+        ) : editingPeer ? (
           <PeerEditor
             peer={editingPeer === "new" ? undefined : editingPeer}
             onBack={() => setEditingPeer(null)}
@@ -152,7 +166,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
           />
         ) : editingAgent ? (
           <ExternalAgentEditor
-            hostUrl={HOST_URL}
+            hostUrl={hostUrl}
             agent={editingAgent === "new" ? undefined : editingAgent}
             apiAgentsShown={apiAgentsShown}
             initialTab={editorTab}
@@ -212,10 +226,11 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
         ) : (
           <HostDetailView
             hostName={HOST_NAME}
-            hostUrl={HOST_URL}
+            hostUrl={hostUrl}
             bots={bots}
             peers={peers}
             agents={agents}
+            initialAskDelete={start === "host-delete"}
             plugin={
               start === "plugin-update"
                 ? { version: "0.161.0", latest: "0.162.0" }
@@ -234,6 +249,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
             onEditPeer={(peer) => setEditingPeer(peer)}
             onAddAgent={() => setEditingAgent("new")}
             onEditAgent={(agent) => setEditingAgent(agent)}
+            onEditAddress={() => setEditingAddress(true)}
           />
         )}
       </main>
