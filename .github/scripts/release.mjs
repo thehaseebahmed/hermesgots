@@ -1,14 +1,15 @@
-// The release decision, in one place: whether a date can be a release, what that release contains,
-// and what its notes say. A release is an annotated dated tag on main's head; the workflow does the
-// tag, the gates and the publishes, and asks this for the decision.
+// The release decision, in one place: whether main's head can be a release, what that release is called,
+// and what its notes say. A release is an annotated tag on main's head named after the app's version;
+// the workflow does the tag, the gates and the publishes, and asks this for the decision.
 //
-//   node .github/scripts/release.mjs decide --date 2026.09.17 [--notes <path>] [--site-url <url>]
-//   node .github/scripts/release.mjs describe --tag v2026.09.17
+//   node .github/scripts/release.mjs decide [--notes <path>] [--site-url <url>]
+//   node .github/scripts/release.mjs describe [--tag v0.1.0-beta]
 //
-// `decide` reads the repository's state (git, the version files, `changed-areas.sh`), decides, and
-// either writes the outputs and the notes and exits 0, or says why it refuses and exits 1 — so a run
-// that refuses cuts no tag. `describe` answers what a tag moved, for the workflows that publish one
-// that already exists. docs/adr/0004-a-release-is-a-dated-tag-on-main.md is what this implements.
+// `decide` reads the repository's state (git and the version files), decides, and either writes the
+// outputs and the notes and exits 0, or says why it refuses and exits 1 — so a run that refuses cuts
+// no tag. `describe` answers which release a tag is, or the head commit's with no tag named, for the
+// workflows that build one. docs/adr/0359-a-release-is-named-after-the-app-version.md is what this
+// implements.
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
@@ -17,106 +18,78 @@ import { compareVersions, versionParts } from "../../app/src/lib/version-compare
 
 const PLUGIN_INSTALL = "thehaseebahmed/hermesgots/plugin"
 
-/** The file that carries each artifact's version, and the only place a bump is looked for. */
-const VERSION_FILE = { app: "app/package.json", plugin: "plugin/plugin.yaml" }
+/** The files a release reads its versions from, and the only places a bump is looked for. */
+const APP_FILE = "app/package.json"
+const PLUGIN_FILE = "plugin/plugin.yaml"
 
 const refuse = (reason) => ({ ok: false, reason })
 
-/** A release tag: a date, dotted, so tags sort as dates and read as versions. */
-const RELEASE_TAG = /^v\d{4}\.\d{2}\.\d{2}$/
-
+/**
+ * The release tags among a repository's, oldest first: a `v` and a version. The CLI's own `cli-v*`
+ * tags and the rolling `latest` are neither.
+ */
 export function releaseTags(tags) {
-  return tags.filter((tag) => RELEASE_TAG.test(tag)).sort()
+  return tags
+    .filter((tag) => tag.startsWith("v") && versionParts(tag) !== null)
+    .sort((one, other) => compareVersions(one, other))
 }
 
-/** The release a tag is measured from: the newest dated tag before it, or nothing for the first. */
-export function previousRelease(tags, tag) {
-  const earlier = releaseTags(tags).filter((earlier) => earlier < tag)
-  return earlier.length ? earlier[earlier.length - 1] : null
-}
+const isReleaseTag = (tag) => releaseTags([tag]).length === 1
 
-/** What's wrong with a date, or null: the tag's shape, a real day, and not one yet to come. */
-function dateProblem(date, today) {
-  if (!/^\d{4}\.\d{2}\.\d{2}$/.test(String(date ?? ""))) {
-    return `"${date}" is not a date like 2026.09.17`
+/** What's wrong with the app's version as the next release's name, or null. */
+function nameProblem(appVersion, tags) {
+  const tag = `v${appVersion}`
+  if (!isReleaseTag(tag)) {
+    return (
+      `${APP_FILE}'s version (${appVersion ?? "none"}) can't name a release: it has to be a version ` +
+      `like 0.1.0 or 0.1.0-beta.1`
+    )
   }
-  const [year, month, day] = date.split(".").map(Number)
-  const real = new Date(Date.UTC(year, month - 1, day))
-  const exists =
-    real.getUTCFullYear() === year && real.getUTCMonth() === month - 1 && real.getUTCDate() === day
-  if (!exists) return `"${date}" is not a day any calendar has`
-  if (date > today) return `"${date}" is in the future (today is ${today})`
+  const newest = releaseTags(tags).at(-1)
+  if (!newest) return null
+  if (tags.includes(tag)) {
+    return (
+      `${tag} is already a release, and a tag is never moved: bump ${APP_FILE}'s version, or publish ` +
+      `what that release carries by hand — gh workflow run deploy.yml --ref ${tag} -f promote=true`
+    )
+  }
+  if (compareVersions(tag, newest) < 0) {
+    return `${APP_FILE} goes backwards: ${appVersion}, where the newest release is ${newest}`
+  }
   return null
 }
 
-/** Whether an artifact that moved had its version bumped; null when the record is consistent. */
-function versionProblem(kind, version, before) {
-  const file = VERSION_FILE[kind]
-  const now = String(version ?? "")
-  if (versionParts(now) === null) {
-    return (
-      `${file}'s version (${version ?? "none"}) isn't one a release can read, and a release names ` +
-      `every version it contains`
-    )
+/** What's wrong with the version of a plugin that moved since the last release, or null. */
+function pluginProblem(version, before) {
+  if (versionParts(String(version ?? "")) === null) {
+    return `${PLUGIN_FILE}'s version (${version ?? "none"}) isn't one a release can read`
   }
-  if (before === undefined || before === null) return null
-  const order = compareVersions(now, String(before))
+  if (before === undefined) return null
+  const order = compareVersions(String(version), String(before))
   if (order === null) {
-    return (
-      `${file} goes forward from ${before}, which the last release carried and this gate can't read: ` +
-      `a comparison that can't be made is not a version that moved`
-    )
+    return `${PLUGIN_FILE} goes forward from ${before}, which the last release carried and this gate can't read`
   }
   if (order === 0) {
-    return (
-      `${file} is still ${version}, which the last release carried: bump it — the ${kind} changed ` +
-      `in this release, and a release publishes what moved`
-    )
+    return `${PLUGIN_FILE} is still ${version}, which the last release carried, and the plugin changed since: bump it`
   }
   if (order < 0) {
-    return (
-      `${file} goes backwards: ${version} where the last release carried ${before}. A release ` +
-      `records the version it publishes, and that record can't claim to be older than the one before it`
-    )
+    return `${PLUGIN_FILE} goes backwards: ${version}, where the last release carried ${before}`
   }
   return null
 }
 
 /**
- * The release itself: a refusal with its reason, or the decision — the tag, what moved, the versions
- * it ties together, and its notes. Pure: every input is in `state`.
+ * The release itself: a refusal with its reason, or the decision — the tag and its notes. Pure: every
+ * input is in `state`.
  */
 export function decideRelease(state) {
-  const { date, today, tags = [], moved = {}, previous = null } = state
-  const tag = `v${date}`
+  const { appVersion, tags, pluginMoved, previous } = state
+  const problem =
+    nameProblem(appVersion, tags) ??
+    (pluginMoved ? pluginProblem(state.pluginVersion, previous?.pluginVersion) : null)
+  if (problem) return refuse(problem)
 
-  const problem = dateProblem(date, today)
-  if (problem) return refuse(`${problem}. A release is a dated tag, so the date is its name`)
-
-  if (tags.includes(tag)) {
-    return refuse(
-      `${tag} is already a release. A tag is never moved: cut the next date, or publish what that ` +
-        `one carries by hand — gh workflow run deploy.yml --ref ${tag} -f promote=true`,
-    )
-  }
-
-  const app = Boolean(moved.app)
-  const plugin = Boolean(moved.plugin)
-  if (!app && !plugin) {
-    return refuse(
-      previous
-        ? `nothing to release: nothing under app/ or plugin/ moved since ${previous.tag}`
-        : "nothing to release: nothing under app/ or plugin/ has moved",
-    )
-  }
-
-  const appProblem = app ? versionProblem("app", state.appVersion, previous?.appVersion) : null
-  if (appProblem) return refuse(appProblem)
-  const pluginProblem = plugin
-    ? versionProblem("plugin", state.pluginVersion, previous?.pluginVersion)
-    : null
-  if (pluginProblem) return refuse(pluginProblem)
-
+  const tag = `v${appVersion}`
   const order = compareVersions(
     String(state.pluginVersion ?? ""),
     String(state.minPluginVersion ?? ""),
@@ -130,121 +103,68 @@ export function decideRelease(state) {
     )
   }
 
-  const decision = {
-    ok: true,
-    tag,
-    date,
-    moved: { app, plugin },
-    versions: {
-      app: state.appVersion,
-      plugin: state.pluginVersion,
-      minPlugin: state.minPluginVersion,
-    },
-  }
-  decision.notes = releaseNotes({ ...state, ...decision })
-  return decision
+  return { ok: true, tag, notes: releaseNotes({ ...state, tag }) }
 }
 
 /**
- * The release's record, and the only place the three versions are tied together — nothing in the
- * repository carries another artifact's version. It says what moved, what it installs as, and how to
- * publish the app again if the publish was refused.
+ * The release's record, and the only place the app's and the plugin's versions are tied together. It
+ * says what is in the release, what it installs as, and how to publish the app again if the publish
+ * was refused.
  */
-export function releaseNotes(state) {
-  const { tag, commit, moved, versions, previous, commitsSince, siteUrl } = state
+function releaseNotes(state) {
+  const { tag, commit, appVersion, pluginVersion, pluginMoved, previous, commitsSince, siteUrl } = state
   const lines = [`# ${tag}`, ""]
 
-  const from = `From \`${commit}\` on \`main\``
+  const from = `From \`${commit.slice(0, 7)}\` on \`main\``
   if (previous) {
-    const after = commitsSince
-      ? `, ${commitsSince} commits after the last release, ${previous.tag}`
-      : ""
-    lines.push(`${from}${after}.`, "")
+    lines.push(`${from}, ${commitsSince} commits after the last release, ${previous.tag}.`, "")
   } else {
     lines.push(`${from} — the first release: there is no release before it.`, "")
   }
 
-  const unchanged = previous ? `unchanged since ${previous.tag}` : "unchanged"
-  lines.push("| | Version | In this release |", "| --- | --- | --- |")
-  if (moved.app) {
-    lines.push(
-      `| App | \`${versions.app}\` | published: a production deploy, at 15 of the team's credits |`,
-      `| Android | \`${versions.app}\` | the signed release APK, attached below, which installs over ` +
-        `any older build |`,
-      `| Mac | \`${versions.app}\` | the dmg and the signed update every installed Mac app on Stable ` +
-        `takes, attached below |`,
-      `| Windows | \`${versions.app}\` | the setup executable, attached below (ADR 0347) |`,
-    )
-  } else {
-    lines.push(
-      `| App | \`${versions.app}\` | ${unchanged}: nothing published, no APK, no Mac build and no ` +
-        `Windows installer; the Mac update feed is carried forward from the last release |`,
-    )
-  }
   lines.push(
-    moved.plugin
-      ? `| Plugin | \`${versions.plugin}\` | install it at this tag |`
-      : `| Plugin | \`${versions.plugin}\` | ${unchanged} |`,
+    "| | Version | In this release |",
+    "| --- | --- | --- |",
+    `| App | \`${appVersion}\` | published with the share page: two production deploys, at 15 of the team's credits each |`,
+    `| Android | \`${appVersion}\` | the signed release APK, attached below, which installs over ` +
+      `any older build |`,
+    `| Mac | \`${appVersion}\` | the dmg and the signed update every installed Mac app on Stable ` +
+      `takes, attached below |`,
+    `| Windows | \`${appVersion}\` | the setup executable, attached below (ADR 0347) |`,
+    pluginMoved
+      ? `| Plugin | \`${pluginVersion}\` | new in this release |`
+      : `| Plugin | \`${pluginVersion}\` | unchanged since ${previous.tag} |`,
     "| Website | — | not part of a release: Netlify publishes it on a merge |",
     "",
+    `The app requires plugin \`${state.minPluginVersion}\` or newer.`,
+    "",
   )
-
-  lines.push(`The app requires plugin \`${versions.minPlugin}\` or newer.`, "")
   lines.push(
     "## Installing this release",
     "",
     "```",
-    `hermes plugins install ${PLUGIN_INSTALL} --ref ${tag}`,
+    `hermes plugins install ${PLUGIN_INSTALL} --ref ${commit}`,
     "```",
     "",
   )
   if (siteUrl) lines.push(`The app is at ${siteUrl}.`, "")
 
-  if (moved.app) {
-    lines.push(
-      "## If the app was refused",
-      "",
-      "A production deploy is the one call Netlify meters, and a team out of credits is refused on it " +
-        "alone. The tag stands either way; this is how to publish it afterwards:",
-      "",
-      "```",
-      `gh workflow run deploy.yml --ref ${tag} -f promote=true`,
-      "```",
-      "",
-    )
-  }
+  lines.push(
+    "## If the app was refused",
+    "",
+    "A production deploy is the one call Netlify meters, and a team out of credits is refused on it " +
+      "alone. The tag stands either way; this is how to publish it afterwards:",
+    "",
+    "```",
+    `gh workflow run deploy.yml --ref ${tag} -f promote=true`,
+    "```",
+    "",
+  )
   return lines.join("\n")
-}
-
-/**
- * What shipped between two revisions: the paths a release publishes — the app and the plugin, the two
- * artifacts a release names a version for. This is deliberately not `changed-areas.sh`'s vocabulary,
- * which asks what a diff could break: there a documentation or CI change moves every gate and ships
- * nothing, and `netlify.toml` — which changes how the app's site is served without changing what it
- * does — counts as the app because it belongs in the app's gates, not because a release publishes it.
- */
-export function shippedPaths(paths) {
-  const shipped = { app: false, plugin: false }
-  for (const file of paths) {
-    if (file.startsWith("app/")) shipped.app = true
-    else if (file.startsWith("plugin/")) shipped.plugin = true
-  }
-  return shipped
-}
-
-/**
- * What moved from a release's base to its head. A revision that isn't here — the first release, a tag
- * this checkout hasn't fetched — moves everything: the answer that publishes, never the one that
- * quietly does nothing.
- */
-function movedBetween(base, head = "HEAD") {
-  if (!base || !resolves(base) || !resolves(head)) return { app: true, plugin: true }
-  return shippedPaths(git("diff", "--name-only", base, head).split("\n").filter(Boolean))
 }
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim()
 
-/** Every tag this checkout has; the dated ones are what a release measures itself from. */
 const repoTags = () => git("tag", "--list").split("\n").filter(Boolean)
 
 const gitQuiet = (...args) => {
@@ -262,16 +182,7 @@ const resolves = (revision) => Boolean(gitQuiet("rev-parse", "--verify", `${revi
 
 const pluginVersionOf = (text) => /^version:\s*"?([^"\s]+)"?/m.exec(text)?.[1] ?? null
 
-/** A package's version at a revision, or null when that tag predates the package file. */
-function appVersionAt(tag, path = "app/package.json") {
-  let shown
-  try {
-    shown = git("show", `${tag}:${path}`)
-  } catch {
-    return null
-  }
-  return JSON.parse(shown).version
-}
+const appVersionOf = (text) => JSON.parse(text).version
 
 function outputs(pairs) {
   const text = Object.entries(pairs)
@@ -296,29 +207,22 @@ async function pluginFloor() {
 }
 
 async function decide(args) {
-  const today = new Date().toISOString().slice(0, 10).replaceAll("-", ".")
-  const date = typeof args.date === "string" ? args.date : today
-  const tag = `v${date}`
   const tags = repoTags()
-  const previousTag = previousRelease(tags, tag)
-
-  const minPluginVersion = await pluginFloor()
+  const previousTag = releaseTags(tags).at(-1)
 
   const decision = decideRelease({
-    date,
-    today,
     tags,
-    commit: git("rev-parse", "--short=7", "HEAD"),
+    commit: git("rev-parse", "HEAD"),
     commitsSince: previousTag ? Number(git("rev-list", "--count", `${previousTag}..HEAD`)) : null,
-    moved: movedBetween(previousTag),
-    appVersion: JSON.parse(readFileSync("app/package.json", "utf8")).version,
-    pluginVersion: pluginVersionOf(readFileSync("plugin/plugin.yaml", "utf8")),
-    minPluginVersion,
+    // The first release carries a plugin nobody has had yet, so it counts as moved.
+    pluginMoved: !previousTag || git("diff", "--name-only", previousTag, "HEAD", "--", "plugin") !== "",
+    appVersion: appVersionOf(readFileSync(APP_FILE, "utf8")),
+    pluginVersion: pluginVersionOf(readFileSync(PLUGIN_FILE, "utf8")),
+    minPluginVersion: await pluginFloor(),
     previous: previousTag
       ? {
           tag: previousTag,
-          appVersion: appVersionAt(previousTag),
-          pluginVersion: pluginVersionOf(git("show", `${previousTag}:plugin/plugin.yaml`)),
+          pluginVersion: pluginVersionOf(git("show", `${previousTag}:${PLUGIN_FILE}`)),
         }
       : null,
     siteUrl: typeof args["site-url"] === "string" ? args["site-url"] : "",
@@ -336,57 +240,26 @@ async function decide(args) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, decision.notes)
   if (!args.notes) process.stdout.write(`${decision.notes}\n`)
 
-  outputs({
-    tag: decision.tag,
-    app: String(decision.moved.app),
-    plugin: String(decision.moved.plugin),
-    app_version: decision.versions.app,
-    plugin_version: decision.versions.plugin,
-  })
-  console.log(
-    `cutting ${decision.tag}: app ${decision.moved.app ? "published" : "unchanged"}, ` +
-      `plugin ${decision.moved.plugin ? "bumped" : "unchanged"}`,
-  )
+  outputs({ tag: decision.tag })
 }
 
+/** Which release `args.tag` is, or the newest on the head commit: its tag and the version it builds. */
 function describe(args) {
-  if (typeof args.tag !== "string") {
-    console.error("describe needs --tag v2026.09.17")
-    process.exit(2)
-  }
-  // A tag this checkout doesn't have would answer "everything moved" and build an APK for the wrong
-  // thing, so say so instead.
-  if (!resolves(args.tag)) {
-    console.error(`describe needs a tag this checkout has: ${args.tag} isn't one (fetch the tags)`)
-    process.exit(2)
-  }
-  const previousTag = previousRelease(repoTags(), args.tag)
-  const moved = movedBetween(previousTag, args.tag)
-  // The APK's name is the tag's own version. Only a release that moved the app builds one, so a tag
-  // whose package.json this can't read is still a release when nothing app-side moved.
-  let appVersion = ""
-  try {
-    appVersion = JSON.parse(git("show", `${args.tag}:app/package.json`)).version
-  } catch (error) {
-    if (moved.app) {
-      console.error(`${args.tag} carries no app/package.json a release can read: ${error.message.split("\n")[0]}`)
-      process.exit(1)
-    }
-  }
-  if (moved.app && versionParts(String(appVersion ?? "")) === null) {
-    console.error(
-      `app/package.json at ${args.tag} carries ${JSON.stringify(appVersion)}, which is not a version ` +
-        "like 0.1.0 or 0.1.0-beta.1",
-    )
+  const fail = (reason) => {
+    if (process.env.GITHUB_ACTIONS) console.log(`::error::${reason}`)
+    console.error(reason)
     process.exit(1)
   }
-  outputs({
-    tag: args.tag,
-    previous: previousTag ?? "",
-    app: String(moved.app),
-    plugin: String(moved.plugin),
-    app_version: appVersion,
-  })
+  const tag =
+    typeof args.tag === "string"
+      ? args.tag
+      : releaseTags(git("tag", "--points-at", "HEAD").split("\n")).at(-1)
+  if (!tag) fail("the head commit has no release tag: the Release workflow cuts one from main")
+  if (!isReleaseTag(tag)) fail(`${tag} isn't a release tag: a release is a version, like v0.1.0-beta`)
+  if (!resolves(tag)) fail(`${tag} isn't a tag this checkout has (fetch the tags)`)
+  const appVersion = appVersionOf(git("show", `${tag}:${APP_FILE}`))
+  if (tag !== `v${appVersion}`) fail(`${tag} carries the app at ${appVersion}, and a release is named after it`)
+  outputs({ tag, app_version: appVersion })
 }
 
 async function main(argv) {
@@ -400,8 +273,8 @@ async function main(argv) {
   if (mode === "decide") return decide(args)
   if (mode === "describe") return describe(args)
   console.error(
-    "usage: release.mjs decide --date YYYY.MM.DD [--notes <path>] [--site-url <url>]\n" +
-      "       release.mjs describe --tag vYYYY.MM.DD",
+    "usage: release.mjs decide [--notes <path>] [--site-url <url>]\n" +
+      "       release.mjs describe [--tag v0.1.0-beta]",
   )
   process.exit(2)
 }

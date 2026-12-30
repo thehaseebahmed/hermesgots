@@ -1,6 +1,6 @@
 /**
  * Settings › This device › Updates, in the Mac app only: which builds it updates itself to — Stable,
- * the dated releases, or Latest, every merge to main (ADR 0311). A `SettingsRow` with the channel in
+ * the releases, or Latest, every merge to main (ADR 0311). A `SettingsRow` with the channel in
  * a ghost-pill dropdown at its end rather than a value that drills into a picker sheet: the owner's
  * choice for two options.
  * Beside it, a button checks the picked channel at once and installs what it finds, after which the
@@ -22,7 +22,7 @@ import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } f
 import { tell } from "@/lib/tell"
 
 const CHANNELS: { id: UpdateChannel; title: string; sub: string }[] = [
-  { id: "stable", title: "Stable", sub: "Each dated release" },
+  { id: "stable", title: "Stable", sub: "Each release" },
   { id: "latest", title: "Latest", sub: "Every change, as it merges" },
 ]
 

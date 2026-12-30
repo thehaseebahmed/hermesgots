@@ -1,5 +1,5 @@
 /**
- * Settings › Updates (ADR 0311): the Mac app's choice between Stable, the dated releases, and
+ * Settings › Updates (ADR 0311): the Mac app's choice between Stable, the releases, and
  * Latest, every merge. The row is the shell's answer — none where there's no channel to pick — and
  * a pick goes to the shell before the row says it.
  */

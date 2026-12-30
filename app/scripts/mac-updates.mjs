@@ -14,9 +14,7 @@
  *     The `latest.json` a release carries: the version, and the bundle every Mac downloads — one
  *     universal bundle, named for both architectures a Mac reports.
  *
- * Two channels, two feeds. Stable is the newest GitHub release's `latest.json`, so a release that
- * didn't move the app copies the previous one forward (release.yml) rather than leaving the feed
- * missing. Latest is `mac.json` on the rolling `latest` pre-release, which every merge's build rewrites
+ * Two channels, two feeds. Stable is the newest GitHub release's `latest.json`. Latest is `mac.json` on the rolling `latest` pre-release, which every merge's build rewrites
  * (macos.yml). The shell names the same two addresses (update.rs).
  */
 import { readFileSync, writeFileSync } from "node:fs"

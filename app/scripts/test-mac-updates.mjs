@@ -35,7 +35,7 @@ test("a key brings the feed, and only a release asks for the signed bundle", () 
 
 test("the feed is the newest release's latest.json, on HTTPS", () => {
   // The updater refuses plain HTTP in a release build, and `latest/download` follows whichever
-  // release is newest, which is why a release that didn't move the app copies the feed forward.
+  // release is newest.
   assert.equal(
     FEED,
     "https://github.com/thehaseebahmed/hermesgots/releases/latest/download/latest.json",
@@ -45,7 +45,7 @@ test("the feed is the newest release's latest.json, on HTTPS", () => {
 test("one universal bundle answers both kinds of Mac", () => {
   const feed = buildFeed({
     version: "0.2.0",
-    tag: "v2026.12.24",
+    tag: "v0.2.0",
     bundle: "Gots_0.2.0_universal.app.tar.gz",
     signature: "SIG\n",
     date: new Date("2026-12-24T10:00:00Z"),
@@ -55,7 +55,7 @@ test("one universal bundle answers both kinds of Mac", () => {
   assert.deepEqual(Object.keys(feed.platforms), MAC_TARGETS)
   for (const target of MAC_TARGETS) {
     assert.deepEqual(feed.platforms[target], {
-      url: "https://github.com/thehaseebahmed/hermesgots/releases/download/v2026.12.24/Gots_0.2.0_universal.app.tar.gz",
+      url: "https://github.com/thehaseebahmed/hermesgots/releases/download/v0.2.0/Gots_0.2.0_universal.app.tar.gz",
       signature: "SIG",
     })
   }
@@ -63,7 +63,7 @@ test("one universal bundle answers both kinds of Mac", () => {
 
 test("a feed without its signature is refused, since the updater would refuse every Mac", () => {
   assert.throws(() =>
-    buildFeed({ version: "0.2.0", tag: "v2026.12.24", bundle: "b.tar.gz", signature: "" }),
+    buildFeed({ version: "0.2.0", tag: "v0.2.0", bundle: "b.tar.gz", signature: "" }),
   )
 })
 

@@ -47,7 +47,7 @@ Windows 10 and 11 carry.
 `.github/workflows/windows.yml` is the build: a pull request that touches the app packages the
 installer, and a merge to `main` packages it again and keeps it as `gots-windows-installer`. The
 installer is unsigned, so a download shows "unknown publisher" and SmartScreen may hide the Run button
-behind More info. A dated release attaches it beside the Mac's files, and the release's notes carry a
+behind More info. A release attaches it beside the Mac's files, and the release's notes carry a
 Windows row naming it (ADR 0347).
 
 ## The one tie to the page
@@ -219,12 +219,12 @@ checks its channel's feed thirty seconds after launch, every six hours and when 
 changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
 dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
 `update_channel`, `set_update_channel` and `check_for_update` commands) picks the channel, and its
-check button checks and installs at once: **Stable**, the newest dated
+check button checks and installs at once: **Stable**, the newest
 release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
 merge's `macos.yml` run replaces.
 
-`macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches it (a
-release that moved the app); `app/scripts/mac-updates.mjs` writes the build's updater config and
+`macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches
+it; `app/scripts/mac-updates.mjs` writes the build's updater config and
 the feed. The updater needs its own key pair, which has nothing to do with Apple. Make it once:
 
 ```bash

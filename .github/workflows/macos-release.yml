@@ -1,9 +1,8 @@
 name: macOS release
 
-# The Mac app for a dated tag on main (`v2026.09.17`, cut by `release.yml`), or for that tag run by
-# hand. It attaches three things to the release: the dmg a new Mac installs from, the signed update
-# bundle, and `latest.json`, the feed every installed Mac app checks (ADR 0311). A tag that didn't move
-# `app/**` builds nothing; release.yml copies the previous feed onto it instead.
+# The Mac app for a release's tag (`v0.1.0-beta`, cut by `release.yml`), or for that tag run by hand. It
+# attaches three things to the release: the dmg a new Mac installs from, the signed update bundle, and
+# `latest.json`, the feed every installed Mac app on Stable checks (ADR 0311).
 #
 # The update bundle is signed with the updater's own key (`tauri signer generate`), which has nothing
 # to do with Apple: no Developer ID and no App Store. docs/agents/desktop.md says how to make the key.
@@ -18,53 +17,38 @@ permissions:
   contents: write
 
 jobs:
-  changes:
-    name: What changed
+  tag:
+    name: The release's tag
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      app: ${{ steps.describe.outputs.app }}
+      tag: ${{ steps.describe.outputs.tag }}
       app_version: ${{ steps.describe.outputs.app_version }}
     steps:
       - uses: actions/checkout@v7
         with:
+          # Every tag, so a hand-run on main can find the release on its head commit.
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
+          # `release.mjs describe` runs on Node, pinned as CI pins it.
           node-version: 22
 
-      # Dispatched at the tag by release.yml, or run by hand on main, where the tag is the newest
-      # release tag on the head commit — the same rule android-release.yml keeps.
-      - name: The release's tag
-        id: tag
+      - name: The release's tag and version
+        id: describe
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          release='^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$'
-          if [ "$REF_TYPE" = tag ]; then
-            tag="$REF_NAME"
-          else
-            git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*' || true
-            tag=$(git tag --points-at HEAD | grep -E "$release" | sort | tail -n1 || true)
-          fi
-          if [ -z "$tag" ] || ! grep -Eq "$release" <<< "$tag"; then
-            echo "::error::${tag:-$REF_NAME} isn't a release tag: a release is a dated tag on main, cut by the Release workflow."
-            exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-      - name: What this release moved
-        id: describe
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-        run: node --experimental-strip-types .github/scripts/release.mjs describe --tag "$TAG"
+          named=()
+          [ "$REF_TYPE" != tag ] || named=(--tag "$REF_NAME")
+          # `--experimental-strip-types` is what the app's `test:unit` passes: release.mjs imports the
+          # app's own `.ts` version grammar, and a runner older than Node 22.18 refuses that import.
+          node --experimental-strip-types .github/scripts/release.mjs describe "${named[@]}"
 
   release:
     name: Build and attach the Mac app
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
+    needs: tag
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -86,7 +70,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.changes.outputs.tag }}
+          ref: ${{ needs.tag.outputs.tag }}
 
       - uses: pnpm/action-setup@v6
         with:
@@ -134,8 +118,8 @@ jobs:
       - name: Name the files and write the feed
         id: files
         env:
-          TAG: ${{ needs.changes.outputs.tag }}
-          VERSION: ${{ needs.changes.outputs.app_version }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          VERSION: ${{ needs.tag.outputs.app_version }}
         run: |
           out="$RUNNER_TEMP/mac"
           mkdir -p "$out"
@@ -153,7 +137,7 @@ jobs:
       - name: Attach to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.changes.outputs.tag }}
+          TAG: ${{ needs.tag.outputs.tag }}
           DIR: ${{ steps.files.outputs.dir }}
         run: |
           gh release view "$TAG" > /dev/null 2>&1 \

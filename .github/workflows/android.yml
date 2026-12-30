@@ -194,7 +194,7 @@ jobs:
 
       # main's build is also the Android half of the rolling `latest` pre-release, which the `latest`
       # job below publishes. Only one signed with the release key goes there: a phone that installed
-      # it then updates over the next one, and over a dated release's APK, in place.
+      # it then updates over the next one, and over a release's APK, in place.
       - name: Keep the APK for the latest build
         id: latest
         if: >-
@@ -236,7 +236,7 @@ jobs:
 
   # The Latest build for Android: every merge to main replaces the APK on the rolling `latest`
   # pre-release that `macos.yml` puts the Mac's latest build on (ADR 0311), so one page holds every
-  # platform's newest build and a dated release holds every platform's released one. Only the APK is
+  # platform's newest build and a release holds every platform's released one. Only the APK is
   # touched here; the Mac's files and its feed are that workflow's. It goes by the kept APK rather than
   # the build job's result, so a failed hand-off to Firebase after it doesn't leave latest stale.
   latest:
