@@ -90,7 +90,8 @@ line here fails the tests.
   stays retired (ADR 0281, ADR 0356). Delete host asks once before anything is removed.
 - Removing a host deletes every row of its group with tombstones and syncs those tombstones through
   the bots document on the sync server so every device drops the host; it then clears the local
-  sync-server record when it names that host. Its Hermes profiles and chats stay on the server.
+  sync-server record when it names that host. Removing a member host also removes its member record
+  from the sync server. Its Hermes profiles and chats stay on the server.
 - The Address row under the Host section opens the full-page host address editor holding the
   current address, with Cancel | Save on the page floor.
 - Saving an address rewrites every row of the host group to the new origin, keeping each row's id,

@@ -82,17 +82,28 @@ async function typeInto(input: Element | null, text: string) {
 
 function fakeSyncHost() {
   const docs = new Map<string, { etag: string; data: Record<string, unknown> }>()
-  const calls: { method: string; url: string; doc?: string; body?: unknown }[] = []
+  const calls: {
+    method: string
+    url: string
+    doc?: string
+    body?: unknown
+    authorization?: string
+  }[] = []
   let etag = 0
   let tombstonesAtBotsRead: string[] | undefined
   const restore = stubFetch(async (url, init) => {
     const method = (init?.method ?? "GET").toUpperCase()
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
+    const authorization = new Headers(init?.headers).get("Authorization") ?? undefined
     if (url.endsWith("/api/plugins/gots/info")) return json({ features: [] })
+    if (url.endsWith("/api/plugins/gots/sync/members") && method === "DELETE") {
+      calls.push({ method, url, body, authorization })
+      return json({ members: [] })
+    }
     const match = /\/api\/plugins\/gots\/sync\/docs\/([^?]+)/.exec(url)
     if (match) {
       const doc = decodeURIComponent(match[1])
-      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
-      calls.push({ method, url, doc, body })
+      calls.push({ method, url, doc, body, authorization })
       if (doc === "bots" && method === "GET" && tombstonesAtBotsRead === undefined) {
         tombstonesAtBotsRead = (await db.tombstones.toArray()).map((one) => one.id).sort()
       }
@@ -107,7 +118,7 @@ function fakeSyncHost() {
       }
       if (method === "DELETE") return new Response(null, { status: 204 })
     }
-    calls.push({ method, url })
+    calls.push({ method, url, body, authorization })
     return json({}, 404)
   })
   return {
@@ -600,6 +611,135 @@ test("the host page removes a host from the sync server", async () => {
           localStorage.getItem("gots-next:sync-server"),
           null,
           "the stored sync-server record is gone",
+        )
+        assert.ok(
+          !fake.calls.some((call) => call.url.endsWith("/api/plugins/gots/sync/members")),
+          "a sync-server host is not removed from a member route",
+        )
+        assert.equal(backs, 1, "the page returns to Hosts once")
+      },
+    )
+  } finally {
+    fake.restore()
+    await clearHostTest()
+  }
+})
+
+test("removing a member host deletes its sync member", async () => {
+  const host = "https://member-host.example:8642"
+  const syncUrl = "https://sync-server.example:8642"
+  const hostId = "host-member"
+  const removed: Profile[] = [
+    {
+      ...makeBot(host, "member-default", "Hermes"),
+      baseUrl: `${host}/v1`,
+      hermesProfile: "default",
+      hostId,
+    },
+    {
+      ...makeBot(host, "member-chef", "Chef"),
+      baseUrl: `${host}/p/chef/v1`,
+      hermesProfile: "chef",
+      hostId,
+    },
+  ]
+  const kept: Profile = {
+    ...makeBot("https://keep-host.example.test:8642", "keep-other", "Other"),
+    hostId: "host-other",
+  }
+  await clearHostTest()
+  await db.profiles.bulkPut([...removed, kept])
+  writeSyncServer({ url: syncUrl, key: "sync-key", group: "group-1" })
+  const fake = fakeSyncHost()
+  try {
+    let backs = 0
+    await mount(
+      <HostDetailPlace
+        host={{ url: host, bots: removed }}
+        onBack={() => {
+          backs += 1
+        }}
+      />,
+      async () => {
+        const menuButton = find('button[aria-label="Host options"]')
+        assert.ok(menuButton, "the host page has a Host options button")
+        await click(menuButton)
+        await until(
+          () =>
+            [...document.querySelectorAll('[role="menuitem"]')].some(
+              (row) => row.textContent?.trim() === "Delete host",
+            ),
+          "the host page menu holds Delete host",
+        )
+        const deleteHostRow = [...document.querySelectorAll('[role="menuitem"]')].find(
+          (row) => row.textContent?.trim() === "Delete host",
+        )
+        await click(deleteHostRow ?? null)
+        await until(() => Boolean(find('[role="alertdialog"]')), "Delete host asks once")
+        const confirm = [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (button) => button.textContent?.trim() === "Delete",
+        )
+        await click(confirm ?? null)
+        await untilTrue(() => backs === 1, "the page returns to Hosts")
+        await untilTrue(
+          async () => (await db.profiles.where("hostId").equals(hostId).count()) === 0,
+          "every bot row of the member host is removed",
+        )
+        await untilTrue(() => {
+          const remote = fake.docs.get("bots")?.data as
+            Record<string, { deleted?: boolean }> | undefined
+          return (
+            remote?.["member-default"]?.deleted === true &&
+            remote?.["member-chef"]?.deleted === true
+          )
+        }, "the sync pass writes both tombstones as deleted entries into the bots document")
+
+        assert.equal(await db.profiles.get(removed[0].id), undefined, "the default bot row is gone")
+        assert.equal(await db.profiles.get(removed[1].id), undefined, "the named bot row is gone")
+        assert.equal((await db.profiles.get(kept.id))?.name, "Other", "another host's bot stays")
+        assert.deepEqual(
+          fake.botTombstones(),
+          ["bot:member-chef", "bot:member-default"],
+          "the sync pass reads a bot:<id> tombstone for every row of the host",
+        )
+        const remote = fake.docs.get("bots")?.data as
+          Record<string, { deleted?: boolean; value?: { name?: string } }> | undefined
+        assert.equal(remote?.["member-default"]?.deleted, true)
+        assert.equal(remote?.["member-chef"]?.deleted, true)
+        assert.equal(
+          remote?.[kept.id]?.value?.name,
+          "Other",
+          "another host's bot stays in the document",
+        )
+        assert.ok(
+          fake.calls.some(
+            (call) => call.method === "POST" && call.doc === "bots" && call.url.startsWith(syncUrl),
+          ),
+          "the tombstones are written to the sync server's bots document",
+        )
+        const memberCalls = fake.calls.filter(
+          (call) => call.method === "DELETE" && call.url.endsWith("/api/plugins/gots/sync/members"),
+        )
+        assert.equal(memberCalls.length, 1, "one member removal call is sent for the host")
+        assert.equal(
+          memberCalls[0].url,
+          `${syncUrl}/api/plugins/gots/sync/members`,
+          "the member route is on the sync server",
+        )
+        assert.equal(
+          memberCalls[0].authorization,
+          "Bearer sync-key",
+          "the call carries the sync server's Bearer key",
+        )
+        assert.deepEqual(
+          memberCalls[0].body,
+          { group: "group-1", hostId },
+          "the call carries the sync group and host id",
+        )
+        assert.deepEqual(
+          readSyncServer(),
+          { url: syncUrl, key: "sync-key", group: "group-1" },
+          "another host's sync-server record stays",
         )
         assert.equal(backs, 1, "the page returns to Hosts once")
       },

@@ -38,7 +38,7 @@ import {
 } from "@/lib/host-agents"
 import { agentKindAllowed } from "@/lib/developer-settings"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { pluginCall, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { useLatestHostVersion } from "@/lib/plugin-release"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
@@ -301,6 +301,15 @@ export function HostDetailPlace({
             syncNow,
             readSyncServer,
             writeSyncServer,
+            removeSyncMember: async (hostId) => {
+              const stored = readSyncServer()
+              if (!stored) return
+              await pluginCall(
+                { baseUrl: stored.url, apiKey: stored.key },
+                "/sync/members",
+                { method: "DELETE", body: { group: stored.group, hostId } },
+              )
+            },
           })
           onBack()
         } catch (err) {

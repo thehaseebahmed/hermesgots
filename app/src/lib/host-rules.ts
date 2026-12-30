@@ -24,6 +24,7 @@ export interface HostRemovalDeps {
   syncNow: () => Promise<unknown>
   readSyncServer: () => { url: string } | null
   writeSyncServer: (record: null) => void
+  removeSyncMember: (hostId: string) => Promise<void>
 }
 
 /** A row of a host group whose address an edit moves. */
@@ -81,7 +82,7 @@ export function rewriteHostAddress(
 /**
  * Removes a host from this device: every row of its group, with tombstones, synced to the sync
  * server's bots document while the record is still held, then the record itself when it names the
- * host. Hermes profiles on the host stay.
+ * host. A member host's record leaves the sync server best effort. Hermes profiles on the host stay.
  */
 export async function removeHost(group: HostGroupRef, deps: HostRemovalDeps): Promise<void> {
   const hostIds = new Set(
@@ -93,5 +94,16 @@ export async function removeHost(group: HostGroupRef, deps: HostRemovalDeps): Pr
   }
   await deps.syncNow()
   const server = deps.readSyncServer()
-  if (server && sameHost(server.url, group.url)) deps.writeSyncServer(null)
+  if (server && sameHost(server.url, group.url)) {
+    deps.writeSyncServer(null)
+    return
+  }
+  if (!server) return
+  for (const hostId of hostIds) {
+    try {
+      await deps.removeSyncMember(hostId)
+    } catch {
+      // The bots document is the authority; a stale member row must not stop the removal.
+    }
+  }
 }
