@@ -1,5 +1,10 @@
 # A host is deleted from its page's menu, and the menu is where it is synced too
 
+**Amended by [ADR 0356](0356-a-host-is-removed-and-its-address-edited-from-its-page.md): the host
+page's menu holds Delete host alone (Sync now is retired), removal unlinks the host through the
+sync server's `bots` document rather than the registry, and an Address row opens a full-page
+editor.**
+
 **Amends [ADR 0248](0248-settings-lists-hosts-and-a-host-lists-its-bots.md), whose host's page put
 **Sync now** at the header's right and nothing else beside it.** What it built stands: Settings lists
 hosts, and a host's page lists and switches its bots.

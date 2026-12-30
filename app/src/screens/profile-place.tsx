@@ -37,6 +37,7 @@ import { Banner } from "@/components/banner"
 import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
+import { HostConnectionEditor } from "@/components/host-agents-parts"
 import { HostSettings } from "@/components/host-settings"
 import { McpPage } from "@/components/mcp-page"
 import { NtfyPage } from "@/components/ntfy-page"
@@ -76,6 +77,7 @@ import {
   db,
   deleteHostBots,
   deleteProfile,
+  forgetHostCaches,
   updateProfile,
   writeSetting,
   speechSetupKey,
@@ -85,6 +87,8 @@ import {
 import { faceOf } from "@/lib/face"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import { CONFIG_TAB_IDS, CONFIG_TABS, readConfig, writeConfig } from "@/lib/host-config"
+import { normalizeWebAddress } from "@/lib/host-url"
+import { orphanHostAddresses } from "@/lib/host-rules"
 import {
   NTFY_FEATURE,
   subpageBack,
@@ -218,7 +222,13 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   )
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
-  const page = settings && host && subpageOffered(settings, has) ? settings : undefined
+  const unlinked = Boolean(profile && !profile.hostId)
+  const page =
+    settings &&
+    subpageOffered(settings, has, unlinked) &&
+    (settings === "connection" || settings === "advanced" || Boolean(host))
+      ? settings
+      : undefined
   const [sheet, setSheet] = useState<Sheet>()
   const [guide, setGuide] = useState<{
     step: HostGuideStep
@@ -528,6 +538,31 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
   const openProviders = () => onSettings("providers")
   const returnFromSettings = () => onSettings(undefined)
+  const saveConnection = async ({
+    address,
+    apiKey,
+  }: {
+    address: string
+    apiKey: string
+  }) => {
+    if (!profile || profile.hostId) return
+    const baseUrl = address.trim()
+    if (!baseUrl || !normalizeWebAddress(baseUrl)) {
+      tell.error("Enter a valid address")
+      return
+    }
+    const oldBaseUrl = profile.baseUrl
+    const key = apiKey.trim()
+    try {
+      await updateProfile(profile.id, { baseUrl, ...(key ? { apiKey: key } : {}) })
+      const remaining = (await db.profiles.toArray()).map((row) => row.baseUrl)
+      await forgetHostCaches(orphanHostAddresses([oldBaseUrl], remaining))
+      void syncNow()
+      returnFromSettings()
+    } catch (error) {
+      tell.error(words(error, "Couldn’t update its connection."))
+    }
+  }
   const practice = async () => {
     if (!host || guide?.step !== "practice" || !guide.provider || practiceRead.current) return
     const controller = new AbortController()
@@ -574,7 +609,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   // The host's own settings pages, as many as its plugin carries.
   const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
   const ntfy = has(NTFY_FEATURE)
-  const advanced = pages.length > 0 || ntfy
+  const advanced = pages.length > 0 || ntfy || unlinked
   const remove = async () => {
     setSheet(undefined)
     if (!profile || !host || !deleting) return
@@ -598,7 +633,19 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const parent = page ? subpageBack(page) : undefined
   // A tab of your Chrome, or the phone, covers the whole app, so it is drawn over the hub rather than in its page.
   const body =
-    page === "browserTab" || page === "phone" ? null : page ? (
+    page === "browserTab" || page === "phone" ? null : page === "connection" ? (
+      profile && (
+        <HostConnectionEditor
+          key={`${bot.id}:connection`}
+          hostUrl={profile.baseUrl}
+          title={subpageTitle("connection")}
+          backTo={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
+          validateOnSave
+          onBack={returnFromSettings}
+          onSave={saveConnection}
+        />
+      )
+    ) : page ? (
       <ProfileFrame
         name={name}
         back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
@@ -653,7 +700,16 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         ) : page === "ntfy" ? (
           profile && <NtfyPage key={bot.id} name={name} profile={profile} />
         ) : page === "advanced" ? (
-          <AdvancedSettingsList ntfy={ntfy} pages={pages} onOpen={onSettings} />
+          <AdvancedSettingsList
+            ntfy={ntfy}
+            pages={pages}
+            connection={
+              unlinked && profile
+                ? { baseUrl: profile.baseUrl, apiKey: profile.apiKey }
+                : undefined
+            }
+            onOpen={onSettings}
+          />
         ) : (
           <HostSettings
             key={`${bot.id}:${page}`}

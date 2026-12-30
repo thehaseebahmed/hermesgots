@@ -76,6 +76,9 @@ class SyncGroupTest(unittest.TestCase):
     def post_member(self, payload: Any, **kwargs: Any) -> Any:
         return self.call("POST", MEMBERS_PATH, payload=payload, **kwargs)
 
+    def delete_member(self, payload: Any, **kwargs: Any) -> Any:
+        return self.call("DELETE", MEMBERS_PATH, payload=payload, **kwargs)
+
     def test_group_is_minted_once_and_get_never_writes(self) -> None:
         fresh = self.get_group()
         self.assertEqual(fresh["status"], 200)
@@ -331,6 +334,95 @@ class SyncGroupTest(unittest.TestCase):
             self.assertEqual(answer["status"], 400, repr(payload))
         self.assertFalse(self.path.exists(), "a refused join writes nothing")
 
+    def test_delete_member_removes_the_member_and_answers_the_remaining_list(self) -> None:
+        self.assertEqual(self.post_group()["status"], 200)
+        group = self.get_group()["payload"]["group"]
+        self.post_member(
+            {
+                "group": group,
+                "hostId": "host-1",
+                "name": "One",
+                "address": "https://one.example",
+            }
+        )
+        self.post_member(
+            {
+                "group": group,
+                "hostId": "host-2",
+                "name": "Two",
+                "address": "https://two.example",
+            }
+        )
+
+        removed = self.delete_member({"group": group, "hostId": "host-1"})
+        self.assertEqual(removed["status"], 200)
+        self.assertEqual(
+            removed["payload"],
+            {
+                "members": [
+                    {"hostId": "host-2", "name": "Two", "address": "https://two.example"}
+                ]
+            },
+        )
+
+        again = self.delete_member({"group": group, "hostId": "host-1"})
+        self.assertEqual(again["status"], 200)
+        self.assertEqual(again["payload"], removed["payload"])
+
+    def test_delete_member_refuses_a_wrong_group_and_a_fresh_host(self) -> None:
+        fresh = self.delete_member({"group": "group-a", "hostId": "host-1"})
+        self.assertEqual(fresh["status"], 404)
+        self.assertEqual(fresh["payload"]["error"]["code"], sync.CODE_UNKNOWN_GROUP)
+        self.assertFalse(self.path.exists(), "a refused removal writes nothing")
+
+        self.assertEqual(self.post_group()["status"], 200)
+        group = self.get_group()["payload"]["group"]
+        self.post_member(
+            {
+                "group": group,
+                "hostId": "host-1",
+                "name": "One",
+                "address": "https://one.example",
+            }
+        )
+        wrong = self.delete_member({"group": "not-this-group", "hostId": "host-1"})
+        self.assertEqual(wrong["status"], 404)
+        self.assertEqual(wrong["payload"]["error"]["code"], sync.CODE_UNKNOWN_GROUP)
+        kept = self.post_member(
+            {
+                "group": group,
+                "hostId": "host-1",
+                "name": "One",
+                "address": "https://one.example",
+            }
+        )
+        self.assertEqual(len(kept["payload"]["members"]), 1)
+
+    def test_delete_member_refuses_a_member_host(self) -> None:
+        with mock.patch.object(sync, "call_members", return_value=[], create=True):
+            self.join(
+                {
+                    "group": "group-a",
+                    "syncServer": "http://sync.example",
+                    "address": "https://member.example",
+                }
+            )
+        refused = self.delete_member({"group": "group-a", "hostId": "host-1"})
+        self.assertEqual(refused["status"], 404)
+        self.assertEqual(refused["payload"]["error"]["code"], sync.CODE_UNKNOWN_GROUP)
+
+    def test_delete_member_requires_a_valid_host_id(self) -> None:
+        self.assertEqual(self.post_group()["status"], 200)
+        group = self.get_group()["payload"]["group"]
+        for payload in (
+            {"group": group},
+            {"group": group, "hostId": ""},
+            {"group": group, "hostId": 1},
+            {},
+        ):
+            answer = self.delete_member(payload)
+            self.assertEqual(answer["status"], 400, repr(payload))
+
     def test_group_routes_require_the_bearer_key(self) -> None:
         self.adapter.denied = {"status": 401, "payload": {"error": {"message": "Unauthorized"}}}
         self.assertEqual(self.get_group()["status"], 401)
@@ -341,6 +433,7 @@ class SyncGroupTest(unittest.TestCase):
             )["status"],
             401,
         )
+        self.assertEqual(self.delete_member({"group": "g", "hostId": "h"})["status"], 401)
 
     def test_group_and_members_routes_refuse_a_profile_scoped_request(self) -> None:
         self.assertEqual(self.get_group(profile="alpha")["status"], 403)
@@ -362,6 +455,10 @@ class SyncGroupTest(unittest.TestCase):
                 },
                 profile="alpha",
             )["status"],
+            403,
+        )
+        self.assertEqual(
+            self.delete_member({"group": "g", "hostId": "h"}, profile="alpha")["status"],
             403,
         )
         self.assertFalse(self.path.exists(), "nothing was written")
@@ -400,6 +497,13 @@ class SyncGroupTest(unittest.TestCase):
         for method, path, _ in self.app.router.added:
             self.assertFalse(path.startswith(f"{plugin.PREFIX}/p/{{profile}}/sync/group"))
             self.assertFalse(path.startswith(f"{plugin.PREFIX}/p/{{profile}}/sync/members"))
+        deleted = [
+            handler
+            for method, path, handler in self.app.router.added
+            if method == "DELETE" and path == MEMBERS_PATH
+        ]
+        self.assertEqual(len(deleted), 1)
+        self.assertFalse(getattr(deleted[0], "gots_mirror", True))
 
     def test_the_store_migrates_sync_group_tables_and_keeps_existing_documents(self) -> None:
         # The version this feature landed at, and every later one: a later schema keeps the table.

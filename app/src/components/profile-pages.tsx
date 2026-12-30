@@ -9,8 +9,10 @@ import {
   CalendarIcon,
   EllipsisIcon,
   GlobeIcon,
+  KeyRoundIcon,
   LockIcon,
   NetworkIcon,
+  ServerIcon,
   SlidersHorizontalIcon,
   TerminalIcon,
   Volume2Icon,
@@ -110,24 +112,45 @@ const ADVANCED_ICONS: Record<ConfigTab, LucideIcon> = {
 export function AdvancedSettingsList({
   ntfy,
   pages = CONFIG_TAB_IDS,
+  connection,
   onOpen,
 }: {
   /** Whether the host offers its ntfy page. */
   ntfy: boolean
   /** The host's settings pages it offers. */
   pages?: readonly ConfigTab[]
+  /** The address and key of a bot this device links to no host of its own. */
+  connection?: { baseUrl: string; apiKey: string }
   onOpen?: (page: ProfileSubpage) => void
 }) {
   return (
     <>
-      {ntfy && (
+      {(ntfy || connection) && (
         <SettingsSection title="Gots">
-          <SettingsRow
-            icon={BellRingIcon}
-            title="ntfy"
-            sub="Where it publishes for phones on ntfy"
-            onClick={onOpen && (() => onOpen("ntfy"))}
-          />
+          {ntfy && (
+            <SettingsRow
+              icon={BellRingIcon}
+              title="ntfy"
+              sub="Where it publishes for phones on ntfy"
+              onClick={onOpen && (() => onOpen("ntfy"))}
+            />
+          )}
+          {connection && (
+            <>
+              <SettingsRow
+                icon={ServerIcon}
+                title="Address"
+                value={connection.baseUrl}
+                onClick={onOpen && (() => onOpen("connection"))}
+              />
+              <SettingsRow
+                icon={KeyRoundIcon}
+                title="API key"
+                value={connection.apiKey.trim() ? "••••••••" : NOT_SET}
+                onClick={onOpen && (() => onOpen("connection"))}
+              />
+            </>
+          )}
         </SettingsSection>
       )}
       {pages.length > 0 && (

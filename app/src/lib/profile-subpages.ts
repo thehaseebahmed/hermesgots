@@ -26,16 +26,23 @@ const OWN_PAGES = {
 } as const
 
 const ADVANCED_PAGE = { segment: "advanced", title: "Advanced settings" } as const
+const CONNECTION_PAGE = { segment: "connection", title: "Connection" } as const
 
 export type OwnPage = keyof typeof OWN_PAGES
-export type ProfileSubpage = ConfigTab | OwnPage | "advanced"
+export type ProfileSubpage = ConfigTab | OwnPage | "advanced" | "connection"
 
 const OWN_IDS = Object.keys(OWN_PAGES) as OwnPage[]
 
 export const isOwnPage = (page: ProfileSubpage): page is OwnPage => page in OWN_PAGES
 
 const about = (page: ProfileSubpage) =>
-  page === "advanced" ? ADVANCED_PAGE : isOwnPage(page) ? OWN_PAGES[page] : CONFIG_TABS[page]
+  page === "advanced"
+    ? ADVANCED_PAGE
+    : page === "connection"
+      ? CONNECTION_PAGE
+      : isOwnPage(page)
+        ? OWN_PAGES[page]
+        : CONFIG_TABS[page]
 
 export const subpageSegment = (page: ProfileSubpage) => about(page).segment
 export const subpageTitle = (page: ProfileSubpage) => about(page).title
@@ -46,14 +53,28 @@ export const subpageTitle = (page: ProfileSubpage) => about(page).title
  */
 export function subpageBack(page: ProfileSubpage): ProfileSubpage | undefined {
   if (page === "advanced") return undefined
+  if (page === "connection") return "advanced"
   if (isOwnPage(page)) return page === "ntfy" ? "advanced" : undefined
   return "advanced"
 }
 
-/** Whether the host offers this page: Providers opens for either kind of provider key it can write, Advanced while any page it lists does. */
-export function subpageOffered(page: ProfileSubpage, has: (feature: string) => boolean) {
+/**
+ * Whether the host offers this page: Providers opens for either kind of provider key it can write,
+ * Advanced while any page it lists does, and Advanced and Connection for a bot this device links to
+ * no host of its own (`unlinked`).
+ */
+export function subpageOffered(
+  page: ProfileSubpage,
+  has: (feature: string) => boolean,
+  unlinked = false,
+) {
+  if (page === "connection") return unlinked
   if (page === "advanced")
-    return has(NTFY_FEATURE) || CONFIG_TAB_IDS.some((one) => has(CONFIG_TABS[one].feature))
+    return (
+      unlinked ||
+      has(NTFY_FEATURE) ||
+      CONFIG_TAB_IDS.some((one) => has(CONFIG_TABS[one].feature))
+    )
   if (page === "providers") return has(LLM_PROVIDERS) || has(STT_KEYS)
   return has(isOwnPage(page) ? OWN_PAGES[page].feature : CONFIG_TABS[page].feature)
 }
@@ -68,5 +89,6 @@ export function browserTabAt(search: string) {
 export function subpageAt(segment: string | undefined): ProfileSubpage | undefined {
   if (!segment) return undefined
   if (segment === ADVANCED_PAGE.segment) return "advanced"
+  if (segment === CONNECTION_PAGE.segment) return "connection"
   return OWN_IDS.find((page) => OWN_PAGES[page].segment === segment) ?? configTabAt(segment)
 }

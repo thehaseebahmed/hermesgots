@@ -25,17 +25,18 @@ import {
   Trash2Icon,
   ZapIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { CoinFace } from "@/components/coin-face"
 import { FloatButton } from "@/components/float-button"
+import { MoreButton, OptionsMenu } from "@/components/options-menu"
 import { BackButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { ProviderMark } from "@/components/provider-marks"
 import { useDevice } from "@/components/responsive"
 import { Segmented } from "@/components/segmented"
-import { AskOnce } from "@/components/sheets"
+import { AskOnce, SheetRow } from "@/components/sheets"
 import type { HostRuntime } from "@/lib/plugin-info"
 import { updateAvailable } from "@/lib/plugin-release"
 import {
@@ -236,6 +237,7 @@ function VersionRow({
 export function HostDetailView({
   hostName,
   hostUrl,
+  apiKeySet = false,
   bots,
   peers,
   agents,
@@ -243,16 +245,22 @@ export function HostDetailView({
   apiAgentsShown = false,
   peersSupported = true,
   agentsSupported = true,
+  initialAskDelete = false,
+  deleteBody = "Its bots leave this device. Their chats stay on your server.",
   onBack,
+  onDeleteHost,
   onToggleBot,
   onTogglePeer,
   onAddPeer,
   onEditPeer,
   onAddAgent,
   onEditAgent,
+  onEditAddress,
 }: {
   hostName: string
   hostUrl: string
+  /** Whether the host's representative profile has an API key. */
+  apiKeySet?: boolean
   bots: (Bot & { shown: boolean })[]
   peers: HostPeerItem[]
   agents: ExternalAgentItem[]
@@ -268,16 +276,25 @@ export function HostDetailView({
   peersSupported?: boolean
   /** Hidden when the host's plugin `/info` does not advertise `external_agents` or `mcp_bridge`. */
   agentsSupported?: boolean
+  /** Seeds the delete confirmation open for Storybook review. */
+  initialAskDelete?: boolean
+  /** The delete question's body, which says whether the removal reaches other devices. */
+  deleteBody?: string
   onBack?: () => void
+  onDeleteHost?: () => void | Promise<void>
   onToggleBot?: (botId: string, shown: boolean) => void
   onTogglePeer?: (name: string, enabled: boolean) => void
   onAddPeer?: () => void
   onEditPeer?: (peer: HostPeerItem) => void
   onAddAgent?: () => void
   onEditAgent?: (agent: ExternalAgentItem) => void
+  onEditAddress?: () => void
 }) {
   const wide = useDevice() !== "phone"
   const shownAgents = agents.filter((agent) => agentKindAllowed(agent.kind, apiAgentsShown))
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(initialAskDelete)
+  const menuFrom = useRef<HTMLElement | null>(null)
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
@@ -293,13 +310,35 @@ export function HostDetailView({
             {hostName}
           </h1>
         </div>
+        <MoreButton
+          label="Host options"
+          onOpen={(button) => {
+            menuFrom.current = button
+            setMenuOpen(true)
+          }}
+        />
       </div>
 
       {plugin?.version && (
         <VersionRow version={plugin.version} runtime={plugin.runtime} latest={plugin.latest} />
       )}
 
-      <SettingsSection title="Bots on this host" aside={hostUrl.replace(/^https?:\/\//, "")}>
+      <SettingsSection title="Host">
+        <SettingsRow
+          icon={ServerIcon}
+          title="Address"
+          value={hostUrl.replace(/^https?:\/\//, "")}
+          onClick={onEditAddress}
+        />
+        <SettingsRow
+          icon={KeyRoundIcon}
+          title="API key"
+          value={apiKeySet ? "••••••••" : NOT_SET}
+          onClick={onEditAddress}
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Bots on this host">
         {bots.map((bot) => (
           <label key={bot.id} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
             <span className="inline-flex size-9 shrink-0 items-center justify-center">
@@ -388,6 +427,41 @@ export function HostDetailView({
           <SettingsRow icon={PlusIcon} title="Add external agent" onClick={onAddAgent} />
         </SettingsSection>
       )}
+      <Presence>
+        {menuOpen && (
+          <OptionsMenu
+            label="Host options"
+            title={hostName}
+            anchor={menuFrom}
+            onClose={() => setMenuOpen(false)}
+          >
+            <SheetRow
+              icon={Trash2Icon}
+              title="Delete host"
+              danger
+              onClick={() => {
+                setMenuOpen(false)
+                setConfirmDelete(true)
+              }}
+            />
+          </OptionsMenu>
+        )}
+      </Presence>
+      <Presence>
+        {confirmDelete && (
+          <AskOnce
+            title={`Delete ${hostName}?`}
+            body={deleteBody}
+            yes="Delete"
+            no="Keep it"
+            onYes={() => {
+              setConfirmDelete(false)
+              void onDeleteHost?.()
+            }}
+            onNo={() => setConfirmDelete(false)}
+          />
+        )}
+      </Presence>
     </div>
   )
 }
@@ -514,6 +588,81 @@ export function PeerEditor({
         )}
       </Presence>
     </>
+  )
+}
+
+export function HostConnectionEditor({
+  hostUrl,
+  title = "Host connection",
+  backTo = "Host",
+  validateOnSave = false,
+  onBack,
+  onSave,
+}: {
+  hostUrl: string
+  /** The page's heading; a bot's own connection names itself Connection. */
+  title?: string
+  /** Where the back control says it goes. */
+  backTo?: string
+  /** Lets the caller refuse an empty address with its own error toast. */
+  validateOnSave?: boolean
+  onBack?: () => void
+  onSave?: (draft: { address: string; apiKey: string }) => void | Promise<void>
+}) {
+  const wide = useDevice() !== "phone"
+  const [address, setAddress] = useState(hostUrl)
+  const [apiKey, setApiKey] = useState("")
+  const canSave = Boolean(address.trim()) || validateOnSave
+
+  return (
+    <form
+      className="mx-auto flex min-h-full w-full max-w-[600px] flex-col gap-5 pb-[max(2rem,var(--safe-bottom))]"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!canSave) return
+        void onSave?.({ address: address.trim(), apiKey: apiKey.trim() })
+      }}
+    >
+      <div className="flex min-h-14 items-center gap-2">
+        {wide ? (
+          <BackButton to={backTo} onClick={onBack} />
+        ) : (
+          <FloatButton aria-label="Back" onClick={onBack}>
+            <ArrowLeftIcon />
+          </FloatButton>
+        )}
+        <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
+          {title}
+        </h1>
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <Field id="host-address" label="Address">
+          <input
+            id="host-address"
+            type="url"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="https://mac-mini.ts.net:8642"
+            className={FIELD}
+          />
+        </Field>
+        <Field id="host-api-key" label="API key">
+          <input
+            id="host-api-key"
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder="Leave blank to keep the current key"
+            className={FIELD}
+          />
+        </Field>
+      </div>
+
+      <FormFoot>
+        <FormActions onCancel={onBack} disabled={!canSave} submit />
+      </FormFoot>
+    </form>
   )
 }
 

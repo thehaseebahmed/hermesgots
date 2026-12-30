@@ -35,6 +35,8 @@ unlike its line here fails the tests.
   New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.
 - **Advanced settings** · `advanced` · Works today
   Its own page, like Settings: the Gots ntfy page and the host’s own Hermes pages, each with its subtitle. A page the host’s plugin hasn’t got stays hidden.
+- **Its connection** · `connection` · New in the app
+  For a bot this device links to no host of its own: its address and API key, with Cancel beside Save on the page floor. Leaving the key blank keeps the current key.
 - **Delete, asked once** · `delete` · Works today
   Today’s confirm, “Delete Hermes?”, with the sentence for a bot on a Hermes host.
 
@@ -107,6 +109,18 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   also a switch in Notifications.
 - Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.
 - Picture: the fixed set of pictures becomes the Face maker.
+
+### An unlinked bot's connection
+
+- A bot this device links to no host of its own (`hostId` is unset) shows Address and API key
+  rows in Advanced settings' Gots section: Address reads its `baseUrl`, and API key reads
+  `••••••••` when set and “Not set” otherwise. A bot with a `hostId` shows neither row.
+- Either row opens Connection at `profile/connection`, with Advanced settings behind it. Address
+  starts at the bot's `baseUrl`; the key field starts empty and says “Leave blank to keep the
+  current key”. Cancel leaves it as it was; Save writes the trimmed address and any typed key to
+  the same row id, says “Enter a valid address” in a toast when the address is empty or invalid,
+  forgets host answers and media under the old address when no remaining row uses it, and returns
+  to Advanced settings.
 
 ### The Profile tab, top to bottom
 
