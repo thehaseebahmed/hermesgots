@@ -8,9 +8,11 @@
  */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
+import { act } from "react"
 
 import { db, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
+import { readSyncServer, writeSyncServer } from "@/lib/link-host"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
 import { PLUGIN_MANIFEST_URL } from "@/lib/plugin-release"
 import { HostDetailPlace } from "@/screens/host-detail-place"
@@ -53,6 +55,67 @@ function makeBot(host: string, id = "b1", name = "Hermes"): Profile {
 
 function makeHost(host: string): LinkedHostSummary {
   return { url: host, bots: [makeBot(host)] }
+}
+
+async function clearHostTest() {
+  writeSyncServer(null)
+  await db.profiles.clear()
+  await db.tombstones.clear()
+  await db.settings.clear()
+}
+
+async function untilTrue(check: () => boolean | Promise<boolean>, words: string) {
+  for (let i = 0; i < 200; i += 1) {
+    if (await check()) return
+    await settle()
+  }
+  assert.ok(await check(), words)
+}
+
+async function typeInto(input: Element | null, text: string) {
+  assert.ok(input instanceof HTMLInputElement, "the field is on screen")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+function fakeSyncHost() {
+  const docs = new Map<string, { etag: string; data: Record<string, unknown> }>()
+  const calls: { method: string; url: string; doc?: string; body?: unknown }[] = []
+  let etag = 0
+  let tombstonesAtBotsRead: string[] | undefined
+  const restore = stubFetch(async (url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase()
+    if (url.endsWith("/api/plugins/gots/info")) return json({ features: [] })
+    const match = /\/api\/plugins\/gots\/sync\/docs\/([^?]+)/.exec(url)
+    if (match) {
+      const doc = decodeURIComponent(match[1])
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
+      calls.push({ method, url, doc, body })
+      if (doc === "bots" && method === "GET" && tombstonesAtBotsRead === undefined) {
+        tombstonesAtBotsRead = (await db.tombstones.toArray()).map((one) => one.id).sort()
+      }
+      if (method === "GET") {
+        const held = docs.get(doc)
+        return held ? json(held) : new Response(null, { status: 404 })
+      }
+      if (method === "POST" || method === "PUT") {
+        const next = `e${++etag}`
+        docs.set(doc, { etag: next, data: body.data })
+        return json({ etag: next })
+      }
+      if (method === "DELETE") return new Response(null, { status: 204 })
+    }
+    calls.push({ method, url })
+    return json({}, 404)
+  })
+  return {
+    calls,
+    docs,
+    botTombstones: () => tombstonesAtBotsRead,
+    restore,
+  }
 }
 
 test("an older plugin hides Hermes peers and External agents and never asks their routes", async () => {
@@ -423,5 +486,226 @@ test("SettingsPage renders HostDetailPlace from hostUrl and delegates Back to th
   } finally {
     restore()
     await db.profiles.clear()
+  }
+})
+
+test("the host page removes a host from the sync server", async () => {
+  const host = "https://remove-host.example.test:8642"
+  const label = "remove-host.example.test"
+  const hostId = "host-remove"
+  const removed: Profile[] = [
+    {
+      ...makeBot(host, "remove-default", "Hermes"),
+      baseUrl: `${host}/v1`,
+      hermesProfile: "default",
+      hostId,
+    },
+    {
+      ...makeBot(host, "remove-chef", "Chef"),
+      baseUrl: `${host}/p/chef/v1`,
+      hermesProfile: "chef",
+      hostId,
+    },
+  ]
+  const kept: Profile = {
+    ...makeBot("https://keep-host.example.test:8642", "keep-other", "Other"),
+    hostId: "host-other",
+  }
+  await clearHostTest()
+  await db.profiles.bulkPut([...removed, kept])
+  writeSyncServer({ url: host, key: "sync-key", group: "group-1" })
+  const fake = fakeSyncHost()
+  try {
+    let backs = 0
+    await mount(
+      <HostDetailPlace
+        host={{ url: host, bots: removed }}
+        onBack={() => {
+          backs += 1
+        }}
+      />,
+      async () => {
+        const menuButton = find('button[aria-label="Host options"]')
+        assert.ok(menuButton, "the host page has a Host options button")
+        await click(menuButton)
+        await until(
+          () =>
+            [...document.querySelectorAll('[role="menuitem"]')].some(
+              (row) => row.textContent?.trim() === "Delete host",
+            ),
+          "the host page menu holds Delete host",
+        )
+        const deleteHostRow = [...document.querySelectorAll('[role="menuitem"]')].find(
+          (row) => row.textContent?.trim() === "Delete host",
+        )
+        await click(deleteHostRow ?? null)
+        await until(() => Boolean(find('[role="alertdialog"]')), "Delete host asks once")
+        const ask = find('[role="alertdialog"]')
+        assert.equal(
+          ask?.getAttribute("aria-label"),
+          `Delete ${label}?`,
+          "the question names the host",
+        )
+        assert.equal(
+          document.querySelectorAll('[role="alertdialog"]').length,
+          1,
+          "the removal asks once",
+        )
+        assert.equal(
+          await db.profiles.where("hostId").equals(hostId).count(),
+          2,
+          "nothing leaves before the answer",
+        )
+        const confirm = [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (button) => button.textContent?.trim() === "Delete",
+        )
+        await click(confirm ?? null)
+        await untilTrue(() => backs === 1, "the page returns to Hosts")
+        await untilTrue(
+          async () => (await db.profiles.where("hostId").equals(hostId).count()) === 0,
+          "every bot row of the group is removed",
+        )
+        await untilTrue(() => {
+          const remote = fake.docs.get("bots")?.data as
+            | Record<string, { deleted?: boolean }>
+            | undefined
+          return remote?.["remove-default"]?.deleted === true && remote?.["remove-chef"]?.deleted === true
+        }, "the sync pass writes both tombstones as deleted entries into the bots document")
+        await untilTrue(
+          () => readSyncServer() === null,
+          "the sync-server record clears when it names this host",
+        )
+
+        assert.equal(await db.profiles.get(removed[0].id), undefined, "the default bot row is gone")
+        assert.equal(await db.profiles.get(removed[1].id), undefined, "the named bot row is gone")
+        assert.equal((await db.profiles.get(kept.id))?.name, "Other", "another host's bot stays")
+        assert.deepEqual(
+          fake.botTombstones(),
+          ["bot:remove-chef", "bot:remove-default"],
+          "the sync pass reads a bot:<id> tombstone for every row of the host",
+        )
+        const remote = fake.docs.get("bots")?.data as
+          | Record<string, { deleted?: boolean; value?: { name?: string } }>
+          | undefined
+        assert.equal(remote?.["remove-default"]?.deleted, true)
+        assert.equal(remote?.["remove-chef"]?.deleted, true)
+        assert.equal(remote?.[kept.id]?.value?.name, "Other", "another host's bot stays in the document")
+        assert.ok(
+          fake.calls.some(
+            (call) => call.method === "POST" && call.doc === "bots" && call.url.startsWith(host),
+          ),
+          "the tombstones are written to the sync server's bots document",
+        )
+        assert.equal(
+          localStorage.getItem("gots-next:sync-server"),
+          null,
+          "the stored sync-server record is gone",
+        )
+        assert.equal(backs, 1, "the page returns to Hosts once")
+      },
+    )
+  } finally {
+    fake.restore()
+    await clearHostTest()
+  }
+})
+
+test("the host address editor writes every row", async () => {
+  const host = "https://old.example"
+  const newHost = "https://new.example"
+  const hostId = "host-address"
+  const defaultId = "host:https://old.example"
+  const chefId = "host:https://old.example/p/chef"
+  const defaultBot: Profile = {
+    ...makeBot(host, defaultId, "Hermes"),
+    baseUrl: `${host}/v1`,
+    apiKey: "default-key",
+    hermesProfile: "default",
+    hostId,
+  }
+  const chefBot: Profile = {
+    ...makeBot(host, chefId, "Chef"),
+    baseUrl: `${host}/p/chef/v1`,
+    apiKey: "chef-key",
+    hermesProfile: "chef",
+    hostId,
+  }
+  await clearHostTest()
+  await db.profiles.bulkPut([defaultBot, chefBot])
+  writeSyncServer({ url: host, key: "sync-key", group: "group-1" })
+  const restore = stubFetch(async (url) => {
+    if (url.endsWith("/api/plugins/gots/info")) return json({ features: [] })
+    return json({}, 404)
+  })
+  try {
+    await mount(
+      <SettingsPage
+        section="hosts"
+        hostUrl={host}
+        onOpen={() => undefined}
+        onBack={() => undefined}
+      />,
+      async () => {
+        await until(
+          () => Boolean(document.body.textContent?.includes("Bots on this host")),
+          "the host page loads",
+        )
+        const addressRow = [...document.querySelectorAll("button")].find((button) =>
+          button.textContent?.includes("Address"),
+        )
+        assert.ok(addressRow, "the host page has an Address row")
+        await click(addressRow)
+        await until(
+          () => [...document.querySelectorAll("input")].some((input) => input.value === host),
+          "the address editor opens with the current address",
+        )
+        const field = [...document.querySelectorAll("input")].find((input) => input.value === host)
+        await typeInto(field ?? null, newHost)
+        const save = [...document.querySelectorAll("button")].find(
+          (button) => button.textContent?.trim() === "Save",
+        )
+        await click(save ?? null)
+        await untilTrue(
+          async () =>
+            (await db.profiles.get(defaultId))?.baseUrl === `${newHost}/v1` &&
+            (await db.profiles.get(chefId))?.baseUrl === `${newHost}/p/chef/v1`,
+          "every row of the host moves to the new address",
+        )
+
+        const rows = await db.profiles.toArray()
+        assert.deepEqual(
+          rows.map((row) => row.id).sort(),
+          [chefId, defaultId].sort(),
+          "the row ids stay the same",
+        )
+        const movedDefault = await db.profiles.get(defaultId)
+        const movedChef = await db.profiles.get(chefId)
+        assert.equal(movedDefault?.baseUrl, `${newHost}/v1`, "the default profile keeps /v1")
+        assert.equal(
+          movedChef?.baseUrl,
+          `${newHost}/p/chef/v1`,
+          "the named profile keeps its /p/chef/v1 path",
+        )
+        assert.equal(movedDefault?.apiKey, "default-key", "the default row keeps its key")
+        assert.equal(movedChef?.apiKey, "chef-key", "the named row keeps its key")
+        await untilTrue(
+          () => readSyncServer()?.url === newHost,
+          "the sync-server record moves to the new address",
+        )
+        assert.deepEqual(
+          readSyncServer(),
+          { url: newHost, key: "sync-key", group: "group-1" },
+          "the sync-server record keeps its key and group",
+        )
+        await untilTrue(
+          () => Boolean(find(`[data-host="${newHost}"]`)),
+          "the page lands on the Hosts list at the new address",
+        )
+        assert.ok(document.body.textContent?.includes("Linked hosts"), "the Hosts list is drawn")
+      },
+    )
+  } finally {
+    restore()
+    await clearHostTest()
   }
 })
