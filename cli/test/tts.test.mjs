@@ -181,6 +181,37 @@ test("TTS module 6: the temporary file is deleted after success and failure", as
   }
 })
 
+async function fakeFfmpeg(dir, { fail = false } = {}) {
+  const file = path.join(dir, "ffmpeg")
+  const write = `for out in "$@"; do :; done\nprintf 'ID3-fake-mp3' > "$out"`
+  await writeFile(file, `#!/bin/sh\n${write}\n${fail ? "exit 1" : ""}\n`)
+  await chmod(file, 0o755)
+}
+
+test("TTS module 7: ffmpeg on PATH makes the sound an MP3, and its failure leaves the WAV", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "gots-tts-mp3-"))
+  try {
+    const bin = path.join(root, "bin")
+    const tmp = path.join(root, "tmp")
+    await mkdir(tmp, { recursive: true })
+    await fakeEngine(bin, "espeak-ng", { bytes: "RIFF-ok" })
+    const say = () => speak("Hello", { platform: "linux", env: { PATH: bin }, tmpDir: tmp })
+
+    await fakeFfmpeg(bin)
+    const small = await say()
+    assert.equal(small.type, "audio/mpeg")
+    assert.equal(Buffer.from(small.audio).toString(), "ID3-fake-mp3")
+
+    await fakeFfmpeg(bin, { fail: true })
+    const whole = await say()
+    assert.equal(whole.type, "audio/wav")
+    assert.equal(Buffer.from(whole.audio).toString(), "RIFF-ok")
+    assert.deepEqual(await readdir(tmp), [], "neither file is left behind")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 const post = (url, body, key) =>
   fetch(url, {
     method: "POST",

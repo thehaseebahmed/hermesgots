@@ -4,7 +4,8 @@
  *
  * The words go to the engine on stdin through `execFile`, never a shell or an argument, so a block
  * holding shell syntax or a leading dash is spoken as written, and `ps` never lists it. The engine writes a WAV into a temporary
- * folder that is deleted however the call ends, and the bytes come back with the type they are.
+ * folder that is deleted however the call ends, ffmpeg makes it an MP3 where the host has one, and
+ * the bytes come back with the type they are.
  */
 import { execFile } from "node:child_process"
 import { accessSync, constants, statSync } from "node:fs"
@@ -19,7 +20,8 @@ const execFileAsync = promisify(execFile)
 export const SPEAK_MAX_CHARS = 4000
 /** A body bound above the largest valid block plus whitespace, so trim happens before the count. */
 export const SPEAK_MAX_BODY_BYTES = 64 * 1024
-export const SPOKEN_TYPE = "audio/wav"
+const WAV_TYPE = "audio/wav"
+const MP3_TYPE = "audio/mpeg"
 
 export const NO_VOICE = "This host has no voice to answer with."
 export const VOICE_FAILED = "This host's voice couldn't speak that."
@@ -66,24 +68,29 @@ export function voiceCandidates(platform: NodeJS.Platform = process.platform): s
   return platform === "darwin" ? ["say"] : ["espeak-ng", "espeak"]
 }
 
+/** The full path of an executable on PATH, or null when no directory holds it. */
+function findOnPath(name: string, env: NodeJS.ProcessEnv): string | null {
+  for (const dir of (env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
+    const full = path.join(dir, name)
+    try {
+      if (!statSync(full).isFile()) continue
+      accessSync(full, constants.X_OK)
+      return full
+    } catch {
+      // Not this directory: keep looking.
+    }
+  }
+  return null
+}
+
 /** The first voice tool on PATH, or null when this machine has none. */
 export function findVoiceEngine(
   options: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv } = {},
 ): VoiceEngine | null {
-  const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const dirs = (env.PATH ?? "").split(path.delimiter).filter(Boolean)
-  for (const name of voiceCandidates(platform)) {
-    for (const dir of dirs) {
-      const full = path.join(dir, name)
-      try {
-        if (!statSync(full).isFile()) continue
-        accessSync(full, constants.X_OK)
-        return { name, path: full }
-      } catch {
-        // Not this directory: keep looking.
-      }
-    }
+  for (const name of voiceCandidates(options.platform ?? process.platform)) {
+    const found = findOnPath(name, env)
+    if (found) return { name, path: found }
   }
   return null
 }
@@ -121,7 +128,24 @@ async function runEngine(engine: VoiceEngine, args: string[], words: string): Pr
   await running
 }
 
-/** Speaks one block of reply text, answering WAV bytes and their type. */
+/** The WAV as an MP3 about a seventh its size, or null where ffmpeg is missing or fails. */
+async function compressed(wavPath: string, env: NodeJS.ProcessEnv): Promise<Uint8Array | null> {
+  const ffmpeg = findOnPath("ffmpeg", env)
+  if (!ffmpeg) return null
+  const mp3Path = `${wavPath}.mp3`
+  try {
+    await execFileAsync(
+      ffmpeg,
+      ["-nostdin", "-v", "error", "-i", wavPath, "-b:a", "48k", mp3Path],
+      { timeout: 20_000 },
+    )
+    return await readFile(mp3Path)
+  } catch {
+    return null
+  }
+}
+
+/** Speaks one block of reply text, answering the sound's bytes and their type. */
 export async function speak(text: string, options: SpeakOptions = {}): Promise<Spoken> {
   const said = text.trim()
   if (!said) throw new SpeakError("nothing_to_say", NOTHING_TO_SAY, 422)
@@ -136,7 +160,9 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<S
   const outputPath = path.join(dir, "speech.wav")
   try {
     await runEngine(engine, engineArgs(engine.name, outputPath, voice), said)
-    return { audio: await readFile(outputPath), type: SPOKEN_TYPE }
+    const mp3 = await compressed(outputPath, env)
+    if (mp3) return { audio: mp3, type: MP3_TYPE }
+    return { audio: await readFile(outputPath), type: WAV_TYPE }
   } catch {
     throw new SpeakError("voice_failed", VOICE_FAILED, 500)
   } finally {
