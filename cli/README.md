@@ -228,7 +228,7 @@ The CLI serves the part of the Hermes contract a local Claude Code needs (ADR 03
 - `gots link` creates a Codex profile when `codex` is installed, but only the Claude adapter exists, so its runs fail with "Agent codex is not available". The `codex app-server` adapter is next.
 - Canvas, Research, Meetings and Shelf say to update the Gots plugin, and Rooms and Marketplace stay empty: none of their features are advertised.
 - `/v1/capabilities` reports `model_options: false`, so the composer has no thinking chip (the model picker works).
-- No GitHub to-dos, PR status or Merge on Projects, no read aloud, calls or host dictation, and no Windows.
+- No GitHub to-dos, PR status or Merge on Projects, no calls or host dictation, and no Windows.
 - The host page compares the CLI's version with the plugin's and always says an update is available.
 
 The user guide is [docs/wiki/gots-cli.md](../docs/wiki/gots-cli.md).

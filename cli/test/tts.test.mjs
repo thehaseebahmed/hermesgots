@@ -77,6 +77,7 @@ test("TTS module 1: the domain finds a platform engine on PATH and returns WAV b
     const sayArgs = await readArgs(sayLog)
     assert.equal(await readFile(saySaid, "utf8"), "Hello from the Mac.")
     assert.ok(sayArgs.includes("--file-format=WAVE"))
+    assert.equal(sayArgs[sayArgs.indexOf("-f") + 1], "-", "say reads its words from stdin")
     assert.ok(
       sayArgs.includes("--data-format=LEI16@22050"),
       "macOS say needs the data format beside the WAVE file format",
@@ -104,6 +105,7 @@ test("TTS module 2: words reach the engine on stdin, never as an argument, with 
 
     const args = await readArgs(log)
     assert.equal(await readFile(said, "utf8"), words)
+    assert.ok(args.includes("--stdin"), "espeak-ng reads all of stdin as one text")
     assert.ok(!args.includes(words), "an argument is bounded by the OS and listed by ps")
     assert.ok(args.includes("-v"))
     assert.equal(args[args.indexOf("-v") + 1], "en-US")
@@ -181,10 +183,18 @@ test("TTS module 6: the temporary file is deleted after success and failure", as
   }
 })
 
-async function fakeFfmpeg(dir, { fail = false } = {}) {
+async function fakeFfmpeg(dir, { fail = false, hang = false } = {}) {
   const file = path.join(dir, "ffmpeg")
-  const write = `for out in "$@"; do :; done\nprintf 'ID3-fake-mp3' > "$out"`
-  await writeFile(file, `#!/bin/sh\n${write}\n${fail ? "exit 1" : ""}\n`)
+  const script = `#!/bin/sh
+${hang ? "exec sleep 5" : ""}
+while [ $# -gt 1 ]; do
+  [ "$1" = "-i" ] && in="$2"
+  shift
+done
+{ printf 'ID3-of-'; cat "$in"; } > "$1"
+${fail ? "exit 1" : ""}
+`
+  await writeFile(file, script)
   await chmod(file, 0o755)
 }
 
@@ -200,13 +210,29 @@ test("TTS module 7: ffmpeg on PATH makes the sound an MP3, and its failure leave
     await fakeFfmpeg(bin)
     const small = await say()
     assert.equal(small.type, "audio/mpeg")
-    assert.equal(Buffer.from(small.audio).toString(), "ID3-fake-mp3")
+    assert.equal(Buffer.from(small.audio).toString(), "ID3-of-RIFF-ok")
 
     await fakeFfmpeg(bin, { fail: true })
     const whole = await say()
     assert.equal(whole.type, "audio/wav")
     assert.equal(Buffer.from(whole.audio).toString(), "RIFF-ok")
     assert.deepEqual(await readdir(tmp), [], "neither file is left behind")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("TTS module 8: a slow ffmpeg is given up on for the WAV before the app stops waiting", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "gots-tts-slow-"))
+  try {
+    const bin = path.join(root, "bin")
+    await fakeEngine(bin, "espeak-ng", { bytes: "RIFF-ok" })
+    await fakeFfmpeg(bin, { hang: true })
+    const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}` }
+    const startedAt = performance.now()
+    const spoken = await speak("Hello", { platform: "linux", env, tmpDir: root, deadlineMs: 500 })
+    assert.ok(performance.now() - startedAt < 4000, "ffmpeg, which takes 5 seconds, was stopped")
+    assert.equal(spoken.type, "audio/wav")
   } finally {
     await rm(root, { recursive: true, force: true })
   }

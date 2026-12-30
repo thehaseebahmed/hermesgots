@@ -107,7 +107,7 @@ These work on a Hermes host but not yet on the CLI:
 - **Research, Canvas, Meetings and Shelf.** They say to update the Gots plugin, which doesn't apply here. Rooms and Marketplace stay empty.
 - **The thinking level.** The composer has no thinking chip; the model picker works.
 - **Projects on GitHub.** No to-dos lane, pull request status or Merge on sessions.
-- **Read aloud, calls and dictation on the host.** Claude Code has no voice.
+- **Calls and dictation on the host.** Read aloud works, in the computer's own voice.
 - **The plugin version.** The host's page always says an update is available. Use `gots update` and ignore it.
 - **Windows.**
 

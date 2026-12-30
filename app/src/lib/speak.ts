@@ -39,14 +39,15 @@ function lastPause(words: string) {
 /** A block's words as the requests that speak it, in order, each short enough for a host. */
 export function spokenPieces(text: string): string[] {
   const pieces: string[] = []
-  let rest = Array.from(text.trim())
-  while (rest.length > PIECE_CHARS) {
-    const fits = rest.slice(0, PIECE_CHARS).join("")
+  let rest = text.trim()
+  for (;;) {
+    const fits = Array.from(rest).slice(0, PIECE_CHARS).join("")
+    if (fits === rest) break
     const piece = fits.slice(0, lastPause(fits))
     pieces.push(piece.trimEnd())
-    rest = Array.from(rest.join("").slice(piece.length).trimStart())
+    rest = rest.slice(piece.length).trimStart()
   }
-  if (rest.length) pieces.push(rest.join(""))
+  if (rest) pieces.push(rest)
   return pieces
 }
 

@@ -220,6 +220,31 @@ test("a long block is spoken to its end", async () => {
   )
 })
 
+test("a later piece the host refuses ends the press", async () => {
+  FakeAudio.made = []
+  ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
+  let asks = 0
+  const voice = {
+    speak: async () => {
+      if (++asks > 1) throw { status: 503, body: { error: { code: "no_voice" } } }
+      return new Blob(["sound"], { type: "audio/mpeg" })
+    },
+  }
+  await mount(
+    <VoiceProvider host={voice}>
+      <BotText text={longReply} />
+    </VoiceProvider>,
+    async () => {
+      await click(button("Read it aloud"))
+      await settle()
+      assert.ok(button("Stop speaking"), "the first piece still plays")
+      await pieceEnds()
+      assert.equal(button("Read it aloud")?.getAttribute("aria-pressed"), "false")
+      assert.equal(asks, 2, "no piece is asked for past the refused one")
+    },
+  )
+})
+
 test("a stop ends the remaining pieces", async () => {
   FakeAudio.made = []
   ;(globalThis as { Audio?: unknown }).Audio = FakeAudio

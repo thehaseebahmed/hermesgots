@@ -3,9 +3,9 @@
  * the voice tools already on PATH, and the contract's refusals (`talk.py`'s `spoken`).
  *
  * The words go to the engine on stdin through `execFile`, never a shell or an argument, so a block
- * holding shell syntax or a leading dash is spoken as written, and `ps` never lists it. The engine writes a WAV into a temporary
- * folder that is deleted however the call ends, ffmpeg makes it an MP3 where the host has one, and
- * the bytes come back with the type they are.
+ * holding shell syntax or a leading dash is spoken as written, and `ps` never lists it. The engine
+ * writes a WAV into a temporary folder that is deleted however the call ends, ffmpeg makes it an
+ * MP3 where the host has one, and the bytes come back with the type they are.
  */
 import { execFile } from "node:child_process"
 import { accessSync, constants, statSync } from "node:fs"
@@ -22,6 +22,9 @@ export const SPEAK_MAX_CHARS = 4000
 export const SPEAK_MAX_BODY_BYTES = 64 * 1024
 const WAV_TYPE = "audio/wav"
 const MP3_TYPE = "audio/mpeg"
+
+/** Both tools share this, since the app stops waiting for an answer after 60 seconds. */
+const SPEAK_DEADLINE_MS = 50_000
 
 export const NO_VOICE = "This host has no voice to answer with."
 export const VOICE_FAILED = "This host's voice couldn't speak that."
@@ -54,6 +57,8 @@ export interface SpeakOptions {
   env?: NodeJS.ProcessEnv
   /** The parent folder the temporary file is made in; the OS's temp folder by default. */
   tmpDir?: string
+  /** How long the engine and ffmpeg have between them. */
+  deadlineMs?: number
 }
 
 export interface Spoken {
@@ -120,8 +125,13 @@ function engineArgs(engine: string, outputPath: string, voice: string | undefine
   return [...voiceArgs, "-w", outputPath, "--stdin"]
 }
 
-async function runEngine(engine: VoiceEngine, args: string[], words: string): Promise<void> {
-  const running = execFileAsync(engine.path, args, { timeout: 60_000 })
+async function runEngine(
+  engine: VoiceEngine,
+  args: string[],
+  words: string,
+  timeout: number,
+): Promise<void> {
+  const running = execFileAsync(engine.path, args, { timeout })
   // An engine that exits before it reads breaks the pipe; its exit is the failure to report.
   running.child.stdin?.on("error", () => {})
   running.child.stdin?.end(words)
@@ -129,15 +139,19 @@ async function runEngine(engine: VoiceEngine, args: string[], words: string): Pr
 }
 
 /** The WAV as an MP3 about a seventh its size, or null where ffmpeg is missing or fails. */
-async function compressed(wavPath: string, env: NodeJS.ProcessEnv): Promise<Uint8Array | null> {
+async function compressed(
+  wavPath: string,
+  env: NodeJS.ProcessEnv,
+  timeout: number,
+): Promise<Uint8Array | null> {
   const ffmpeg = findOnPath("ffmpeg", env)
-  if (!ffmpeg) return null
+  if (!ffmpeg || timeout <= 0) return null
   const mp3Path = `${wavPath}.mp3`
   try {
     await execFileAsync(
       ffmpeg,
       ["-nostdin", "-v", "error", "-i", wavPath, "-b:a", "48k", mp3Path],
-      { timeout: 20_000 },
+      { timeout },
     )
     return await readFile(mp3Path)
   } catch {
@@ -156,11 +170,17 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<S
   const engine = findVoiceEngine({ platform: options.platform, env })
   if (!engine) throw new SpeakError("no_voice", NO_VOICE, 503)
   const voice = env.GOTS_TTS_VOICE?.trim() || undefined
+  const deadlineMs = options.deadlineMs ?? SPEAK_DEADLINE_MS
+  const startedAt = performance.now()
   const dir = await mkdtemp(path.join(options.tmpDir ?? os.tmpdir(), "gots-tts-"))
   const outputPath = path.join(dir, "speech.wav")
   try {
-    await runEngine(engine, engineArgs(engine.name, outputPath, voice), said)
-    const mp3 = await compressed(outputPath, env)
+    await runEngine(engine, engineArgs(engine.name, outputPath, voice), said, deadlineMs)
+    const mp3 = await compressed(
+      outputPath,
+      env,
+      Math.floor(deadlineMs - (performance.now() - startedAt)),
+    )
     if (mp3) return { audio: mp3, type: MP3_TYPE }
     return { audio: await readFile(outputPath), type: WAV_TYPE }
   } catch {

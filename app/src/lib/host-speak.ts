@@ -127,6 +127,7 @@ export async function speakBlock(id: string, host: Speaker, text: string) {
       }
       const played = await playPiece(mine, audio, sound)
       if (!played || press !== mine) return
+      if (at + 1 === pieces.length) break
       mine.state = "waiting"
       announce()
     }
