@@ -128,7 +128,7 @@ test("TTS module 4: text past 4000 characters is refused with too_much", async (
   assert.equal(err.status, 413)
 })
 
-test("TTS module 5: no engine on PATH or a failing engine refuses with no_voice", async () => {
+test("TTS module 5: no engine on PATH is no_voice and a failing engine is voice_failed", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "gots-tts-voice-"))
   try {
     const empty = path.join(root, "empty")
@@ -148,8 +148,8 @@ test("TTS module 5: no engine on PATH or a failing engine refuses with no_voice"
     const failed = await expectRefusal(() =>
       speak("Hello", { platform: "linux", env: { PATH: bin }, tmpDir: tmp }),
     )
-    assert.equal(failed.code, "no_voice")
-    assert.equal(failed.status, 503)
+    assert.equal(failed.code, "voice_failed")
+    assert.equal(failed.status, 500)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

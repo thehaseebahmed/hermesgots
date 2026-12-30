@@ -138,7 +138,7 @@ Rotating keys replaces all profile API keys immediately; linked devices must lin
 
 ## Read aloud
 
-The app's **Read it aloud** on a reply block asks this host's `POST /api/plugins/gots/speak` (and the `/p/<profile>/speak` twin) to speak the words in this machine's voice: `say` on macOS, or `espeak-ng`/`espeak` on Linux. The answer is a WAV file the app plays; nothing is cached. A host with no engine refuses with `no_voice`, and `gots doctor` reports the voice tool it found or that PATH has none. `GOTS_TTS_VOICE` picks a voice name for the engine, and `/info` advertises the `speak` feature so the app offers the control on a Gots CLI host.
+The app's **Read it aloud** on a reply block asks this host's `POST /api/plugins/gots/speak` (and the `/p/<profile>/speak` twin) to speak the words in this machine's voice: `say` on macOS, or `espeak-ng`/`espeak` on Linux. The answer is a WAV file the app plays; nothing is cached. A host with no engine refuses with `no_voice` and one whose engine fails with `voice_failed`, and `gots doctor` reports the voice tool it found or that PATH has none. `GOTS_TTS_VOICE` picks a voice name for the engine, and `/info` advertises the `speak` feature so the app offers the control on a Gots CLI host.
 
 ## Routines behavior
 

@@ -22,11 +22,13 @@ export const SPEAK_MAX_BODY_BYTES = 64 * 1024
 export const SPOKEN_TYPE = "audio/wav"
 
 export const NO_VOICE = "This host has no voice to answer with."
+export const VOICE_FAILED = "This host's voice couldn't speak that."
 export const NOTHING_TO_SAY = "There are no words to speak."
 export const TOO_MUCH = "That is more words than one press speaks."
 export const BAD_TEXT = "The words weren't text."
 
-export type SpeakErrorCode = "nothing_to_say" | "too_much" | "no_voice" | "bad_text"
+export type SpeakErrorCode =
+  "nothing_to_say" | "too_much" | "no_voice" | "voice_failed" | "bad_text"
 
 export class SpeakError extends Error {
   readonly status: number
@@ -133,16 +135,10 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<S
   const dir = await mkdtemp(path.join(options.tmpDir ?? os.tmpdir(), "gots-tts-"))
   const outputPath = path.join(dir, "speech.wav")
   try {
-    try {
-      await runEngine(engine, engineArgs(engine.name, outputPath, voice), said)
-    } catch {
-      throw new SpeakError("no_voice", NO_VOICE, 503)
-    }
-    try {
-      return { audio: await readFile(outputPath), type: SPOKEN_TYPE }
-    } catch {
-      throw new SpeakError("no_voice", NO_VOICE, 503)
-    }
+    await runEngine(engine, engineArgs(engine.name, outputPath, voice), said)
+    return { audio: await readFile(outputPath), type: SPOKEN_TYPE }
+  } catch {
+    throw new SpeakError("voice_failed", VOICE_FAILED, 500)
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
