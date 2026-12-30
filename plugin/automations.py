@@ -29,6 +29,7 @@ OBJECT = "gots.automation"
 HAND, CLOCK = "hand", "clock"
 KINDS = ("tool",)
 SOURCES = ("mcp", "builtin")
+INPUTS = ("value", "step")
 MAX_NAME = 200
 MAX_STEPS = 100
 MAX_BODY = 500_000
@@ -91,22 +92,37 @@ def _step(step: Dict[str, Any], ids: List[Any]) -> Dict[str, Any]:
         raise Refused("A step needs its ways out.")
     if any(path.get("to") is not None and path.get("to") not in ids for path in paths):
         raise Refused("A step leads to one that isn't there.")
-    if not isinstance(step.get("inputs", {}), dict):
-        raise Refused("A step's inputs must be an object.")
+    inputs = step.get("inputs", {})
+    if not isinstance(inputs, dict) or not all(_is_input(one) for one in inputs.values()):
+        raise Refused("A step's input is a value, or what an earlier step returned.")
     if step.get("source") not in SOURCES:
         raise Refused("A tool is an MCP server's or a built-in one.")
     return {**step, "inputs": step.get("inputs", {})}
 
 
+def _is_input(one: Any) -> bool:
+    return isinstance(one, dict) and one.get("from") in INPUTS and isinstance(one.get("field", ""), str)
+
+
 def _needs(body: Dict[str, Any], bots: Bots) -> Dict[str, str]:
     """What each unfinished step still wants, by its id."""
     wants: Dict[str, str] = {}
+    ids = {step["id"] for step in body["steps"]}
     for step in body["steps"]:
         if step.get("bot") not in bots:
             wants[step["id"]] = "Pick a bot"
         elif not step.get("tool") or (step["source"] == "mcp" and not step.get("server")):
             wants[step["id"]] = "Pick a tool"
+        elif missing := _missing(step, ids):
+            wants[step["id"]] = f"Needs {', '.join(missing)}"
     return wants
+
+
+def _missing(step: Dict[str, Any], ids: Set[str]) -> List[str]:
+    """The inputs a step can't start without: a required one left out, or one that names no step."""
+    given = step["inputs"]
+    left_out = [name for name in step.get("required") or [] if name not in given or given[name].get("value", 0) in (None, "")]
+    return left_out + [name for name, one in given.items() if one["from"] != "value" and one.get("step") not in ids]
 
 
 def _reaches(body: Dict[str, Any]) -> Set[Need]:
@@ -319,51 +335,104 @@ def work(path: Path, bots: Bots, run_id: str) -> None:
         run = conn.execute("SELECT * FROM automation_runs WHERE id = ?", (run_id,)).fetchone()
         if run is None:
             return
-        body = json.loads(run["body"])
-        steps = {step["id"]: step for step in body["steps"]}
-        at: Optional[str] = body["first"]
         try:
-            while at is not None:
-                if _stopped(conn, run_id):
-                    return
-                at = _do(conn, bots, run_id, steps[at])
+            _Walk(conn, bots, run_id, json.loads(run["body"])).go()
         except StepFailed as failed:
             _end(conn, run_id, "failed", str(failed))
-            return
         except Exception:
             logger.warning("gots: an automation's run broke", exc_info=True)
             _end(conn, run_id, "failed", "Something went wrong on the host.")
-            return
-        _end(conn, run_id, "done")
+        else:
+            _end(conn, run_id, "done")
     finally:
         conn.close()
 
 
-def _do(conn: Any, bots: Bots, run_id: str, step: Dict[str, Any]) -> Optional[str]:
-    """One step, kept as it starts and as it ends. Answers the step it leads to."""
-    seq = conn.execute(
-        "INSERT INTO automation_steps (run_id, step_id, state, started_at) VALUES (?, ?, 'running', ?)",
-        (run_id, step["id"], store.now_ms()),
-    ).lastrowid
-    try:
-        home = bots.get(step["bot"])
+class _Walk:
+    """One run on its way through the steps, with what each returned last."""
+
+    def __init__(self, conn: Any, bots: Bots, run_id: str, body: Dict[str, Any]) -> None:
+        self.conn = conn
+        self.bots = bots
+        self.run_id = run_id
+        self.steps = {step["id"]: step for step in body["steps"]}
+        self.at: Optional[str] = body["first"]
+        self.results: Dict[str, Any] = {}
+
+    def go(self) -> None:
+        while self.at is not None and not _stopped(self.conn, self.run_id):
+            self.at = self._do(self.steps[self.at])
+
+    def _do(self, step: Dict[str, Any]) -> Optional[str]:
+        """One step, kept as it starts and as it ends. Answers the step it leads to."""
+        seq = self._open(step)
+        try:
+            result = self._result(step, f"{self.run_id}-{seq}")
+        except StepFailed as failed:
+            self._close(seq, "failed", error=str(failed))
+            raise
+        self.results[step["id"]] = result
+        return self._leave(step, seq, result, "on")
+
+    def _result(self, step: Dict[str, Any], call_id: str) -> Any:
+        home = self.bots.get(step["bot"])
         if home is None:
             raise StepFailed("This bot isn't on the host any more.")
-        arguments = {name: one.get("value") for name, one in step["inputs"].items()}
-        result = automation_calls.call(home, step, arguments, f"{run_id}-{seq}")
-    except StepFailed as failed:
-        conn.execute(
-            "UPDATE automation_steps SET state = 'failed', error = ?, ended_at = ? WHERE seq = ?",
-            (str(failed), store.now_ms(), seq),
+        return automation_calls.call(home, step, self._inputs(step), call_id)
+
+    def _inputs(self, step: Dict[str, Any]) -> Dict[str, Any]:
+        return {name: self._value(one) for name, one in step["inputs"].items()}
+
+    def _value(self, wanted: Dict[str, Any]) -> Any:
+        if wanted["from"] == "value":
+            return wanted.get("value")
+        source = wanted["step"]
+        if source not in self.results:
+            raise StepFailed(f"It uses what “{self._title(source)}” returned, and that step didn't run.")
+        return _field(self.results[source], wanted.get("field") or "")
+
+    def _title(self, step_id: str) -> str:
+        return self.steps.get(step_id, {}).get("title") or step_id
+
+    def _open(self, step: Dict[str, Any]) -> int:
+        return self.conn.execute(
+            "INSERT INTO automation_steps (run_id, step_id, state, started_at) VALUES (?, ?, 'running', ?)",
+            (self.run_id, step["id"], store.now_ms()),
+        ).lastrowid
+
+    def _leave(self, step: Dict[str, Any], seq: int, result: Any, way: str) -> Optional[str]:
+        self._close(seq, "done", result=result, went=way)
+        return next((path["to"] for path in step["paths"] if path["id"] == way), None)
+
+    def _close(self, seq: int, state: str, result: Any = None, error: Optional[str] = None, went: Optional[str] = None) -> None:
+        kept, cut = _kept(result) if state == "done" else (None, False)
+        self.conn.execute(
+            "UPDATE automation_steps SET state = ?, result = ?, cut = ?, error = ?, went = ?, ended_at = ? WHERE seq = ?",
+            (state, kept, int(cut), error, went, store.now_ms(), seq),
         )
-        raise
-    way = step["paths"][0] if step["paths"] else {}
-    kept, cut = _kept(result)
-    conn.execute(
-        "UPDATE automation_steps SET state = 'done', result = ?, cut = ?, went = ?, ended_at = ? WHERE seq = ?",
-        (kept, int(cut), way.get("id"), store.now_ms(), seq),
-    )
-    return way.get("to")
+
+
+def _read_json(value: Any) -> Any:
+    """Text that holds JSON, as what it holds: many tools answer with their object written out."""
+    if not isinstance(value, str) or not value.lstrip().startswith(("{", "[")):
+        return value
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
+def _field(value: Any, field: str) -> Any:
+    """One part of a result, by a path of names and positions: ``files.0.name``."""
+    for part in field.split(".") if field else ():
+        value = _read_json(value)
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            raise StepFailed(f"There is no {field} in what the earlier step returned.")
+    return value
 
 
 def _kept(result: Any) -> Tuple[str, bool]:

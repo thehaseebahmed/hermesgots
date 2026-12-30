@@ -135,6 +135,53 @@ class RunTest(AutomationCase):
             automations.begin(self.path, held["id"], "hand")
         self.assertEqual(refused.exception.status, 409)
 
+    def test_a_run_passes_an_earlier_result_to_the_next_step(self) -> None:
+        self.answers.update(find={"files": [{"name": "a.md"}]}, text='{"size": 3}')
+        steps = [
+            tool_step("s1", "s2", tool="find"),
+            tool_step("s2", "s3", tool="text"),
+            tool_step("s3", inputs={
+                "name": {"from": "step", "step": "s1", "field": "files.0.name"},
+                "size": {"from": "step", "step": "s2", "field": "size"},
+                "all": {"from": "step", "step": "s1"},
+            }),
+        ]
+        run = self.ran(self.made(by_hand(*steps)))
+        self.assertEqual(run["state"], "done")
+        self.assertEqual(self.calls[-1][2], {"name": "a.md", "size": 3, "all": {"files": [{"name": "a.md"}]}})
+
+    def test_a_failed_step_stops_the_run_and_keeps_the_error(self) -> None:
+        self.answers["broken"] = automation_calls.StepFailed("No such file")
+        run = self.ran(self.made(by_hand(tool_step("s1", "s2", tool="broken"), tool_step("s2"))))
+        self.assertEqual((run["state"], run["error"]), ("failed", "No such file"))
+        self.assertEqual([(step["step_id"], step["state"], step["error"]) for step in run["steps"]], [("s1", "failed", "No such file")])
+
+    def test_a_field_the_result_does_not_have_fails_the_step_and_calls_nothing(self) -> None:
+        self.answers["find"] = {"files": []}
+        inputs = {"name": {"from": "step", "step": "s1", "field": "files.0.name"}}
+        run = self.ran(self.made(by_hand(tool_step("s1", "s2", tool="find"), tool_step("s2", tool="read", inputs=inputs))))
+        self.assertEqual((run["state"], [call[1] for call in self.calls]), ("failed", ["find"]))
+        self.assertIn("files.0.name", run["error"])
+
+    def test_a_step_missing_a_required_input_blocks_turning_it_on(self) -> None:
+        held = self.made(by_hand(tool_step(required=["where"])), on=False)
+        self.assertEqual(automations.one(self.path, self.bots, held["id"])["needs"], {"s1": "Needs where"})
+        with self.assertRaises(automations.Refused):
+            automations.set_on(self.path, self.bots, held["id"], True)
+        filled = tool_step(required=["where"], inputs={"where": {"from": "value", "value": "/notes"}})
+        automations.update(self.path, self.bots, held["id"], by_hand(filled))
+        self.assertTrue(automations.set_on(self.path, self.bots, held["id"], True)["on"])
+
+    def test_an_input_from_a_step_that_is_not_there_is_unfinished(self) -> None:
+        held = self.made(by_hand(tool_step(inputs={"where": {"from": "step", "step": "gone"}})), on=False)
+        self.assertEqual(automations.one(self.path, self.bots, held["id"])["needs"], {"s1": "Needs where"})
+
+    def test_a_result_past_the_bound_is_cut_in_the_store_and_whole_for_the_next_step(self) -> None:
+        self.answers["find"] = "x" * (automations.MAX_RESULT + 10)
+        run = self.ran(self.made(by_hand(tool_step("s1", "s2", tool="find"), tool_step("s2", inputs={"all": {"from": "step", "step": "s1"}}))))
+        self.assertEqual((run["steps"][0]["cut"], len(run["steps"][0]["result"])), (True, automations.MAX_RESULT))
+        self.assertEqual(len(self.calls[-1][2]["all"]), automations.MAX_RESULT + 10)
+
     def test_turning_it_off_stops_the_run_before_its_next_step(self) -> None:
         held = self.made(by_hand(tool_step("s1", "s2", tool="first"), tool_step("s2", tool="second")))
         self.answers["first"] = lambda _: automations.set_on(self.path, self.bots, held["id"], False) and "ok"
