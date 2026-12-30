@@ -179,11 +179,12 @@ export function useCodeSession(
   }))
   const openedHelper = helperId ? helpers.find((one) => one.id === helperId) : undefined
   /**
-   * Whether the session still runs: its own turn is busy, or a sub-agent it left at work still runs.
+   * Whether the session still runs, as the chat and the sidebar say it: `busy` alone would miss a run
+   * the host works but can no longer stream. A sub-agent it left at work counts too.
    * A to-do item left in progress by an ended run is the step it stopped on, not work in hand.
    */
   const live =
-    Boolean(snap?.busy) || helpers.some((one) => one.state === "running" || one.state === "starting")
+    Boolean(snap?.working) || helpers.some((one) => one.state === "running" || one.state === "starting")
   const connection =
     profile?.baseUrl !== undefined && profile.apiKey !== undefined
       ? { server: profile.baseUrl, key: profile.apiKey }

@@ -411,6 +411,9 @@ export class ChatDriver {
     const ended = session ? live.ended[session] : undefined
     const moved = ended !== undefined && (first ? ended > this.readAt : ended !== endedBefore)
     if (!after && (before || moved || (!this.opening && this.unfinished()))) void this.catchUp()
+    // A run the host cannot stream tells this page of no to-do call, so its list is asked for here.
+    const run = session ? live.runs[session] : undefined
+    if (run && this.noStream.has(run)) void this.readList()
     this.joinLive()
   }
 
