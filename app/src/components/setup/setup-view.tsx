@@ -37,7 +37,7 @@ export interface FaceChoice {
 const primary =
   "flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-8 text-[17px] font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
 const quiet =
-  "h-12 rounded-full px-6 text-base font-semibold whitespace-nowrap text-foreground hover:bg-muted lg:h-14"
+  "h-12 rounded-full px-6 text-base font-semibold whitespace-nowrap text-foreground hover:bg-muted md:h-14"
 const heading = "m-0 text-2xl leading-[1.15] font-bold tracking-[-0.025em] whitespace-nowrap"
 const plate = "rounded-full bg-background ring-1 ring-border"
 
@@ -113,10 +113,10 @@ export function SetupView(props: SetupViewProps) {
         key={step}
         data-threads="card"
         className={cn(
-          "setup-card rounded-t-[28px] bg-background px-5 pt-5 pb-[max(24px,var(--safe-bottom))] lg:mx-auto lg:rounded-[28px] lg:ring-1 lg:ring-border",
-          linking && "lg:w-[460px] lg:p-6",
-          step === "welcome" && "pt-6 lg:mb-8 lg:px-12 lg:py-8",
-          step === "meet" && "lg:mb-8 lg:px-7 lg:py-[18px]",
+          "setup-card rounded-t-[28px] bg-background px-5 pt-5 pb-[max(24px,var(--safe-bottom))] md:mx-auto md:mb-8 md:rounded-[28px] md:ring-1 md:ring-border",
+          linking && "md:w-[460px] md:p-6 lg:mb-0",
+          step === "welcome" && "pt-6 md:px-10 md:py-8 lg:px-12",
+          step === "meet" && "md:w-[460px] md:p-6 xl:w-auto xl:px-7 xl:py-[18px]",
         )}
       >
         {step === "welcome" && <Welcome onLink={props.onLink} onMac={props.onMac} />}
@@ -144,11 +144,11 @@ export function SetupView(props: SetupViewProps) {
 
 function Welcome({ onLink, onMac }: { onLink: () => void; onMac?: () => void }) {
   return (
-    <div className="flex flex-col gap-5 lg:items-center lg:gap-6">
-      <h1 className="m-0 text-[clamp(40px,12vw,52px)] leading-none font-bold tracking-[-0.04em] whitespace-nowrap lg:flex lg:gap-[0.24em] lg:text-[60px] xl:text-[72px]">
+    <div className="flex flex-col gap-5 md:items-center md:gap-6">
+      <h1 className="m-0 text-[clamp(44px,15vw,72px)] leading-none font-bold tracking-[-0.04em] whitespace-nowrap md:flex md:gap-[0.24em] md:text-[56px] lg:text-[60px] xl:text-[72px]">
         <Line>All your bots.</Line> <Line late>One app.</Line>
       </h1>
-      <div className="flex flex-col gap-2 lg:flex-row">
+      <div className="flex flex-col gap-2 md:flex-row">
         <button type="button" className={primary} onClick={onLink}>
           Link a host
         </button>
@@ -197,7 +197,10 @@ function Bots({
           data-threads="coin"
           data-bot-face
           className={cn(
-            "-my-[calc(var(--setup-coin)*0.09)] flex size-(--setup-coin) [--setup-coin:min(70vw,38dvh)] lg:[--setup-coin:min(36vw,46dvh,520px)]",
+            "-my-[calc(var(--setup-coin)*0.09)] flex size-(--setup-coin)",
+            others.length
+              ? "[--setup-coin:min(66vw,29dvh)] xl:[--setup-coin:min(36vw,42dvh,480px)]"
+              : "[--setup-coin:min(76vw,40dvh)] xl:[--setup-coin:min(36vw,54dvh,600px)]",
             turned ? "setup-turn" : "setup-grow",
           )}
         >
@@ -251,46 +254,46 @@ function Bots({
             </span>
           )}
         </div>
-      </div>
-      {others.length > 0 && (
-        <ul
-          aria-label="Other bots"
-          className="m-0 mt-3 flex max-w-3xl list-none flex-wrap justify-center gap-x-3 gap-y-1 p-0 lg:gap-x-6"
-        >
-          {others.map((one, i) => (
-            <li
-              key={one.id}
-              className="setup-join"
-              style={{ animationDelay: `${700 + Math.min(i, 8) * 90}ms` }}
-            >
-              <button
-                type="button"
-                aria-label={`${one.name}${one.away ? ", offline" : ""}. Change its look`}
-                onClick={() => onSelect(bots.indexOf(one))}
-                className="flex flex-col items-center rounded-2xl px-1 pb-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+        {others.length > 0 && (
+          <ul
+            aria-label="Other bots"
+            className="m-0 mt-3 flex max-w-3xl list-none flex-wrap justify-center gap-x-3 gap-y-1 p-0 lg:gap-x-6"
+          >
+            {others.map((one, i) => (
+              <li
+                key={one.id}
+                className="setup-join"
+                style={{ animationDelay: `${700 + Math.min(i, 8) * 90}ms` }}
               >
-                <span data-threads="beside" className="flex size-[72px] lg:size-[104px]">
-                  <BotCoin
-                    face={one.face}
-                    label=""
-                    size={72}
-                    state={one.away ? "offline" : "ready"}
-                    className="size-full"
-                  />
-                </span>
-                <span
-                  className={cn(
-                    plate,
-                    "max-w-24 truncate px-2.5 py-0.5 text-sm font-semibold lg:max-w-32",
-                  )}
+                <button
+                  type="button"
+                  aria-label={`${one.name}${one.away ? ", offline" : ""}. Change its look`}
+                  onClick={() => onSelect(bots.indexOf(one))}
+                  className="flex flex-col items-center rounded-2xl px-1 pb-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
-                  {one.name}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+                  <span data-threads="beside" className="flex size-[72px] lg:size-[104px]">
+                    <BotCoin
+                      face={one.face}
+                      label=""
+                      size={72}
+                      state={one.away ? "offline" : "ready"}
+                      className="size-full"
+                    />
+                  </span>
+                  <span
+                    className={cn(
+                      plate,
+                      "max-w-24 truncate px-2.5 py-0.5 text-sm font-semibold lg:max-w-32",
+                    )}
+                  >
+                    {one.name}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
@@ -314,7 +317,7 @@ function Meet({
     document.querySelector<HTMLElement>(`[data-setup-face="${next}"]`)?.focus()
   }
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-6">
+    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-6">
       <h1 className={heading}>
         {faces ? "Make it yours" : bots.length > 1 ? "Your bots are here" : "Your bot is here"}
       </h1>
@@ -322,7 +325,7 @@ function Meet({
         <div
           role="radiogroup"
           aria-label="Face"
-          className="grid grid-cols-5 justify-items-center gap-1 lg:grid-cols-10"
+          className="grid grid-cols-5 justify-items-center gap-1 xl:flex"
         >
           {faces.map((one, i) => (
             <button
@@ -342,7 +345,7 @@ function Meet({
                 move(i, by)
               }}
               className={cn(
-                "flex size-[54px] items-center justify-center rounded-full disabled:opacity-30",
+                "flex size-[54px] shrink-0 items-center justify-center rounded-full disabled:opacity-30",
                 bot && one.on && "ring-[3px] ring-foreground ring-inset",
               )}
             >
@@ -351,13 +354,13 @@ function Meet({
           ))}
         </div>
       )}
-      <div className="flex flex-col gap-1 lg:flex-row">
+      <div className="flex gap-1">
         {onSkip && (
           <button type="button" className={quiet} onClick={onSkip} disabled={busy}>
             Skip
           </button>
         )}
-        <button type="button" className={primary} onClick={onDone} disabled={busy}>
+        <button type="button" className={cn(primary, "flex-1")} onClick={onDone} disabled={busy}>
           {busy ? <Spinner className="size-[18px]" /> : null}
           Open Gots
         </button>

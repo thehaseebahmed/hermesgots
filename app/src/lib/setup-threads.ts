@@ -228,7 +228,10 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
     // A slow light behind the lines, so the page has depth out to its edges.
     ctx.fillStyle = paint(inks.page)
     ctx.fillRect(0, 0, w, h)
-    const tone = face && shape === "rings" ? colourOf(face) : sweep(0.5)
+    const tone =
+      face && shape === "rings"
+        ? blend(sweep(0.5), colourOf(face), smooth(0.1, 0.7, age))
+        : sweep(0.5)
     const edge = face && shape === "rings" ? tone : sweep(dark ? 0.9 : 0.1)
     const glow = ctx.createRadialGradient(x0, y0, r0 * 0.6, x0, y0, reach * 0.62)
     glow.addColorStop(0, paint(tone, dark ? 0.34 : 0.2))
@@ -372,6 +375,9 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
           alpha = 0.7 - ((i - own) % EACH) * 0.2
           width *= 0.8
         }
+        // Out of the cable, a line takes its bot's colour on the way.
+        if (from && age < 0.7)
+          ink = blend(sweep(Math.abs((2 * i) / n - 1)), ink, smooth(0.1, 0.7, age))
       } else {
         ink = sweep(Math.abs((2 * i) / n - 1))
         if (link === "failed") ink = blend(ink, inks.bad, 0.75)
