@@ -286,13 +286,18 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
       const right = g > 0
       const f = Math.abs(g) * 2 - 0.5
       const gap = 46 * slack
-      const run = Math.max(40, card.x * 0.93)
+      const run = w / 2 - 12
       const p = (f + 0.5) * (h + 2 * run)
       const out = p < run ? run - p : p > run + h ? p - run - h : -40
       const sy = p < run ? -40 : p > run + h ? h + 40 : p - run
-      const end = right ? card.x + card.w + gap : card.x - gap
-      px = mix(right ? w - out : out, end + (right ? 90 : -90) * wobble * k, k) + sway * 3
-      py = mix(sy, socket.y + f * 78, e) + sway * 13 + knot * 46
+      const side = card.x - gap
+      const end = right ? w - side : side
+      // Lines from over and under the card go round its corners; the rest come in level.
+      const round = smooth(side - 120, side + 40, out)
+      const ex = mix(k, ease(k * 1.2), round)
+      const ey = mix(e, k, round)
+      px = mix(right ? w - out : out, end + (right ? 90 : -90) * wobble * k, ex) + sway * 3
+      py = mix(sy, socket.y + f * 78, ey) + sway * mix(13, 5, round) + knot * 46
     }
     // Only bots with a place on the page get lines; the rest of the lines ring the main coin.
     const beside = Math.min(Math.max(0, room.coins.length - 1), bots.length - 1, Math.floor(n / 8))
