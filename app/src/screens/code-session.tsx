@@ -57,7 +57,8 @@ import { useMinute } from "@/lib/use-minute"
 import { useHoldPage } from "@/lib/motion"
 import { useChat, useProfile } from "@/lib/shared-records"
 import { SubAgentChat, SubAgentPane } from "./sub-agent-sheet"
-import { useLiveRuns } from "@/lib/live-runs"
+import { JobPane, JobView } from "./job-sheet"
+import { useLiveRuns, type BackgroundJob } from "@/lib/live-runs"
 import { usePreviewer } from "@/screens/use-previewer"
 
 export interface CodeSessionOptions {
@@ -149,6 +150,8 @@ export function useCodeSession(
   const [file, setFile] = useState("")
   /** The sub-agent whose transcript sheet is open, by the child session's id. */
   const [helperId, setHelperId] = useState<string>()
+  /** The background job whose output is open, by the job's id. */
+  const [jobId, setJobId] = useState<string>()
   const [busy, setBusy] = useState(false)
   /** While a mode change is on its way to the host, so the + menu can spin and refuse taps. */
   const [savingMode, setSavingMode] = useState(false)
@@ -158,6 +161,7 @@ export function useCodeSession(
   const watched = useMemo(() => (onScreen && profile ? [profile] : []), [onScreen, profile])
   const liveRuns = useLiveRuns(watched)
   const jobs = liveRuns.get(bot.id)?.jobs[row?.hermesSessionId ?? ""] ?? []
+  const openedJob = jobId ? jobs.find((job) => job.id === jobId) : undefined
 
   const items = (snap?.todos?.items ?? []).filter((item) => item.status !== "cancelled")
   const done = items.filter((item) => item.status === "completed").length
@@ -191,6 +195,15 @@ export function useCodeSession(
       : undefined
   const showHelper = (session: string) => {
     setHelperId(session)
+    setJobId(undefined)
+    setFile("")
+    preview.close()
+    if (phone) setSheet("work")
+  }
+  /** Opens a background job's output in the work panel, or in the phone's work sheet. */
+  const showJob = (job: BackgroundJob) => {
+    setJobId(job.id)
+    setHelperId(undefined)
     setFile("")
     preview.close()
     if (phone) setSheet("work")
@@ -214,6 +227,15 @@ export function useCodeSession(
         onBack={() => setHelperId(undefined)}
       />
     ) : undefined
+  const jobPane =
+    openedJob && connection ? (
+      <JobPane
+        connection={connection}
+        session={row?.hermesSessionId ?? ""}
+        job={openedJob}
+        onBack={() => setJobId(undefined)}
+      />
+    ) : undefined
   /** A changed file opens over the work list it was picked from, so the sheet below stays. */
   const openEdits = (path: string) => {
     setFile(path)
@@ -228,6 +250,7 @@ export function useCodeSession(
       live={live}
       onOpenChange={openEdits}
       onOpenHelper={(helper) => showHelper(helper.id)}
+      onOpenJob={showJob}
     />
   )
   const editing =
@@ -250,7 +273,7 @@ export function useCodeSession(
       progress: null,
       aside: (
         <WorkAside device={device}>
-          {editing ?? (helperPane ?? threadWork)}
+          {editing ?? (helperPane ?? jobPane ?? threadWork)}
         </WorkAside>
       ),
       mode: undefined,
@@ -409,7 +432,11 @@ export function useCodeSession(
       live={live}
       made={made.map((file) => ({ name: file.name, path: file.path }))}
       onOpenChange={openEdits}
-      onOpenHelper={(helper) => setHelperId(helper.id)}
+      onOpenHelper={(helper) => {
+        setHelperId(helper.id)
+        setJobId(undefined)
+      }}
+      onOpenJob={showJob}
       onOpenMade={(file) => {
         if (file.path) openMade(file.path)
       }}
@@ -428,7 +455,7 @@ export function useCodeSession(
     made.length > 0
   const aside = !phone && work && (
     <WorkAside device={device}>
-      {editing ?? (preview.showing ? preview.node : (helperPane ?? panel))}
+      {editing ?? (preview.showing ? preview.node : (helperPane ?? jobPane ?? panel))}
     </WorkAside>
   )
 
@@ -523,20 +550,27 @@ export function useCodeSession(
         {sheet === "work" && (
           <PageSheet
             key="work"
-            title={openedHelper ? openedHelper.goal : "The work"}
+            title={openedJob ? openedJob.description : openedHelper ? openedHelper.goal : "The work"}
             sub={
-              openedHelper
-                ? subagentWords(openedHelper.state, openedHelper.model)
-                : where || title
+              openedJob
+                ? "Running"
+                : openedHelper
+                  ? subagentWords(openedHelper.state, openedHelper.model)
+                  : where || title
             }
-            subMono={!openedHelper}
+            subMono={!openedHelper && !openedJob}
             onClose={() => {
               setSheet("")
               setHelperId(undefined)
+              setJobId(undefined)
             }}
             flush
           >
-            {openedHelper && connection ? (
+            {openedJob && connection ? (
+              <div className="px-4">
+                <JobView connection={connection} session={session} job={openedJob} />
+              </div>
+            ) : openedHelper && connection ? (
               <div className="px-4">
                 <SubAgentChat
                   bot={bot}

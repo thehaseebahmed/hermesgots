@@ -145,6 +145,22 @@ function host(agents: ReturnType<typeof agent>[], jobs: { id: string; descriptio
     if (url.includes("/prs")) return json({ prs: {} })
     if (url.endsWith("/library")) return json({ folders: [] })
     if (url.includes("/context")) return json({ compactions: [] })
+    const job = /\/sessions\/([^/]+)\/jobs\/([^/?]+)/.exec(url)
+    if (job) {
+      const found = jobs.find((one) => one.id === job[2])
+      return found
+        ? json({
+            object: "gots.job",
+            session_id: job[1],
+            id: found.id,
+            description: found.description,
+            status: "running",
+            output: "server ready on :3000\n",
+            total_bytes: 22,
+            truncated: false,
+          })
+        : json({ error: { message: "Job not found.", code: "job_not_found" } }, 404)
+    }
     const child = /\/sessions\/([^/]+)\/messages/.exec(url)
     if (child) {
       const rows = CHILDREN[child[1]] ?? (child[1] === "s-subagents" ? PARENT_ROWS : [])
@@ -450,6 +466,77 @@ test("the work panel names each background job, with no sub-agent or step to dra
           )
           assert.ok(section?.textContent?.includes("2 running"))
         })
+      }),
+    jobs,
+  )
+})
+
+test("a background job row opens its output tail in the work pane", async () => {
+  const jobs = [{ id: "b1", description: "Run the dev server" }]
+  await withHost(
+    [],
+    async () =>
+      onDesktop(async () => {
+        await mountAt("/bot/p1/threads/c1", async () => {
+          await until(() => Boolean(find('section[aria-label="Jobs"]')), "the jobs draw")
+          const row = find('aside[aria-label="The work"] section[aria-label="Jobs"] button')
+          assert.ok(row, "the job row is a button")
+          await click(row)
+          await until(
+            () => Boolean(dialogWith("server ready on :3000")),
+            "the job's output opens",
+          )
+          const dialog = dialogWith("server ready on :3000")!
+          assert.ok(dialog.textContent?.includes("Run the dev server"))
+          assert.ok(dialog.textContent?.includes("Running"))
+          assert.ok(
+            dialog.closest('aside[aria-label="The work"]') !== null,
+            "the job view swaps into the work pane",
+          )
+          absent(
+            'aside[aria-label="The work"] section[aria-label="Jobs"]',
+            "the work list is replaced while the job view is open",
+          )
+          await click(find('[role="dialog"] button[aria-label="Close"]'))
+          await until(
+            () => Boolean(find('aside[aria-label="The work"] section[aria-label="Jobs"]')),
+            "the close cross brings the list back",
+          )
+        })
+      }),
+    jobs,
+  )
+})
+
+test("a phone's work sheet opens a background job's output", async () => {
+  const jobs = [{ id: "b1", description: "Run the dev server" }]
+  await withHost(
+    [],
+    async () =>
+      mountAt("/bot/p1/threads/c1", async () => {
+        await settle()
+        await until(
+          () => Boolean(find('[data-thread-head] button[aria-label*="Open the work"]')),
+          "the header pill opens the work sheet on a phone",
+        )
+        await click(find('[data-thread-head] button[aria-label*="Open the work"]'))
+        const sheet = find('[role="dialog"][aria-label="The work"]')
+        assert.ok(sheet, "the work sheet opens")
+        const row = sheet?.querySelector('section[aria-label="Jobs"] button')
+        assert.ok(row, "the job row is a button")
+        await click(row)
+        await until(
+          () => Boolean(dialogWith("server ready on :3000")),
+          "the job's output opens in the work sheet",
+        )
+        const opened = dialogWith("server ready on :3000")!
+        assert.ok(opened.textContent?.includes("Run the dev server"))
+        assert.equal(document.querySelectorAll('[role="dialog"]').length, 1)
+        await click(find('[role="dialog"] button[aria-label="Close"]'))
+        await until(
+          () => !dialogWith("server ready on :3000"),
+          "closing the job view closes the sheet",
+        )
       }),
     jobs,
   )
