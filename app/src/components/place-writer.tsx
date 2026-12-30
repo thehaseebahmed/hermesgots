@@ -14,6 +14,7 @@ import { HubScope } from "./hub-scope"
 import { InSlot, type Slots } from "./lineup-gather"
 import { OverlayFrameContext, useOverlayLayer } from "./overlay"
 import { endButton, type LaunchIntent, type PlaceLauncher } from "./compact-composer-launcher"
+import { PlaceHome } from "./place-weather"
 import { StartEmpty } from "./start-empty"
 import { StartBack } from "./thread-bar"
 
@@ -149,7 +150,11 @@ export function usePlaceWriter(options: PlaceWriterOptions) {
     launcher,
     open,
     close,
-    present(dock: ReactNode, over: ReactNode, body?: ReactNode) {
+    present(box: ReactNode, over: ReactNode, body?: ReactNode) {
+      const home = enabled && !starting && !showing
+      const dock = box && (
+        <PlaceHome place={home ? `${title}:${scope}` : undefined}>{box}</PlaceHome>
+      )
       if (starting)
         return {
           dock: dock ? (

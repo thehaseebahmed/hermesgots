@@ -28,6 +28,7 @@ import { afterPageMoves } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
+import { PlaceWeather } from "./place-weather"
 import { Layer, Presence } from "./presence"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { play } from "@/lib/sounds"
@@ -95,6 +96,8 @@ interface ComposerProps {
    * taking the sign out never moves the page.
    */
   menu?: ReactNode
+  /** A canvas over the box's plate and behind everything in it, such as a story's weather. */
+  backdrop?: ReactNode
   /** Something other than words can be sent: files picked for the message. */
   ready?: boolean
   /** Puts the cursor in the words field when the box appears. */
@@ -126,11 +129,14 @@ export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50
 
 export function ComposerBox({
   files,
+  backdrop,
   className,
   guideAnchor,
   children,
 }: {
   files?: ReactNode
+  /** A canvas over the plate and behind the words, in place of the home screen's own weather. */
+  backdrop?: ReactNode
   className?: string
   guideAnchor?: string
   children: ReactNode
@@ -143,9 +149,12 @@ export function ComposerBox({
         "flex flex-col rounded-[26px] bg-muted",
         // A box holding files pads its top so the chips sit on its own edge, not on its rim.
         files && "pt-2",
+        // Its own stacking context, so a negative `z-index` lands on the plate, not under it.
+        "has-[>canvas]:relative has-[>canvas]:isolate",
         className,
       )}
     >
+      {backdrop ?? <PlaceWeather />}
       {files && (
         <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3">
           {files}
@@ -541,6 +550,7 @@ export function Composer({
   tools,
   mode,
   menu,
+  backdrop,
   marks,
   ready,
   autoFocus,
@@ -581,7 +591,12 @@ export function Composer({
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       {edge}
-      <ComposerBox files={files} className="relative" guideAnchor={draftGuideAnchor}>
+      <ComposerBox
+        files={files}
+        backdrop={backdrop}
+        className="relative"
+        guideAnchor={draftGuideAnchor}
+      >
         <Presence>
           {menu && (
             <Layer className="absolute inset-x-0 bottom-full z-20 mb-2" data-slot="composer-menu">
