@@ -7,6 +7,9 @@ installed from the Marketplace's Canvases, not from a sheet on Canvas.
 the index also names its categories' order and pins each canvas's phone screenshots by their own
 SHA-256, which the host fetches at the same commit.
 
+**Amended by [ADR 0355](0355-a-gallery-canvas-may-carry-recordings.md)** (2026-12-30): a package may
+carry recordings, which are sound and nothing else. It still carries no data.
+
 The Gallery is the store's canvases, offered in the app and installed on a bot. The store is a
 public repository, `thehaseebahmed/gots-canvas-gallery`, whose merges are its owner's alone and
 whose CI writes `index.json` at its root: one entry a canvas, naming the package's path

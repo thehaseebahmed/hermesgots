@@ -1,5 +1,8 @@
 # A Gallery update is a version
 
+**Amended by [ADR 0355](0355-a-gallery-canvas-may-carry-recordings.md)** (2026-12-30): an update also
+writes the package's recordings, in the same transaction as its page.
+
 A canvas installed from the Gallery (ADR 0180) records where it came from on its record
 (`canvases.source`, schema v90): the store's root, the entry's slug, the version it took and the
 commit those bytes were checked at. A canvas imported from a file or written by its bot has none,
