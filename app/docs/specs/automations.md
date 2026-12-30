@@ -2,7 +2,7 @@
 
 An automation is a routine with more than one step. Something starts it, and then a bot, a script or you does each step. With them you set up your own software factory, or anything else: there is no built-in method, no stage names and no board that comes with it.
 
-- **Screen:** `AutomationsScreen` in `src/components/automations-screen.tsx`, with the list in `automation-list.tsx`, the map in `automation-canvas.tsx`, the forms in `automation-parts.tsx`, the marks in `automation-marks.tsx` and the sample data in `automation-data.ts`
+- **Screen:** `AutomationView` in `src/components/automation-view.tsx` draws one automation from what it is given; `AutomationsScreen` in `automations-screen.tsx` feeds it the sample data. The list in `automation-list.tsx`, the map in `automation-canvas.tsx`, the forms in `automation-parts.tsx`, the marks in `automation-marks.tsx` and the sample data in `automation-data.ts`
 - **Stories:** `Redesign/Screens/Automations` in `src/components/redesign-screen-automations.stories.tsx`
 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is

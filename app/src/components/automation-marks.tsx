@@ -18,7 +18,7 @@ import {
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import type { Bot } from "./bots"
 import type { Automation, Step, StepKind, StepRun, When, WhenKind } from "./automation-data"
 import { CoinFace } from "./coin-face"
 
@@ -44,7 +44,17 @@ const TILE: Record<Exclude<StepKind, "bot">, string> = {
 }
 
 /** A step's tile, or its bot's coin, with how it stands in a run at the corner. */
-export function StepMark({ step, run, size = 40 }: { step: Step; run?: StepRun; size?: number }) {
+export function StepMark({
+  step,
+  bots,
+  run,
+  size = 40,
+}: {
+  step: Step
+  bots: Bot[]
+  run?: StepRun
+  size?: number
+}) {
   const Icon = step.kind === "bot" ? null : KIND_ICON[step.kind]
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
@@ -61,7 +71,7 @@ export function StepMark({ step, run, size = 40 }: { step: Step; run?: StepRun; 
         </span>
       ) : (
         <CoinFace
-          coin={botById(step.who ?? "")}
+          coin={bots.find((b) => b.id === step.who) ?? bots[0]}
           size={size}
           state={run?.is === "now" ? "busy" : run?.is === "failed" ? "failed" : "idle"}
         />
@@ -118,14 +128,22 @@ export function WhenMark({ when, size = 40 }: { when: When; size?: number }) {
 }
 
 /** An automation at a glance: its marks in a row, joined by a line. */
-export function StepTrail({ automation, size = 28 }: { automation: Automation; size?: number }) {
+export function StepTrail({
+  automation,
+  bots,
+  size = 28,
+}: {
+  automation: Automation
+  bots: Bot[]
+  size?: number
+}) {
   return (
     <span aria-hidden className="flex items-center">
       <WhenMark when={automation.when} size={size} />
       {automation.steps.map((s) => (
         <span key={s.id} className="flex items-center">
           <span className="h-0.5 w-2.5 bg-border" />
-          <StepMark step={s} size={size} />
+          <StepMark step={s} bots={bots} size={size} />
         </span>
       ))}
     </span>

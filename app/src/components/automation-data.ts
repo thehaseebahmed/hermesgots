@@ -6,7 +6,7 @@
  * There is no "if" step and nothing to write a condition in. The step that did the work says how it
  * went, and its path says what comes next.
  */
-import { botById } from "./bots"
+import type { Bot } from "./bots"
 import type { Preset } from "./routines-data"
 
 /** Who or what does a step. */
@@ -215,11 +215,12 @@ export const EXAMPLES = [FIXES, NOTES, DISK]
 export const stepById = (a: Automation, id: string | null) => a.steps.find((s) => s.id === id)
 
 /** The words under a step's title: who does it. */
-export function whoLine(s: Step): string {
-  if (s.kind === "bot") return botById(s.who ?? "").name
+export function whoLine(s: Step, bots: Bot[]): string {
+  const name = (id?: string) => bots.find((b) => b.id === id)?.name ?? id
+  if (s.kind === "bot") return name(s.who) ?? ""
   if (s.kind === "script") return "Script"
   if (s.kind === "you") return "You"
-  return s.who ? `Sent to ${botById(s.who).name}’s chat` : "Sent to a web address"
+  return s.who ? `Sent to ${name(s.who)}’s chat` : "Sent to a web address"
 }
 
 /** What a step still needs before the automation can run, or nothing. */

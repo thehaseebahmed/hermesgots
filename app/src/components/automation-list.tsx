@@ -22,10 +22,12 @@ import {
 } from "./automation-data"
 import { StepMark, WhenMark } from "./automation-marks"
 import { RunNote } from "./automation-parts"
+import type { Bot } from "./bots"
 import type { Act } from "./page-frame"
 
 interface Shared {
   automation: Automation
+  bots: Bot[]
   run?: Run
   picked?: string
   /** What a stopped step offers. */
@@ -156,6 +158,7 @@ function Row({
 function StepRow({
   step,
   automation,
+  bots,
   run,
   picked,
   acts,
@@ -166,9 +169,9 @@ function StepRow({
   return (
     <>
       <Row
-        mark={<StepMark step={step} run={was} size={42} />}
+        mark={<StepMark step={step} bots={bots} run={was} size={42} />}
         title={step.title}
-        sub={(was?.is === "done" && was.said) || whoLine(step)}
+        sub={(was?.is === "done" && was.said) || whoLine(step, bots)}
         need={run ? undefined : needOf(step)}
         picked={picked === step.id}
         faded={Boolean(run) && !was}
@@ -184,6 +187,7 @@ function StepRow({
       {was && was.is !== "done" && (
         <RunNote
           automation={automation}
+          bots={bots}
           step={step}
           run={was}
           acts={acts}

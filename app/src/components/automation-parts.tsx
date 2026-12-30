@@ -21,7 +21,6 @@ import { useState, type ReactNode } from "react"
 import { copyText, useCopied } from "@/lib/copied"
 import { cn } from "@/lib/utils"
 import {
-  EXAMPLES,
   pointed,
   stepById,
   whoLine,
@@ -34,7 +33,7 @@ import {
   type WhenKind,
 } from "./automation-data"
 import { WHEN_ICON } from "./automation-marks"
-import { BOTS } from "./bots"
+import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 
 import { Acts, INPUT, PageSheet, PillButton, SheetField, type Act } from "./page-frame"
@@ -54,17 +53,19 @@ const BOX = "overflow-hidden rounded-2xl bg-muted ring-1 ring-transparent focus-
 /** A step's settings. */
 export function StepForm({
   automation,
+  bots: all,
   step,
   onChange,
   onRemove,
 }: {
   automation: Automation
+  bots: Bot[]
   step: Step
   onChange: (more: Partial<Step>) => void
   onRemove?: () => void
 }) {
   const [picking, setPicking] = useState(false)
-  const bots = BOTS.filter((b) => b.host === automation.host)
+  const bots = all.filter((b) => b.host === automation.host)
   return (
     <div className="flex flex-col gap-5">
       <SheetField label="Name">
@@ -347,9 +348,12 @@ const WHENS: Record<WhenKind, { title: string; sub: string; fresh: Omit<When, "k
 
 export function WhenForm({
   automation,
+  others,
   onChange,
 }: {
   automation: Automation
+  /** The automations one can start after. */
+  others: Automation[]
   onChange: (w: When) => void
 }) {
   const { when } = automation
@@ -441,11 +445,13 @@ export function WhenForm({
             value={when.title}
             onChange={(e) => set({ title: e.target.value })}
           >
-            {EXAMPLES.filter((a) => a.id !== automation.id).map((a) => (
-              <option key={a.id} value={`After ${a.name}`}>
-                {a.name}
-              </option>
-            ))}
+            {others
+              .filter((a) => a.id !== automation.id)
+              .map((a) => (
+                <option key={a.id} value={`After ${a.name}`}>
+                  {a.name}
+                </option>
+              ))}
           </select>
         </SheetField>
       )}
@@ -456,6 +462,7 @@ export function WhenForm({
 /** What a step in a run has to say: what it is on, why it stopped, or the question it waits with. */
 export function RunNote({
   automation,
+  bots,
   step,
   run,
   acts,
@@ -463,6 +470,7 @@ export function RunNote({
   className,
 }: {
   automation: Automation
+  bots: Bot[]
   step: Step
   run: StepRun
   /** The moves a stopped step offers. */
@@ -477,7 +485,7 @@ export function RunNote({
       <div className={cn("flex flex-col gap-3", className)}>
         <p className="text-sm font-medium text-destructive-ink">
           {back
-            ? `Failed ${run.round ?? 1} times. ${nameOf(automation, back)} couldn’t fix it.`
+            ? `Failed ${run.round ?? 1} times. ${nameOf(automation, bots, back)} couldn’t fix it.`
             : "It failed."}
         </p>
         <pre className="overflow-x-auto rounded-2xl bg-terminal px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-terminal-foreground">
@@ -495,9 +503,9 @@ export function RunNote({
 }
 
 /** Who a way back sends the work to. */
-const nameOf = (a: Automation, p: Path) => {
+const nameOf = (a: Automation, bots: Bot[], p: Path) => {
   const s = stepById(a, p.to)
-  return s?.kind === "bot" ? whoLine(s) : (s?.title ?? "It")
+  return s?.kind === "bot" ? whoLine(s, bots) : (s?.title ?? "It")
 }
 
 /** A step that waits on you: its question, then its answers, or a box where it takes words. */
@@ -546,6 +554,7 @@ function Asking({
 /** A step read back from a run: all it said, and the way to change it for next time. */
 export function StepSaid({
   automation,
+  bots,
   step,
   run,
   acts,
@@ -554,6 +563,7 @@ export function StepSaid({
   onEdit,
 }: {
   automation: Automation
+  bots: Bot[]
   step: Step
   /** Nothing where the run hasn't come to it. */
   run?: StepRun
@@ -578,7 +588,14 @@ export function StepSaid({
           {facts.length > 0 && <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p>}
         </div>
       ) : (
-        <RunNote automation={automation} step={step} run={run} acts={acts} onAnswer={onAnswer} />
+        <RunNote
+          automation={automation}
+          bots={bots}
+          step={step}
+          run={run}
+          acts={acts}
+          onAnswer={onAnswer}
+        />
       )}
       <div className="flex flex-wrap gap-2">
         {run?.is !== "failed" && run && step.kind === "bot" && (

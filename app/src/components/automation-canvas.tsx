@@ -36,6 +36,7 @@ import {
   type StepRun,
 } from "./automation-data"
 import { StepMark, WhenMark } from "./automation-marks"
+import type { Bot } from "./bots"
 
 /** A card on the map, and the room round it for the lines and their words. */
 const CARD = { w: 236, h: 64, x: 48, y: 60 }
@@ -64,6 +65,7 @@ interface CardData extends Record<string, unknown> {
   /** A step can be tapped onto another to link them. */
   links: boolean
   automation: Automation
+  bots: Bot[]
   onPick?: (id: string) => void
 }
 
@@ -82,10 +84,10 @@ type LineEdge = Edge<LineData, "path">
 const SIDES = { t: Position.Top, r: Position.Right, b: Position.Bottom, l: Position.Left } as const
 
 function StepNode({ id, data }: NodeProps<CardNode>) {
-  const { title, sub, need, run, faded, picked, links, automation, onPick } = data
+  const { title, sub, need, run, faded, picked, links, automation, bots, onPick } = data
   const step = stepById(automation, id)
   const mark = step ? (
-    <StepMark step={step} run={run} size={40} />
+    <StepMark step={step} bots={bots} run={run} size={40} />
   ) : (
     <WhenMark when={automation.when} size={40} />
   )
@@ -223,6 +225,7 @@ const EDGE_TYPES = { path: PathLine }
 
 interface MapProps {
   automation: Automation
+  bots: Bot[]
   run?: Run
   /** The step whose settings are open. */
   picked?: string
@@ -243,7 +246,7 @@ export function AutomationMap(props: MapProps) {
   )
 }
 
-function Map({ automation, run, picked, onPick, onAdd, onLink }: MapProps) {
+function Map({ automation, bots, run, picked, onPick, onAdd, onLink }: MapProps) {
   const spots = useMemo(() => {
     const at = placesOf(automation)
     const spot = (row: number, col: number) => ({
@@ -273,14 +276,17 @@ function Map({ automation, run, picked, onPick, onAdd, onLink }: MapProps) {
         picked: picked === id,
         links: Boolean(onLink),
         automation,
+        bots,
         onPick,
       },
     })
     return [
       card("when", automation.when.title, automation.when.sub),
-      ...automation.steps.map((s) => card(s.id, s.title, whoLine(s), run ? undefined : needOf(s))),
+      ...automation.steps.map((s) =>
+        card(s.id, s.title, whoLine(s, bots), run ? undefined : needOf(s)),
+      ),
     ]
-  }, [automation, run, picked, onPick, onLink, spots])
+  }, [automation, bots, run, picked, onPick, onLink, spots])
 
   const edges = useMemo<LineEdge[]>(() => {
     let out = 14
