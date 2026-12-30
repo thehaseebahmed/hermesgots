@@ -1,0 +1,80 @@
+name: CLI Release
+
+on:
+  push:
+    tags:
+      - "cli-v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Run npm publish with --dry-run instead of publishing
+        type: boolean
+        default: true
+
+concurrency:
+  group: cli-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish @hermesgots/cli
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+      # A tag must name the version it publishes, and a real publish by hand must come from main.
+      - name: Check release ref and version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            node scripts/check-release-version.mjs "$REF_NAME"
+          else
+            if [ "$DRY_RUN" != "true" ] && [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::A real publish from workflow_dispatch must run on refs/heads/main, not $REF."
+              exit 1
+            fi
+            node scripts/check-release-version.mjs
+          fi
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+          cache-dependency-path: cli/pnpm-lock.yaml
+      # Trusted publishing (OIDC, id-token: write) needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - name: Install npm with trusted publishing
+        run: npm install -g npm@^11.5.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Format check
+        run: pnpm format:check
+      - name: Publish package
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish --provenance --access public --dry-run
+          else
+            npm publish --provenance --access public
+          fi

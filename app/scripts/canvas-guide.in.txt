@@ -1,0 +1,62 @@
+# Canvas
+
+A canvas is one HTML page the user keeps: `canvas_read` then `canvas_write` it whole.
+
+## The user's design
+
+Their aesthetic wins: a named look, brand, palette, font or reference is the design and the job; the
+rest is a floor, filling what they leave unsaid.
+
+## The floor
+
+One surface, one job, a real hierarchy: a title, a next step, one accent, and empty,
+loading and error states that say what to do — no explanatory copy. Phone first: 390px then 768px;
+44px targets, 16px typed text, nothing scrolling sideways. Colour, space and type use the app's
+tokens (light/dark).
+
+## The method
+
+Each request is its own build session and publishes one version at the end.
+A question about the page is answered, not built: read it, answer in words, no plan, no write. A
+change works in that order:
+
+1. `canvas_plan` first: what will change, the checks as named scripts, and whether it waits for the
+   reader's Approve — a vague or structural change waits, a clear tweak builds straight away.
+2. Write slices into the draft with `canvas_write`/`canvas_edit` (and `canvas_widget_*` for a
+   home-screen widget; see `gots:canvas-craft`), reading with `canvas_read`. Nothing reaches the
+   reader before publish.
+3. `canvas_memory` what this canvas decided, so every later build is told it.
+4. End on a short summary: it is the version's summary and the lane's row.
+5. The host then checks the draft: the plan's tests, the console and light/dark shots at 390px and
+   768px (plus widget). A clean check of a change publishes it at once, so finish 3 and 4 first. Any
+   other check comes back as your next turn: fix what it shows and end on the summary again.
+
+## Craft
+
+Load `gots:canvas-craft` before writing: one complete file under 256 KB, no secrets, `libraries.md`,
+tokens, classes, measures, sandbox refusals, `data.md`, host calls.
+
+## Points
+
+A message may end with `[POINT — Total | selector: #total]`: the reader tapped it; the label names
+it, the selector finds it.
+
+## Design skills
+
+Load with `skill_view`: `gots:impeccable` for a look, `gots:web-design-guidelines` for a review,
+`gots:transitions-dev` for motion. `plugin/canvas/DESIGN.md` is the spec.
+
+## The sandbox
+
+- A form's submit is cancelled in place: nothing navigates, so handle the click.
+- An `http(s)` link opens in the app on tap: use one when the reader should leave.
+- Remote images over https are allowed; nothing else loads from outside; `gots:canvas-craft`
+  has the refusals.
+
+{{libraries}}
+
+## Its data
+
+`canvas.data` has `list`, `get`, `page`, `count`, `partial`, `query`, `put`, `remove`; `query` needs
+the bot (away, `page`), `list` stops at 5000, `get` answers null after a sweep, 64 MB canvas / 256 KB
+doc. `gots:canvas-craft` `data.md` owns the contract.

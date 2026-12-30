@@ -1,0 +1,62 @@
+[package]
+name = "gots"
+version = "0.1.0-beta"
+description = "Gots — a playful companion app for your Hermes Agent"
+authors = ["Gots Father"]
+license = "MIT"
+repository = "https://github.com/thehaseebahmed/hermesgots"
+edition = "2024"
+rust-version = "1.94"
+
+[lib]
+name = "gots_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1" }
+
+[dependencies]
+base64 = "0.22"
+# Smart cleanup (llama.cpp) is built only where local transcription runs: Apple Silicon, below.
+gots-dictation = { path = "dictation", default-features = false }
+# This Mac as a gots CLI host: its Node, its copy of the CLI, its service (ADR 0345).
+gots-local-host = { path = "local-host" }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The overlay is a transparent window, which on macOS is a private API.
+tauri = { version = "2.13.1", features = ["macos-private-api"] }
+tauri-plugin-log = "2"
+tauri-plugin-opener = "2"
+# `gots://` links, which a sign-in in the browser comes back through (ADR 0324).
+tauri-plugin-deep-link = "2"
+# The updater and the restart question it asks (`update.rs`, ADR 0311).
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# The room rule's own reading of memory, the low-level keyboard hook and its message loop, the
+# clipboard, the injected Ctrl+V, and the names and process behind the window in front (the lock
+# already carries 0.61). Each feature is the module the shell's code reaches into, named as
+# `windows-sys` names it.
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+# Smart cleanup on Windows: llama.cpp without Metal, which is Apple's. The build script compiles it
+# from source, as it does on a Mac.
+gots-dictation = { path = "dictation", features = ["smart"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSBitmapImageRep", "NSGraphicsContext", "NSImage", "NSImageRep", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSWindow", "NSWorkspace", "objc2-core-graphics"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDictionary", "NSGeometry", "NSString"] }
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+gots-dictation = { path = "dictation", features = ["smart", "metal"] }

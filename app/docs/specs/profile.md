@@ -1,0 +1,149 @@
+# The bot profile, in full
+
+Where one bot is set up: its face and name, its files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+
+- **Screen:** `ProfileScreen` in `src/components/profile-screen.tsx`
+- **Stories:** `Redesign/Screens/Bot profile` in `src/components/redesign-screen-profile.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### Who the bot is
+
+- **The top** · `top` · New in the app
+  Today’s face, name, host and presence line. New: labelled tabs in place of five icons, and three “Right now” tiles that open Threads.
+- **Its picture** · `picture` · New in the app
+  Today the pencil picks from a fixed set of pictures. New: make its face, a colour, eyes, a finish, a shape and a tone, or shuffle.
+- **Rename** · `rename` · Works today
+  Inline: the pencil beside the name turns into Save, with Cancel on the name’s other side. The pencil shows only where the host offers renaming.
+- **When something’s off** · `outdated` · Works today
+  Today’s own banners under the top bar: an old plugin, and a bot that is polling instead of streaming.
+
+### What it runs on
+
+- **Skills, voice and keys** · `middle` · Works today
+  What it can use, Dictation and Providers: today’s rows, in plainer words. A row the host hasn’t got stays hidden.
+- **Notifications and the rest** · `bottom` · New in the app
+  New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.
+- **Advanced settings** · `advanced` · Works today
+  Its own page, like Settings: the Gots ntfy page and the host’s own Hermes pages, each with its subtitle. A page the host’s plugin hasn’t got stays hidden.
+- **Delete, asked once** · `delete` · Works today
+  Today’s confirm, “Delete Hermes?”, with the sentence for a bot on a Hermes host.
+
+### Its Hermes settings
+
+- **A settings page** · `settings` · Works today
+  Delegation, drawn from the host’s own schema: a switch writes in place, anything else opens a sheet. It leads with the Subagent model, which the host keeps apart from the page’s keys and the model chooser sets.
+- **A long pick, searched** · `settingspick` · Works today
+  A choice opens the host’s options with Host default on top. A long list like Timezone gets a search field, and a key the host opens only at start says “Applies when its Hermes restarts.”
+- **Typing a value** · `settingsedit` · Works today
+  A number or text opens a field with the host’s default as its placeholder, and Use default where the file holds a value. A wrong number says so under the field.
+- **Reading it** · `settingsreading` · Works today
+  Skeleton rows while the host answers, then the rows fade in.
+- **When it can’t be read** · `settingsfailed` · Works today
+  The host’s own reason in a banner, with Retry.
+- **A page the host doesn’t keep** · `settingsnone` · Works today
+  One sentence where the host answers without the page’s keys.
+
+### Its other tabs
+
+- **Upcoming** · `upcoming` · New in the app
+  Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab, and each row opens its routine’s page.
+- **Upcoming, reading** · `upcomingreading` · New in the app
+  Skeleton rows while the host’s routines are read, then the rows fade in.
+- **Browser** · `browser` · New in the app
+  One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
+- **Open tabs** · `tabs` · New in the app
+  For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
+- **A tab it is stuck in** · `tab` · New in the app
+  The tab over the whole app: one bar with Close, In-app browser, Take over and …, then what the bot needs, then the page to every edge, whole, in the shape the bot sees it. A press on In-app browser turns the bar into the address with back, forward and reload; from 1024px the address stands in the bar in its place. I’m done, in …, sends the bot on when you did it at your computer.
+- **A tab you took over** · `taken` · New in the app
+  The page takes the size of your screen, so a phone gets the site’s phone layout. Tap, drag and type in it while the bot stays out of that tab. The typing line shows once a tap lands in a field, or from …, and a password field hides what you type. Hand back gives the page its window’s size again and sends on every chat that was waiting for it.
+- **Its phone** · `phone` · New in the app
+  For a bot with a phone paired through DroidPod: the Phone card above its tabs, the phone’s model and how it is. One it is stuck on says what it needs, in the accent. A press opens the phone.
+- **Pairing a phone** · `phonepair` · New in the app
+  Pair a phone asks for the MCP URL DroidPod shows. The host registers with the phone, and the card shows the code to match, Approve on the phone, which opens DroidPod’s consent page, and Cancel. The card turns into the phone once the owner approves, with the app closed or not.
+- **Its phone, stuck** · `phonestuck` · New in the app
+  The phone over the whole app: one bar with Close, the phone’s name, Take over and …, then what the bot needs, then the phone’s screen, whole, a few pictures a second. … holds I’m done, Open in DroidPod, for the apps DroidPod keeps from bots, and Unpair the phone.
+- **The phone you took over** · `phonetaken` · New in the app
+  A tap, a hold or a swipe on the picture goes to the phone, and Back, Home, Recent apps and typing stand under it, while the bot stays out. Hand back sends on every chat that was waiting for the phone.
+- **No browser on this host** · `nobrowser` · Works today
+  Today’s sentence when the host can’t show a browser. The host’s other answers have their own sentences too.
+- **One of its files** · `file` · Works today
+  Soul, User and Memory open in the [Previewer](previewer.md) on Write: Save, Undo and Delete file, as today; a Gots CLI bot has only User and Memory. Leaving an edit unsaved asks “Discard changes?” first.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Face: 120 px circle on the bot’s pale colour, the Coin 104 px inside, a 32 px pencil badge.
+- Name 26 px semibold, host line 14 px with an 8 px presence dot.
+- Tabs: one 48 px pill with three labelled 15 px choices and a sliding white thumb.
+- Rows at least 60 px in 20 px cards, 36 px icon tiles, 16 px titles and 13 px purposes.
+- Scrolled down, the top bar shows the bot’s 32 px face and name between Back and ⋯.
+- A page under the profile puts its 26 px heading in the top bar beside Back.
+
+### Motion
+
+- Opening Profile from the face is the container transform: the face stays continuously visible as it grows from the header to its 104 px place. The source page holds under the profile until it has loaded, then leaves; Back brings the chat page back before the face shrinks, with the chat greeting face waiting until the face has landed. On desktop the sidebar stays still while its active-row highlight fades out and fades back in.
+- Moving between Profile, Upcoming and Browser slides the old tab body 64px out in the tabs' order while fading it out, then slides the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
+- A tab or subpage that waits on a host read — Upcoming, Browser, the profile subpages and the model picker — draws skeleton rows, then fades the content in. A model picker refresh draws the skeleton rows again until the host answers. Under reduced motion the rows do not pulse and content appears without a fade.
+
+### What moved where
+
+- Threads tab: now the Threads place, one tap from anywhere in the bot.
+- Approvals tab: now Threads Today’s “Needs you” group, with the same wait text. The “Right now” tile counts them here.
+- Mute notifications: still in ⋯ (a sheet below a desktop, a menu under it on a desktop), and now
+  also a switch in Notifications.
+- Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.
+- Picture: the fixed set of pictures becomes the Face maker.
+
+### The Profile tab, top to bottom
+
+- Right now: needs you, working now and routines later today, each opening Threads (new).
+- Who it is: Soul, User and Memory as loose tiles with no caption, each with “Not written yet” or the date it changed. A Gots CLI bot (its host names a runtime) has no Soul, so it draws User and Memory alone, two to the row: its host keeps them as Claude Code's CLAUDE.md files, User as `~/.claude/CLAUDE.md` and Memory as the bot's own under `~/.gots`.
+- Models: Model, Fallback model and Speech to text — the model its takes are heard on, through the
+  same model chooser, over the host’s own speech providers and their catalogues, Local first.
+- Browser, from What it can use: which browser it browses with. Your Chrome is reached through browse,
+  whose state shows; where it isn’t installed or paired, Ask (its name) to set up opens a chat with the setup
+  written in its box, unsent, and Learn more under it opens browse’s GitHub page. The Browser tab then has one button, Set up a browser, which opens the same
+  chat, over any past visits. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
+- What it can use, Dictation and Providers: Skills, Tools and Browser as single-line rows; Providers lists
+  the model and speech-to-text providers it holds, then the plus-icon row Add new provider.
+- Notifications, then Everything else: Advanced settings, Show in Gots and Delete.
+
+### The Face maker
+
+- The same coin as every other screen: a lobed disc in the bot’s colour with eyes (DESIGN.md, Bot coins).
+- A colour, eyes, a finish, a shape and a tone, each a row of 44 px or larger radios with a name.
+- Shuffle picks a new look and also turns the coin’s edge.
+- A Claude or Codex bot wears its agent’s own outline, a terminal or a dewdrop, so its maker has no
+  shape row and Shuffle keeps the outline; its colour, eyes, finish and tone are picked as on any coin.
+- A look another bot already wears says so, since a new look should be one no other bot has.
+- Save keeps it on the bot’s profile, synced to every device. Cancel leaves it as it was.
+
+### Asking first
+
+- Delete asks once. A bot on a Hermes host says its data there is deleted too, and it can’t be undone.
+- A linked host says it unlinks with the bots it linked. A local bot says its chats go, its sessions stay.
+- Hiding a bot asks nothing, since it is one tap back. The toast says its host keeps running it.
+- Leaving an unsaved file asks “Discard changes?” with Discard and Keep editing.
+- Renaming with the same name changes nothing.
+
+### What this needs, honestly
+
+- Works today: every row, page, banner, empty sentence and confirm shown here.
+- New in the app: the labelled tabs, the Right now tiles, the Face maker, Mute and Show in Gots in the list, the browser button and the Upcoming count.
+- Needs plugin work: nothing in this detail.
+- Future: a super agent’s profile, with one list of what each member bot can use. It would need the host to say which bots it joins.
+- No new plugin route is needed for anything shown here.

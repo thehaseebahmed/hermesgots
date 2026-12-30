@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The window, links it hands to the browser, and the gots:// links it is opened with.",
+  "windows": ["main"],
+  "permissions": ["core:default", "opener:default", "deep-link:default"]
+}

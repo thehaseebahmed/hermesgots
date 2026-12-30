@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gots dictation</title>
+    <!-- The Mac app's hold-to-dictate overlay (src/hold/): a transparent window at the bottom of the
+         screen, so nothing but the take's own card may paint. -->
+    <style>
+      html, body, #root { background: transparent !important; margin: 0; height: 100%; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/hold/main.tsx"></script>
+  </body>
+</html>

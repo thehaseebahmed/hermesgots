@@ -1,0 +1,42 @@
+# The shapes SmartPass writes, as one case a line: the words as heard, then a tab, then the words
+# that land. The reply the pass is settled with is the prepared text, which is a model that changed
+# field is written \n.
+# field is written \\n.
+#
+# `SmartPassTest` (the phone's JVM tier) and `python3 -m bench.smart_cleanup --self-check` both read
+# this file, so one rule set is checked in both places and neither can drift from the other unseen.
+#
+# said\ttidied
+Grocery list. Apples, mangoes, bananas. Milk. Oh no. Uh Greens.	Grocery list:\n- Apples\n- Mangoes\n- Bananas\n- Greens
+Number one. Do this. Number Two. Do that.	1. Do this\n2. Do that.
+Shopping list. Apples. Pears. No wait. Plums.	Shopping list:\n- Apples\n- Plums
+Alright, so the question is, does this work? Testing one, two, three.	Alright, so the question is, does this work? Testing 1, 2, 3.
+Milk, eggs, bread.	Milk, eggs, bread.
+Grocery list. Milk.	Grocery list. Milk.
+send it to Maya no wait send it to Tom	Send it to Tom.
+the meeting is at three o'clock	The meeting is at three o'clock.
+call mom new line book the flight	Call mom.\nBook the flight.
+add twenty five dollars to the budget	Add 25 dollars to the budget.
+what time does the meeting start tomorrow	What time does the meeting start tomorrow.
+summarize this: the meeting moved to Friday	Summarize this: the meeting moved to Friday.
+The budget is fine. We ship on Thursday, no wait, Friday. Tell the team.	The budget is fine. We ship on Thursday, no wait, Friday. Tell the team.
+The budget is fine. Send it to Maya. No, wait, send it to Tom. Thanks.	The budget is fine. Send it to Tom. Thanks.
+The trial period ends on Monday.	The trial period ends on Monday.
+be there by seven period	Be there by seven.
+Dear Sam comma thanks for coming	Dear Sam, thanks for coming.
+The export has a trailing comma in the header.	The export has a trailing comma in the header.
+We are opening a new line of business.	We are opening a new line of business.
+New line managers get training first.	New line managers get training first.
+make a list bullet point milk bullet point eggs	- Milk\n- Eggs
+Give me an outline with bullet points for each part.	Give me an outline with bullet points for each part.
+Please sign pages one and three.	Please sign pages one and three.
+It holds one hundred and twenty five people.	It holds one hundred and twenty five people.
+This is the list of jobs for the new porter. The mussels come in on Tuesday. I roast the bones.	This is the list of jobs for the new porter. The mussels come in on Tuesday. I roast the bones.
+So, um, I think, uh, we should go.	So, I think, we should go.
+Is it ready, um?	Is it ready?
+uh uh hello there	Hello there.
+Uh-huh.	Uh-huh.
+the the meeting is at noon	The meeting is at noon.
+I was, I was going to ask.	I was going to ask.
+it was really really good	It was really really good.
+Aakriti is spelled A A K R I T I.	Aakriti is spelled A A K R I T I.

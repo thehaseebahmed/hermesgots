@@ -1,0 +1,240 @@
+name: macOS
+
+# The Mac app: a Tauri shell around the app's web build (app/src-tauri, ADR 0308). Tauri
+# cannot be cross-compiled for macOS, so this job is the only build of it there is — the repository
+# carries no Mac. It packages a universal bundle (Apple Silicon and Intel) and keeps the dmg as a run
+# artifact: a pull request's run is the gate that the shell still builds, and a merge's run is what
+# anyone downloads. A merge's build is also the Mac app's Latest update channel, published to
+# the rolling `latest` pre-release (ADR 0311). Every build is signed with one self-signed certificate
+# (the MAC_SIGNING_* secrets), so a Mac keeps its permission grants across updates; Gatekeeper still
+# asks for a right-click Open, which a Developer ID and notarization would end (docs/agents/desktop.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/src-tauri/**"
+      - "app/src/**"
+      - "app/public/**"
+      - "app/index.html"
+      - "app/hold.html"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app/vite.config.ts"
+      - "app/scripts/**"
+      - "app/tsconfig*.json"
+      - "cli/**"
+      - ".github/workflows/macos.yml"
+      - "app/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
+      - "bench/smart_cleanup/pass_cases.txt"
+  # A pull request waits on the Mac build only where it changes the Mac app's own code: the shell,
+  # its dictation overlay, the bridge to it, and the scripts and dependencies it is built from. Any
+  # other app change is built after merge by the push above, so a busy macOS runner pool never holds
+  # up a pull request that couldn't have broken the shell; one that should be packaged anyway is run
+  # by hand.
+  pull_request:
+    paths:
+      - "app/src-tauri/**"
+      - "app/hold.html"
+      - "app/src/hold/**"
+      - "app/src/lib/desktop*.ts"
+      - "app/scripts/fetch-litert.mjs"
+      - "app/scripts/build-apple-speech.mjs"
+      - "app/scripts/mac-updates.mjs"
+      - "app/scripts/mac-signing.sh"
+      - "app/scripts/check-mac-bundle.sh"
+      - "app/scripts/stage-cli.mjs"
+      - "cli/package.json"
+      - "cli/pnpm-lock.yaml"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - ".github/workflows/macos.yml"
+      - "app/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
+      - "bench/smart_cleanup/pass_cases.txt"
+  # Run by hand on any branch: that branch is packaged, and its dmg kept as an artifact.
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: Build the dmg
+    runs-on: macos-latest
+    timeout-minutes: 45
+    outputs:
+      signed: ${{ steps.update.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      # Both architectures, since a universal bundle is what the artifact ships: the runner is Apple
+      # Silicon and the Intel target is one rustup call away.
+      - name: Rust targets
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustc --version
+
+      - name: Cache the Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/src-tauri/target
+          key: macos-rust-${{ hashFiles('app/src-tauri/Cargo.lock') }}
+          restore-keys: macos-rust-
+
+      - name: Install the app's dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      # Hold to dictate's own crate: the catalogue, decoder, tokenizer, Smart pass and hold rules, run
+      # on the Mac they ship to. Smart cleanup's llama.cpp is built by the package step below.
+      - name: Test the dictation crate
+        run: cargo test --manifest-path app/src-tauri/dictation/Cargo.toml --no-default-features
+
+      # This Mac as a host: its Node pin, CLI copy, service and Tailscale rules (ADR 0345).
+      - name: Test the local host crate
+        run: cargo test --manifest-path app/src-tauri/local-host/Cargo.toml
+
+      # The gots CLI the bundle carries, built and staged flat, which `bundle.resources` copies in.
+      - name: Stage the gots CLI
+        working-directory: app
+        run: pnpm desktop:cli
+
+      # LiteRT's prebuilt dylibs, pinned by hash, which the bundle's `macOS.frameworks` copies in.
+      - name: Fetch the LiteRT runtime
+        working-directory: app
+        run: pnpm desktop:litert
+
+      # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
+      - name: Build Apple Speech's helper
+        working-directory: app
+        run: pnpm desktop:speech
+
+      # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
+      # grants across updates; an ad hoc signature changes each build and macOS forgets them.
+      - name: The signing certificate
+        env:
+          MAC_SIGNING_CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
+          MAC_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MAC_SIGNING_CERTIFICATE_PASSWORD }}
+        run: app/scripts/mac-signing.sh keychain
+
+      # `tauri build` runs the config's own `beforeBuildCommand` (`pnpm build:native`), so the web
+      # build inside the bundle is the one this commit makes, and the gate that would have built it
+      # separately is not a second build of it. The updater's public key goes in too, so a dmg from a
+      # run updates itself like a released one (ADR 0311).
+      # A merge's build is also the Latest channel's: numbered as main's own version and with a
+      # signed update bundle, which the publish job below puts on the `latest` pre-release. A pull
+      # request's build is neither, and gets no signing key.
+      - name: Package the app
+        working-directory: app
+        env:
+          # The site a server's sign-in comes back to, as in android.yml: the page there hands the
+          # answer to the app (ADR 0324). The shell's own page is no address a browser can open.
+          VITE_SITE_URL: ${{ vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          RUN: ${{ github.run_number }}
+        run: |
+          if [ -n "$TAURI_UPDATER_PUBKEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json" --artifacts --main-build "$RUN"
+          else
+            node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json"
+          fi
+          pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
+
+      # The packaged plist, the signature, LiteRT's dylibs and Apple Speech's helper: what no test on
+      # Linux can see.
+      - name: Check the bundle
+        run: app/scripts/check-mac-bundle.sh
+
+      - name: Upload the dmg
+        uses: actions/upload-artifact@v7
+        with:
+          name: gots-macos-dmg
+          path: app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the update bundle
+        id: update
+        run: |
+          macos=app/src-tauri/target/universal-apple-darwin/release/bundle/macos
+          if [ -f "$macos/Gots.app.tar.gz.sig" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.update.outputs.signed == 'true'
+        with:
+          name: gots-macos-update
+          path: |
+            app/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz
+            app/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz.sig
+          if-no-files-found: error
+          retention-days: 14
+
+  # The Latest channel: every merge to main replaces the Mac files on the rolling `latest`
+  # pre-release — beside the APK `android.yml` puts there — and the Mac feed, `mac.json`,
+  # goes up last, so a Mac never reads a feed whose bundle isn't there yet. A pre-release is
+  # never the repository's "latest" release, so the Stable channel's feed doesn't move. The tag
+  # stays where the pre-release was first made; the feed's version names the build.
+  latest:
+    name: Publish the latest build
+    needs: dmg
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.dmg.result == 'success' && needs.dmg.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: macos-latest-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v7
+        with:
+          path: ${{ runner.temp }}/built
+          merge-multiple: true
+      - name: Publish to latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+          BUILT: ${{ runner.temp }}/built
+        run: |
+          version=$(node -e 'import("./app/scripts/mac-updates.mjs").then((m) => console.log(m.mainVersion(require("./app/package.json").version, process.env.RUN)))')
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          update="Gots_${version}_universal.app.tar.gz"
+          cp "$BUILT/Gots.app.tar.gz" "$out/$update"
+          cp "$BUILT/Gots.app.tar.gz.sig" "$out/$update.sig"
+          # Named `gots_<version>_<commit>_<platform>`, as every install file is: the latest builds
+          # share a version, so the commit is what tells them apart.
+          dmg="gots_$(node -p 'require("./app/package.json").version')_${GITHUB_SHA::6}_macos.dmg"
+          cp "$BUILT"/*.dmg "$out/$dmg"
+          node app/scripts/mac-updates.mjs feed "$out/mac.json" \
+            --version "$version" --tag latest --bundle "$update" --signature "$out/$update.sig"
+          cat "$out/mac.json"
+          # The feed last; then the previous builds' bundles and dmgs, which nothing points at once the
+          # feed has moved.
+          bash .github/scripts/publish-latest.sh \
+            --prune '^(Gots_.*_universal\.app\.tar\.gz(\.sig)?|gots_.*_macos\.dmg|Gots_latest_universal\.dmg)$' \
+            "$out/$update" "$out/$update.sig" "$out/$dmg" "$out/mac.json"
+

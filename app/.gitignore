@@ -1,0 +1,6 @@
+node_modules
+dist
+bench/motion/dist
+bench/perf/dist
+storybook-static
+*.local

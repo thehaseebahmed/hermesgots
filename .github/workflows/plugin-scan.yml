@@ -1,0 +1,66 @@
+name: Plugin install scan
+
+# Hermes scans a plugin before `hermes plugins install` and `update`: a dangerous verdict blocks the
+# install even with --force, and a caution one asks for confirmation. This runs the same scanner.
+on:
+  pull_request:
+    paths:
+      - "plugin/**"
+      - ".github/scripts/scan-plugin.py"
+      - ".github/workflows/plugin-scan.yml"
+  push:
+    branches: [main]
+    paths:
+      - "plugin/**"
+  # Weekly, so a scanner change in Hermes shows up before a user's install hits it.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: plugin-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scan (Hermes ${{ matrix.hermes }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The latest release is what users install; main is what the next release will scan with.
+        hermes: [release, main]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the Hermes ref
+        id: ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ matrix.hermes }}" = release ]; then
+            ref=$(gh api repos/NousResearch/hermes-agent/releases/latest --jq .tag_name)
+          else
+            ref=main
+          fi
+          echo "Scanning with NousResearch/hermes-agent@$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: NousResearch/hermes-agent
+          ref: ${{ steps.ref.outputs.ref }}
+          path: .hermes
+          # The whole tree, not a curated list. The scanner lives in `tools`, forwards into
+          # `hermes_cli` and reaches whatever those import: `approval` for its threat patterns, the
+          # root `utils` package, and through `plugins_cmd` and `config` the `agent` package itself.
+          # A list of directories drifts the moment Hermes main grows an import (it has twice), and
+          # each drift failed the scan with a `ModuleNotFoundError` before any rule ran.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install what the scanner's import chain reaches
+        # The scanner forwards into `hermes_cli`, whose import chain reaches `hermes_yaml` and so
+        # `ruamel.yaml`. Hermes ships that in its own environment; a bare runner has it only if it is
+        # named here, and without it the scan dies before any rule runs.
+        run: python3 -m pip install --quiet "ruamel.yaml"
+      - name: Scan the plugin
+        run: python3 .github/scripts/scan-plugin.py .hermes plugin

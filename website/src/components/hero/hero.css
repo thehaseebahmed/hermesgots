@@ -1,0 +1,870 @@
+/* The hero, over the scenes' tokens and shared parts (scenes.css). The phone
+   leads the first half and the laptop the second; the hand-over moves them. */
+.gh .ss-stage {
+  --gh-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  background: none;
+}
+
+.gh {
+  .gh-scene {
+    position: absolute;
+    inset: 0;
+  }
+
+  .gh-win {
+    position: absolute;
+    top: 40px;
+    left: 32px;
+    width: 868px;
+    height: 640px;
+    box-shadow: var(--ss-shadow-hero);
+    transition:
+      transform 800ms var(--gh-ease),
+      opacity 500ms ease;
+    will-change: transform;
+  }
+
+  /* While the phone leads, the laptop waits: quieter, never washed out */
+  .gh-scene:not([data-home]) .gh-win {
+    opacity: 0.72;
+  }
+
+  .gh-scene[data-away] .gh-win {
+    opacity: 0;
+    transform: translateY(560px);
+  }
+
+  .gh-hand {
+    position: absolute;
+    top: 28px;
+    left: 640px;
+    transform-origin: 0 0;
+    transition: transform 900ms var(--gh-ease);
+    will-change: transform;
+  }
+
+  /* Put down over the window's edge, clear of what the page says */
+  .gh-scene[data-home] .gh-hand {
+    transform: translate(158px, 176px) scale(0.62);
+  }
+
+  /* The cursor is the laptop's, so it waits until the laptop has the stage */
+  .ss-stage:has(.gh-scene:not([data-home])) .ss-cursor {
+    visibility: hidden;
+  }
+
+  .gh-tap {
+    position: absolute;
+    z-index: 20;
+    width: 34px;
+    height: 34px;
+    margin: -17px 0 0 -17px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 55%);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 14%),
+      0 4px 14px rgb(0 0 0 / 18%);
+    opacity: 0;
+    pointer-events: none;
+
+    &[data-go] {
+      animation: gh-tap 520ms ease-out;
+    }
+  }
+
+  /* ---------- The phone ---------- */
+
+  .gh-screen {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    color: var(--ink);
+    font-family: var(--ss-font);
+    font-size: 16px;
+    line-height: 1.45;
+    letter-spacing: 0;
+
+    & small {
+      font-size: 14px;
+    }
+  }
+
+  .gh-hand[data-locked] .ss-phone__status {
+    color: #fff;
+  }
+
+  .gh-hand[data-locked] .ss-phone__home {
+    background: #fff;
+  }
+
+  .gh-app {
+    position: absolute;
+    inset: 0;
+    background: var(--gs-surface);
+  }
+
+  .gh-bar {
+    position: absolute;
+    top: 56px;
+    right: 16px;
+    left: 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 18px;
+  }
+
+  .gh-start {
+    position: absolute;
+    top: 150px;
+    right: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    transition: opacity 220ms ease;
+
+    &[data-on] {
+      opacity: 1;
+    }
+  }
+
+  .gh-thread {
+    position: absolute;
+    top: 124px;
+    right: 18px;
+    left: 18px;
+
+    & .gs-mine {
+      padding: 12px 18px;
+      border-radius: 24px;
+    }
+  }
+
+  .gh-work {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-top: 20px;
+
+    & > span:last-child {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.35;
+    }
+  }
+
+  .gh-foot {
+    position: absolute;
+    right: 12px;
+    bottom: 34px;
+    left: 12px;
+    transition: transform 420ms var(--gh-ease);
+    will-change: transform;
+  }
+
+  .gh-app[data-keys] .gh-foot {
+    transform: translateY(-292px);
+  }
+
+  .gh-words {
+    position: relative;
+    display: block;
+    min-height: 23px;
+  }
+
+  .gh-hint {
+    position: absolute;
+    inset: 0;
+    color: var(--gs-muted);
+    opacity: 0;
+    transition: opacity 120ms ease;
+
+    &[data-on] {
+      opacity: 1;
+    }
+  }
+
+  .gs-composer__send {
+    background: color-mix(in oklab, var(--ink) 12%, var(--gs-plate));
+    color: var(--gs-muted);
+    transition:
+      background 200ms ease,
+      color 200ms ease;
+
+    &[data-ready] {
+      background: var(--green);
+      color: #fff;
+    }
+  }
+
+  .gh-keys {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    transform: translateY(105%);
+    transition: transform 380ms var(--gh-ease);
+    will-change: transform;
+
+    & .ss-kb {
+      --ss-kb-sheet: light-dark(#edf0f5, #1b1c1f);
+      --ss-kb-key: light-dark(#fff, #34363b);
+      --ss-kb-down: light-dark(#d3d8e0, #4b4e55);
+      --ss-kb-ink: light-dark(#1b1b1f, #f2f2f5);
+      --ss-kb-faint: light-dark(#44474f, #c4c6cd);
+      margin: 0;
+      border-radius: 0;
+    }
+  }
+
+  .gh-app[data-keys] .gh-keys {
+    transform: none;
+  }
+
+  /* The Bubble is dark in both modes, as it floats over any app */
+  .gh-bubble {
+    position: absolute;
+    right: 4px;
+    bottom: calc(100% + 14px);
+    width: 52px;
+    height: 52px;
+    overflow: hidden;
+    border-radius: 26px;
+    background: #262626;
+    color: #fafafa;
+    transition:
+      width 320ms var(--gh-ease),
+      opacity 200ms ease;
+
+    &[data-face='rec'] {
+      width: 244px;
+    }
+  }
+
+  .gh-app:not([data-keys]) .gh-bubble {
+    opacity: 0;
+  }
+
+  .gh-bubble__face {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    width: 52px;
+    height: 52px;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    opacity: 0;
+    transition: opacity 160ms ease;
+
+    &[data-on] {
+      opacity: 1;
+      transition-delay: 100ms;
+    }
+
+    & i {
+      width: 3px;
+      border-radius: 2px;
+      background: currentColor;
+    }
+  }
+
+  .gh-bubble__pill {
+    width: 244px;
+    box-sizing: border-box;
+    justify-content: space-between;
+    padding: 0 16px;
+
+    & > span:last-child {
+      display: grid;
+    }
+  }
+
+  .gh-bubble__level {
+    display: flex;
+    height: 24px;
+    align-items: center;
+    gap: 4px;
+
+    & i {
+      height: 22px;
+      animation: gs-level 900ms ease-in-out infinite;
+    }
+  }
+
+  /* ---------- The lock screen ---------- */
+
+  .gh-lock {
+    position: absolute;
+    inset: 0;
+    padding: 96px 16px 0;
+    background: linear-gradient(180deg, #14352a 0%, #1f5540 52%, #6f8f62 100%);
+    color: #fff;
+    opacity: 0;
+    transition: opacity 180ms ease 80ms;
+  }
+
+  /* The screen goes dark before the clock comes, and the clock is gone before
+     the app is back, so neither is read through the other */
+  .gh-clock,
+  .gh-date {
+    opacity: 0;
+    transition: opacity 80ms ease;
+  }
+
+  .gh-hand[data-locked] .gh-lock {
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  .gh-hand[data-locked] :is(.gh-clock, .gh-date) {
+    opacity: 1;
+    transition: opacity 260ms ease 180ms;
+  }
+
+  .gh-clock {
+    font-size: 104px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    text-align: center;
+  }
+
+  .gh-date {
+    margin-top: 10px;
+    font-size: 18px;
+    text-align: center;
+  }
+
+  .gh-note {
+    display: flex;
+    flex-direction: column;
+    margin-top: 44px;
+    padding: 16px 20px 10px;
+    border-radius: 28px;
+    background: var(--gs-surface);
+    color: var(--ink);
+    font-size: 17px;
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 320ms ease,
+      transform 520ms var(--gh-ease);
+    will-change: transform;
+
+    &[data-on] {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .gh-note__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: var(--gs-muted);
+    font-size: 14px;
+  }
+
+  .gh-note__foot {
+    position: relative;
+    height: 50px;
+    margin-top: 4px;
+    color: var(--green-ink);
+    font-weight: 600;
+  }
+
+  .gh-note__picks,
+  .gh-note__sent {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    transition: opacity 220ms ease;
+  }
+
+  .gh-note__sent {
+    gap: 8px;
+  }
+
+  .gh-note:not([data-answered]) .gh-note__sent,
+  .gh-note[data-answered] .gh-note__picks {
+    opacity: 0;
+  }
+
+  /* ---------- The laptop's sidebar ---------- */
+
+  .gh-side {
+    padding: 40px 12px 0;
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  .gh-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 6px 8px;
+
+    & > span:nth-child(2) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      font-size: 15px;
+      line-height: 1.3;
+    }
+
+    & > svg {
+      color: var(--gs-muted);
+    }
+  }
+
+  .gh-places {
+    display: grid;
+    gap: 2px;
+    margin-top: 12px;
+
+    & > span {
+      display: flex;
+      height: 38px;
+      align-items: center;
+      gap: 12px;
+      padding: 0 12px;
+      border-radius: 12px;
+      font-weight: 500;
+
+      &[data-on] {
+        background: var(--gs-tint);
+        color: var(--green-ink);
+      }
+
+      & > small {
+        margin-left: auto;
+        color: var(--green-ink);
+        white-space: nowrap;
+
+        &[data-asks] {
+          color: var(--info);
+        }
+      }
+    }
+  }
+
+  .gh-today {
+    margin: 18px 12px 6px;
+    font-weight: 600;
+  }
+
+  .gh-row {
+    display: flex;
+    height: 48px;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+
+    & > span:first-child {
+      display: grid;
+      width: 28px;
+      height: 28px;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--gs-plate);
+      color: var(--gs-muted);
+    }
+
+    & > span:last-child {
+      display: grid;
+      gap: 8px;
+    }
+  }
+
+  /* ---------- Canvas ---------- */
+
+  .gh-main {
+    --tw: 176px;
+    --th: 162px;
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    background: var(--gs-surface);
+    color: var(--ink);
+  }
+
+  .gh-title {
+    position: absolute;
+    top: 8px;
+    left: 22px;
+    font-size: 20px;
+  }
+
+  .gh-tile {
+    position: absolute;
+    top: 54px;
+    left: 22px;
+    display: flex;
+    width: var(--tw);
+    height: var(--th);
+    flex-direction: column;
+    transform: translate(calc(var(--col) * (var(--tw) + 14px)), calc(var(--row) * (var(--th) + 22px)));
+    transition:
+      transform 520ms var(--gh-ease),
+      opacity 320ms ease;
+    will-change: transform;
+
+    & > .ss-bar {
+      margin-top: 7px;
+    }
+
+    & > small {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+
+      &[data-asks] {
+        color: var(--info);
+      }
+    }
+
+    &[data-new]:not([data-on]) {
+      opacity: 0;
+    }
+  }
+
+  .gh-fresh {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    &::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--info);
+      content: '';
+    }
+  }
+
+  .gh-name {
+    overflow: hidden;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .gh-cover {
+    position: relative;
+    display: flex;
+    height: 114px;
+    flex: none;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 18px;
+    box-sizing: border-box;
+    overflow: hidden;
+    border-radius: 16px;
+    background: var(--gs-plate);
+
+    & > i {
+      width: 12px;
+      border-radius: 4px;
+      background: color-mix(in oklab, var(--gs-amber) 62%, var(--gs-plate));
+
+      &:last-child {
+        background: var(--gs-amber);
+      }
+    }
+
+    & > .gh-map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transition: opacity 420ms ease;
+    }
+
+    &[data-kind]:not([data-kind='0']) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    &[data-wait] > .gh-map {
+      opacity: 0;
+    }
+
+    &:not([data-wait]) > .gh-cover__spin {
+      opacity: 0;
+    }
+  }
+
+  .gh-cover__spin {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--green);
+    transition: opacity 200ms ease;
+  }
+
+  /* The page opens out of its tile, as the app's cards open */
+  .gh-page {
+    position: absolute;
+    inset: 0;
+    padding: 4px 22px 0;
+    background: var(--gs-surface);
+    opacity: 0;
+    clip-path: inset(54px calc(100% - 22px - var(--tw)) calc(100% - 168px) 22px round 16px);
+    transition:
+      clip-path 520ms var(--gh-ease),
+      opacity 160ms ease;
+  }
+
+  .gh-scene[data-open] .gh-page {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 0);
+  }
+
+  .gh-page__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 46px;
+
+    & > span:last-child {
+      display: flex;
+      flex-direction: column;
+      font-size: 16px;
+      line-height: 1.3;
+    }
+
+    & .bj-round {
+      width: 36px;
+      height: 36px;
+    }
+  }
+
+  .gh-page > .gh-map {
+    display: block;
+    width: 100%;
+    height: 184px;
+    margin-top: 10px;
+    border-radius: 18px;
+  }
+
+  .gh-map__land {
+    fill: light-dark(#eef2ea, #232823);
+  }
+
+  .gh-map__park {
+    fill: light-dark(#cfe3c6, #2f4433);
+  }
+
+  .gh-map__water {
+    fill: light-dark(#bcdcee, #1f3d50);
+  }
+
+  .gh-map__road {
+    fill: none;
+    stroke: light-dark(#fff, #3a413b);
+    stroke-width: 4;
+  }
+
+  .gh-map__bridge {
+    stroke: light-dark(#d98a6a, #a8654a);
+    stroke-width: 3;
+  }
+
+  .gh-map__leg {
+    fill: none;
+    stroke: var(--green);
+    stroke-dasharray: 1 7;
+    stroke-linecap: round;
+    stroke-width: 3.2;
+  }
+
+  .gh-map__draw {
+    fill: none;
+    stroke: #fff;
+    stroke-dasharray: 1 1.1;
+    stroke-dashoffset: 1.05;
+    stroke-width: 10;
+    transition: stroke-dashoffset 420ms ease-out;
+
+    &[data-on] {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .gh-map__pin {
+    opacity: 0;
+    transform: translateY(-8px);
+    transition:
+      opacity 180ms ease,
+      transform 360ms var(--gh-ease);
+    will-change: transform;
+
+    &[data-on] {
+      opacity: 1;
+      transform: none;
+    }
+
+    & circle {
+      fill: var(--green);
+      stroke: light-dark(#fff, #14181a);
+      stroke-width: 2.5;
+    }
+
+    & text {
+      fill: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      text-anchor: middle;
+    }
+  }
+
+  .gh-days {
+    display: grid;
+    width: 470px;
+    gap: 14px;
+    margin-top: 18px;
+    grid-template-columns: repeat(4, 1fr);
+
+    & > div {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 13px;
+      line-height: 1.4;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateY(8px);
+      transition:
+        opacity 320ms ease,
+        transform 460ms var(--gh-ease);
+      will-change: transform;
+
+      &[data-on] {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    & b {
+      margin-bottom: 3px;
+      font-size: 16px;
+    }
+  }
+
+  .gh-cost {
+    display: flex;
+    width: 470px;
+    box-sizing: border-box;
+    justify-content: space-between;
+    margin-top: 20px;
+    padding: 14px 18px;
+    border-radius: 16px;
+    background: var(--gs-plate);
+    font-size: 15px;
+    opacity: 0;
+    transition: opacity 320ms ease;
+
+    &[data-on] {
+      opacity: 1;
+    }
+  }
+
+  /* ---------- Compact: the phone, then a window over the top half ---------- */
+
+  .ss-stage[data-layout='compact'] {
+    & .gh-win {
+      top: 16px;
+      left: 16px;
+      width: 700px;
+      height: 356px;
+    }
+
+    & .gh-scene:not([data-home]) .gh-win {
+      opacity: 0;
+      transform: translateY(560px);
+    }
+
+    & .gh-hand {
+      top: 20px;
+      left: 24px;
+    }
+
+    & .gh-scene[data-home] .gh-hand {
+      transform: translate(0, 342px);
+    }
+
+    /* The stage ends above the phone's foot, so the box stands clear of it */
+    & .gh-app:not([data-keys]) .gh-foot {
+      transform: translateY(-84px);
+    }
+
+    & .gh-main {
+      --tw: 148px;
+    }
+
+    & .gh-cover {
+      height: 98px;
+    }
+
+    & .gh-title,
+    & .gh-tile {
+      left: 16px;
+    }
+
+    & .gh-page {
+      padding: 0 16px;
+      clip-path: inset(54px calc(100% - 164px) calc(100% - 168px) 16px round 16px);
+    }
+
+    & .gh-scene[data-open] .gh-page {
+      clip-path: inset(0 0 0 0 round 0);
+    }
+
+    & .gh-page > .gh-map {
+      width: 310px;
+      height: 128px;
+      margin-top: 6px;
+    }
+
+    & .gh-days {
+      width: 310px;
+      margin-top: 12px;
+      grid-template-columns: 1fr 1fr 1fr;
+
+      & > div:last-child {
+        display: none;
+      }
+    }
+
+    & .gh-cost {
+      display: none;
+    }
+  }
+}
+
+@keyframes gh-tap {
+  0% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+
+  25% {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}

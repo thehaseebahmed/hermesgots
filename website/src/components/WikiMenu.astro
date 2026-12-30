@@ -1,0 +1,39 @@
+---
+import type { WikiGroup } from "../lib/wiki"
+
+interface Props {
+  groups: WikiGroup[]
+  current: string
+}
+
+const { groups, current } = Astro.props
+---
+
+<div class="wiki-search" data-wiki-search hidden>
+  <label class="sr-only" for="wiki-q">Search the wiki</label>
+  <input id="wiki-q" type="search" placeholder="Search the wiki" autocomplete="off" />
+  <ul data-wiki-results aria-live="polite" hidden></ul>
+</div>
+{/* A phone folds the menu away; a wide screen always shows it (wiki.ts opens it there). */}
+<details class="wiki-menu" data-wiki-menu open>
+  <summary>All pages</summary>
+  <nav aria-label="Wiki">
+    <a href="/wiki" aria-current={current === "index" ? "page" : undefined}>Wiki home</a>
+    {
+      groups.map((group) => (
+        <>
+          <p>{group.title}</p>
+          <ul>
+            {group.pages.map((page) => (
+              <li>
+                <a href={page.href} aria-current={page.slug === current ? "page" : undefined}>
+                  {page.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      ))
+    }
+  </nav>
+</details>

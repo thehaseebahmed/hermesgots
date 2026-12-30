@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- A Hermes host is usually a LAN, Tailscale or MagicDNS address answered over plain HTTP, which
+       App Transport Security blocks by default — the same reason Android's project sets
+       allowMixedContent. Without an exemption here the app loads and can reach nothing.
+
+       The key is the web view's own, not `NSAllowsArbitraryLoads`: from macOS 10.12 on, the broader
+       key is ignored (its value forced to NO) as soon as a narrower one is present, and
+       `NSAllowsArbitraryLoadsInWebContent` is exactly "exempt this WKWebView's requests". Not
+       `NSAllowsLocalNetworking` either — Apple documents that key as covering unqualified, `.local`
+       and IP addresses only, and as telling newer systems to ignore the arbitrary-loads key, so it
+       would leave a `host.tailnet.ts.net` host, a qualified domain, blocked. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+  </dict>
+  <!-- Hold to dictate records from the microphone in the overlay's web view. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Gots listens while you hold the dictation key, and turns what you say into text.</string>
+  <!-- Apple Speech (the `gots-speech` helper) hears a take with macOS's own model. Its docs ask for
+       no speech-recognition grant for SpeechAnalyzer, but the system kills an app that reaches a
+       guarded API with no usage string, so the string is here in case it does. -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Gots turns what you say into text with macOS’s own speech model, on this Mac.</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.productivity</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © 2026 Gots Father</string>
+</dict>
+</plist>

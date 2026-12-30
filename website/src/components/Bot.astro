@@ -1,0 +1,22 @@
+---
+// A bot's coin, one of the app's ten ready faces. `hover` swaps to a second state under a
+// pointer, the way the coin in the app changes with what its bot is doing; without it the coin
+// stays in one state.
+import { coinSvg, type CoinState, type FaceName } from "../lib/coin"
+
+interface Props {
+  face: FaceName
+  state?: CoinState
+  hover?: CoinState
+  size?: number
+  class?: string
+  style?: string
+}
+
+const { face, state = "ready", hover, size = 96, class: extra, style = "" } = Astro.props
+---
+
+<span class:list={["bot", extra, { "bot-swap": hover }]} style={`--s:${size}px;${style}`} aria-hidden="true">
+  <span set:html={coinSvg(face, state, { size })} />
+  {hover && <span class="bot-alt" set:html={coinSvg(face, hover, { size })} />}
+</span>

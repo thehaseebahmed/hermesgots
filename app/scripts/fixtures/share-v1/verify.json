@@ -1,0 +1,231 @@
+{
+ "v": 1,
+ "type": "verify",
+ "sharedAt": 1796212800000,
+ "mission": {
+  "type": "verify",
+  "title": "Coffee and heart attacks",
+  "goal": "",
+  "format": "verdict",
+  "audience": "",
+  "depth": "overview",
+  "outline": [
+   "Daily coffee drinking is associated with heart attacks",
+   "The association is causal"
+  ],
+  "source_kinds": [
+   "articles"
+  ],
+  "formats": [
+   "verdict"
+  ],
+  "found": 4,
+  "claims": 5,
+  "restatement": "Drinking coffee every day raises the risk of a heart attack.",
+  "parts": [
+   {
+    "id": "p1",
+    "text": "Daily coffee drinking is associated with heart attacks"
+   },
+   {
+    "id": "p2",
+    "text": "The association is causal"
+   }
+  ],
+  "terms": [
+   "every day",
+   "heart attack"
+  ],
+  "strictness": "any",
+  "verdict": {
+   "label": "partly_supported",
+   "why": "Two or more independent sources back 1 of 2 parts, but not the rest.",
+   "sources": 3,
+   "leads": 1,
+   "parts": [
+    {
+     "part": "p1",
+     "stance": "supported",
+     "direction": null,
+     "supporting": 2,
+     "refuting": 0,
+     "for": [
+      "c1",
+      "c2"
+     ],
+     "against": []
+    },
+    {
+     "part": "p2",
+     "stance": "thin",
+     "direction": "refutes",
+     "supporting": 0,
+     "refuting": 1,
+     "for": [],
+     "against": [
+      "c4"
+     ]
+    }
+   ]
+  },
+  "ledger": {
+   "sources": [
+    {
+     "id": "s3",
+     "title": "Coffee drinking and acute myocardial infarction",
+     "url": "https://jamanetwork.com/journals/jama/fullarticle/202478",
+     "kind": "papers"
+    },
+    {
+     "id": "s1",
+     "title": "Coffee consumption and cardiovascular disease: a meta-analysis",
+     "url": "https://www.bmj.com/content/359/bmj.j5024",
+     "kind": "papers"
+    },
+    {
+     "id": "s4",
+     "title": "Is coffee bad for your heart?",
+     "url": "https://www.health.harvard.edu/heart-health/coffee-and-your-heart",
+     "kind": "articles"
+    },
+    {
+     "id": "s2",
+     "title": "Coffee and heart health",
+     "url": "https://www.heart.org/en/news/coffee-and-heart-health",
+     "kind": "articles"
+    }
+   ],
+   "claims": [
+    {
+     "id": "c1",
+     "lane": "for",
+     "stance": "supports",
+     "part": "p1",
+     "source": "s3",
+     "confidence": "supported",
+     "text": "Heavy coffee drinkers had a higher rate of heart attacks in one case-control study.",
+     "snippet": "Drinking more than six cups a day was associated with a higher risk of acute myocardial infarction."
+    },
+    {
+     "id": "c2",
+     "lane": "against",
+     "stance": "supports",
+     "part": "p1",
+     "source": "s1",
+     "confidence": "supported",
+     "text": "Studies of daily coffee drinkers report heart attacks among them at every intake level.",
+     "snippet": "Cardiovascular events were recorded across all categories of coffee intake."
+    },
+    {
+     "id": "c3",
+     "lane": "for",
+     "stance": "context",
+     "part": "p2",
+     "source": "s4",
+     "confidence": "supported",
+     "text": "Caffeine briefly raises blood pressure.",
+     "snippet": "Caffeine can cause a short but dramatic increase in blood pressure."
+    },
+    {
+     "id": "c4",
+     "lane": "against",
+     "stance": "refutes",
+     "part": "p2",
+     "source": "s1",
+     "confidence": "supported",
+     "text": "Moderate coffee drinking was linked to a lower risk of cardiovascular disease.",
+     "snippet": "Coffee consumption was associated with a lower risk of cardiovascular mortality, with the largest reduction at three to four cups a day."
+    },
+    {
+     "id": "c5",
+     "lane": "for",
+     "stance": "supports",
+     "part": "p2",
+     "source": "s2",
+     "confidence": "uncertain",
+     "text": "Unfiltered coffee raises LDL cholesterol.",
+     "snippet": "Unfiltered coffee contains cafestol, which raises LDL cholesterol."
+    }
+   ]
+  },
+  "outputs": {
+   "verdict": {
+    "tags": [
+     {
+      "claim": "c1",
+      "part": "p1",
+      "stance": "supports"
+     },
+     {
+      "claim": "c2",
+      "part": "p1",
+      "stance": "supports"
+     },
+     {
+      "claim": "c3",
+      "part": "p2",
+      "stance": "context"
+     },
+     {
+      "claim": "c4",
+      "part": "p2",
+      "stance": "refutes"
+     },
+     {
+      "claim": "c5",
+      "part": "p2",
+      "stance": "supports"
+     }
+    ],
+    "verdict": {
+     "label": "partly_supported",
+     "why": "Two or more independent sources back 1 of 2 parts, but not the rest.",
+     "sources": 3,
+     "leads": 1,
+     "parts": [
+      {
+       "part": "p1",
+       "stance": "supported",
+       "direction": null,
+       "supporting": 2,
+       "refuting": 0,
+       "for": [
+        "c1",
+        "c2"
+       ],
+       "against": []
+      },
+      {
+       "part": "p2",
+       "stance": "thin",
+       "direction": "refutes",
+       "supporting": 0,
+       "refuting": 1,
+       "for": [],
+       "against": [
+        "c4"
+       ]
+      }
+     ]
+    },
+    "change": [
+     [
+      {
+       "text": "A randomised trial showing daily coffee raises heart attack risk would move the second part.",
+       "cites": [
+        "c4"
+       ]
+      },
+      {
+       "text": " So would cohort studies that separate filtered from unfiltered coffee.",
+       "cites": [
+        "c5"
+       ]
+      }
+     ]
+    ],
+    "checked_at": 1796252087012
+   }
+  }
+ }
+}

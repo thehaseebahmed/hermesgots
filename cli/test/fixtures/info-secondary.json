@@ -1,0 +1,25 @@
+{
+  "name": "gots",
+  "version": "0.1.0",
+  "profile": "codex",
+  "display_name": "Codex",
+  "runtime": "codex",
+  "features": [
+    "profiles_rename",
+    "chats",
+    "read_sync",
+    "draft_text",
+    "projects",
+    "sessions",
+    "closes",
+    "cron_runs",
+    "routine_edit",
+    "external_agents",
+    "attachments",
+    "media",
+    "media_url",
+    "speak",
+    "push",
+    "push_ntfy"
+  ]
+}

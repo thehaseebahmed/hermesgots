@@ -1,0 +1,73 @@
+{
+  "object": "gots-motion-bench",
+  "version": 1,
+  "at": "2026-12-22T20:35:51.265Z",
+  "browser": "Chrome/159.0.8154.112",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "cycles": 8,
+  "scenarios": {
+    "bot-switch": {
+      "kind": "bot",
+      "p95": 16.8,
+      "max": 83.3,
+      "dropped": 2,
+      "frames": 79,
+      "nodesBefore": 264,
+      "nodesMax": 264,
+      "nodesAfter": 264,
+      "nodesAfterCycles": 264,
+      "cycleGrowth": 0,
+      "heapBefore": 9228312,
+      "heapAfterCycles": 10362912,
+      "heapGrowth": 1134600,
+      "panesMax": 0,
+      "panesAfter": 0,
+      "trackAfter": 0
+    },
+    "settings-step": {
+      "kind": "settings",
+      "p95": 16.8,
+      "max": 33.3,
+      "dropped": 1,
+      "frames": 97,
+      "nodesBefore": 232,
+      "nodesMax": 259,
+      "nodesAfter": 232,
+      "nodesAfterCycles": 232,
+      "cycleGrowth": 0,
+      "heapBefore": 18031768,
+      "heapAfterCycles": 18317336,
+      "heapGrowth": 285568,
+      "panesMax": 0,
+      "panesAfter": 0,
+      "trackAfter": 0,
+      "pagePath": "/bot/p1/settings",
+      "sidebar": true,
+      "sidebarClip": true
+    },
+    "top-level": {
+      "kind": "top-level",
+      "p95": 16.7,
+      "max": 16.8,
+      "dropped": 0,
+      "frames": 194,
+      "nodesBefore": 264,
+      "nodesMax": 777,
+      "nodesAfter": 264,
+      "nodesAfterCycles": 264,
+      "cycleGrowth": 0,
+      "heapBefore": 26323512,
+      "heapAfterCycles": 27274572,
+      "heapGrowth": 951060,
+      "panesMax": 0,
+      "panesAfter": 0,
+      "trackAfter": 0,
+      "pagePath": "/bot/p1/chat",
+      "sidebar": true,
+      "sidebarClip": true
+    }
+  }
+}

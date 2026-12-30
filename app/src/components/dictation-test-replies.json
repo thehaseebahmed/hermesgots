@@ -1,0 +1,586 @@
+{
+  "coot": {
+    "barali-hid-009": {
+      "text": "He asked me to write a mail merge script, not to send anything to the client.",
+      "ms": 587
+    },
+    "barali-hid-038": {
+      "text": "Put it behind the flag, the one we added for the sidecar, and ship it dark.",
+      "ms": 673
+    },
+    "barali-hid-060": {
+      "text": "Lock the eval set so the agent cannot right to it.",
+      "ms": 424
+    },
+    "barali-hid-100": {
+      "text": "It is fine. I have written it three times because nobody believed me the first two.",
+      "ms": 607
+    },
+    "barali-hid-204": {
+      "text": "Patient in bed six is asking for the discharge letter, and patient in bed four wants the physio times.",
+      "ms": 802
+    },
+    "barali-hid-216": {
+      "text": "The ceiling height in the studio is two point seven metres. I mean two point seven, the drawing still says two point four and the drawing is out of date.",
+      "ms": 950
+    },
+    "barali-hid-239": {
+      "text": "I will be there at seven. Do not wait outside for me.",
+      "ms": 625
+    },
+    "barali-hid-266": {
+      "text": "Skip Bay is full again, so nothing can go in until Monday morning, and I need the crane back on site by Wednesday.",
+      "ms": 891
+    },
+    "barali-hid-271": {
+      "text": "Invoice the Harper job at the rate we quoted in March and email it to their accounts inbox.",
+      "ms": 664
+    },
+    "barali-hid-319": {
+      "text": "The label printer breaks when an address has a comma in it, and it breaks again when the notes column has a new line in it.",
+      "ms": 836
+    },
+    "barali-hid-361": {
+      "text": "Okay, tell me how long the refund takes once the ticket is closed, and whether the customer sees anything on their statement in the meantime.",
+      "ms": 761
+    },
+    "barali-hid-393": {
+      "text": "Can you check whether the deposit cleared — it was fourteen thousand — and tell me whether the second invoice is still showing unpaid on their side?",
+      "ms": 1058
+    },
+    "handy-h1116": {
+      "text": "The workshop runs on Wednesday, and I'll update the tracker.",
+      "ms": 597
+    },
+    "handy-h1235": {
+      "text": "No, sorry — not June. We ship in February.",
+      "ms": 574
+    },
+    "handy-h1406": {
+      "text": "Turn right at the lights, and the office is on the left.",
+      "ms": 677
+    },
+    "handy-h1617": {
+      "text": "In addition, they perform analog and numerical experiments of rock deformation in large and small settings.",
+      "ms": 692
+    },
+    "handy-h164": {
+      "text": "The budget is between a hundred euros and twenty thousand.",
+      "ms": 504
+    },
+    "handy-h1764": {
+      "text": "The office is in Zurich before the end of the week.",
+      "ms": 626
+    },
+    "handy-h197": {
+      "text": "Oops, sorry — not five, we need eight chairs.",
+      "ms": 589
+    },
+    "handy-h2044": {
+      "text": "Invite Lucas to the review — if that suits everyone.",
+      "ms": 517
+    },
+    "handy-h39": {
+      "text": "We should revert the launch to keep things moving.",
+      "ms": 421
+    },
+    "handy-h40": {
+      "text": "Scratch the surface and you find the same problem.",
+      "ms": 501
+    },
+    "handy-h554": {
+      "text": "The trial runs for two quarters so we have time to prepare.",
+      "ms": 479
+    },
+    "handy-h603": {
+      "text": "Under the new policy, the deadline is in November once the tests pass.",
+      "ms": 592
+    },
+    "vox-vxb_v2_00022": {
+      "text": "And that's pretty much the norm for me.",
+      "ms": 457
+    },
+    "vox-vxb_v2_00099": {
+      "text": "Right now I've got it narrowed down to the top four teams.",
+      "ms": 533
+    },
+    "vox-vxb_v2_00265": {
+      "text": "Oh, yeah, can you get me a car from dinner to the hotel leaving at two point four five?",
+      "ms": 694
+    },
+    "vox-vxb_v2_00266": {
+      "text": "Yeah, I remember my grandparents and I used to always get out there on the road and pick up beer cans.",
+      "ms": 680
+    },
+    "vox-vxb_v2_00330": {
+      "text": "The nice thing about autocrossing is you can do both.",
+      "ms": 452
+    },
+    "vox-vxb_v2_00409": {
+      "text": "Yeah, I guess, but I just think they cost too much in the first place — now a days.",
+      "ms": 827
+    },
+    "vox-vxb_v2_00419": {
+      "text": "Yeah, Jonathan, you say it's near and dear to your heart.",
+      "ms": 549
+    },
+    "vox-vxb_v2_00617": {
+      "text": "And we are really saving a lot of money.",
+      "ms": 428
+    },
+    "vox-vxb_v2_00648": {
+      "text": "We didn't decide to get one until I started working at home.",
+      "ms": 503
+    },
+    "vox-vxb_v2_00680": {
+      "text": "That, I don't think, they have the right to do that.",
+      "ms": 672
+    },
+    "vox-vxb_v2_00698": {
+      "text": "Is it possible for Windows machines to use the printer that I have set up on my Ubuntu machine?",
+      "ms": 802
+    },
+    "vox-vxb_v2_00702": {
+      "text": "Can you give me the departure time, travel time, and a price?",
+      "ms": 582
+    }
+  },
+  "emberon": {
+    "barali-hid-009": {
+      "text": "He asked me to write a mail merge script, not to send anything to the client.",
+      "ms": 209
+    },
+    "barali-hid-038": {
+      "text": "Put it behind the flag, the one we added for the sidecar, and ship it dark.",
+      "ms": 211
+    },
+    "barali-hid-060": {
+      "text": "Lock the eval set so the agent cannot write to it.",
+      "ms": 148
+    },
+    "barali-hid-100": {
+      "text": "It is fine. It is fine. It is fine. I have written it three times because nobody believed me the first two.",
+      "ms": 236
+    },
+    "barali-hid-204": {
+      "text": "Patient in bed six is asking for the discharge letter, and bed four wants the physio times.",
+      "ms": 249
+    },
+    "barali-hid-216": {
+      "text": "The ceiling height in the studio is 2.7 metres. Yes, I mean 2.7. The drawing still says 2.4, and the drawing is out of date.",
+      "ms": 441
+    },
+    "barali-hid-239": {
+      "text": "I will be there at seven. I will be there at seven. I will be there at seven. I will be there at seven. Do not wait outside for me.",
+      "ms": 360
+    },
+    "barali-hid-266": {
+      "text": "Skip Bay is full again, so nothing can go in until Monday morning, and I need the crane back on site by Wednesday.",
+      "ms": 332
+    },
+    "barali-hid-271": {
+      "text": "Invoice the Harper job at the rate we quoted in March and email it to their accounts inbox.",
+      "ms": 251
+    },
+    "barali-hid-319": {
+      "text": "The label printer breaks when an address has a comma in it, and it breaks again when the notes column has a new line in it.",
+      "ms": 271
+    },
+    "barali-hid-361": {
+      "text": "Tell me how long the refund takes once the ticket is closed, and whether the customer sees anything on their statement in the meantime.",
+      "ms": 239
+    },
+    "barali-hid-393": {
+      "text": "Can you check whether the deposit cleared, it was fourteen thousand, and tell me whether the second invoice is still showing unpaid on their side?",
+      "ms": 291
+    },
+    "handy-h1116": {
+      "text": "The workshop runs on Wednesday, and I'll update the tracker.",
+      "ms": 208
+    },
+    "handy-h1235": {
+      "text": "No, sorry, not June. We ship in February.",
+      "ms": 179
+    },
+    "handy-h1406": {
+      "text": "Turn right, so yeah, at the lights, and the office is on the left.",
+      "ms": 275
+    },
+    "handy-h1617": {
+      "text": "In addition, they perform analog and numerical experiments of rock deformation in large and small settings.",
+      "ms": 232
+    },
+    "handy-h164": {
+      "text": "The budget is between 100 euros and 20000.",
+      "ms": 232
+    },
+    "handy-h1764": {
+      "text": "The office is in Zurich before the end of the week.",
+      "ms": 187
+    },
+    "handy-h197": {
+      "text": "Oops, sorry, not five. We need eight chairs.",
+      "ms": 202
+    },
+    "handy-h2044": {
+      "text": "Invite Lucas to the review if that suits everyone.",
+      "ms": 166
+    },
+    "handy-h39": {
+      "text": "We should revert the launch to keep things moving.",
+      "ms": 133
+    },
+    "handy-h40": {
+      "text": "Scatch the surface and you find the same problem.",
+      "ms": 174
+    },
+    "handy-h554": {
+      "text": "The trial runs for two quarters, so we have time to prepare.",
+      "ms": 174
+    },
+    "handy-h603": {
+      "text": "Under the new policy, the deadline is in November once the tests pass.",
+      "ms": 168
+    },
+    "vox-vxb_v2_00022": {
+      "text": "And that's pretty much the norm for me.",
+      "ms": 127
+    },
+    "vox-vxb_v2_00099": {
+      "text": "Right now I've got it narrowed down to the top four teams.",
+      "ms": 151
+    },
+    "vox-vxb_v2_00265": {
+      "text": "Can you get me a car from dinner to the hotel leaving at 21:45?",
+      "ms": 185
+    },
+    "vox-vxb_v2_00266": {
+      "text": "Yeah, I remember my grandparents and I used to always get out there on the road and pick up beer cans.",
+      "ms": 232
+    },
+    "vox-vxb_v2_00330": {
+      "text": "The nice thing about autocrossing is you can do both.",
+      "ms": 134
+    },
+    "vox-vxb_v2_00409": {
+      "text": "Yeah, I just think they cost too much in the first place, now a days.",
+      "ms": 224
+    },
+    "vox-vxb_v2_00419": {
+      "text": "Yeah, Jonathan, you say it's near and dear to your heart.",
+      "ms": 166
+    },
+    "vox-vxb_v2_00617": {
+      "text": "And we are really saving a lot of money.",
+      "ms": 134
+    },
+    "vox-vxb_v2_00648": {
+      "text": "We really, we deci, we didn't decide to get one until I started working at home.",
+      "ms": 215
+    },
+    "vox-vxb_v2_00680": {
+      "text": "That, I don't think, I don't think they have the right to do that.",
+      "ms": 219
+    },
+    "vox-vxb_v2_00698": {
+      "text": "Is it possible for Windows machines to use the printer that I have set up on my Ubuntu machine?",
+      "ms": 273
+    },
+    "vox-vxb_v2_00702": {
+      "text": "Can you give me the departure time, travel time, and a price?",
+      "ms": 211
+    }
+  },
+  "muesli": {
+    "barali-hid-009": {
+      "text": "He asked me to write a mail merge script, not to send anything to the client.",
+      "ms": 527
+    },
+    "barali-hid-038": {
+      "text": "Put it behind the flag, the one we added for the sidecar, and ship it dark.",
+      "ms": 533
+    },
+    "barali-hid-060": {
+      "text": "Lock the eval set so the agent cannot write to it.",
+      "ms": 435
+    },
+    "barali-hid-100": {
+      "text": "It is fine. It is fine. It is fine. I have written it three times because nobody believed me the first two.",
+      "ms": 699
+    },
+    "barali-hid-204": {
+      "text": "Patient in bed six is asking for the discharge letter and bed four wants the physio times.",
+      "ms": 586
+    },
+    "barali-hid-216": {
+      "text": "The ceiling height in the studio is two point seven metres, the drawing still says two point four and the drawing is out of date.",
+      "ms": 843
+    },
+    "barali-hid-239": {
+      "text": "I will be there at seven. Do not wait outside for me.",
+      "ms": 634
+    },
+    "barali-hid-266": {
+      "text": "Skip bay is full again so nothing can go in until Monday morning and I need the crane back on site by Wednesday.",
+      "ms": 805
+    },
+    "barali-hid-271": {
+      "text": "Invoice the Harper job at the rate we quoted in March and email it to their accounts inbox.",
+      "ms": 577
+    },
+    "barali-hid-319": {
+      "text": "The label printer breaks when an address has a comma in it, and it breaks again when the notes column has a new line in it.",
+      "ms": 827
+    },
+    "barali-hid-361": {
+      "text": "Tell me how long the refund takes once the ticket is closed, and whether the customer sees anything on their statement in the meantime.",
+      "ms": 786
+    },
+    "barali-hid-393": {
+      "text": "Can you check whether the deposit cleared, it was fourteen thousand, and tell me whether the second invoice is still showing unpaid on their side.",
+      "ms": 827
+    },
+    "handy-h1116": {
+      "text": "The workshop runs on Wednesday and I'll update the tracker.",
+      "ms": 528
+    },
+    "handy-h1235": {
+      "text": "No sorry, not June we ship in February.",
+      "ms": 444
+    },
+    "handy-h1406": {
+      "text": "Turn right at the lights and the office is on the left.",
+      "ms": 458
+    },
+    "handy-h1617": {
+      "text": "In addition they perform analog and numerical experiments of rock deformation in large and small settings.",
+      "ms": 446
+    },
+    "handy-h164": {
+      "text": "The budget is between €100,000 and €20,000.",
+      "ms": 799
+    },
+    "handy-h1764": {
+      "text": "The office is in Zurich before the end of the week.",
+      "ms": 572
+    },
+    "handy-h197": {
+      "text": "Oops sorry not five we need eight chairs.",
+      "ms": 289
+    },
+    "handy-h2044": {
+      "text": "Invite Lucas to the review if that suits everyone.",
+      "ms": 435
+    },
+    "handy-h39": {
+      "text": "We should revert the launch to keep things moving.",
+      "ms": 351
+    },
+    "handy-h40": {
+      "text": "Scratch the surface and you find the same problem.",
+      "ms": 336
+    },
+    "handy-h554": {
+      "text": "The trial runs for two quarters so we have time to prepare.",
+      "ms": 444
+    },
+    "handy-h603": {
+      "text": "Under the new policy, the deadline is in November once the tests pass.",
+      "ms": 532
+    },
+    "vox-vxb_v2_00022": {
+      "text": "And that's pretty much the norm for me.",
+      "ms": 398
+    },
+    "vox-vxb_v2_00099": {
+      "text": "Right now I've got it narrowed down to the top four teams.",
+      "ms": 499
+    },
+    "vox-vxb_v2_00265": {
+      "text": "Can you get me a car from dinner to the hotel leaving at 21:45?",
+      "ms": 672
+    },
+    "vox-vxb_v2_00266": {
+      "text": "I remember my grandparents and I used to always get out there on the road and pick up beer cans.",
+      "ms": 575
+    },
+    "vox-vxb_v2_00330": {
+      "text": "The nice thing about autocrossing is you can do both.",
+      "ms": 418
+    },
+    "vox-vxb_v2_00409": {
+      "text": "I guess but I just think they cost too much now a days.",
+      "ms": 610
+    },
+    "vox-vxb_v2_00419": {
+      "text": "Yeah, Jonathan, you say it's near and dear to your heart.",
+      "ms": 473
+    },
+    "vox-vxb_v2_00617": {
+      "text": "And we are really saving a lot of money.",
+      "ms": 363
+    },
+    "vox-vxb_v2_00648": {
+      "text": "We really, we decided not to get one until I started working at home.",
+      "ms": 615
+    },
+    "vox-vxb_v2_00680": {
+      "text": "That, I don't think they have the right to do that.",
+      "ms": 505
+    },
+    "vox-vxb_v2_00698": {
+      "text": "Is it possible for Windows machines to use the printer that I have set up on my Ubuntu machine?",
+      "ms": 767
+    },
+    "vox-vxb_v2_00702": {
+      "text": "Can you give me the departure time, travel time and a price?",
+      "ms": 505
+    }
+  },
+  "speakoflow": {
+    "barali-hid-009": {
+      "text": "He asked me to write a mail merge script, not to send anything to the client.",
+      "ms": 599
+    },
+    "barali-hid-038": {
+      "text": "Put it behind the flag, the one we added for the sidecar, and ship it dark.",
+      "ms": 621
+    },
+    "barali-hid-060": {
+      "text": "Lock the eval set so the agent cannot right to it.",
+      "ms": 415
+    },
+    "barali-hid-100": {
+      "text": "It is fine. It is fine. It is fine. I have written it three times because nobody believed me the first two.",
+      "ms": 777
+    },
+    "barali-hid-204": {
+      "text": "Patient in bed six is asking for the discharge letter and bed four wants the physio times.",
+      "ms": 610
+    },
+    "barali-hid-216": {
+      "text": "The ceiling height in the studio is two point seven metres, and yes I mean two point seven, the drawing still says two point four and the drawing is out of date.",
+      "ms": 968
+    },
+    "barali-hid-239": {
+      "text": "I will be there at seven. Do not wait outside for me.",
+      "ms": 576
+    },
+    "barali-hid-266": {
+      "text": "Skip bay is full again so nothing can go in until Monday morning and I need the crane back on site by W... Wednesday.",
+      "ms": 716
+    },
+    "barali-hid-271": {
+      "text": "Invoice the Harper job at the rate we quoted in March and email it to their accounts inbox.",
+      "ms": 553
+    },
+    "barali-hid-319": {
+      "text": "So the label printer breaks when an address has a comma in it, and it breaks again when the notes column has a new line in it.",
+      "ms": 842
+    },
+    "barali-hid-361": {
+      "text": "Okay, tell me how long the refund takes once the ticket is closed, and whether the customer sees anything on their statement in the meantime.",
+      "ms": 770
+    },
+    "barali-hid-393": {
+      "text": "So, can you check whether the deposit cleared, it was fourteen thousand, and tell me whether the second invoice is still showing unpaid on their side.",
+      "ms": 865
+    },
+    "handy-h1116": {
+      "text": "The workshop runs on wednesday and i'll update the tracker.",
+      "ms": 453
+    },
+    "handy-h1235": {
+      "text": "We ship in february.",
+      "ms": 271
+    },
+    "handy-h1406": {
+      "text": "Turn right so yeah at the lights and the office is on the left.",
+      "ms": 439
+    },
+    "handy-h1617": {
+      "text": "In addition they perform analog and numerical experiments of rock deformation in large and small settings.",
+      "ms": 450
+    },
+    "handy-h164": {
+      "text": "The budget okay so is between a hundred euros and twenty thousand.",
+      "ms": 374
+    },
+    "handy-h1764": {
+      "text": "So the office kind of is in zurich before the end of the week.",
+      "ms": 440
+    },
+    "handy-h197": {
+      "text": "Oops sorry not five we need eight chairs.",
+      "ms": 285
+    },
+    "handy-h2044": {
+      "text": "Invite yuki to the review sorry lucas if that suits everyone.",
+      "ms": 405
+    },
+    "handy-h39": {
+      "text": "We should revert the launch to keep things moving.",
+      "ms": 295
+    },
+    "handy-h40": {
+      "text": "Scratch the surface and you find the same you know problem.",
+      "ms": 357
+    },
+    "handy-h554": {
+      "text": "The trial runs for two quarters so we have time to prepare.",
+      "ms": 369
+    },
+    "handy-h603": {
+      "text": "Under the new policy, the deadline is in november once the tests pass.",
+      "ms": 439
+    },
+    "vox-vxb_v2_00022": {
+      "text": "And that's pretty much the norm for me.",
+      "ms": 362
+    },
+    "vox-vxb_v2_00099": {
+      "text": "Right now I've got it narrowed down to the top four teams.",
+      "ms": 441
+    },
+    "vox-vxb_v2_00265": {
+      "text": "Can you get me a car from dinner to the hotel leaving at 21:45?",
+      "ms": 641
+    },
+    "vox-vxb_v2_00266": {
+      "text": "Yeah, I remember my grandparents and I used to always get out there on the road and pick up beer cans.",
+      "ms": 593
+    },
+    "vox-vxb_v2_00330": {
+      "text": "The nice thing about autocrossing is you can do both.",
+      "ms": 428
+    },
+    "vox-vxb_v2_00409": {
+      "text": "Yeah, I guess so, but I just think they cost too much in the first place, now a days.",
+      "ms": 697
+    },
+    "vox-vxb_v2_00419": {
+      "text": "Yeah, Jonathan, you say it's near and dear to your heart.",
+      "ms": 516
+    },
+    "vox-vxb_v2_00617": {
+      "text": "And we are really saving a lot of money.",
+      "ms": 373
+    },
+    "vox-vxb_v2_00648": {
+      "text": "We didn't decide to get one until I started working at home.",
+      "ms": 570
+    },
+    "vox-vxb_v2_00680": {
+      "text": "I don't think they have the right to do that.",
+      "ms": 492
+    },
+    "vox-vxb_v2_00698": {
+      "text": "Is it possible, you know, for Windows machines to use the printer that I have set up on my ubuntu machine?",
+      "ms": 666
+    },
+    "vox-vxb_v2_00702": {
+      "text": "Can you give me the departure time, travel time and a price?",
+      "ms": 441
+    }
+  }
+}

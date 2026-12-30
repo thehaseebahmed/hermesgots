@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A canvas's mark plate; the picker tints it with the canvas's own pale hue. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_picker_divider" />
+    <corners android:radius="11dp" />
+</shape>

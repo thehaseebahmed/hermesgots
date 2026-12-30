@@ -1,0 +1,27 @@
+[build]
+  # The site builds from the repository root, where this file is, so the deploy workflows and
+  # Netlify name the same paths.
+  base = "."
+  command = "corepack enable && (cd app && pnpm install --frozen-lockfile && pnpm build)"
+  publish = "app/dist"
+
+[functions]
+  directory = "app/netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

@@ -1,0 +1,214 @@
+name: Windows
+
+# The Windows app: the same Tauri shell around the same web build (app/src-tauri, ADR 0347).
+# Tauri cannot be cross-compiled for Windows from here, so this job is the only build of it there is.
+# It packages an NSIS setup executable and keeps it as a run artifact: a pull request's run is the gate
+# that the shell still builds on Windows; what anyone installs is the asset a release attaches below.
+# The installer is
+# unsigned, so Windows shows "unknown publisher" and SmartScreen may hide the Run button behind More
+# info; signing is a certificate this repository does not hold (docs/agents/desktop.md).
+#
+# The app's own scripts decide the platform: `pnpm desktop:build` fetches the LiteRT runtime this
+# system carries, stands the Mac's two scripts aside, and runs `tauri build`, whose config's
+# `beforeBuildCommand` builds the web page in the `native` mode. `tauri.windows.conf.json` names the
+# NSIS target, takes the Mac's sidecar and CLI away, and carries the runtime in `lib/`.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/src-tauri/**"
+      - "app/src/**"
+      - "app/public/**"
+      - "app/index.html"
+      - "app/hold.html"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app/vite.config.ts"
+      - "app/scripts/**"
+      - "app/tsconfig*.json"
+      - ".github/workflows/windows.yml"
+  # The same paths, written out: a YAML alias is not a form GitHub's parser promises.
+  pull_request:
+    paths:
+      - "app/src-tauri/**"
+      - "app/src/**"
+      - "app/public/**"
+      - "app/index.html"
+      - "app/hold.html"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app/vite.config.ts"
+      - "app/scripts/**"
+      - "app/tsconfig*.json"
+      - ".github/workflows/windows.yml"
+  # Run by hand on any branch: that branch is packaged, and its installer kept as an artifact.
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Build the installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      # Windows 10 and 11 carry WebView2, and this runner has it. Rust and its MSVC toolchain come
+      # with the image.
+      - name: Rust version
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: Cache the Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/src-tauri/target
+          key: windows-rust-${{ hashFiles('app/src-tauri/Cargo.lock') }}
+          restore-keys: windows-rust-
+
+      - name: Install the app's dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      # `desktop:build` runs the three scripts and then `tauri build`: the runtime is fetched for this
+      # system, and the Mac's two scripts say what they are and return.
+      # The output is kept, and the error with the lines under it is raised as an annotation, which the
+      # checks page shows to anyone.
+      - name: Fetch the dependencies
+        shell: pwsh
+        env:
+          # Cargo's own libgit2 is what fails to update a git dependency on this runner; the git CLI
+          # follows the same URL through the same credentials and has no such trouble.
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+        run: |
+          # The pinned llama.cpp's own tree holds a path longer than Windows' 260 characters, which no
+          # checkout can write unless git is told the long form.
+          git config --global core.longpaths true
+          git ls-remote --heads https://github.com/dialai-ca/llama-cpp-rs | Select-Object -First 3
+          $log = Join-Path $env:RUNNER_TEMP "fetch.log"
+          cargo fetch --manifest-path app/src-tauri/Cargo.toml 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $at = (Select-String -Path $log -Pattern "error" | Select-Object -First 1).LineNumber
+            $lines = (Get-Content $log | Select-Object -Skip ([Math]::Max($at - 1, 0)) -First 24) -join " | "
+            Write-Output "::error::cargo fetch: $lines"
+            exit 1
+          }
+
+      # The dictation crate's own tests: the room rule and the model catalogue, which run wherever
+      # they are built. The Mac-only cases are `cfg(unix)` and skip here.
+      - name: Test the dictation crate
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "crate.log"
+          cargo test --manifest-path app/src-tauri/dictation/Cargo.toml --no-default-features 2>&1 |
+            Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $at = (Select-String -Path $log -Pattern "error|panicked|FAILED" | Select-Object -First 1).LineNumber
+            $lines = (Get-Content $log | Select-Object -Skip ([Math]::Max($at - 1, 0)) -First 20) -join " | "
+            Write-Output "::error::dictation crate: $lines"
+            exit 1
+          }
+
+      # Smart cleanup: llama.cpp from source, on the CPU, with the Windows target's `smart` feature.
+      # The cases that need a GGUF skip without `GOTS_SMART_MODELS`.
+      - name: Test Smart cleanup
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "smart.log"
+          cargo test --manifest-path app/src-tauri/dictation/Cargo.toml --features smart 2>&1 |
+            Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $at = (Select-String -Path $log -Pattern "error|panicked|FAILED" | Select-Object -First 1).LineNumber
+            $lines = (Get-Content $log | Select-Object -Skip ([Math]::Max($at - 1, 0)) -First 20) -join " | "
+            Write-Output "::error::smart cleanup: $lines"
+            exit 1
+          }
+
+      - name: Package the app
+        working-directory: app
+        shell: pwsh
+        run: |
+          # The cache restores `target/` whole, so an older build's installer can still lie in the
+          # bundler's folder. The read-back below asks for exactly one file; this makes it the one
+          # this run wrote.
+          Remove-Item -Recurse -Force "src-tauri/target/release/bundle/nsis" -ErrorAction SilentlyContinue
+          $log = Join-Path $env:RUNNER_TEMP "package.log"
+          pnpm desktop:build 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $at = (Select-String -Path $log -Pattern "error" | Select-Object -First 1).LineNumber
+            $lines = (Get-Content $log | Select-Object -Skip ([Math]::Max($at - 1, 0)) -First 10) -join " | "
+            Write-Output "::error::desktop:build: $lines"
+            exit 1
+          }
+
+      # The name the bundler writes is `Gots_<version>_x64-setup.exe` (tauri-bundler's nsis module:
+      # product name, the version the config carries, the architecture). Reading it back proves the
+      # version this commit builds is the version `package.json` holds, which no gate on Linux sees.
+      - name: Read the installer back
+        shell: pwsh
+        run: |
+          $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+          $expected = "Gots_${version}_x64-setup.exe"
+          $dir = "app/src-tauri/target/release/bundle/nsis"
+          $setups = @(Get-ChildItem -Path $dir -Filter *.exe -ErrorAction SilentlyContinue)
+          if ($setups.Count -ne 1) {
+            Write-Error "expected one setup executable in $dir, found $($setups.Count)"
+            exit 1
+          }
+          if ($setups[0].Name -ne $expected) {
+            Write-Error "the installer is $($setups[0].Name), not $expected"
+            exit 1
+          }
+          $info = (Get-Item $setups[0].FullName).VersionInfo
+          Write-Output "installer: $($setups[0].Name) ($($setups[0].Length) bytes)"
+          Write-Output "product: $($info.ProductName) $($info.ProductVersion)"
+          $runtime = "app/src-tauri/lib/libLiteRt.dll"
+          if (-not (Test-Path $runtime)) { Write-Error "the runtime $runtime was not fetched"; exit 1 }
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: gots-windows-installer
+          path: app/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # A dated release carries the installer beside the Mac's files and the APK (ADR 0347). The build job
+  # keeps read-only contents; the upload is this one job's, at a tag, where `release.yml` has already
+  # created the page.
+  attach:
+    name: Attach the installer
+    needs: installer
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: gots-windows-installer
+          path: installer
+      - name: Attach it to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" installer/*.exe --clobber --repo "$GITHUB_REPOSITORY"

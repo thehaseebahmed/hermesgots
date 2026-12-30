@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en" class="demo">
+<head>
+<meta charset="utf-8">
+<title>Standard controls — sheet and tab bar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+/*
+ * The palette below is this file's own, and it is the only part of it that is: on a real canvas the
+ * app writes these eighteen names onto :root from its live theme, and a page that declared them
+ * again would overrule the app in whichever mode it is read. It lives outside every marked region so
+ * no pasted block ever carries a token definition, and it is scoped to `html.demo` for the same
+ * reason — open this file on its own and it is drawn; copy a block out of it and nothing comes with.
+ */
+:where(html.demo) {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.527 0.154 150.069);
+  --primary-foreground: oklch(0.982 0.018 155.826);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.65 0.17 152);
+  --warning: oklch(0.7 0.17 55);
+  --info: oklch(0.55 0.17 255);
+  --border: oklch(0.922 0 0);
+  --radius: 0.625rem;
+  color-scheme: light;
+}
+:where(html.demo.dark) {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.448 0.119 151.328);
+  --primary-foreground: oklch(0.982 0.018 155.826);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.72 0.17 152);
+  --warning: oklch(0.76 0.16 60);
+  --info: oklch(0.72 0.12 255);
+  --border: oklch(1 0 0 / 10%);
+  --radius: 0.625rem;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.demo-shell { width: 100%; max-width: 672px; margin: 0 auto; padding: 24px 16px 0; }
+.demo-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.demo-title { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -0.025em; }
+.demo-sub { margin: 4px 0 0; font-size: 14px; color: var(--muted-foreground); }
+.demo-open {
+  flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 9999px;
+  background: var(--primary); color: var(--primary-foreground);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.demo-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.demo-h2 { margin: 0 0 8px; font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.025em; }
+.demo-h2:not(:first-child) { margin-top: 24px; }
+
+.demo-group { display: flex; flex-direction: column; gap: 1px; background: var(--border); border-radius: 24px; overflow: hidden; }
+.demo-row { display: flex; flex-direction: column; justify-content: center; min-height: 56px; padding: 8px 16px; background: var(--card); }
+.demo-row-title { font-size: 16px; }
+.demo-row-line { font-size: 14px; color: var(--muted-foreground); }
+.demo-empty { margin: 0; font-size: 14px; color: var(--muted-foreground); }
+
+/* gots:sheet:css */
+.gots-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overscroll-behavior: contain;
+  /* `allow-discrete` is what lets a closed dialog finish its 250ms exit instead of vanishing: the
+     `display` flip waits for the transition, and `overlay` holds it above the page while it goes. */
+  transition: display 250ms allow-discrete, overlay 250ms allow-discrete;
+  /* Where the panel sits is not an `[open]` state. A dialog that is closing keeps `display: flex`
+     for the length of that transition, so an alignment declared only while open falls back to the
+     dialog's start on the exit's first frame — the panel stretches to its `max-height` as it
+     leaves, and the drawer jumps from one edge to the other. It lives here, where it holds for the
+     whole way out. */
+  align-items: flex-end;
+  justify-content: center;
+}
+.gots-sheet[open] { display: flex; }
+.gots-sheet::backdrop {
+  /* Black at 32% is the one colour this control writes as a literal: a scrim mixed from
+     --foreground turns white in the dark, and there is no token for "between the page and me". */
+  background: rgb(0 0 0 / 0.32);
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1), display 200ms allow-discrete, overlay 200ms allow-discrete;
+}
+.gots-sheet[open]::backdrop { opacity: 1; }
+@starting-style { .gots-sheet[open]::backdrop { opacity: 0; } }
+
+.gots-sheet__panel {
+  --gots-sheet-enter: translateY(100%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: 85dvh;
+  background: var(--card);
+  color: var(--card-foreground);
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -8px 32px rgb(0 0 0 / 0.18);
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  transform: var(--gots-sheet-enter);
+  transition: transform 250ms cubic-bezier(0.2, 0, 0, 1);
+}
+.gots-sheet[open] .gots-sheet__panel { transform: none; transition-duration: 300ms; }
+@starting-style { .gots-sheet[open] .gots-sheet__panel { transform: var(--gots-sheet-enter); } }
+
+.gots-sheet__handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 3rem;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+.gots-sheet__handle > span {
+  display: block;
+  width: 2rem;
+  height: 0.25rem;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+}
+.gots-sheet__handle:active { cursor: grabbing; }
+.gots-sheet__title {
+  margin: 0 0 0.5rem;
+  padding: 0 1rem;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  text-align: center;
+}
+.gots-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1rem;
+}
+.gots-sheet__close {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.25rem;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+/* The list and the two actions are the sheet's content, and the shape the design system already
+   promises: rows in one group whose hairline shows between them, actions in a single muted pill. */
+.gots-sheet__list { display: flex; flex-direction: column; gap: 1px; background: var(--border); border-radius: 24px; overflow: hidden; }
+.gots-sheet__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.gots-sheet__check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--border);
+  border-radius: 9999px;
+  color: transparent;
+}
+.gots-sheet__check svg { width: 12px; height: 12px; }
+.gots-sheet__row[aria-pressed="true"] .gots-sheet__check {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.gots-sheet__actions {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  margin: 1rem 1rem 0;
+  background: var(--border);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+.gots-sheet__action {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  background: var(--muted);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.gots-sheet__action[data-primary] { color: var(--primary); font-weight: 500; }
+/* The pill's own ends, so each action's ring follows the shape it is drawn in. */
+.gots-sheet__action:first-child { border-radius: 9999px 0 0 9999px; }
+.gots-sheet__action:last-child { border-radius: 0 9999px 9999px 0; }
+
+/* One ring for every part of the sheet that takes focus, drawn inside the part because the actions
+   sit in a pill that clips its children. A row is edge to edge in its group, so its ring is inset too. */
+.gots-sheet__handle:focus-visible,
+.gots-sheet__close:focus-visible,
+.gots-sheet__row:focus-visible,
+.gots-sheet__action:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+@media (min-width: 1024px) {
+  /* The same sheet, from 1024px, is the app's side drawer: full height against the window's right
+     edge, a third of the viewport wide, rounded where it faces the page. Alignment sits on the
+     dialog, not on `[open]`, so the drawer leaves from the edge it rests against. */
+  .gots-sheet { align-items: stretch; justify-content: flex-end; }
+  .gots-sheet__panel {
+    --gots-sheet-enter: translateX(100%);
+    width: clamp(412px, 33.33vw, 549px);
+    max-width: calc(100vw - 3.5rem);
+    max-height: none;
+    height: 100dvh;
+    border-radius: 16px 0 0 16px;
+    box-shadow: -8px 0 32px rgb(0 0 0 / 0.18);
+    padding-bottom: 1.5rem;
+  }
+  .gots-sheet__handle { display: none; }
+  .gots-sheet__title { margin-top: 1.25rem; text-align: left; }
+  .gots-sheet__close { display: flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gots-sheet, .gots-sheet::backdrop, .gots-sheet__panel,
+  .gots-sheet[open] .gots-sheet__panel { transition-duration: 1ms; }
+}
+/* gots:sheet:css:end */
+
+/* gots:tabbar:css */
+/* The block reserves the foot of the page it is pasted into, so a page never tucks its last row
+   under the bar; a page with no bar in it is untouched. */
+body:has(.gots-tabbar) { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+
+.gots-tabbar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  background: var(--background);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.gots-tabbar__items { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; max-width: 672px; }
+.gots-tabbar__item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 4px 10px;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.33;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The active indicator is Material's 64x32 pill, spent on the app's accent at 14%: --secondary and
+   --muted both sit within three points of the page in the light mode, so a grey container would be
+   a pill nobody can see. */
+.gots-tabbar__item::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 64px;
+  height: 32px;
+  margin-left: -32px;
+  border-radius: 9999px;
+  background: transparent;
+  transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+.gots-tabbar__item[aria-current="page"] { color: var(--primary); }
+.gots-tabbar__item[aria-current="page"]::before { background: color-mix(in oklab, var(--primary) 14%, transparent); }
+/* The dark page is near black, so the same 14% of the accent would be a pill nobody sees: the app's
+   own dark mode is the `.dark` class it puts on <html>, which is what this asks for. */
+.dark .gots-tabbar__item[aria-current="page"]::before { background: color-mix(in oklab, var(--primary) 22%, transparent); }
+.gots-tabbar__item:focus-visible { outline: none; }
+.gots-tabbar__item:focus-visible::before { outline: 2px solid var(--primary); outline-offset: 2px; }
+.gots-tabbar__icon { position: relative; width: 24px; height: 24px; }
+.gots-tabbar__item > svg { position: relative; width: 24px; height: 24px; }
+.gots-tabbar__label { position: relative; }
+.gots-tabbar__dot {
+  position: absolute;
+  top: 8px;
+  left: calc(50% + 8px);
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gots-tabbar__item::before { transition-duration: 1ms; }
+}
+/* gots:tabbar:css:end */
+</style>
+</head>
+<body>
+
+<div class="demo-shell">
+  <header class="demo-head">
+    <div>
+      <h1 class="demo-title">Standard controls</h1>
+      <p class="demo-sub">A sheet and a tab bar, from this page.</p>
+    </div>
+    <button class="demo-open" type="button" data-gots-open="filters">Filters</button>
+  </header>
+
+  <main>
+    <section data-gots-panel="today">
+      <div class="demo-group">
+        <div class="demo-row">
+          <span class="demo-row-title">Ship the sheet block</span>
+          <span class="demo-row-line">Tuesday · canvas</span>
+        </div>
+        <div class="demo-row">
+          <span class="demo-row-title">Tab bar on the phone</span>
+          <span class="demo-row-line">Wednesday · canvas</span>
+        </div>
+        <div class="demo-row">
+          <span class="demo-row-title">Write the reference</span>
+          <span class="demo-row-line">No date</span>
+        </div>
+      </div>
+    </section>
+
+    <section data-gots-panel="notes" hidden>
+      <h2 class="demo-h2">Notes</h2>
+      <div class="demo-group">
+        <div class="demo-row">
+          <span class="demo-row-title">Filters, not settings</span>
+          <span class="demo-row-line">A sheet earns its place by narrowing a list.</span>
+        </div>
+        <div class="demo-row">
+          <span class="demo-row-title">Five at most</span>
+          <span class="demo-row-line">A tab bar past five is a list with icons.</span>
+        </div>
+      </div>
+    </section>
+
+    <section data-gots-panel="you" hidden>
+      <h2 class="demo-h2">You</h2>
+      <div class="demo-group">
+        <div class="demo-row">
+          <span class="demo-row-title">Devices</span>
+          <span class="demo-row-line">Two signed in</span>
+        </div>
+        <div class="demo-row">
+          <span class="demo-row-title">Settings</span>
+          <span class="demo-row-line">Model, voice, dictation</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- gots:sheet:markup -->
+<dialog class="gots-sheet" id="filters" aria-labelledby="filters-title">
+  <div class="gots-sheet__panel">
+    <button class="gots-sheet__handle" type="button" aria-label="Close"><span aria-hidden="true"></span></button>
+    <button class="gots-sheet__close" type="button" data-gots-sheet-close aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <h2 class="gots-sheet__title" id="filters-title">Filters</h2>
+    <div class="gots-sheet__body">
+      <div class="gots-sheet__list">
+        <button class="gots-sheet__row" type="button" aria-pressed="true">
+          <span class="gots-sheet__check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+          Due today
+        </button>
+        <button class="gots-sheet__row" type="button" aria-pressed="false">
+          <span class="gots-sheet__check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+          Overdue
+        </button>
+        <button class="gots-sheet__row" type="button" aria-pressed="false">
+          <span class="gots-sheet__check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+          Done
+        </button>
+      </div>
+    </div>
+    <div class="gots-sheet__actions">
+      <button class="gots-sheet__action" type="button" data-gots-sheet-close>Clear</button>
+      <button class="gots-sheet__action" type="button" data-gots-sheet-close data-primary>Apply</button>
+    </div>
+  </div>
+</dialog>
+<!-- gots:sheet:markup:end -->
+
+<!-- gots:tabbar:markup -->
+<nav class="gots-tabbar" aria-label="Sections" data-gots-tabbar>
+  <div class="gots-tabbar__items">
+    <button class="gots-tabbar__item" type="button" data-gots-tab="today" aria-current="page">
+      <span class="gots-tabbar__icon" data-lucide="calendar-days" aria-hidden="true"></span>
+      <span class="gots-tabbar__label">Today</span>
+    </button>
+    <button class="gots-tabbar__item" type="button" data-gots-tab="notes" aria-label="Notes, new">
+      <span class="gots-tabbar__icon" data-lucide="notebook-text" aria-hidden="true"></span>
+      <span class="gots-tabbar__dot" aria-hidden="true"></span>
+      <span class="gots-tabbar__label">Notes</span>
+    </button>
+    <button class="gots-tabbar__item" type="button" data-gots-tab="you">
+      <span class="gots-tabbar__icon" data-lucide="user-round" aria-hidden="true"></span>
+      <span class="gots-tabbar__label">You</span>
+    </button>
+  </div>
+</nav>
+<!-- gots:tabbar:markup:end -->
+
+<!-- gots:sheet:script -->
+<script>
+(() => {
+  const sheets = document.querySelectorAll(".gots-sheet");
+  if (!sheets.length) return;
+
+  const close = (sheet) => { if (sheet.open) sheet.close(); };
+
+  document.addEventListener("click", (event) => {
+    const opener = event.target.closest("[data-gots-open]");
+    if (opener) {
+      const sheet = document.getElementById(opener.dataset.gotsOpen);
+      if (sheet && !sheet.open) sheet.showModal();
+      return;
+    }
+    const closer = event.target.closest("[data-gots-sheet-close]");
+    if (closer) {
+      const sheet = closer.closest(".gots-sheet");
+      if (sheet) close(sheet);
+    }
+  });
+
+  sheets.forEach((sheet) => {
+    const panel = sheet.querySelector(".gots-sheet__panel");
+    const handle = sheet.querySelector(".gots-sheet__handle");
+    if (!panel) return;
+
+    // A press on the dialog and not on its panel is a press on the scrim.
+    sheet.addEventListener("click", (event) => { if (event.target === sheet) close(sheet); });
+
+    // The sheet goes back to its own place when it is closed from anywhere, so a drag that was let
+    // go mid-way leaves nothing behind for the next open.
+    sheet.addEventListener("close", () => {
+      panel.style.removeProperty("transition");
+      panel.style.removeProperty("transform");
+    });
+
+    if (!handle) return;
+    let drag = null;
+    let lastY = 0;
+    let lastAt = 0;
+    let tapped = true;
+
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      drag = { y: event.clientY, moved: 0, speed: 0 };
+      lastY = event.clientY;
+      lastAt = performance.now();
+      tapped = true;
+      handle.setPointerCapture(event.pointerId);
+      panel.style.transition = "none";
+    });
+
+    handle.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      const now = performance.now();
+      // The last movement, not the gesture's average: a reader who hesitates and then flicks is
+      // still flicking, and one slow drag of the whole sheet is not.
+      drag.speed = (event.clientY - lastY) / Math.max(1, now - lastAt);
+      lastY = event.clientY;
+      lastAt = now;
+      drag.moved = Math.max(0, event.clientY - drag.y);
+      if (drag.moved > 4) tapped = false;
+      panel.style.transform = `translateY(${drag.moved}px)`;
+    });
+
+    const release = () => {
+      if (!drag) return;
+      const { moved, speed } = drag;
+      drag = null;
+      panel.style.removeProperty("transition");
+      panel.style.removeProperty("transform");
+      if (moved > panel.offsetHeight * 0.25 || (speed > 0.5 && moved > 8)) close(sheet);
+    };
+    handle.addEventListener("pointerup", release);
+    handle.addEventListener("pointercancel", release);
+
+    // The handle is the sheet's Close button as well as its grip: a tap closes, a drag does not.
+    handle.addEventListener("click", () => { if (tapped) close(sheet); });
+  });
+})();
+</script>
+<!-- gots:sheet:script:end -->
+
+<script>
+/*
+ * Demo only. A canvas's host answers the empty `<script data-canvas-lib="icons">` below with lucide;
+ * this file opened on its own has no host, so this stands in for it with the three icons the bar uses,
+ * and a page that pastes the block never carries it.
+ */
+window.lucide ||= {
+  createIcons() {
+    const drawn = {
+      "calendar-days": '<path d="M8 2v3"></path><path d="M16 2v3"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path><path d="M8 13h.01"></path><path d="M12 13h.01"></path><path d="M16 13h.01"></path><path d="M8 17h.01"></path><path d="M12 17h.01"></path><path d="M16 17h.01"></path>',
+      "notebook-text": '<path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><rect width="16" height="20" x="4" y="2" rx="2"></rect><path d="M9.5 8h5"></path><path d="M9.5 12H16"></path><path d="M9.5 16H14"></path>',
+      "user-round": '<circle cx="12" cy="8" r="5"></circle><path d="M20 21a8 8 0 0 0-16 0"></path>',
+    };
+    for (const slot of document.querySelectorAll("[data-lucide]")) {
+      const shape = drawn[slot.dataset.lucide];
+      if (!shape) continue;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      for (const [name, value] of Object.entries({
+        viewBox: "0 0 24 24", width: "24", height: "24", fill: "none", stroke: "currentColor",
+        "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round",
+        class: slot.className, "aria-hidden": "true",
+      })) svg.setAttribute(name, value);
+      svg.innerHTML = shape;
+      slot.replaceWith(svg);
+    }
+  },
+};
+</script>
+
+<!-- gots:tabbar:script -->
+<script data-canvas-lib="icons"></script>
+<script>
+(() => {
+  const bar = document.querySelector("[data-gots-tabbar]");
+  if (!bar) return;
+
+  const panels = [...document.querySelectorAll("[data-gots-panel]")];
+  let current = bar.querySelector('[aria-current="page"]')?.dataset.gotsTab ?? null;
+
+  const show = (key) => {
+    if (!key || key === current) return;
+    for (const tab of bar.querySelectorAll("[data-gots-tab]")) {
+      if (tab.dataset.gotsTab === key) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.gotsPanel !== key;
+    current = key;
+  };
+
+  bar.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-gots-tab]");
+    if (tab) show(tab.dataset.gotsTab);
+  });
+
+  // The icons are lucide's, asked for above: a page that strips that ask keeps its labels.
+  if (window.lucide) lucide.createIcons();
+})();
+</script>
+<!-- gots:tabbar:script:end -->
+
+</body>
+</html>

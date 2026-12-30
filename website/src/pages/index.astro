@@ -1,0 +1,360 @@
+---
+import Base from "../layouts/Base.astro"
+import Bot from "../components/Bot.astro"
+import GitHub from "../components/GitHub.astro"
+import GotsHero from "../components/hero/GotsHero.tsx"
+import BotJob from "../components/scenes/BotJob.tsx"
+import Calls from "../components/scenes/Calls.tsx"
+import Canvas from "../components/scenes/Canvas.tsx"
+import Code from "../components/scenes/Code.tsx"
+import Dictation from "../components/scenes/Dictation.tsx"
+import Meetings from "../components/scenes/Meetings.tsx"
+import ModelPicker from "../components/scenes/ModelPicker.tsx"
+import Research from "../components/scenes/Research.tsx"
+import Rooms from "../components/scenes/Rooms.tsx"
+import Routines from "../components/scenes/Routines.tsx"
+import { PROVIDERS } from "../lib/providers"
+
+// Lucide's paths, for the few glyphs the page draws itself
+const I = {
+  plus: '<path d="M5 12h14M12 5v14"/>',
+}
+const ic = (name: keyof typeof I, cls = "") => `<svg class="ai ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[name]}</svg>`
+
+// The app's ten ready faces, each said by what it's made of
+const bots = [
+  { face: "Ember", about: "Chalk, square eyes" },
+  { face: "Copper", about: "Metal, pill eyes" },
+  { face: "Marigold", about: "Clay, oval eyes" },
+  { face: "Pickle", about: "Neon, line eyes" },
+  { face: "Pine", about: "Matte, pill eyes" },
+  { face: "Lagoon", about: "Glass, square eyes" },
+  { face: "Sky", about: "Chalk, dot eyes" },
+  { face: "Cobalt", about: "Metal, visor" },
+  { face: "Plum", about: "Clay, diamond eyes" },
+  { face: "Blush", about: "Glass, dot eyes" },
+] as const
+
+// The hero's bots, all one size, each at something
+const heroBots = [
+  { face: "Plum", state: "ready" },
+  { face: "Pine", state: "ready" },
+  { face: "Cobalt", state: "ready" },
+] as const
+
+// The grid's cards. Each one's picture is a scene (components/scenes), set in the page by name below,
+// since Astro can only hydrate a component it can see imported
+const cards = [
+  { scene: "code", title: "Code", icon: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>', body: "Sessions work on their own branch and come back as a draft pull request. Leave AFK on and they work through your labelled issues." },
+  { scene: "research", title: "Research", icon: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>', body: "Missions read the web and check every claim against its page. Anything without a source gets flagged." },
+  { scene: "dictation", title: "Dictation", icon: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>', body: "Talk instead of typing, in Gots or in any app on Android. Your own bot hears it and tidies it up." },
+  { scene: "calls", title: "Calls", icon: '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/>', body: "Call a bot and talk it through. It starts the work while you're still talking, and hanging up doesn't stop it." },
+  { scene: "routines", title: "Routines", icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', body: "Jobs on a schedule, run by your bot. See every run at a glance and read what each one found." },
+  { scene: "rooms", title: "Rooms", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', body: "Put several bots in one conversation. Each answers in its own voice." },
+]
+
+// A few bots, each given one job, as the bots section's tabs show them on a phone (scenes/BotJob.tsx)
+const jobs = [
+  { role: "Inbox", scene: "inbox", line: "Reminds you, sends the morning brief and only flags what needs you." },
+  { role: "Engineer", scene: "engineer", line: "Fixes the build and asks before it runs anything that matters." },
+  { role: "Home", scene: "home", line: "Gets the quotes, hands the legwork to a sub-agent and comes back when they're in." },
+  { role: "Ops", scene: "ops", line: "Watches the backups and tells you why one ran slow." },
+  { role: "Explainer", scene: "explainer", line: "Answers how something works, with a diagram when words aren't enough." },
+] as const
+
+const coming = [
+  { face: "Marigold", state: "listening", title: "Bots that call you", body: "Let a bot ring your phone when something is waiting on you, and sort it out by talking." },
+  { face: "Pickle", state: "ready", title: "iPhone app", body: "Gots as an app on your iPhone, with your chats, pushes and bots in your pocket." },
+  { face: "Lagoon", state: "thinking", title: "Android assistant", body: "Set Gots as your phone's assistant and ask your bot from anywhere on Android." },
+  { face: "Cobalt", state: "working", title: "Android Auto", body: "Ask your bot from the car's own screen, so a thought on the drive is moving before you park." },
+  { face: "Sky", state: "writing", title: "Your phone's data", body: "Let your bot read your calendar, contacts and health data from your phone, only when you allow it." },
+  { face: "Copper", state: "ready", title: "Raycast extension", body: "Ask your bots and check on their work from Raycast on your Mac." },
+] as const
+
+// The closing crew: a few faces, each at something
+// The closing crew: one size, each turned a little and at something
+const crew = [
+  { face: "Pine", state: "ready" },
+  { face: "Plum", state: "done" },
+  { face: "Lagoon", state: "thinking" },
+  { face: "Marigold", state: "ready" },
+  { face: "Cobalt", state: "writing" },
+  { face: "Blush", state: "done" },
+] as const
+
+const faq = [
+  {
+    q: "Do I need a Hermes host?",
+    a: "Yes. Gots is the app for a Hermes agent, and the agent runs on a machine you control. That's true on both plans. Free includes cross-device sync and push notifications through ntfy. Connected adds the community leaderboard, native push notifications and research missions you can share by link, and it's on the waiting list.",
+  },
+  {
+    q: "Where does it run?",
+    a: "On your phone, tablet and laptop. It installs as an app from the browser, and there is an Android app. Your chats are the same on each.",
+  },
+  {
+    q: "What happens when I close the app?",
+    a: "Nothing stops. Work that has to keep going lives on your host, so you can ask for something, close the app and find it done later.",
+  },
+  {
+    q: "What's a bot?",
+    a: "Each Hermes profile on a host you link becomes a bot, with its own model, skills and face. Link as many hosts as you run.",
+  },
+  {
+    q: "Which models can I use?",
+    a: "Any model your Hermes host is set up for: OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Kimi, Qwen, Mistral, a model in Ollama on your own machine, or any OpenAI-compatible endpoint. Each bot has its own default, and you can switch for a single chat.",
+  },
+  {
+    q: "Does Gots train on what I send?",
+    a: "No. Gots runs no model of its own. Your bots use the providers you set up on your host, under those providers' own terms.",
+  },
+  {
+    q: "Which features are ready?",
+    a: "Chats, coding sessions, research missions, meetings, canvases, rooms, dictation, calls and routines work today. Bots that call you, an iPhone app, Gots as your Android assistant, Android Auto, your phone's data and a Raycast extension are coming soon.",
+  },
+]
+---
+
+<Base
+  title="Gots: Hermes Bots that got your back"
+  description="Gots is the app for your Hermes Agent, on your phone and your laptop. Code, research, canvases, rooms, calls and dictation, running on your own host."
+>
+  <main>
+    <!-- Hero: a centred stack, the product drawn underneath it. -->
+    <section class="home-hero" data-hero>
+      <div class="wrap hero-copy">
+        <h1 class="hero-title" data-reveal data-hero-title aria-label="Bots that got your back. Meet Gots.">
+          <span class="ht-phrase ht-from" aria-hidden="true"><span class="ht-w" style="--i:0">Bots</span> <span class="ht-w" style="--i:1">that</span> <span class="ht-w" style="--i:2">Got</span> <span class="ht-w" style="--i:3">your</span> <span class="ht-w" style="--i:4">back!</span></span>
+          <span class="ht-phrase ht-to" aria-hidden="true"><span class="ht-w" style="--i:0">Meet</span> <span class="ht-w" style="--i:1">Gots.</span></span>
+        </h1>
+        <p class="lede" data-reveal style="--d:60ms">
+          Your Hermes bots, together on your phone and laptop. They only ping you when it matters.
+        </p>
+        <div class="cta" data-reveal style="--d:120ms">
+          <a class="btn btn-ink" href="#waitlist">Join the waiting list</a>
+          <a class="btn btn-glass" href="https://github.com/thehaseebahmed/hermesgots" rel="noreferrer"><GitHub /> Start for free</a>
+        </div>
+        <p class="meta" data-reveal style="--d:180ms">Web app · Android · Hermes 0.22.5+</p>
+      </div>
+
+      <div class="hero-bots" aria-hidden="true" data-reveal style="--d:240ms">
+        {heroBots.map((b, i) => <Bot face={b.face} state={b.state} size={i === 1 ? 128 : 88} style={`--i:${i}`} />)}
+      </div>
+
+      <figure class="hero-scene" aria-label="On the phone, talking to the Bubble to ask Pine for a page about a long weekend in Lisbon, answering its one question from the lock screen, then opening the finished page on the laptop">
+        <GotsHero client:load />
+      </figure>
+    </section>
+
+    <!-- Features: one lead card, then a grid of cards, each a drawn piece of the app over its name -->
+    <section id="features" class="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title" class="fc-title" data-reveal>Ask for anything.<br /><span class="soft">Your bots build it, ship it and keep it running.</span></h2>
+
+        <article class="fc fc-lead" data-reveal>
+          <div class="fc-copy">
+            <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 6H2M22 18H2M6 2v20M18 2v20"/></svg>Canvas</h3>
+            <p>Ask for a tracker, a dashboard or a checklist. Your bot builds it, keeps every version and changes it whenever you ask.</p>
+          </div>
+          <div class="fc-panel" aria-hidden="true"><Canvas client:visible={{ rootMargin: "400px" }} /></div>
+        </article>
+
+        <div class="fc-grid">
+          {
+            cards.map((c, i) => (
+              <article class="fc" data-reveal style={i % 2 ? "--d:80ms" : undefined}>
+                <div class="fc-visual" aria-hidden="true">
+                  {c.scene === "code" && <Code client:visible={{ rootMargin: "400px" }} />}
+                  {c.scene === "research" && <Research client:visible={{ rootMargin: "400px" }} />}
+                  {c.scene === "dictation" && <Dictation client:visible={{ rootMargin: "400px" }} />}
+                  {c.scene === "calls" && <Calls client:visible={{ rootMargin: "400px" }} />}
+                  {c.scene === "routines" && <Routines client:visible={{ rootMargin: "400px" }} />}
+                  {c.scene === "rooms" && <Rooms client:visible={{ rootMargin: "400px" }} />}
+                </div>
+                <div class="fc-copy">
+                  <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true" set:html={c.icon} />{c.title}</h3>
+                  <p>{c.body}</p>
+                </div>
+              </article>
+            ))
+          }
+        </div>
+
+        <article class="fc fc-lead" data-reveal>
+          <div class="fc-copy">
+            <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>Meetings</h3>
+            <p>Record or upload a meeting. Get back what was decided, what's yours to do and a timeline to check it against.</p>
+          </div>
+          <div class="fc-panel" aria-hidden="true"><Meetings client:visible={{ rootMargin: "400px" }} /></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Bots: a few bots as tabs, each with the one job it was given, then the faces to start from -->
+    <section id="bots" class="bots" aria-labelledby="bots-title">
+      <div class="wrap">
+        <h2 id="bots-title" class="title" data-reveal>Every profile is a bot.<br /><span class="soft">Give each one a job.</span></h2>
+        <p class="sub" data-reveal>Link your Hermes host and each profile on it becomes a bot, with its own face, model and memory.</p>
+
+        <div class="jobs" data-jobs data-reveal>
+          <div class="job-tabs" role="tablist" aria-label="Bots">
+            {
+              jobs.map((j, i) => (
+                <button class="job-tab" type="button" role="tab" id={`job-tab-${i}`} aria-controls={`job-${i}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
+                  {j.role}
+                </button>
+              ))
+            }
+          </div>
+          {
+            jobs.map((j, i) => (
+              <div class:list={["job", { "is-on": i === 0 }]} role="tabpanel" id={`job-${i}`} aria-labelledby={`job-tab-${i}`}>
+                <div class="job-who">
+                  <h3>{j.role}</h3>
+                  <p>{j.line}</p>
+                </div>
+                <div class="job-chat" aria-hidden="true"><BotJob job={j.scene} client:visible={{ rootMargin: "400px" }} /></div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="wrap faces-head" data-reveal>
+        <p>Ten ready faces to start from, or make your own.</p>
+      </div>
+      <ul class="bot-row" data-reveal>
+        {
+          bots.map((b) => (
+            <li>
+              <Bot face={b.face} hover="done" size={80} />
+              <b>{b.face}</b>
+              <small>{b.about}</small>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <!-- Models: the providers a host can use, beside the composer's model pill and its picker -->
+    <section id="models" class="models" aria-labelledby="models-title">
+      <div class="wrap models-grid">
+        <div class="models-copy">
+          <h2 id="models-title" class="title" data-reveal>Any model<br /><span class="soft">your Hermes runs.</span></h2>
+          <p class="sub" data-reveal>Each bot keeps a default of its own. Switch models for one chat from the composer, and the bot carries on with the same work.</p>
+          <ul class="providers" data-reveal>
+            {
+              PROVIDERS.filter((p) => !["Qwen", "Mistral"].includes(p.name)).map((p) => (
+                <li>
+                  <span class="pv-mark"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg></span>
+                  <span><b>{p.name}</b><small>{p.local ? "On your machine" : "Your key"}</small></span>
+                </li>
+              ))
+            }
+            <li>
+              <span class="pv-mark pv-more" set:html={ic("plus")} />
+              <span><b>And more</b><small>Any OpenAI-compatible endpoint</small></span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="models-visual" aria-hidden="true" data-reveal style="--d:80ms"><ModelPicker client:visible={{ rootMargin: "400px" }} /></div>
+      </div>
+    </section>
+
+    <!-- Coming soon -->
+    <section id="coming" class="coming" aria-labelledby="coming-title">
+      <div class="wrap">
+        <h2 id="coming-title" class="title" data-reveal>Coming soon.<br /><span class="soft">Next in the room.</span></h2>
+        <ul class="coming-grid">
+          {
+            coming.map((c, i) => (
+              <li data-reveal style={`--d:${(i % 3) * 80}ms`}>
+                <Bot face={c.face} state={c.state} size={64} />
+                <div>
+                  <h3>{c.title}</h3>
+                  <p>{c.body}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="coming-more" data-reveal>Got an idea? <a href="https://github.com/thehaseebahmed/hermesgots/issues/2" rel="noreferrer">Browse the parking lot on GitHub</a>, or pick one up.</p>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section id="pricing" class="pricing" aria-labelledby="pricing-title">
+      <div class="wrap">
+        <h2 id="pricing-title" class="title" data-reveal>One app, two plans.<br /><span class="soft">Connected adds what needs a server.</span></h2>
+
+        <div class="plans">
+          <article class="plan" data-reveal>
+            <h3>Free</h3>
+            <p class="plan-sub">Run your own copy of Gots.</p>
+            <p class="price">$0</p>
+            <ul class="ticks">
+              <li>Every feature in the app</li>
+              <li>Your chats, runs and keys stay on your host</li>
+              <li>Cross-device sync</li>
+              <li>Push notifications through ntfy</li>
+              <li>Open source, MIT licensed</li>
+            </ul>
+            <a class="btn btn-glass btn-block" href="https://github.com/thehaseebahmed/hermesgots" rel="noreferrer"><GitHub /> Get it on GitHub</a>
+          </article>
+
+          <article id="waitlist" class="plan plan-featured" data-reveal style="--d:100ms">
+            <h3>Connected</h3>
+            <p class="plan-sub">The same app, run for you.</p>
+            <p class="price price-word">Waiting list</p>
+            <ul class="ticks">
+              <li>Everything in Free</li>
+              <li>The community leaderboard</li>
+              <li>Native push notifications</li>
+              <li>Share research missions with anyone, by link</li>
+            </ul>
+            <form class="waitlist" name="waitlist" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field" data-waitlist>
+              <input type="hidden" name="form-name" value="waitlist" />
+              <p class="sr-only"><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+              <label class="sr-only" for="email">Email</label>
+              <input id="email" type="email" name="email" placeholder="you@example.com" required autocomplete="email" />
+              <button class="btn btn-ink" type="submit">Count me in</button>
+              <p class="thanks" role="status">You're on the list. We'll be in touch.</p>
+              <p class="form-error" role="alert">That didn't go through. Try again in a moment.</p>
+            </form>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="faq" aria-labelledby="faq-title">
+      <div class="wrap faq-wrap">
+        <h2 id="faq-title" class="title" data-reveal>Questions</h2>
+        <div class="faq-list" data-reveal style="--d:80ms">
+          {
+            faq.map((f) => (
+              <details>
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap">
+        <div class="crew" aria-hidden="true" data-reveal>
+          {crew.map((c, i) => <Bot face={c.face} state={c.state} size={88} style={`--i:${i};--r:${[-9, 6, -4, 8, -7, 5][i]}deg`} />)}
+        </div>
+        <h2 id="closing-title" class="title" data-reveal>Your bots are waiting.</h2>
+        <div class="cta" data-reveal style="--d:80ms">
+          <a class="btn btn-ink" href="#waitlist">Join the waiting list</a>
+          <a class="btn btn-glass" href="https://github.com/thehaseebahmed/hermesgots" rel="noreferrer"><GitHub /> Start for free</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>

@@ -1,0 +1,26 @@
+{
+  "object": "gots-perf-bench",
+  "version": 1,
+  "at": "2026-12-22T21:08:40.924Z",
+  "browser": "Chrome/159.0.8154.112",
+  "throttle": 4,
+  "startup": {
+    "shown": 1186,
+    "script": 934,
+    "longest": 301
+  },
+  "chat": {
+    "shown": 58,
+    "script": 353,
+    "longest": 282
+  },
+  "typing": {
+    "task": 16.3,
+    "script": 4.5
+  },
+  "visits": {
+    "nodes": 0,
+    "listeners": 0,
+    "heapKiB": 3598
+  }
+}

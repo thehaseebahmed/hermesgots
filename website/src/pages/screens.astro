@@ -1,0 +1,171 @@
+---
+import "../styles/screens.css"
+import {
+  AudioLines,
+  Code,
+  Laptop,
+  MessageCircle,
+  Mic,
+  Phone,
+  RotateCcw,
+  Shapes,
+  Smartphone,
+  Store,
+  Tablet,
+  Telescope,
+  Users,
+} from "lucide-react"
+import DictationScene from "../components/DictationScene.astro"
+import Base from "../layouts/Base.astro"
+
+// Pictures of the app's Storybook screens, one per device: `<feature>-<device>.webp`.
+const files = import.meta.glob<{ default: ImageMetadata }>("../images/screens/*.webp", { eager: true })
+const picture = (name: string) => {
+  const file = files[`../images/screens/${name}.webp`]
+  if (!file) throw new Error(`No picture called ${name}.webp`)
+  return file.default
+}
+
+const sizes = [
+  { id: "desktop", name: "Desktop", icon: Laptop },
+  { id: "tablet", name: "Tablet", icon: Tablet },
+  { id: "phone", name: "Phone", icon: Smartphone },
+] as const
+
+const features = [
+  { id: "research", name: "Research", icon: Telescope, body: "Ask about a place and get a guide, with every source beside it." },
+  { id: "canvas", name: "Canvas", icon: Shapes, body: "Small apps your bot makes for you: a budget, a trip, a run log." },
+  { id: "marketplace", name: "Marketplace", icon: Store, body: "Give your bot new skills, tools and plugins." },
+  { id: "chat", name: "Chat", icon: MessageCircle, body: "Say what you need, watch it work and answer when it asks." },
+  { id: "code", name: "Code", icon: Code, body: "Follow a coding job step by step, with each change it makes." },
+  { id: "meetings", name: "Meetings", icon: AudioLines, body: "What was decided, what’s left to do and when it came up." },
+  { id: "calls", name: "Calls", icon: Phone, body: "Talk to your bot while the rest of the app stays open." },
+  { id: "rooms", name: "Rooms", icon: Users, body: "Several bots in one conversation, splitting the work." },
+]
+---
+
+<Base title="Gots screens" description="See Gots on a desktop, a tablet and a phone: research, canvas, chat, code, meetings, calls, rooms and dictation.">
+  <main class="screens wrap">
+    <h1>See Gots</h1>
+    <p class="lede">Pick a feature, then a device. The screens show sample data.</p>
+
+    <div class="gallery" data-gallery data-size="desktop">
+      <div class="g-tabs" role="tablist" aria-label="Features">
+        {
+          [...features, { id: "dictation", name: "Dictation", icon: Mic }].map(({ id, name, icon: Icon }, i) => (
+            <button type="button" role="tab" id={`tab-${id}`} aria-controls={id} aria-selected={i === 0} tabindex={i === 0 ? 0 : -1}>
+              <Icon size={18} strokeWidth={2} aria-hidden="true" />
+              {name}
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="g-sizes" role="group" aria-label="Device">
+        {
+          sizes.map(({ id, name, icon: Icon }, i) => (
+            <button type="button" data-to={id} aria-pressed={i === 0}>
+              <Icon className={`g-icon-${id}`} size={17} strokeWidth={2} aria-hidden="true" />
+              <span>{name}</span>
+            </button>
+          ))
+        }
+      </div>
+
+      {
+        features.map(({ id, name, body }, i) => (
+          <section class="g-panel" role="tabpanel" id={id} aria-labelledby={`tab-${id}`} data-active={i === 0 ? "" : undefined}>
+            <div class="g-stage">
+              <div class="g-frame">
+                <div class="g-screen">
+                  {sizes.map((size) => {
+                    const image = picture(`${id}-${size.id}`)
+                    return (
+                      <img
+                        data-on={size.id}
+                        src={image.src}
+                        width={image.width}
+                        height={image.height}
+                        alt={`${name} on a ${size.name.toLowerCase()}`}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+            <div class="g-about">
+              <div>
+                <h2>{name}</h2>
+                <p>{body}</p>
+              </div>
+              <a href={`/wiki/${id}`}>Read the guide</a>
+            </div>
+          </section>
+        ))
+      }
+
+      <section class="g-panel g-dictation" role="tabpanel" id="dictation" aria-labelledby="tab-dictation">
+        <div class="g-stage">
+          <div class="g-frame g-back" data-on="phone">
+            <div class="g-screen">
+              <img
+                src={picture("dictation-phone").src}
+                width="723"
+                height="1565"
+                alt="Dictation settings on Android, with the Bubble switched on"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+          </div>
+          <div class="g-frame">
+            <div class="g-screen">
+              <div data-on="desktop">
+                <DictationScene device="mac">
+                  <img
+                    src={picture("dictation-mac").src}
+                    width="1225"
+                    height="980"
+                    alt="Dictation settings on a Mac, with Hold to dictate switched on"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </DictationScene>
+              </div>
+              <div data-on="phone">
+                <DictationScene device="phone" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="g-about">
+          <div>
+            <h2>Dictation</h2>
+            <p data-on="desktop">Hold a key and talk into any Mac app. Let go and your words are typed.</p>
+            <p data-on="phone">Tap the Bubble and talk into any Android app. Tap the tick and your words are typed.</p>
+          </div>
+          <button type="button" class="g-again" data-play>
+            <RotateCcw size={16} strokeWidth={2} aria-hidden="true" />
+            Play again
+          </button>
+          <a href="/wiki/dictation">Read the guide</a>
+        </div>
+        <p class="g-note">The Notes and message apps here are drawn for this page.</p>
+      </section>
+    </div>
+    <script is:inline>
+      // Before the first paint: the gallery takes over from the plain list, at the visitor's own size.
+      {
+        const gallery = document.querySelector("[data-gallery]")
+        gallery.classList.add("on")
+        if (matchMedia("(max-width: 719px)").matches) gallery.dataset.size = "phone"
+      }
+    </script>
+  </main>
+</Base>
+
+<script>
+  import "../scripts/gallery.ts"
+</script>

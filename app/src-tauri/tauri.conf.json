@@ -1,0 +1,55 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Gots",
+  "version": "0.1.0-beta",
+  "identifier": "dev.hermesgots",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build:native"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Gots",
+        "width": 1180,
+        "height": 820,
+        "minWidth": 420,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "macOSPrivateApi": true,
+    "security": {
+      "csp": null
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["gots"] }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "externalBin": ["binaries/gots-speech"],
+    "resources": { "cli/": "cli/" },
+    "category": "Productivity",
+    "copyright": "Copyright © 2026 Gots Father",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "hardenedRuntime": false,
+      "infoPlist": "Info.plist",
+      "frameworks": ["lib/libLiteRt.dylib", "lib/libLiteRtMetalAccelerator.dylib"]
+    }
+  }
+}

@@ -1,0 +1,344 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/android.yml"
+  # A pull request runs Gradle only where it changes the Android app's own code: the native project,
+  # Capacitor's config, or the package scripts and dependencies the build runs. The app's TypeScript
+  # is checked by Tests either way, and a push to main still packages every app change for testers.
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/android/**"
+      - "app/capacitor.config.ts"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - ".github/workflows/android.yml"
+  # Run by hand on any branch: the branch it is pointed at is packaged and its APK kept as an
+  # artifact. A pull request's build is thrown away, so this is the only way one of them installs.
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Whether to build the app (`app/`), and whether its native project itself moved. A pull
+  # request whose native project didn't move (a dependency bump) gets the static checks; packaging an
+  # APK is what main pays for, since only a push distributes it. A run on demand asked for a branch rather than a
+  # diff, so it packages, main included.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      native: ${{ steps.filter.outputs.native }}
+      projects: ${{ steps.filter.outputs.projects }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history, so the base commit is there to diff against.
+          fetch-depth: 0
+
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # `changed-areas.sh` prints every area when the base cannot be worked out at all — a run on
+          # demand has none, and a first push's base is forty zeros — so packaging what is here needs
+          # no case of its own, and this job carries no second opinion on what "no diff" means.
+          areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
+          app=false native=false
+          while IFS= read -r area; do
+            case "$area" in
+              app) app=true ;;
+              native) app=true native=true ;;
+            esac
+          done <<< "$areas"
+          if [ "$EVENT" = workflow_dispatch ]; then app=true native=true; fi
+          if [ "$app" = true ]; then projects='["app"]'; else projects='[]'; fi
+          {
+            echo "native=$native"
+            echo "projects=$projects"
+          } >> "$GITHUB_OUTPUT"
+          echo "native=$native projects=$projects"
+
+  apk:
+    name: APK (${{ matrix.project }})
+    needs: changes
+    if: needs.changes.outputs.projects != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.changes.outputs.projects) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      latest: ${{ steps.latest.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
+    env:
+      # Debug builds are signed with the release key when there is one, so each tester build
+      # updates over the last. Fork PRs get no secrets and use the runner's own debug key.
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      FIREBASE_GOOGLE_SERVICES: ${{ secrets.FIREBASE_GOOGLE_SERVICES }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      # Name the build after the PR's head, not the merge commit Actions checks out.
+      COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+    # `dev.hermesgots`, one id and key for every build, so a tester's phone updates in place.
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ${{ matrix.project }}/pnpm-lock.yaml
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: pnpm install --frozen-lockfile
+
+      # `pnpm lint` is not repeated here: `tests.yml`'s App gates job lints `app/` whenever
+      # the diff includes it.
+
+      - name: Firebase config
+        if: env.FIREBASE_GOOGLE_SERVICES != ''
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/firebase-secret.sh" \
+            FIREBASE_GOOGLE_SERVICES android/app/google-services.json "google-services.json's JSON"
+
+      - name: Build web assets and sync them into the Android project
+        run: |
+          # Push only works in a build that carries google-services.json.
+          if [ -f android/app/google-services.json ]; then export VITE_FIREBASE=1; fi
+          pnpm build:android
+        env:
+          # A tester build signs in and syncs through the candidate deploy of the newest merge; the
+          # release build (android-release.yml) points at production. `candidate--` only resolves on
+          # the site's netlify.app host, so the candidate URL is a variable of its own rather than
+          # MEMENTO_SITE_URL with a prefix — its primary URL is a custom domain, and no branch-deploy
+          # URL can be built from one. Unset, this falls back to production rather than building a
+          # tester app with no sync at all.
+          VITE_SITE_URL: ${{ vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
+          # The app makes research share links on the share site, as its web build does.
+          VITE_SHARE_URL: ${{ vars.SHARE_URL }}
+          VITE_SHARE_CANDIDATE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
+
+      - name: Version
+        id: version
+        run: |
+          sha="${COMMIT_REF::7}"
+          version=$(node -p 'require("./package.json").version')
+          node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs"
+          echo "ANDROID_VERSION_NAME=$version-$sha" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # One Gradle invocation for all of it: a daemon-less run pays its startup and configuration cost
+      # each time, so the unit tests, the static check and the packaging build share one.
+      - name: Gradle checks
+        working-directory: ${{ matrix.project }}/android
+        env:
+          EVENT: ${{ github.event_name }}
+          # A pull request packages only when the native project moved; a push or a hand-run always does.
+          NATIVE_CHANGED: ${{ needs.changes.outputs.native == 'true' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # A pull request whose native project didn't move is checked, not packaged; anything on
+          # main is packaged, because that is the build Firebase distributes to testers. The JVM unit
+          # tests (the tray's notice model, `src/test/java`) run on every one.
+          tasks="testDebugUnitTest lintDebug"
+          if [ "$EVENT" = "push" ] || [ "$NATIVE_CHANGED" = "true" ]; then
+            tasks="$tasks assembleDebug"
+            if [ -n "$KEYSTORE_BASE64" ]; then
+              export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+              echo "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+            fi
+          fi
+          status=0
+          ./gradlew $tasks --no-daemon || status=$?
+          rm -f "$RUNNER_TEMP/release.keystore"
+          exit $status
+
+      # A run on demand is someone asking for an installable build of one branch. Nothing else
+      # publishes it — the tester channel belongs to main alone — so the APK is the run's output.
+      - name: Keep the APK for the branch that was asked for
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: gots-${{ github.run_number }}
+          path: ${{ matrix.project }}/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # main's build is also the Android half of the rolling `latest` pre-release, which the `latest`
+      # job below publishes. Only one signed with the release key goes there: a phone that installed
+      # it then updates over the next one, and over a dated release's APK, in place.
+      - name: Keep the APK for the latest build
+        id: latest
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.project == 'app' &&
+          env.KEYSTORE_BASE64 != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-latest
+          path: ${{ matrix.project }}/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+      # Only what lands on main reaches testers, and only with a stable key, or each build
+      # would refuse to install over the last.
+      - name: Distribute to testers with Firebase App Distribution
+        if: >-
+          github.event_name == 'push' && matrix.project == 'app' && env.KEYSTORE_BASE64 != '' &&
+          env.FIREBASE_SERVICE_ACCOUNT != ''
+        env:
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          notes="$RUNNER_TEMP/release-notes.txt"
+          # The notes name the change by its subject, which a squash merge sets to the PR's title. The
+          # body is every commit's message, and App Distribution refuses notes past an undocumented
+          # length after the APK is already uploaded, which failed the job once.
+          { echo "$ANDROID_VERSION_NAME ($REF_NAME)"; echo; git log -1 --format=%s "$GITHUB_SHA"; } > "$notes"
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/debug/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::no debug APK was built, so there is nothing to distribute"
+            exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/distribute.sh" \
+            --apk "${apks[0]}" \
+            --groups "$FIREBASE_TESTER_GROUPS" \
+            --notes "$notes"
+
+  # The Latest build for Android: every merge to main replaces the APK on the rolling `latest`
+  # pre-release that `macos.yml` puts the Mac's latest build on (ADR 0311), so one page holds every
+  # platform's newest build and a dated release holds every platform's released one. Only the APK is
+  # touched here; the Mac's files and its feed are that workflow's. It goes by the kept APK rather than
+  # the build job's result, so a failed hand-off to Firebase after it doesn't leave latest stale.
+  latest:
+    name: Publish the latest build
+    needs: apk
+    if: >-
+      !cancelled() && needs.apk.outputs.latest != '' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: android-latest-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: android-latest
+          path: ${{ runner.temp }}/built
+      - name: Publish to latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILT: ${{ runner.temp }}/built
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          shopt -s nullglob
+          apks=("$BUILT"/*.apk)
+          if [ ${#apks[@]} -ne 1 ]; then
+            echo "::error::expected one APK from the build, found ${#apks[@]}"
+            exit 1
+          fi
+          # `gots_<version>_<commit>_<platform>`, as every install file is named: the latest builds
+          # share a version, so the commit is what tells them apart.
+          apk="gots_${VERSION}_${GITHUB_SHA::6}_android.apk"
+          out="$RUNNER_TEMP/$apk"
+          cp "${apks[0]}" "$out"
+          # The previous build's APK goes, so the page holds one per platform.
+          bash .github/scripts/publish-latest.sh --prune '^gots_.*_android\.apk$' "$out"
+
+  # Whether the phone draws a widget with the app closed is a fact about a WebView and a display, which
+  # no JVM test holds (ADR 0317). It runs beside the installable build someone asked for, never as a
+  # pull request's gate: an emulator that fails to boot says nothing about the change.
+  widget-drawing:
+    name: Widgets drawn on an emulator
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    env:
+      # The emulator is x86_64; the shipped APK is arm64-v8a only (ANDROID_ABIS in build.gradle).
+      ANDROID_ABIS: x86_64
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build:android
+
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Draw widgets
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          # Without Google's apps: on a fresh image Play services update and restart, and Android ends
+          # whatever app was using them, this one mid-drawing.
+          target: default
+          arch: x86_64
+          working-directory: app/android
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/widget-drawing.sh"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: widget-pictures-${{ github.run_number }}
+          path: app/android/widget-pictures
+          if-no-files-found: ignore
+          retention-days: 14
