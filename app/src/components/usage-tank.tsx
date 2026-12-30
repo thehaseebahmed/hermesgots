@@ -16,7 +16,7 @@ import {
 import type { Standing } from "@/lib/provider-usage"
 import { reducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import type { FaceState } from "./coin"
 import { CoinFace } from "./coin-face"
 
@@ -119,6 +119,7 @@ export function UsageTank({
   evenLeft,
   standing,
   bots,
+  botOf = botById,
   height,
   coin,
   splash = 0,
@@ -131,6 +132,8 @@ export function UsageTank({
   evenLeft?: number
   standing: Standing | "unread"
   bots: string[]
+  /** Resolves a bot's id to the face it floats; the sample bots where left out. */
+  botOf?: (id: string) => Bot
   height: number
   /** The width of a bot alone in its tank. */
   coin: number
@@ -261,7 +264,7 @@ export function UsageTank({
           style={{ left: `${berths[i]}%` }}
         >
           <Floater drawn={drawn}>
-            <CoinFace coin={botById(id)} state={POSE[standing]} size={size} cue={false} />
+            <CoinFace coin={botOf(id)} state={POSE[standing]} size={size} cue={false} />
           </Floater>
         </span>
       ))}

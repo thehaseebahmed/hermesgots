@@ -22,7 +22,7 @@ import {
   type UsageWindow,
 } from "@/lib/provider-usage"
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import { PillButton } from "./page-frame"
 import { ProviderMark } from "./provider-marks"
 import { tintStyle } from "./usage-tank"
@@ -113,6 +113,7 @@ export function AccountLimits({
   now,
   showBots = true,
   wide,
+  botOf = botById,
   onRetry,
 }: {
   account: UsageAccount
@@ -121,15 +122,13 @@ export function AccountLimits({
   wide?: boolean
   /** Names the bots on this login; off where one bot's accounts are all there is. */
   showBots?: boolean
+  /** Resolves a bot's id to the name it is called; the sample bots where left out. */
+  botOf?: (id: string) => Bot
   onRetry?: () => void
 }) {
   const { windows, facts, problem, plan, provider, name, tag, login } = account
   // The login only where the provider has another account to take this one for.
-  const sub = [
-    tag && login,
-    plan,
-    showBots && account.bots.map((id) => botById(id).name).join(", "),
-  ]
+  const sub = [tag && login, plan, showBots && account.bots.map((id) => botOf(id).name).join(", ")]
     .filter(Boolean)
     .join(" · ")
   return (
@@ -303,9 +302,8 @@ export interface UsageEntry {
   onOpen?: () => void
 }
 
-/** Usage's own mark: a bot afloat, as the tanks draw it. It bobs under a pointer. */
-export function AfloatIcon({ className }: { className?: string }) {
-  const moves = "transition-transform duration-300 ease-out motion-reduce:transition-none"
+/** Usage's own mark: a gauge, its needle stirring under a pointer. */
+export function GaugeIcon({ className }: { className?: string }) {
   return (
     <svg
       aria-hidden
@@ -317,19 +315,16 @@ export function AfloatIcon({ className }: { className?: string }) {
       strokeLinejoin="round"
       className={cn("overflow-visible", className)}
     >
+      <path d="M3.5 18.2a9.5 9.5 0 1 1 17 0" />
       <g
         className={cn(
-          moves,
-          "origin-center motion-safe:group-hover/usage:-translate-y-0.5 motion-safe:group-hover/usage:-rotate-12",
+          "origin-[50%_61%] transition-transform duration-300 ease-out motion-reduce:transition-none",
+          "motion-safe:group-hover/usage:rotate-12",
         )}
       >
-        <path d="M7.4 12.6a5.6 5.6 0 1 1 9.2 0" />
-        <path d="M10.2 8.6v1M13.8 8.6v1" />
+        <path d="M12 14.6l4.1-4.1" />
+        <circle cx="12" cy="14.6" r="1.4" fill="currentColor" stroke="none" />
       </g>
-      <path
-        d="M1.5 16.6c1.75-1.6 3.5-1.6 5.25 0s3.5 1.6 5.25 0 3.5-1.6 5.25 0 3.5 1.6 5.25 0M1.5 21c1.75-1.6 3.5-1.6 5.25 0s3.5 1.6 5.25 0 3.5-1.6 5.25 0 3.5 1.6 5.25 0"
-        className={cn(moves, "motion-safe:group-hover/usage:translate-x-0.5")}
-      />
     </svg>
   )
 }
@@ -350,7 +345,7 @@ export function UsageButton({ current, onOpen }: UsageEntry) {
         current ? "bg-(--hub-soft) text-(--hub-fg)" : "text-muted-foreground hover:bg-accent",
       )}
     >
-      <AfloatIcon className="size-5.5" />
+      <GaugeIcon className="size-5.5" />
     </button>
   )
 }

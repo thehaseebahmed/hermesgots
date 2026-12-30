@@ -50,7 +50,7 @@ import { useDevice } from "./responsive"
 import { GotsHead } from "./mark"
 import { SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
-import { ThinkingPicker } from "./thinking-chip"
+import { EffortPicker } from "./thinking-meter"
 import { FaceBar } from "./thread-bar"
 import { ThreadRow } from "./thread-row"
 import { THREADS, dateGroup, type Thread } from "./threads-data"
@@ -299,7 +299,7 @@ function Pills({ bot, thinking }: { bot: Bot; thinking?: boolean }) {
   return (
     <span className="mr-1 -ml-1.5 flex min-w-0 shrink items-center">
       {thinking ? (
-        <ThinkingPicker level={level} onPick={setLevel} />
+        <EffortPicker level={level} own="medium" onPick={setLevel} />
       ) : (
         <ModelPill {...modelOf(bot)} open={false} onClick={() => {}} />
       )}

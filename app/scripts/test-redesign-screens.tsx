@@ -352,12 +352,12 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "usage",
     {
-      home: "Codex runs out",
+      home: "Weekly",
       ahead: "at this pace",
-      logins: "Codex (work) runs out",
+      logins: "work",
       menu: "Needs you",
-      spent: "Codex is out until",
-      unread: "Couldn’t read Codex.",
+      spent: "is on its fallback, Claude",
+      unread: "Couldn’t read this account.",
       empty: "Add a provider",
       later: "GitHub Copilot",
       many: "Show 3 more",
@@ -808,10 +808,11 @@ test("Pin pins a thread while there is room, and refuses only at five", async ()
 
 test("the week ahead redraws every number for the moment picked, and Now brings back the real ones", async () => {
   await mount(<UsageScreen start="ahead" />, async () => {
-    assert.ok(says("Codex is out until"), "two days on, Codex has nothing left")
+    const codex = () => button("Show Codex’s limits")?.textContent ?? ""
+    assert.match(codex(), /0%/, "two days on, Codex has nothing left")
     await click(button("Back to now"))
-    assert.ok(says("Codex runs out"), "Now left the look ahead on screen")
-    assert.ok(!says("Codex is out until"))
+    assert.match(codex(), /17%/, "Now brings back today’s number")
+    assert.doesNotMatch(codex(), /0%/, "and leaves the look ahead behind")
   })
 })
 

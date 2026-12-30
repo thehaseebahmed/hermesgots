@@ -1254,7 +1254,7 @@ test("choosing the bot's own model clears this chat's pick to the empty marker",
   await db.profiles.clear()
 })
 
-test("the model selector hides the thinking pill and carries the thinking levels", async () => {
+test("the model selector hides the effort meter and carries the thinking levels", async () => {
   await db.profiles.put(profile)
   await saveSettings({ developer: true, composerModelPicker: true })
   const fake = host({ thinking: true })
@@ -1271,9 +1271,9 @@ test("the model selector hides the thinking pill and carries the thinking levels
     )
     await settle()
     assert.equal(
-      find('button[aria-label^="How hard it thinks"]'),
+      find('button[aria-label^="Effort:"]'),
       null,
-      "the thinking pill is hidden while the model selector stands",
+      "the effort meter is hidden while the model selector stands",
     )
     assert.equal(
       pill()?.firstElementChild?.getAttribute("data-provider-mark"),
@@ -1302,12 +1302,12 @@ test("the model selector hides the thinking pill and carries the thinking levels
       "nor in any model row's name",
     )
     const thinkingRow = [...sheet()!.querySelectorAll("button")].find((one) =>
-      (one.getAttribute("aria-label") ?? "").startsWith("Thinking:"),
+      (one.getAttribute("aria-label") ?? "").startsWith("Effort:"),
     )
-    assert.ok(thinkingRow, "the selector carries the Thinking row")
+    assert.ok(thinkingRow, "the selector carries the Effort row")
     assert.equal(
       thinkingRow?.getAttribute("aria-label"),
-      "Thinking: Medium",
+      "Effort: Medium",
       "and names the bot's own level",
     )
     await click(thinkingRow ?? null)
@@ -1344,13 +1344,17 @@ test("the model selector hides the thinking pill and carries the thinking levels
       if (made?.thinking === "low") break
       await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
     }
-    assert.equal(made?.thinking, "low", "the new chat keeps the thinking level picked in the selector")
+    assert.equal(
+      made?.thinking,
+      "low",
+      "the new chat keeps the thinking level picked in the selector",
+    )
   })
   await db.conversations.clear()
   await db.profiles.clear()
 })
 
-test("with the model selector off, the thinking pill stays beside +", async () => {
+test("with the model selector off, the effort meter stays beside +", async () => {
   await db.profiles.put(profile)
   await saveSettings({ developer: true })
   const fake = host({ thinking: true })
@@ -1360,15 +1364,10 @@ test("with the model selector off, the thinking pill stays beside +", async () =
       () => fake.seen.some((line) => line.includes("/v1/capabilities")),
       "the host is asked whether it reads run options",
     )
-    await until(
-      () => find('button[aria-label^="How hard it thinks"]') !== null,
-      "the thinking pill draws",
-    )
+    await until(() => find('button[aria-label^="Effort:"]') !== null, "the effort meter draws")
     assert.ok(
-      find('[data-slot="composer-controls"]')?.contains(
-        find('button[aria-label^="How hard it thinks"]'),
-      ),
-      "the thinking pill stands in the controls row beside +",
+      find('[data-slot="composer-controls"]')?.contains(find('button[aria-label^="Effort:"]')),
+      "the effort meter stands in the controls row beside +",
     )
     assert.equal(find('[aria-label^="Model:"]'), null, "and no model pill draws")
   })
@@ -1376,7 +1375,7 @@ test("with the model selector off, the thinking pill stays beside +", async () =
   await db.profiles.clear()
 })
 
-test("the model selector keeps the thinking pill hidden when the host lists no models", async () => {
+test("the model selector keeps the effort meter hidden when the host lists no models", async () => {
   await db.hostAnswers.clear()
   await db.profiles.put(profile)
   await saveSettings({ developer: true, composerModelPicker: true })
@@ -1398,9 +1397,9 @@ test("the model selector keeps the thinking pill hidden when the host lists no m
       "no model pill where the host lists no models",
     )
     assert.equal(
-      find('button[aria-label^="How hard it thinks"]'),
+      find('button[aria-label^="Effort:"]'),
       null,
-      "and the thinking pill stays hidden while the selector is on",
+      "and the effort meter stays hidden while the selector is on",
     )
   })
   await db.conversations.clear()
@@ -1479,7 +1478,11 @@ test("the Threads launcher keeps model selection in its new-thread writer and st
     await mount(atRoute("/bot/p1/threads"), async () => {
       await settle()
       await until(() => !!find("[data-start-box] textarea"), "the compact launcher loads")
-      assert.equal(find('[aria-label^="Model:"]'), null, "model controls stay in the expanded writer")
+      assert.equal(
+        find('[aria-label^="Model:"]'),
+        null,
+        "model controls stay in the expanded writer",
+      )
       await click(find("[data-start-box] textarea"))
       await settle()
       const pill = () => find('[aria-label^="Model:"]')
@@ -1490,9 +1493,9 @@ test("the Threads launcher keeps model selection in its new-thread writer and st
       const controls = find('[data-slot="composer-controls"]')
       assert.ok(pill() && controls?.contains(pill()), "the pill stands in the controls row")
       assert.equal(
-        find('[aria-label^="How hard it thinks"]'),
+        find('[aria-label^="Effort:"]'),
         null,
-        "the thinking chip hides while the selector is on",
+        "the effort meter hides while the selector is on",
       )
       await pickModel("Anthropic", "claude-opus-4-5")
       await type("Check the backup")
@@ -1524,7 +1527,11 @@ test("a start without a pick creates a chat with no modelChoice", async () => {
     await mount(atRoute("/bot/p1/threads"), async () => {
       await settle()
       await until(() => !!find("[data-start-box] textarea"), "the compact launcher loads")
-      assert.equal(find('[aria-label^="Model:"]'), null, "model controls stay in the expanded writer")
+      assert.equal(
+        find('[aria-label^="Model:"]'),
+        null,
+        "model controls stay in the expanded writer",
+      )
       await click(find("[data-start-box] textarea"))
       await settle()
       await until(() => find('[aria-label^="Model:"]') !== null, "the model pill draws")
@@ -1553,7 +1560,11 @@ test("the Code launcher keeps model selection in its native start writer and sta
     await mount(atRoute("/bot/p1/code"), async () => {
       await settle()
       await until(() => !!find("[data-start-box] textarea"), "the compact launcher loads")
-      assert.equal(find('[aria-label^="Model:"]'), null, "model controls stay in the expanded writer")
+      assert.equal(
+        find('[aria-label^="Model:"]'),
+        null,
+        "model controls stay in the expanded writer",
+      )
       await click(find("[data-start-box] textarea"))
       await settle()
       await settle()
@@ -2165,7 +2176,9 @@ test("selected live cloud provider uses the real Dune and immediately permits an
   const realAudio = globalThis.AudioContext
   const realGetContext = window.HTMLCanvasElement.prototype.getContext
   Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
-    configurable: true, writable: true, value: () => null,
+    configurable: true,
+    writable: true,
+    value: () => null,
   })
   let capture: ((event: unknown) => void) | undefined
   class FakeAudio {
@@ -2222,7 +2235,10 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal(fake.seen.filter((line) => /\/live\/finish$/.test(line)).length, 1)
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 1)
       assert.equal((fake.bodies.dictationHistory as { provider?: string }).provider, "openai")
-      assert.equal((fake.bodies.dictationHistory as { model?: string }).model, "gpt-live-transcribe")
+      assert.equal(
+        (fake.bodies.dictationHistory as { model?: string }).model,
+        "gpt-live-transcribe",
+      )
       assert.ok(
         !fake.seen.some((line) => /\/piece\?/.test(line)),
         "successful stream does not send its backup",
@@ -2766,7 +2782,11 @@ test("a run the host cannot stream keeps the chat working, as the sidebar says",
         await poll(live)
         const section = (name: string) =>
           find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
-        assert.match(section("Working"), /Merge GitHub stacks/, "the sidebar says the session works")
+        assert.match(
+          section("Working"),
+          /Merge GitHub stacks/,
+          "the sidebar says the session works",
+        )
         assert.equal(streams, 1, "the chat asked for the run's stream")
         assert.ok(find('main [role="status"]'), "the chat says it works, as the sidebar does")
         // The host's answer moves (a helper appears, then goes) while the stream stays gone.
@@ -3403,7 +3423,11 @@ test("sending a message moves its sidebar row to Working at once", async () => {
         await settle()
         const section = (name: string) =>
           find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
-        assert.match(section("Idle and done"), /Nightly build/, "the seeded thread starts under Idle")
+        assert.match(
+          section("Idle and done"),
+          /Nightly build/,
+          "the seeded thread starts under Idle",
+        )
         assert.doesNotMatch(section("Working"), /Nightly build/)
 
         await type("Run the build")
@@ -3485,7 +3509,9 @@ test("a started thread keeps its Working mark after the reader goes back", async
         await act(async () => fake.releaseRun())
         await settle()
         await until(
-          () => section("Working").includes("New chat") || section("Idle and done").includes("New chat"),
+          () =>
+            section("Working").includes("New chat") ||
+            section("Idle and done").includes("New chat"),
         )
         assert.match(
           section("Working"),
@@ -3507,7 +3533,11 @@ test("a started thread keeps its Working mark after the reader goes back", async
         await act(async () => refreshRuns(profile))
         await settle()
         await until(() => section("Idle and done").includes("New chat"))
-        assert.match(section("Idle and done"), /New chat/, "the host's answer takes the row back to Idle")
+        assert.match(
+          section("Idle and done"),
+          /New chat/,
+          "the host's answer takes the row back to Idle",
+        )
         assert.doesNotMatch(section("Working"), /New chat/)
       },
     )
@@ -3581,7 +3611,9 @@ function dockColumn(): Element {
     if (node.classList.contains("max-w-[704px]")) return node
     node = node.parentElement
   }
-  return assert.fail("the dock's box carries no column cap, so the composer runs the screen's width")
+  return assert.fail(
+    "the dock's box carries no column cap, so the composer runs the screen's width",
+  )
 }
 
 test("a place's box keeps the app's column on a tablet's 768 px", async () => {

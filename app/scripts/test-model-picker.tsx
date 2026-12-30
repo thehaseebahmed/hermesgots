@@ -284,8 +284,8 @@ test("the model selector carries the thinking levels when it is given them", asy
       }}
     />,
     async () => {
-      const row = find('button[aria-label="Thinking: Medium"]')
-      assert.ok(row, "the Thinking row names the level in effect")
+      const row = find('button[aria-label="Effort: Medium"]')
+      assert.ok(row, "the Effort row names the level in effect")
       await click(row)
       await until(() => find('[role="menuitemradio"]') !== null, "the levels open")
       assert.ok(find('button[aria-label="All models"]'), "with a way back to the models")
