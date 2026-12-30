@@ -5,13 +5,13 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 
-import { postRun, readRunState } from "../../app-next/src/chat-next/api.ts"
+import { postRun, readRunState } from "../../app/src/chat-next/api.ts"
 import {
   PUSH_CATEGORIES,
   linkedPush,
   pushPath,
   wantedCategories,
-} from "../../app-next/src/lib/push-kinds.ts"
+} from "../../app/src/lib/push-kinds.ts"
 
 import { startServer } from "../src/api/serve.ts"
 import { runLink } from "../src/link/link.ts"

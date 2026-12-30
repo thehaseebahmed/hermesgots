@@ -1,47 +1,26 @@
-/**
- * The bot's Kimi WebBridge record as the host answers it: a mode it doesn't know is the built-in
- * browser, and an empty address is the daemon's default one.
- */
+/** WebBridge's record as the Browser page reads it: unreadable answers fall back to built-in. */
 import assert from "node:assert/strict"
-import { register } from "node:module"
 import test from "node:test"
 
-register("./component-loader.mjs", import.meta.url)
-const { WEBBRIDGE_DEFAULT_URL, webBridgeRecord } = await import("../src/lib/hermes.ts")
+import { daemonLine, modeShort, usesChrome, webBridgeRecord } from "../src/lib/webbridge.ts"
 
-test("a whole answer reads as it was sent", () => {
-  const record = webBridgeRecord({
-    mode: "alongside",
-    url: "https://pc.example.ts.net",
-    scripts: true,
-    default_url: "http://127.0.0.1:10086",
-    status: { state: "no_extension", version: "v2.0.21", update: true },
-  })
-  assert.deepEqual(record, {
-    mode: "alongside",
-    url: "https://pc.example.ts.net",
-    scripts: true,
-    defaultUrl: "http://127.0.0.1:10086",
-    status: { state: "no_extension", version: "v2.0.21", update: true },
-  })
-})
-
-test("an unknown mode is the built-in browser, so a bot never loses its tools to a typo", () => {
-  assert.equal(webBridgeRecord({ mode: "both" }).mode, "builtin")
-  assert.equal(webBridgeRecord(null).mode, "builtin")
-})
-
-test("an empty address is the default, and an unknown state is unknown", () => {
-  const record = webBridgeRecord({ url: "", status: { state: "melted" } })
-  assert.equal(record.url, WEBBRIDGE_DEFAULT_URL)
+test("an answer nobody can read is the built-in browser at the default address", () => {
+  const record = webBridgeRecord({ mode: "chrome?", status: { state: "odd" } })
+  assert.equal(record.mode, "builtin")
+  assert.equal(record.url, "http://127.0.0.1:10086")
   assert.equal(record.status.state, "unknown")
-  assert.equal(record.scripts, false, "page scripts are off unless the host says on")
+  assert.equal(usesChrome(record.mode), false)
 })
 
-test("a status the host didn't ask for keeps the last one, and with none it is unknown", () => {
-  const last = { state: "ready", version: "v2.0.21", update: false }
-  const kept = webBridgeRecord({ mode: "webbridge", scripts: true, status: null }, last)
-  assert.deepEqual(kept.status, last)
-  assert.equal(kept.scripts, true, "and the rest reads as sent")
-  assert.equal(webBridgeRecord({ mode: "builtin", status: null }).status.state, "unknown")
+test("a write that didn't ask the daemon keeps the last status", () => {
+  const last = { state: "ready", version: "1.2", update: false }
+  const record = webBridgeRecord({ mode: "alongside", url: "http://pc:1", status: null }, last)
+  assert.deepEqual(record.status, last)
+  assert.equal(record.url, "http://pc:1")
+  assert.equal(modeShort(record.mode), "Your Chrome and built-in")
+})
+
+test("the daemon's state reads in plain words", () => {
+  assert.equal(daemonLine("ready", "1.2"), "Connected, 1.2")
+  assert.equal(daemonLine("daemon_down", null), "WebBridge isn’t running on your computer")
 })

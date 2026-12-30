@@ -1,3 +1,6 @@
-# Generated artifacts: written by a script in its own shape, so formatting one is a change the script
-# would undo — and `scripts/test-rankings-bake.mjs` fails on a payload it would not have written.
+dist
+storybook-static
+android
+# Generated, and copied from app/ by the weekly BenchLM job: kept in the script's own shape, so the
+# job only commits when the scores move.
 src/lib/rankings-data.ts

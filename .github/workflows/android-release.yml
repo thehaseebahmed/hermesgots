@@ -1,7 +1,7 @@
 name: Android release
 
 # The signed APK for a dated tag on main (`v2026.09.17`, cut by `release.yml`), or for that tag run by
-# hand. A tag that didn't move `app-next/**` builds no APK.
+# hand. A tag that didn't move `app/**` builds no APK.
 #
 # docs/adr/0182-a-builds-version-code-is-when-it-was-built.md
 # docs/adr/0004-a-release-is-a-dated-tag-on-main.md
@@ -86,7 +86,7 @@ jobs:
       FIREBASE_RELEASE_TESTER_GROUPS: ${{ vars.FIREBASE_RELEASE_TESTER_GROUPS }}
     defaults:
       run:
-        working-directory: app-next
+        working-directory: app
     steps:
       - uses: actions/checkout@v7
         with:
@@ -117,7 +117,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       - uses: actions/setup-java@v6
         with:
@@ -135,8 +135,6 @@ jobs:
         run: pnpm build:android
         env:
           VITE_SITE_URL: ${{ vars.MEMENTO_SITE_URL }}
-          # Crash reports land in tha-org/gots-app; unset, the app reports nothing.
-          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
 
       - name: Firebase config
         if: env.FIREBASE_GOOGLE_SERVICES != ''
@@ -156,7 +154,7 @@ jobs:
           echo "Building $NAME from $TAG"
 
       - name: Build signed release APK
-        working-directory: app-next/android
+        working-directory: app/android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

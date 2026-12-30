@@ -10,13 +10,14 @@ import type { Attachment, MessageStats } from "../lib/db.ts"
 import type { Mention } from "../lib/mention-marker.ts"
 import { progressReminderNotes } from "../lib/progress-reminder.ts"
 import type { CanvasPoint } from "../lib/point-marker.ts"
-import { isRoutineRow } from "../lib/routine-message.ts"
+import { isRoutineRow, routineNoteOf } from "../lib/routine-message.ts"
 import { appendThinking, watchedSpan, type ReasoningRun, type Watched } from "../lib/thinking.ts"
 import { readRequest } from "../lib/request-text.ts"
 import { checkReportOf, type CheckReport } from "../lib/check-report.ts"
 import { rowText, rowWords, type RowContent } from "../lib/row-text.ts"
 
 import type { Timing } from "../lib/reply-stats.ts"
+import type { FailureDetail } from "../lib/turn-failure.ts"
 
 /** A transcript row as `GET /api/sessions/{id}/messages` returns it; only what a turn is built from. */
 export interface Row {
@@ -53,7 +54,14 @@ export interface ToolCall {
 
 /** A reply in the order the host wrote it: its words, then the run of calls it made, then more words. */
 export type Part =
-  | { kind: "text"; text: string; thought?: string; thoughtSpanMs?: number }
+  | {
+      kind: "text"
+      text: string
+      thought?: string
+      thoughtSpanMs?: number
+      /** When the host wrote this block, in ms, where its transcript row says. */
+      at?: number
+    }
   | { kind: "tools"; calls: ToolCall[] }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
   | { kind: "compaction"; row?: number; at?: number }
@@ -62,6 +70,8 @@ export type Part =
       kind: "steer"
       text: string
       files?: SentFile[]
+      /** When the host wrote the steer's own row, in ms, where its transcript row says. */
+      at?: number
       /** The send this device drew it for, which the host's answer settles it by; one folded from the transcript has none. */
       send?: string
     }
@@ -122,13 +132,19 @@ export interface Turn {
   /** The host has written the reply's last row: an assistant row that makes no more calls and says why it stopped. */
   done: boolean
   /** The host gave up on the turn (`failed_turn`) and says so in its own words; it is over. */
-  failed?: { text: string }
+  failed?: FailureDetail
+  /** When the host gave up on the turn, in ms: its failed row, or the run's failing event. */
+  failedAt?: number
   /** A reply the host started when a subagent finished: it answers no message of the user's. */
   wake?: boolean
   /** The app re-asked a failed turn's request here (ADR 0112): it draws no request of its own. */
   retry?: boolean
   /** A routine's message: the bot said it while working, a turn of its own (ADR 0081). */
   routine?: boolean
+  /** The routine's name, from the wrapper Hermes wrote or a marked row's own header. */
+  routineName?: string
+  /** The cron job behind a routine's message, where the row names one. */
+  routineJobId?: string
   /**
    * A canvas build's check report, which the host posts on the build's session as a user row: the
    * turn is the build answering it, and its request is drawn as the report's card, not a bubble.
@@ -227,6 +243,123 @@ export function withArchive(live: Row[], archive: Row[]): Row[] {
   ]
 }
 
+/** The live rows a compaction wrote its summary on, by the one rule a boundary is known by. */
+const boundariesIn = (rows: Row[], summaries?: SummaryRows) =>
+  rows.filter((row) => boundaryOf(readRow(row), summaries) !== undefined)
+
+/**
+ * The live boundaries the archive is from before, as a key: one read is owed for each. The host's
+ * display order holds the live rows too, so an archive without a boundary they hold predates that
+ * compaction. This device's own rows standing in answer for none, whatever ids they hold: a request
+ * the host wrote again can be the row its summary is on.
+ */
+export const uncoveredKey = ({
+  rows,
+  archived,
+  standIn,
+  summaries,
+}: {
+  rows: Row[]
+  archived?: Row[]
+  standIn?: boolean
+  summaries?: SummaryRows
+}): string => {
+  const held = new Set(standIn ? [] : archived?.map((row) => row.id))
+  return boundariesIn(rows, summaries)
+    .flatMap((row) => (held.has(row.id) ? [] : [row.id]))
+    .join(",")
+}
+
+/**
+ * The host's archive as it is kept: with the live boundaries its display order leaves out, where it
+ * was read beside those rows, so it isn't taken for one from before them and read again each visit.
+ * An archive sharing no live row was overtaken by a compaction, and stays uncovered.
+ */
+export function keptArchive(live: Row[], archive: Row[], summaries?: SummaryRows): Row[] {
+  const held = new Set(archive.map((row) => row.id))
+  if (!live.some((row) => held.has(row.id))) return archive
+  const left = boundariesIn(live, summaries).filter((row) => !held.has(row.id))
+  return left.length ? [...archive, ...left] : archive
+}
+
+/** What was drawn before a read took rows away, and which of it an earlier compaction archived. */
+export interface Replaced {
+  rows: Row[]
+  archived?: Set<number>
+}
+
+/**
+ * The rows this device drew before a compaction, standing in for the archive until the host's own
+ * answer replaces them; undefined where the rows that took their place show no new compaction (an
+ * undo took them, and what was undone stays gone).
+ *
+ * One read can bring an undo and a compaction both, and its rows don't say which took a message. An
+ * undo takes the newest turns, so what stands above a row the host still has was not undone: the
+ * rows stand in down to the last turn the live read carries or an earlier compaction archived, and
+ * the host's archive says what became of any below it. None may be left, and the archive is owed all
+ * the same.
+ *
+ * Hermes writes the newest messages again under new ids when it compacts, so a row the live read
+ * already carries is not drawn twice: a request keeps its time, and gives its place to its copy so
+ * the work under it stays under it, and a reply is matched by its words, newest first and once each,
+ * unless it answers a request this device had not drawn: that one is new, whatever it says.
+ * A repeated call needs nothing here, since the fold knows a call by its id.
+ */
+export function standInArchive(
+  { rows, archived }: Replaced,
+  live: Row[],
+  summaries?: SummaryRows,
+): Row[] | undefined {
+  const before = new Set(rows.map((row) => row.id))
+  if (!boundariesIn(live, summaries).some((row) => !before.has(row.id))) return undefined
+  const times = new Set(live.flatMap((row) => (row.role === "user" ? [row.timestamp] : [])))
+  const calls = new Set(live.flatMap((row) => (row.tool_calls ?? []).map((call) => call.id)))
+  const last = rows.findLastIndex(
+    (row) =>
+      archived?.has(row.id) ||
+      (row.role === "user" && row.timestamp !== undefined && times.has(row.timestamp)) ||
+      row.tool_calls?.some((call) => calls.has(call.id)),
+  )
+  const next = rows.findIndex((row, at) => at > last && isRequest(readRow(row)))
+  const drawn = last < 0 ? [] : rows.slice(0, next < 0 ? undefined : next)
+  const asked = new Map<number, Row>()
+  const replies = new Map<string, number>()
+  const drawnAt = new Set(drawn.flatMap((row) => (row.role === "user" ? [row.timestamp] : [])))
+  let fresh = false
+  for (const row of live) {
+    if (before.has(row.id)) continue
+    if (row.role === "user" && typeof row.timestamp === "number") {
+      asked.set(row.timestamp, row)
+      if (isRequest(readRow(row))) fresh = !drawnAt.has(row.timestamp)
+    }
+    if (!fresh && row.role === "assistant" && !row.tool_calls?.length) {
+      const words = rowText(row.content).trim()
+      if (words) replies.set(words, (replies.get(words) ?? 0) + 1)
+    }
+  }
+  const kept: Row[] = []
+  for (const row of drawn.toReversed()) {
+    const copy =
+      row.role === "user" && typeof row.timestamp === "number"
+        ? asked.get(row.timestamp)
+        : undefined
+    if (copy) {
+      if (isRequest(readRow(copy))) kept.push(copy)
+      continue
+    }
+    if (row.role === "assistant" && !row.tool_calls?.length) {
+      const words = rowText(row.content).trim()
+      const left = replies.get(words) ?? 0
+      if (left) {
+        replies.set(words, left - 1)
+        continue
+      }
+    }
+    kept.push(row)
+  }
+  return kept.reverse()
+}
+
 type ReadRow = Omit<Row, "content"> & { content: string }
 
 const readRow = (row: Row): ReadRow => ({
@@ -242,7 +375,10 @@ const isScaffold = (row: ReadRow) =>
   isSeamScaffolding(row)
 
 const isRequest = (row: ReadRow) =>
-  row.role === "user" && !isDelivery(row.content) && !isScaffold(row)
+  row.role === "user" &&
+  !isDelivery(row.content) &&
+  !routineNoteOf(row.content) &&
+  !isScaffold(row)
 
 function pushCall(parts: Part[], call: ToolCall) {
   const last = parts.at(-1)
@@ -275,7 +411,7 @@ const RESTATED = /^\[STILL IN PROGRESS — [^\]]*\]/
  * What Hermes leaves in a carried call's result where it pruned the output to save context: a
  * notice, or a one-line summary of the call (`[terminal] ran ... (2,204 chars result)`).
  */
-const PRUNED = /^\[(Old tool output cleared|Duplicate tool output|[a-z_]+\] )/
+export const PRUNED = /^\[(Old tool output cleared|Duplicate tool output|[a-z_]+\] )/
 
 /** What Hermes writes in place of the user when a background subagent finishes. */
 const DELEGATION = /^\[ASYNC DELEGATION/
@@ -300,8 +436,10 @@ export const drawnWordsOf = (row: Row): string => {
   if (boundary?.kind === "alone") return ""
   const kept = boundary ? { ...drawn, content: boundary.after } : drawn
   if (isScaffold(kept)) return ""
-  if (kept.role !== "user") return kept.content
+  if (kept.role !== "user") return routineNoteOf(kept.content)?.text ?? kept.content
   const content = seamDrawnContent(kept)
+  const note = routineNoteOf(content)
+  if (note) return note.text
   return isDelivery(content) ? "" : requestOf(content).user
 }
 
@@ -353,9 +491,12 @@ export function foldTurns(
     const at = msOf(row)
     return at === undefined || at > pending.at
   }
+  /** The row that opened the last turn. */
+  let openedBy: number | undefined
   const openTurn = (datedBy: Row, fields: Omit<Partial<Turn>, "at"> = {}) => {
     const turn: Turn = { ...emptyTurn(msOf(datedBy)), ...fields }
     turns.push(turn)
+    openedBy = datedBy.id
     return turn
   }
   for (let row of read) {
@@ -375,10 +516,12 @@ export function foldTurns(
     if (row.role === "user") {
       // A steer is the user's, but it goes on the reply it steered rather than opening a turn.
       if (row.display_kind === "steer") {
+        const at = msOf(row)
         turns.at(-1)?.parts.push({
           kind: "steer",
           text: steerWords(row.content),
           files: requestOf(row.content).files,
+          ...(at !== undefined ? { at } : {}),
         })
         continue
       }
@@ -386,6 +529,27 @@ export function foldTurns(
       // input: the host stores no flag for them, so they are matched by kind and by their words.
       if (isScaffold(row)) continue
       const content = seamDrawnContent(row)
+      // A routine's local delivery is a user note carrying Hermes's cron wrapper: it reads as the
+      // bot's message, opens a turn of its own and keeps the routine's name and job.
+      const note = routineNoteOf(content)
+      if (note) {
+        const turn = openTurn(row, {
+          routine: true,
+          row: row.id,
+          done: true,
+          ...(note.name ? { routineName: note.name } : {}),
+          ...(note.jobId ? { routineJobId: note.jobId } : {}),
+        })
+        if (note.text) {
+          const wrote = msOf(row)
+          turn.parts.push({
+            kind: "text",
+            text: note.text,
+            ...(wrote !== undefined ? { at: wrote } : {}),
+          })
+        }
+        continue
+      }
       if (isDelivery(content)) {
         const last = turns.at(-1)
         const wake =
@@ -401,9 +565,16 @@ export function foldTurns(
     // turn of its own, and the row folds into that one (ADR 0081). The turn is the routine row's, so
     // the message keeps the id the chip is matched to.
     const routine = isRoutineRow(row)
+    const routineNote = routine ? routineNoteOf(row.content) : undefined
+    if (routineNote) row = { ...row, content: routineNote.text }
     const opened =
       row.role === "assistant" && routine
-        ? openTurn(row, { routine: true, row: row.id })
+        ? openTurn(row, {
+            routine: true,
+            row: row.id,
+            ...(routineNote?.name ? { routineName: routineNote.name } : {}),
+            ...(routineNote?.jobId ? { routineJobId: routineNote.jobId } : {}),
+          })
         : undefined
     // Rows read newest first can open on a reply whose request is older still: it is drawn alone. A
     // reply the host carried across a compaction opens the turn its archived request left.
@@ -428,6 +599,8 @@ export function foldTurns(
     if (row.display_kind === "failed_turn") {
       turn.done = true
       turn.failed = { text: row.content || "Hermes couldn't finish this reply." }
+      const failedAt = msOf(row)
+      if (failedAt !== undefined) turn.failedAt = failedAt
       continue
     }
     // After a compaction Hermes writes the work it carried forward again, under the ids it had: a
@@ -442,7 +615,15 @@ export function foldTurns(
     }
     // A routine's message the host carried across a compaction is the copy of one already drawn, so
     // it is skipped like any reply's copy; the turn it opened goes with it, empty.
-    if (first && !asked.length && row.content && repeatsEarlier(turns, row.content)) {
+    // The same words can also be a new reply ("Done." twice). A copy repeats its own turn, or was
+    // written before the request it lands under; the answer to that request comes after it.
+    const copied = opened !== undefined || (openedBy !== undefined && row.id < openedBy)
+    if (
+      first &&
+      !asked.length &&
+      row.content &&
+      (copied ? turns : [turn]).some((one) => endsOn(one, row.content))
+    ) {
       seamed = true
       if (opened && turns.at(-1) === opened) turns.pop()
       continue
@@ -452,7 +633,13 @@ export function foldTurns(
     // before it and is read with the words or the call it led to.
     let thought = row.reasoning ?? row.reasoning_content ?? undefined
     if (row.content || (thought && !drawn.length)) {
-      turn.parts.push({ kind: "text", text: row.content, ...(thought ? { thought } : {}) })
+      const wrote = msOf(row)
+      turn.parts.push({
+        kind: "text",
+        text: row.content,
+        ...(thought ? { thought } : {}),
+        ...(wrote !== undefined ? { at: wrote } : {}),
+      })
       thought = undefined
     }
     const callAt = msOf(row)
@@ -622,7 +809,13 @@ export function withSteer(
 ): Turn {
   const said = text.trim()
   if (!said || steerAt(live.parts, send) >= 0) return live
-  const part: Part = { kind: "steer", text: said, send, ...(files?.length ? { files } : {}) }
+  const part: Part = {
+    kind: "steer",
+    text: said,
+    send,
+    at: Date.now(),
+    ...(files?.length ? { files } : {}),
+  }
   return { ...live, parts: [...live.parts, part] }
 }
 
@@ -651,10 +844,8 @@ export function withoutSteer(live: Turn, send: string): Turn {
   return { ...live, parts: [...live.parts.slice(0, at), ...live.parts.slice(at + 1)] }
 }
 
-/** Whether a reply already drawn ended on these very words. */
-function repeatsEarlier(turns: Turn[], text: string): boolean {
-  return turns.some((turn) => {
-    const last = turn.parts.findLast((part) => part.kind === "text")
-    return last?.kind === "text" && last.text === text
-  })
+/** Whether the reply a turn holds ended on these very words. */
+function endsOn(turn: Turn, text: string): boolean {
+  const last = turn.parts.findLast((part) => part.kind === "text")
+  return last?.kind === "text" && last.text === text
 }

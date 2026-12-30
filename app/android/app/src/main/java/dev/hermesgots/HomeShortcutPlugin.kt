@@ -38,13 +38,14 @@ class HomeShortcutPlugin : Plugin() {
         }
         val said = call.getString("label")?.trim()?.take(LABEL_CHARS)
         val label = if (said.isNullOrEmpty()) "Canvas" else said
+        val bot = call.getString("bot")?.trim()
         // One shortcut per canvas, so pinning again after a rename or a new mark updates the one on
         // the home screen rather than adding a second.
         val shortcut = ShortcutInfoCompat.Builder(getContext(), "canvas:$id")
             .setShortLabel(label)
             .setLongLabel(label)
             .setIcon(icon(call.getString("icon")))
-            .setIntent(CanvasOpen.intent(getContext(), id))
+            .setIntent(CanvasOpen.intent(getContext(), id, bot))
             .build()
         if (!ShortcutManagerCompat.requestPinShortcut(getContext(), shortcut, null)) {
             call.reject("This launcher doesn't support home-screen shortcuts.")

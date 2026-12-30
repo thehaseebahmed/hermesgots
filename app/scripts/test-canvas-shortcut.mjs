@@ -1,7 +1,6 @@
 /**
- * A canvas's home-screen shortcut (ADR 0233): the link it opens, the path the app reads the link
- * into, and the mark its icon wears. The drawing itself is the page's (`shortcutIcon`), and the
- * plugin call is the phone's, so what is checked here is the rule both of them stand on.
+ * A canvas's home-screen shortcut in the app (ADR 0233): the link it opens for its bot, the address
+ * the app reads it into with the flag that says it stands alone, and the mark its icon wears.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -16,17 +15,25 @@ import {
   standsAlone,
 } from "../src/lib/canvas-shortcut.ts"
 
-test("a canvas's shortcut opens the canvas's own address, as its own app", () => {
+test("the shortcut link opens the bot's canvas with the standalone flag", () => {
+  assert.equal(
+    canvasShortcutPath("gots://canvas?id=c1&bot=p1"),
+    "/bot/p1/canvas/c1?standalone=1",
+    "the bot's canvas page, carrying the flag that says it is its own app",
+  )
+  assert.equal(
+    canvasShortcutPath("gots://canvas?id=c%201&bot=p%202"),
+    "/bot/p%202/canvas/c%201?standalone=1",
+  )
+  assert.equal(
+    canvasShortcutPath("gots://canvas?id=a%2Fb&bot=p1"),
+    "/bot/p1/canvas/a%2Fb?standalone=1",
+    "an id that is not a plain word goes in whole",
+  )
   assert.equal(
     canvasShortcutPath("gots://canvas?id=c1"),
-    "/canvas/c1?standalone=1",
-    "the page, carrying the flag that says it is its own app",
-  )
-  assert.equal(canvasShortcutPath("gots://canvas?id=c%201"), "/canvas/c%201?standalone=1")
-  assert.equal(
-    canvasShortcutPath("gots://canvas?id=a%2Fb"),
-    "/canvas/a%2Fb?standalone=1",
-    "an id that is not a plain word goes in whole",
+    undefined,
+    "an app shortcut names its bot, so one without a bot is no canvas's here",
   )
 })
 
@@ -38,30 +45,36 @@ test("the flag marks the addresses that stand as their own app", () => {
 })
 
 test("a standing that ends keeps the canvas and drops only the flag", () => {
-  assert.equal(standinglessAddress("/canvas/c1", "?standalone=1"), "/canvas/c1", "the page alone")
   assert.equal(
-    standinglessAddress("/canvas/c1/edit", "?standalone=1"),
-    "/canvas/c1/edit",
-    "and the chat beside it",
+    standinglessAddress("/bot/p1/canvas/c1", "?standalone=1"),
+    "/bot/p1/canvas/c1",
+    "the canvas alone",
   )
   assert.equal(
-    standinglessAddress("/canvas/c1", "?point=1&standalone=1"),
-    "/canvas/c1?point=1",
+    standinglessAddress("/bot/p1/canvas/c1", "?point=1&standalone=1"),
+    "/bot/p1/canvas/c1?point=1",
     "another parameter stays, and the ones beside it keep their order",
   )
-  assert.equal(standinglessAddress("/canvas/c1", "?standalone=1&point=1"), "/canvas/c1?point=1")
   assert.equal(
-    standinglessAddress("/canvas/c1", "?point=1"),
+    standinglessAddress("/bot/p1/canvas/c1", "?standalone=1&point=1"),
+    "/bot/p1/canvas/c1?point=1",
+  )
+  assert.equal(
+    standinglessAddress("/bot/p1/canvas/c1", "?point=1"),
     undefined,
     "an address that does not stand alone has no standing to end",
   )
-  assert.equal(standinglessAddress("/canvas/c1", ""), undefined)
+  assert.equal(standinglessAddress("/bot/p1/canvas/c1", ""), undefined)
 })
 
 test("a link that is no canvas's is left to another handler", () => {
   assert.equal(canvasShortcutPath("gots://open?kind=chat&id=c1"), undefined, "the tray's link")
   assert.equal(canvasShortcutPath("gots://canvas"), undefined, "a canvas link with no canvas")
-  assert.equal(canvasShortcutPath("https://example.com/canvas?id=c1"), undefined, "no web address")
+  assert.equal(
+    canvasShortcutPath("https://example.com/canvas?id=c1&bot=p1"),
+    undefined,
+    "no web address",
+  )
   assert.equal(canvasShortcutPath("not a url"), undefined)
   assert.equal(canvasShortcutPath(undefined), undefined)
 })

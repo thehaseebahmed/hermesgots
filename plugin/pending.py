@@ -31,8 +31,8 @@ logger = logging.getLogger(__name__)
 SHOWN = ("queued", "unknown")
 RUNNING = "started"
 LOST = "unknown"
-# How much of each held message crosses to the app: a row draws one line of `ROW_TEXT_CHARS` (200,
-# `app/src/lib/pending.ts`) and never reads past it, so the envelope is cut here.
+# How much of each held message crosses to the app: a row draws one line of `ROW_TEXT_CHARS` (200)
+# and never reads past it, so the envelope is cut here.
 WIRE_TEXT = 400
 # What this route needs from Hermes, module by module — the read AND the restore. `available` reads
 # the list, so a host missing one advertises no feature rather than answering an empty queue it

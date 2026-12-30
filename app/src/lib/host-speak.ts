@@ -1,21 +1,26 @@
 import { useSyncExternalStore } from "react"
 
-import { speakText } from "@/lib/hermes"
 import { blockWords, REFUSED, refusalOf } from "@/lib/speak"
 import { tell } from "@/lib/tell"
 
-/** The bot's host, as a press needs it: where its plugin answers, and the key that opens it. */
-export type Speaker = { baseUrl: string; apiKey: string }
+/** The bot's host as a press needs it: one call that speaks words and answers the sound. */
+export type Speaker = { speak: (text: string) => Promise<Blob> }
 
 /** What a block's play symbol shows while it acts: waiting for the host, or the sound itself. */
 export type Speaking = "waiting" | "playing"
 
-type Press = { id: string; state: Speaking; audio: HTMLAudioElement; url?: string }
+type Press = {
+  id: string
+  state: Speaking
+  audio?: HTMLAudioElement
+  url?: string
+  finish?: (played: boolean) => void
+}
 
 /**
- * The one sound the app is making. A reply may offer a symbol under every block, so this is held here
- * rather than in a row: pressing a second block takes the first one's place, and a block's own symbol
- * pressed again stops it.
+ * The one sound the app is making. A reply may offer a symbol under every block, so this is held
+ * here rather than in a row: pressing a second block takes the first one's place, and a block's
+ * own symbol pressed again stops it.
  */
 let press: Press | undefined
 
@@ -27,13 +32,14 @@ function announce() {
 }
 
 /** Lets go of the sound (and the blob behind it), and says so to whoever is drawing it. */
-function settle() {
+function settle(played = false) {
   if (!press) return
   const let_go = press
   press = undefined
-  let_go.audio.pause()
-  let_go.audio.src = ""
+  let_go.audio?.pause()
+  if (let_go.audio) let_go.audio.src = ""
   if (let_go.url) URL.revokeObjectURL(let_go.url)
+  let_go.finish?.(played)
   announce()
 }
 
@@ -56,7 +62,11 @@ function speakingOf(id: string): Speaking | undefined {
 
 /** What the symbol of block `id` draws, and nothing when it is silent. */
 export function useSpeaking(id: string) {
-  return useSyncExternalStore(subscribe, () => speakingOf(id), () => undefined)
+  return useSyncExternalStore(
+    subscribe,
+    () => speakingOf(id),
+    () => undefined,
+  )
 }
 
 /**
@@ -75,14 +85,18 @@ export async function speakBlock(id: string, host: Speaker, text: string) {
   settle()
   const words = blockWords(text)
   if (!words) return
-  const audio = new Audio()
+  const audio = typeof Audio === "function" ? new Audio() : undefined
   const mine: Press = { id, state: "waiting", audio }
   press = mine
   announce()
   try {
-    const sound = await speakText(host, words)
+    const sound = await host.speak(words)
     // Another block took the press, or this one was stopped, while the host was speaking.
     if (press !== mine) return
+    if (!audio) {
+      settle()
+      return
+    }
     mine.url = URL.createObjectURL(sound)
     audio.src = mine.url
     audio.onended = () => {
@@ -102,5 +116,45 @@ export async function speakBlock(id: string, host: Speaker, text: string) {
     if (press !== mine) return
     settle()
     tell.error(REFUSED[refusalOf(error)])
+  }
+}
+
+/** A voice turn uses the same owned audio element lifecycle as read-aloud. */
+export async function playSpeech(
+  id: string,
+  getSound: () => Promise<Blob>,
+  onPlaying: () => void,
+): Promise<boolean> {
+  settle()
+  const audio = new Audio()
+  let resolve!: (played: boolean) => void
+  const complete = new Promise<boolean>((done) => {
+    resolve = done
+  })
+  const mine: Press = { id, state: "waiting", audio, finish: resolve }
+  press = mine
+  announce()
+  try {
+    const sound = await getSound()
+    if (press !== mine) return false
+    mine.url = URL.createObjectURL(sound)
+    audio.src = mine.url
+    audio.onended = () => {
+      if (press === mine) settle(true)
+    }
+    audio.onerror = () => {
+      if (press === mine) settle()
+    }
+    mine.state = "playing"
+    announce()
+    onPlaying()
+    await audio.play()
+    return await complete
+  } catch (error) {
+    if (press === mine) {
+      settle()
+      throw error
+    }
+    return false
   }
 }

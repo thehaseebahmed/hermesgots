@@ -10,10 +10,7 @@ import test from "node:test"
 import { mediaImages } from "../src/lib/media-parts.ts"
 
 const text = (parts) => parts.map((part) => (part.kind === "text" ? part.text : "MEDIA")).join("")
-
 const media = (parts) => parts.filter((part) => part.kind === "media").flatMap((part) => part.paths)
-
-/** Each part draws as its own block, so the blank line between two of them is the only thing lost. */
 const words = (value) => value.replace(/\s+/g, " ").trim()
 
 test("a clip, a recording and a document sent together are one part", () => {
@@ -46,16 +43,12 @@ test("a fenced block shields a clip and a recording too", () => {
 })
 
 test("a bare path keeps the spaces in its name", () => {
-  // The path is the shape, so where it ends is the reader's sentence: a name with spaces ends at its
-  // own suffix, and the words after it are still the reply's.
   const parts = mediaImages("MEDIA:/opt/data/lib/a report for march.pdf and then some words.")
   assert.deepEqual(media(parts), ["/opt/data/lib/a report for march.pdf"])
   assert.match(text(parts), /and then some words\./, "the sentence after the path is left alone")
 })
 
 test("a path is a tag whatever its suffix, and only a path is", () => {
-  // The route answers any suffix, so a `.doc`, a `.7z` or no suffix at all is still a file handed
-  // over.
   for (const tag of ["MEDIA: /tmp/mystery", "MEDIA: /tmp/archive.xyzzy", "MEDIA: /tmp/report.doc"])
     assert.deepEqual(media(mediaImages(tag)), [tag.replace("MEDIA: ", "")], tag)
   assert.deepEqual(media(mediaImages("MEDIA: no/path.png")), [], "a bare name is not a path")
@@ -103,12 +96,11 @@ test("an image outside a block is still its own part", () => {
   assert.deepEqual(
     parts.map((part) => part.kind),
     ["text", "media", "text"],
-    "the tag between the text and the block",
   )
   assert.match(text(parts), /const x = 1/, "and the block after it is still drawn")
 })
 
-test("the text either side of a fence is one part, so a definition after it still reaches its mark", () => {
+test("the text either side of a fence is one part", () => {
   const reply = [
     "A claim.[^a]",
     "",
@@ -122,7 +114,7 @@ test("the text either side of a fence is one part, so a definition after it stil
   ].join("\n")
   const parts = mediaImages(reply)
   assert.equal(parts.length, 1, "one text part, not three")
-  assert.equal(parts[0].text, reply, "the reply as written, fence and definition in the same part")
+  assert.equal(parts[0].text, reply)
 })
 
 test("a tag between two fences still splits the text and keeps both sides whole", () => {

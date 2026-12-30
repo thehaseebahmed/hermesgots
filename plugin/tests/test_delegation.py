@@ -7,9 +7,9 @@ that called ``delegate_task(background=False)``. These tests pin the plugin's si
 wiring it hands Hermes at ``register`` leaves a built agent's delegation to core, and ``info`` — the
 contract the app reads — stops advertising the override.
 
-That a question really reaches the user mid-delegation is the app's end-to-end flow
-(``app/scripts/e2e/question-during-delegation.mjs``, ticket #471): the composer replacing itself while
-a child still runs is a timing only a browser can measure.
+That a question really reaches the user mid-delegation is the app's to show
+(ticket #471): the composer replacing itself while a child still runs is a timing only a browser can
+measure.
 
 Run: python3 -m unittest plugin.tests.test_delegation -v
 """

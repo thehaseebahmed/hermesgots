@@ -9,7 +9,7 @@ Get the code, and the tools every build needs: [Git](https://git-scm.com), [Node
 ```bash
 npm install -g pnpm@10
 git clone https://github.com/thehaseebahmed/hermesgots.git
-cd hermesgots/app-next
+cd hermesgots/app
 pnpm install
 ```
 
@@ -23,14 +23,14 @@ cd android
 ./gradlew assembleDebug
 ```
 
-The app is now at `app-next/android/app/build/outputs/apk/debug/app-debug.apk`. Copy it to your phone and open it. Or plug the phone in, run `pnpm exec cap open android` from `app-next`, and press **Run** in Android Studio.
+The app is now at `app/android/app/build/outputs/apk/debug/app-debug.apk`. Copy it to your phone and open it. Or plug the phone in, run `pnpm exec cap open android` from `app`, and press **Run** in Android Studio.
 
 > [!NOTE]
 > An app you built can't update over one you downloaded, since they're signed by different people. Remove the old one first. Your bots and chats stay on your host.
 
 ### Notifications
 
-[ntfy](notifications.md#set-up-ntfy) works in any build. For notifications through Google, put your Firebase project's `google-services.json` in `app-next/android/app/` before you build, and tell the app where your own site is:
+[ntfy](notifications.md#set-up-ntfy) works in any build. For notifications through Google, put your Firebase project's `google-services.json` in `app/android/app/` before you build, and tell the app where your own site is:
 
 ```bash
 VITE_SITE_URL=https://my-gots.netlify.app pnpm build:android
@@ -50,7 +50,7 @@ keytool -genkeypair -v -keystore gots-release.jks -alias gots \
 > [!WARNING]
 > Keep this file and its password safe, and never put them in the repository. If you lose them, nobody can update the app: they'd have to remove it and start again.
 
-Then build a release, from `app-next`:
+Then build a release, from `app`:
 
 ```bash
 VITE_SITE_URL=https://my-gots.netlify.app pnpm build:android
@@ -74,7 +74,7 @@ You need a Mac, Xcode's command line tools (`xcode-select --install`), [Rust](ht
 pnpm desktop:build
 ```
 
-The app lands in `app-next/src-tauri/target/release/bundle/`. To try changes quickly, use `pnpm desktop:dev`.
+The app lands in `app/src-tauri/target/release/bundle/`. To try changes quickly, use `pnpm desktop:dev`.
 
 macOS remembers permissions, such as the microphone, by who signed the app. If it asks again after every build, [the Mac notes](../agents/desktop.md#signing) explain how to make a certificate of your own.
 
@@ -86,4 +86,4 @@ A fork can build both apps by itself on every change. See [Settings for automati
 
 - **"SDK location not found":** open the `android` folder in Android Studio once. It writes the missing file.
 - **"Unsupported class file" or a Java version error:** Gradle is using the wrong JDK. Point `JAVA_HOME` at JDK 21.
-- **The new app won't install over the old one:** it's signed with a different key, or its version number is lower. Remove the old one, or use the version line above.
+- **A new build won't install over the one you have:** it's signed with a different key, or its version number is lower. Remove the old one, or use the version line above.

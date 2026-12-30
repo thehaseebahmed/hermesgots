@@ -13,7 +13,7 @@ What they share (`shared.tsx`, `scenes.css`):
   Under reduced motion the ending shows, still.
 - Sounds are the app's (`tonette`, through `src/lib/sound.ts`), off until the nav's speaker button is
   pressed. A script calls `play('send')` where its story makes a sound, by the table in
-  `app-next/DESIGN.md`'s **Sound**. With sound on, stories take turns so two cards in a row are both
+  `app/DESIGN.md`'s **Sound**. With sound on, stories take turns so two cards in a row are both
   heard, a finished story plays again, and the hero is quiet while a scene under it has its turn.
 - Colours are the site's tokens, so dark mode needs no script. The kit's `theme` stays `light`.
 - The slot holds the scene's shape before it is drawn. The width where a scene turns to its phone

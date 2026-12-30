@@ -3006,7 +3006,7 @@ class FeatureTests(unittest.TestCase):
         return (Path(afk.__file__).parent / "__init__.py").read_text()
 
     def test_the_plugin_advertises_afk_picks(self) -> None:
-        """The one flag every pick control gates on: an app behind it draws today's sheet, so the
+        """The one flag every pick control gates on: an app behind it draws the plain sheet, so the
         name has to be in the features array a real host answers."""
         self.assertRegex(self.source(), r'\n\s+"afk_picks",\n')
 

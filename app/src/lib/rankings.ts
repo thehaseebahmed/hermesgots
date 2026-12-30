@@ -1,34 +1,29 @@
-import type { ModelInfo } from "./hermes.ts"
-import { scoreFor, scoreMapOf } from "./model-match.ts"
-import { RANKINGS, type RankingsData } from "./rankings-data.ts"
-
-export type { RankingRow, RankingsData } from "./rankings-data.ts"
-
 /**
- * The scores, keyed the way a lookup asks for them, built once: the payload is a constant of this
- * build, so there is nothing here that a refresh could change under it.
+ * BenchLM's overall scores, as this build ships them (`rankings-data.ts`, a
+ * file that the weekly BenchLM job refreshes). A score costs no fetch and no key.
  */
+import { scoreFor, scoreMapOf } from "./model-match.ts"
+import { RANKINGS } from "./rankings-data.ts"
+import { dateWords } from "./format.ts"
+
 const SCORES = scoreMapOf(RANKINGS.items)
 
-/**
- * The BenchLM overall surface the picker scores from. It ships with the build — the committed copy
- * `scripts/build-rankings.mjs` writes, refreshed by the weekly BenchLM job — so a score costs no
- * fetch, no cache row, no freshness window and no key, and a build, a typecheck or a test needs
- * neither the network nor `BENCHLM_DATA_KEY`. It answers synchronously, since there is nothing to
- * wait for, so the picker draws its scores on the first paint; the name it is called by is kept, so
- * the sheet that reads it needs no change.
- */
-export function useOverallRankings(): RankingsData {
-  return RANKINGS
+/** The model's BenchLM overall score, rounded as the picker draws it, or undefined if unranked. */
+export function benchScore(model: string | undefined): number | undefined {
+  if (!model) return undefined
+  const score = scoreFor(SCORES, model)
+  return score === undefined ? undefined : Math.round(score)
 }
 
-type ModelRef = Pick<ModelInfo, "provider" | "model">
-
-/**
- * The model's BenchLM overall score, or undefined if it isn't ranked. Matching goes through the
- * candidate spellings in `model-match.ts`, so `anthropic/claude-sonnet-4-5` meets `sonnet-4-5`.
- */
-export function overallScoreOf({ model }: ModelRef): number | undefined {
-  if (!model) return undefined
-  return scoreFor(SCORES, model)
+/** BenchLM's own date for the shipped scores, as the picker's foot says it: "13 Nov 2026". */
+export function rankedOn(): string | undefined {
+  const at = RANKINGS.dataAsOf
+  if (!at || !/^\d{4}-\d{2}-\d{2}/.test(at)) return undefined
+  const date = new Date(`${at.slice(0, 10)}T00:00:00Z`)
+  return dateWords(date, "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  })
 }

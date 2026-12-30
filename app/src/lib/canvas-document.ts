@@ -23,17 +23,15 @@ import {
   SUBMIT_IN_PLACE,
   findHead,
   sandboxPolicy,
+  tagEnd,
   sandboxedDocument,
 } from "./sandboxed-document.ts"
+
+import type { WidgetSize } from "./widget-sizes.ts"
 
 export { SUBMIT_IN_PLACE }
 
 export type CanvasMode = "light" | "dark"
-
-/** The launcher widget sizes a canvas's widget view may render at (`plugin/canvases.py`). */
-export const WIDGET_SIZES = ["2x2", "4x2", "4x4"] as const
-
-export type CanvasWidgetSize = (typeof WIDGET_SIZES)[number]
 
 export const CANVAS_CSP = SANDBOX_CSP
 
@@ -159,24 +157,6 @@ function libraryAsks(html: string): LibraryAsk[] {
   return asks
 }
 
-/** Where the tag opened at `at` closes: its first `>` outside a quoted value, or -1 for never. */
-function tagEnd(html: string, at: number): number {
-  let quote: string | null = null
-  for (let i = at; i < html.length; i += 1) {
-    const ch = html[i]
-    if (quote) {
-      if (ch === quote) quote = null
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === ">") {
-      return i
-    } else if (ch === "<") {
-      return -1
-    }
-  }
-  return -1
-}
-
 /** The name a tag asks for, or null when it carries no quoted `data-canvas-lib`. */
 function askName(tag: string): string | null {
   const attribute = /data-canvas-lib\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag)
@@ -190,7 +170,8 @@ function askName(tag: string): string | null {
  */
 function commentSpans(html: string): Array<[number, number]> {
   const spans: Array<[number, number]> = []
-  const lower = html.toLowerCase()
+  // Lowered once, and only for a page that has a comment to place.
+  let lowered: string | undefined
   let at = 0
   for (;;) {
     const opened = html.indexOf("<!--", at)
@@ -210,7 +191,7 @@ function commentSpans(html: string): Array<[number, number]> {
     }
     // A `<!--` inside a script's or a style's own text is that element's text, not a comment the
     // parser sees, so it opens nothing here either.
-    if (rawTextAt(lower, opened)) {
+    if (rawTextAt((lowered ??= html.toLowerCase()), opened)) {
       at = opened + 4
       continue
     }
@@ -263,7 +244,7 @@ function liveAsks(html: string): LibraryAsk[] {
 }
 
 /**
- * A library as the page is given it (`canvas-library-sources.ts` is what hands one over): the source
+ * A library as the page is given it, once this app bundles it (none are bundled yet): the source
  * that takes the ask's place, and what only that library needs — a stylesheet whose URLs are the
  * page's, and a prelude that runs once its source has.
  */
@@ -338,13 +319,13 @@ function libraryStyles(
  * is set, so the mode's class and the native mark cannot write the tag twice.
  */
 function rewriteHtml(html: string, change: (attributes: string) => string): string {
-  const open = /<html\b([^>]*)>/i.exec(html)
+  const open = /<html(?=[\s/>])/i.exec(html)
   if (!open) return html
-  return (
-    html.slice(0, open.index) +
-    `<html${change(open[1])}>` +
-    html.slice(open.index + open[0].length)
-  )
+  const from = open.index + "<html".length
+  // The tag ends at its first `>` outside a quoted value, so a `>` in an attribute stays in it.
+  const end = tagEnd(html, from)
+  if (end === -1) return html
+  return html.slice(0, open.index) + `<html${change(html.slice(from, end))}>` + html.slice(end + 1)
 }
 
 /**
@@ -354,11 +335,12 @@ function rewriteHtml(html: string, change: (attributes: string) => string): stri
 function withMode(html: string, mode: CanvasMode): string {
   if (mode !== "dark") return html
   return rewriteHtml(html, (attributes) => {
-    const declared = /\bclass\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attributes)
+    // Quoted or bare: a second class attribute would be dropped by the parser, so the one there grows.
+    const declared = /(?<![\w-])class\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attributes)
     if (!declared) return `${attributes} class="dark"`
-    const held = declared[2] ?? declared[3] ?? ""
+    const held = declared[2] ?? declared[3] ?? declared[4] ?? ""
     if (/\bdark\b/.test(held)) return attributes
-    const quote = declared[0].includes('"') ? '"' : "'"
+    const quote = declared[3] !== undefined ? "'" : '"'
     const value = `class=${quote}${held}${held ? " " : ""}dark${quote}`
     return (
       attributes.slice(0, declared.index) +
@@ -382,7 +364,7 @@ function withNative(html: string, native: boolean): string {
  * `data-widget-size`, when rendering a widget view: lets a widget adapt density across `2x2`,
  * `4x2` and `4x4` viewports via `document.documentElement.dataset.widgetSize`.
  */
-function withWidgetSize(html: string, widgetSize?: CanvasWidgetSize): string {
+function withWidgetSize(html: string, widgetSize?: WidgetSize): string {
   if (!widgetSize) return html
   return rewriteHtml(html, (attributes) => {
     const declared = /\bdata-widget-size\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i.exec(attributes)
@@ -439,7 +421,7 @@ export function canvasDocument(
     /** Whether the app is the Android shell, which leaves the bar to its WebView. */
     native?: boolean
     /** Target size class when rendering a canvas's widget view (`data-widget-size`). */
-    widgetSize?: CanvasWidgetSize
+    widgetSize?: WidgetSize
   },
 ): string {
   const asks = liveAsks(html)
@@ -450,6 +432,7 @@ export function canvasDocument(
   const head = findHead(page)
   if (!head) throw new Error("a canvas document needs a <head> to be drawn")
   return sandboxedDocument(page, {
+    head,
     policy: foreign ? FOREIGN_CANVAS_CSP : CANVAS_CSP,
     // The theme and the app's scrollbar, then each library's own stylesheet, then the page's compiled
     // classes: a floor under the page's look, so a page that styles a library's element itself still

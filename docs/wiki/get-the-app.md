@@ -22,7 +22,7 @@ Gots hasn't had its first numbered release yet. Until it does, you get test vers
 >
 > Without it, your host refuses the site, and linking fails.
 
-[app.hermesgots.dev](https://app.hermesgots.dev) still opens the **previous** version of Gots, which asks you to sign in with GitHub. This wiki doesn't cover that version. The new app moves there with the first release.
+[app.hermesgots.dev](https://app.hermesgots.dev) still opens an earlier version of Gots, which asks you to sign in with GitHub. This wiki doesn't cover that version. The app described here moves there with the first release.
 
 ## Web
 

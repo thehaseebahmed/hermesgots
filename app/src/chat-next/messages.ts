@@ -210,9 +210,11 @@ function rowsOf(
       ...(turn.model ? { model: turn.model } : {}),
       status: live ? "streaming" : turn.failed ? "error" : "done",
       ...(turn.failed && !live ? { statusText: turn.failed.text } : {}),
-      // A routine's message wears the chip of the run that wrote it, matched to the row it landed at
+      // A routine's message wears the line of the run that wrote it, matched to the row it landed at
       // (ADR 0081): the fold kept that row on the turn, since a routine's turn has no request.
       ...(turn.routine ? { routine: true } : {}),
+      ...(turn.routine && turn.routineName ? { routineName: turn.routineName } : {}),
+      ...(turn.routine && turn.routineJobId ? { routineJobId: turn.routineJobId } : {}),
       ...(turn.routine && turn.row !== undefined ? { hermesRowId: turn.row } : {}),
       createdAt,
     })
@@ -227,7 +229,7 @@ function callIds(parts: Part[]): Set<string> {
 }
 
 /** A call as a tool row: named and worded as the transcript's parse words it, timed where it can be. */
-function toolOf(
+export function toolOf(
   call: ToolCall,
   offset: number,
   turnAt: number,

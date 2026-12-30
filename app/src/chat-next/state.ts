@@ -10,15 +10,19 @@ import { measureReply } from "@/lib/reply-stats"
 import { promptFrom, type RunPrompt } from "@/lib/run-prompt"
 import { noteWatched, watchedSpan, type ReasoningRun } from "@/lib/thinking"
 import { isCountedPreview } from "@/lib/tool-preview"
+import type { FailureDetail } from "@/lib/turn-failure"
 
 import type { Agent } from "./agents"
 import type { Queued, RunEvent, Started } from "./api"
 import { overlay, prepend } from "./pages.ts"
 import {
   foldTurns,
+  keptArchive,
+  standInArchive,
   thinkingOf,
   withArchive,
   withCarried,
+  type Replaced,
   withSteer,
   settleSteer,
   withoutSteer,
@@ -46,8 +50,18 @@ export interface ThreadState {
    * reads them on, and a read that joins what is held leaves it as it was.
    */
   partial?: boolean
-  /** The rows a compaction archived, once the reader has asked for them; kept across every read. */
+  /**
+   * The rows a compaction archived, kept across every read: the host's own, or until it has answered
+   * the rows this device drew before the compaction (`standInArchive`).
+   */
   archived?: Row[]
+  /** The archive is this device's own rows, and the host's is still to be read. */
+  standIn?: boolean
+  /**
+   * What this device drew before a read took rows away. Once the chat is whole they stand in for the
+   * archive where a compaction is what took them. Not kept on the device.
+   */
+  replaced?: Replaced
   /** The record's summary rows, which is what says a hidden row is the boundary (`namesCompaction`). */
   summaries?: SummaryRows
   /**
@@ -68,9 +82,10 @@ export interface ThreadState {
    * What a run this device followed failed with, by the id of the row that opened the turn. Hermes
    * writes one notice for every failed turn and keeps the provider's own words out of the
    * transcript, so the run's ending is the only place a usage limit or a refused key is said: this
-   * is what draws it in the notice's place, once the row is known.
+   * is what draws it in the notice's place, once the row is known. The host keeps the classified
+   * provider failure's typed fields beside the words (`failures.py`), which ride here too.
    */
-  failures?: Record<string, string>
+  failures?: Record<string, HeardFailure>
   /**
    * A failure heard before the transcript named the row of its turn, waiting for that row. `watched`
    * is this page's own run, so the words land on whatever turn the rows end on; without it they came
@@ -162,8 +177,10 @@ export interface ThreadState {
  * What a turn failed of, as this page heard it: the words, and when the host's run ended where it
  * said. `ThreadState.pending` holds one until the row of its turn is known.
  */
-export interface Failure {
-  text: string
+/** A failure as the thread keeps it under its row: its detail and, where known, when it happened. */
+export type HeardFailure = FailureDetail & { at?: number }
+
+export interface Failure extends FailureDetail {
   /** When the run ended, in ms, where the host said: a reason older than a turn's own start is another turn's. */
   at?: number
   /** This page followed the run, so the words are the turn the stream was writing whatever the rows say. */
@@ -187,9 +204,18 @@ export type Waiting = RunPrompt
 export type ThreadEvent =
   /**
    * `more` says older rows are left unread; where it is left out they are as they were. With `joined`
-   * the rows are only the newest ones, laid over the rows held from where they start.
+   * the rows are only the newest ones, laid over the rows held from where they start. `unsure` is a
+   * read taken before the host has said whether a run still goes: a turn this device sent stays over
+   * rows that don't hold it, since Hermes writes a turn's rows only after its first round of calls.
    */
-  | { type: "transcript"; rows: Row[]; final?: boolean; more?: boolean; joined?: boolean }
+  | {
+      type: "transcript"
+      rows: Row[]
+      final?: boolean
+      more?: boolean
+      joined?: boolean
+      unsure?: boolean
+    }
   /** An older page of the transcript, to go above the rows held; `last` is the start of the chat. */
   | { type: "older"; rows: Row[]; last: boolean }
   | { type: "earlier"; rows: Row[] }
@@ -240,8 +266,11 @@ export type ThreadEvent =
   | { type: "steers-lapsed" }
   /** A read the host answered with something other than the rows: said as a toast, drawn nowhere. */
   | { type: "read-failed" }
-  /** `run` is the run being joined: a wait this page already read for it is that run's own. */
-  | { type: "attach"; run: string }
+  /**
+   * `run` is the run being joined: a wait this page already read for it is that run's own. `fresh` is
+   * a run that began after the last turn here was over, whose own row the host has yet to write.
+   */
+  | { type: "attach"; run: string; fresh?: boolean }
   /**
    * The prompt the run's own status says it waits on, read as the page joins it: a host sends a
    * request only to the subscribers it has at the time, so one that joins in flight has no other
@@ -295,9 +324,10 @@ export type ThreadEvent =
   | { type: "clarify-form"; key: string; taken?: TakenForm }
   /**
    * What the session's last failed run ended with, as the plugin kept it for a device that never
-   * watched it: the reason the transcript's notice does not carry (`failures.py`).
+   * watched it: the reason the transcript's notice does not carry (`failures.py`). The four typed
+   * provider fields ride beside the words where the host kept them.
    */
-  | { type: "host-failure"; text: string; at?: number }
+  | ({ type: "host-failure" } & Failure)
   | { type: "failed"; error: string }
 
 export const initial: ThreadState = {
@@ -458,15 +488,47 @@ const givenAnswer = (answer: Answer): ClarifyResponse => ({
 /** The transcript's turns, the archive folded in where the reader has asked for it. */
 type FoldInput = Partial<Pick<ThreadState, "archived">> & FoldOptions
 
+interface FoldedCache {
+  archived?: Row[]
+  partial: boolean
+  showReminders: boolean
+  summaries?: FoldOptions["summaries"]
+  turns: Turn[]
+}
+
+// `rows` array identity is the invariant: every reducer branch constructs a new array and
+// `foldTurns` never mutates its input.
+const foldedCache = new WeakMap<Row[], FoldedCache>()
+
 export const foldedOf = (
   rows: Row[],
   { archived, partial, showReminders = false, summaries }: FoldInput = {},
-) =>
-  foldTurns(archived ? withArchive(rows, archived) : rows, {
-    partial: Boolean(partial) && !archived,
+): Turn[] => {
+  const isPartial = Boolean(partial) && !archived
+  const cached = foldedCache.get(rows)
+  if (
+    cached &&
+    cached.archived === archived &&
+    cached.partial === isPartial &&
+    cached.showReminders === showReminders &&
+    cached.summaries === summaries
+  ) {
+    return cached.turns
+  }
+  const turns = foldTurns(archived ? withArchive(rows, archived) : rows, {
+    partial: isPartial,
     showReminders,
     summaries,
   })
+  foldedCache.set(rows, {
+    archived,
+    partial: isPartial,
+    showReminders,
+    summaries,
+    turns,
+  })
+  return turns
+}
 
 /** How much of a reply a turn holds: its calls, and the characters of the words it wrote. */
 function reach(turn: Turn) {
@@ -481,6 +543,8 @@ function reach(turn: Turn) {
 
 /** Whether the turn on screen holds more than the transcript's copy of it, or has no copy there. */
 function aheadOf(shown: Turn, written: Turn | undefined) {
+  // The turn on screen is the transcript's own copy, so no stand-in copy is needed.
+  if (shown === written) return false
   if (shown.row === undefined || !written || written.row !== shown.row) return true
   const on = reach(shown)
   const there = reach(written)
@@ -539,7 +603,7 @@ export function turnsOf(
   live?: LiveTurn,
   waiting?: Waiting,
   answers?: Record<string, string>,
-  failures?: Record<string, string>,
+  failures?: Record<string, HeardFailure>,
   steering?: SentSteer[],
   started?: Started[],
 ): Turn[] {
@@ -634,13 +698,48 @@ function placed(parts: Part[], { reached, ...steer }: SentSteer): Part[] {
  * as a turn nobody carried out. Only the turn whose row the failure was heard under takes it, so a
  * later failure never lends its words to an older turn.
  */
-function withFailures(turns: Turn[], failures?: Record<string, string>): Turn[] {
+function withFailures(turns: Turn[], failures?: Record<string, HeardFailure>): Turn[] {
   if (!failures) return turns
   return turns.map((turn) => {
-    const text = turn.row === undefined ? undefined : failures[turn.row]
-    if (!text || turn.failed?.text === text) return turn
-    return { ...turn, done: true, failed: { text } }
+    const heard = turn.row === undefined ? undefined : failures[turn.row]
+    if (!heard) return turn
+    const { at, ...failure } = heard
+    // The time the host said it gave up dates a notice row that carries none.
+    const dated = turn.failedAt === undefined && at !== undefined
+    if (sameFailure(turn.failed, failure) && !dated) return turn
+    return { ...turn, done: true, failed: failure, ...(dated ? { failedAt: at } : {}) }
   })
+}
+
+/** Whether two failures say the same thing, so a repeated read writes nothing new. */
+function sameFailure(a: FailureDetail | undefined, b: FailureDetail | undefined): boolean {
+  return (
+    a === b ||
+    (a !== undefined &&
+      b !== undefined &&
+      a.text === b.text &&
+      a.failureClass === b.failureClass &&
+      a.retryable === b.retryable &&
+      a.resetsAt === b.resetsAt &&
+      a.attempts === b.attempts)
+  )
+}
+
+/** A failure's typed detail and when the host gave up, the age its row ends on. */
+function heardOf(failure: Failure): HeardFailure {
+  return { ...detailOf(failure), ...(failure.at !== undefined ? { at: failure.at } : {}) }
+}
+
+/** A failure's typed detail alone: the words, the class and its fields, without where it was heard. */
+function detailOf(failure: Failure): FailureDetail {
+  const { text, failureClass, retryable, resetsAt, attempts } = failure
+  return {
+    text,
+    ...(failureClass !== undefined ? { failureClass } : {}),
+    ...(retryable !== undefined ? { retryable } : {}),
+    ...(resetsAt !== undefined ? { resetsAt } : {}),
+    ...(attempts !== undefined ? { attempts } : {}),
+  }
 }
 
 /**
@@ -667,9 +766,11 @@ function drawn(folded: Turn[], live?: LiveTurn, waiting?: Waiting): Turn[] {
     const copy = live.replay.copy
     const shown = !copy
       ? folded
-      : copy.row !== undefined && folded.at(-1)?.row === copy.row
+      : live.replaces && folded.length > 0
         ? [...folded.slice(0, -1), copy]
-        : [...folded, copy]
+        : copy.row !== undefined && folded.at(-1)?.row === copy.row
+          ? [...folded.slice(0, -1), copy]
+          : [...folded, copy]
     return withSentSteers(shown, live.turn)
   }
   if (!live) return folded
@@ -855,23 +956,53 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
       ...(at !== undefined ? { endedAt: at } : {}),
     })).turn
   }
-  // The end of a run this device watched from its start says what the reply cost.
-  if (event.event === "run.completed" && turn.timing && now !== undefined) {
-    const text = parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("")
-    if (text || event.usage)
-      return {
-        ...turn,
-        stats: measureReply({
-          text,
-          toolsUsed: parts.some((part) => part.kind === "tools"),
-          counted: event.usage?.output_tokens,
-          promptTokens: event.usage?.input_tokens,
-          ...turn.timing,
-          endedAt: now,
-        }),
-      }
+  if (event.event === "run.completed") {
+    // The run's end says the reply's whole words: they stand at its foot where the stream carried
+    // fewer, and the turn is over, so a transcript a beat behind it cannot take them off the screen.
+    const ended: Turn = { ...withOutput(turn, event.output), done: true }
+    // The end of a run this device watched from its start says what the reply cost.
+    if (!turn.timing || now === undefined) return ended
+    const text = ended.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("")
+    if (!text && !event.usage) return ended
+    return {
+      ...ended,
+      stats: measureReply({
+        text,
+        toolsUsed: ended.parts.some((part) => part.kind === "tools"),
+        counted: event.usage?.output_tokens,
+        promptTokens: event.usage?.input_tokens,
+        ...turn.timing,
+        endedAt: now,
+      }),
+    }
   }
   return turn
+}
+
+/**
+ * The turn with the run's final words at its foot, where the words after its last call are fewer
+ * than them: none at all (a delivered turn whose relay began late, a provider that never streamed)
+ * or the start of them. Words that say something else are the stream's own, and stay.
+ */
+function withOutput(turn: Turn, output: string | undefined): Turn {
+  const words = output?.trim()
+  if (!words) return turn
+  let from = turn.parts.length
+  while (from > 0 && turn.parts[from - 1].kind === "text") from--
+  const tail = turn.parts.slice(from) as Extract<Part, { kind: "text" }>[]
+  const said = tail
+    .map((part) => part.text)
+    .join("")
+    .trim()
+  if (said === words || (said && !words.startsWith(said))) return turn
+  const thought = tail[0]?.thought
+  return {
+    ...turn,
+    parts: [
+      ...turn.parts.slice(0, from),
+      { kind: "text", text: words, ...(thought ? { thought } : {}) },
+    ],
+  }
 }
 
 const sameAgents = (a: Agent[] | undefined, b: Agent[]) =>
@@ -944,7 +1075,7 @@ function adoptStarted(state: ThreadState): ThreadState {
 }
 
 const SETTLED = ["approval.settled", "clarify.settled"]
-const ENDINGS = ["run.completed", "run.failed", "run.cancelled", "run.interrupted"]
+export const ENDINGS = ["run.completed", "run.failed", "run.cancelled", "run.interrupted"]
 
 /**
  * What a run's failed ending said about itself, or nothing where it said only that it had failed:
@@ -1102,6 +1233,28 @@ function keptThinking(
   return next
 }
 
+/** What the rows a read takes away were drawn as, where it takes any: their archive above them. */
+function replacedBy(state: ThreadState, rows: Row[]): Replaced | undefined {
+  // An open reads the newest page over a whole copy and walks on from there: what the copy held
+  // stands until the walk ends, whatever is read meanwhile.
+  if (state.partial && state.replaced) return state.replaced
+  const next = new Set(rows.map((row) => row.id))
+  if (state.rows.every((row) => next.has(row.id))) return state.replaced
+  if (!state.archived) return { rows: state.rows }
+  const live = new Set(state.rows.map((row) => row.id))
+  return {
+    rows: withArchive(state.rows, state.archived),
+    archived: new Set(state.archived.flatMap((row) => (live.has(row.id) ? [] : [row.id]))),
+  }
+}
+
+/** The state with the replaced rows standing in for the archive, once a compaction shows. */
+function withStandIn(state: ThreadState): ThreadState {
+  if (!state.replaced || state.partial) return state
+  const archived = standInArchive(state.replaced, state.rows, state.summaries)
+  return archived ? { ...state, archived, standIn: true, replaced: undefined } : state
+}
+
 /** The one place the thread changes: what is on screen is this state and nothing else. */
 export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
   switch (event.type) {
@@ -1130,7 +1283,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const pending = state.pending
       const row = landsOn(pending, last)
       const failures =
-        pending && row !== undefined ? { ...state.failures, [row]: pending.text } : state.failures
+        pending && row !== undefined ? { ...state.failures, [row]: heardOf(pending) } : state.failures
       // A held read takes the rows only when the turn they end on is one the run can be on: a child's
       // delivery or a routine's message landing while it waits is other work, and the streamed turn
       // would be moved onto a turn it never wrote.
@@ -1156,13 +1309,14 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // or a row this state has not seen, which a repeated prompt read before the host wrote the new
       // request would otherwise take for the previous turn's.
       const watched = state.live?.turn
+      const before = state.lastRow ?? foldedOf(state.rows, state).at(-1)?.row
       const landing = !watched
         ? undefined
         : watched.row !== undefined && folded.some((one) => one.row === watched.row)
           ? watched.row
           : last?.row !== undefined &&
               last.user === watched.user &&
-              (last.row !== state.lastRow || last.row === watched.row)
+              (last.row !== before || last.row === watched.row)
             ? last.row
             : undefined
       // What the turn cost, and the thinking it thought, go with that row (ADR 0038).
@@ -1174,10 +1328,46 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         watched && landing !== undefined
           ? keptThinking(state.thinking, landing, thinkingOf(watched))
           : state.thinking
-      return {
+      // A run that ended with its reply on screen, read before the host wrote that reply's row: the
+      // read holds no finished copy of the turn, so the streamed one stays over it until a read does,
+      // rather than the reply leaving the screen until the chat is opened again.
+      // Only while the read still ends on that turn, or holds nothing past what this state had: a read
+      // that moved past it holds the turn under newer ones, and the streamed copy goes.
+      const copy = landing === undefined ? undefined : folded.find((one) => one.row === landing)
+      const behind =
+        !held &&
+        watched?.done === true &&
+        !watched.failed &&
+        !copy?.done &&
+        (landing !== undefined ? last?.row === landing : last?.row === state.lastRow)
+      // A session runs one turn at a time, so a turn written since the rows held before is this one's
+      // own or a later one: either way the host has moved on. A routine's note lands beside a run.
+      const awaited =
+        event.unsure === true &&
+        !held &&
+        watched !== undefined &&
+        !watched.done &&
+        watched.row === undefined &&
+        landing === undefined &&
+        !folded.some(
+          (one) =>
+            !one.routine && one.row !== undefined && (before === undefined || one.row > before),
+        )
+      const kept = awaited
+        ? state.live
+        : !behind
+          ? live
+          : landing !== undefined
+            ? (() => {
+                const over = anchored(state.live, last)
+                return over && { ...over, turn: { ...over.turn, done: true } }
+              })()
+            : state.live
+      return withStandIn({
         ...state,
         status: "ready",
         rows,
+        replaced: replacedBy(state, rows),
         lastRow: last?.row,
         // A copy can read as finished while the host still runs the turn (a call it has not written
         // yet), so only the steers it holds go: the run's end, or the host saying nothing runs, takes
@@ -1189,7 +1379,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         failures,
         pending: failures === state.failures ? state.pending : undefined,
         running: held && !ended,
-        live,
+        live: kept,
         // A turn that finished waits on nothing. A whole read of a thread whose last turn is still
         // unfinished says nothing about a prompt the run holds: a stream that dies mid-wait (a phone
         // asleep, a host dropping its subscriber) ends the follow without ending the run, and the
@@ -1208,7 +1398,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
               questionSet: questionsFor(state, state.waiting, rows) ?? state.questionSet,
             }),
         ...(done ? { settled: settledWith(state) } : {}),
-      }
+      })
     }
     case "older": {
       // A page that lands after the chat was made whole (a read of all of it) has nothing to add.
@@ -1220,11 +1410,16 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // A page above the held rows can move which turn is last: the cache the cost of a turn is read
       // against is re-derived here rather than left saying the row it said before.
       const lastRow = foldedOf(rows, state).at(-1)?.row
-      return { ...state, rows, partial, lastRow }
+      return withStandIn({ ...state, rows, partial, lastRow })
     }
     case "earlier":
       // Drawn by the next read of the transcript, which folds the archive in with the live rows.
-      return { ...state, archived: event.rows }
+      return {
+        ...state,
+        archived: keptArchive(state.rows, event.rows, state.summaries),
+        standIn: undefined,
+        replaced: undefined,
+      }
     case "sent": {
       const kept = event.replaces
         ? state.unsent?.filter((row) => row.id !== event.replaces)
@@ -1334,10 +1529,12 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // again from nothing — but the wait this page read off the run's own status is the run's, and
       // a join of the same run keeps it.
       const folded = foldedOf(state.rows, state)
-      const fresh = startedBy(state, event.run)
-      const last = fresh
-        ? startedTurn(fresh)
-        : turnsOf(folded, state.live, state.waiting).at(-1)
+      const queued = startedBy(state, event.run)
+      const last = queued
+        ? startedTurn(queued)
+        : event.fresh
+          ? undefined
+          : turnsOf(folded, state.live, state.waiting).at(-1)
       const waiting = state.waiting?.run === event.run ? state.waiting : undefined
       // A join of the run this page was already on keeps the rest of what that run carries too: its
       // replay omits a prompt raised while the page was away, and the call's set is the key a taken
@@ -1348,6 +1545,13 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // it: a turn this device sent that the host has written no row for yet, or words of a round whose
       // row Hermes writes only once its call returns. So the message stays drawn from the press on, and
       // a reply already on screen is not typed out again — with the steer under it (ADR 0233).
+      // The streamed turn stands on the transcript's last turn whether it carries a row or not: a wake
+      // turn carries none and is still the turn the run wrote.
+      const replaces =
+        !queued &&
+        last !== undefined &&
+        folded.length > 0 &&
+        (last !== state.live?.turn || state.live?.replaces === true)
       return {
         ...state,
         run: event.run,
@@ -1363,13 +1567,15 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
             : undefined,
         // A form is owed to the run that asked it: another run's join drops what an older one took.
         clarifyForm: state.clarifyForm?.run === event.run ? state.clarifyForm : undefined,
+        // A run the host has written no row for yet (Hermes writes a turn's rows after its first
+        // round of calls) has no turn to stand on: its words are drawn on a turn of their own.
         live: last
           ? {
               turn: { ...last, parts: [], done: false },
-              replaces: last.row !== undefined,
+              replaces,
               replay: aheadOf(last, folded.at(-1)) ? { ...reach(last), copy: last } : reach(last),
             }
-          : undefined,
+          : { turn: { user: "", parts: [], done: false, delivered: [] }, replaces: false },
       }
     }
     case "reminders":
@@ -1378,13 +1584,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // A record that says the same thing leaves the state alone: a new state wakes the store's fold.
       return sameSummaryRows(state.summaries, event.summaries)
         ? state
-        : { ...state, summaries: event.summaries }
+        : withStandIn({ ...state, summaries: event.summaries })
     case "queue": {
       const next = { items: event.items, paused: event.paused }
       const started = event.started?.length ? event.started : undefined
-      const held = sameStarted(state.started, started)
-        ? state
-        : { ...state, started }
+      const held = sameStarted(state.started, started) ? state : { ...state, started }
       return adoptStarted(sameQueue(state.queue, next) ? held : { ...held, queue: next })
     }
     case "queue-item": {
@@ -1563,11 +1767,18 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       if (failed && moved)
         moved = {
           ...moved,
-          turn: { ...moved.turn, done: true, failed: { text: failed } },
+          turn: {
+            ...moved.turn,
+            done: true,
+            failed: { text: failed },
+            ...(event.at !== undefined ? { failedAt: event.at } : {}),
+          },
         }
       const row = failed ? moved?.turn.row : undefined
+      const heard = { text: failed ?? "", ...(event.at !== undefined ? { at: event.at } : {}) }
       const failures =
-        failed && row !== undefined ? { ...state.failures, [row]: failed } : state.failures
+        failed && row !== undefined ? { ...state.failures, [row]: heard } : state.failures
+      // A pending failure keeps no time of this device's: `landsOn` would weigh it against the host's.
       const pending = failed && row === undefined ? { text: failed, watched: true } : state.pending
       // The replay is over once it holds what the transcript's copy did, or the run has ended.
       if (moved?.replay) {
@@ -1614,11 +1825,17 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const failure: Failure = {
         text: event.text,
         ...(event.at !== undefined ? { at: event.at } : {}),
+        ...(event.failureClass !== undefined ? { failureClass: event.failureClass } : {}),
+        ...(event.retryable !== undefined ? { retryable: event.retryable } : {}),
+        ...(event.resetsAt !== undefined ? { resetsAt: event.resetsAt } : {}),
+        ...(event.attempts !== undefined ? { attempts: event.attempts } : {}),
       }
       const row = landsOn(failure, foldedOf(state.rows, state).at(-1))
       if (row === undefined) return { ...state, pending: failure }
-      if (state.failures?.[row] === failure.text) return state
-      return { ...state, pending: undefined, failures: { ...state.failures, [row]: failure.text } }
+      const detail = heardOf(failure)
+      const kept = state.failures?.[row]
+      if (sameFailure(kept, detail) && kept?.at === detail.at) return state
+      return { ...state, pending: undefined, failures: { ...state.failures, [row]: detail } }
     }
     case "failed":
       // What this page could not read is not what the host settled.

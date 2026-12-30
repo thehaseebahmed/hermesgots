@@ -14,7 +14,7 @@ export const DIAGRAM_TOKENS = [
 export type DiagramTokens = Readonly<Partial<Record<(typeof DIAGRAM_TOKENS)[number], string>>>
 
 export interface DiagramPalette {
-  /** The colour the diagram is a picture on: the tone's own surface, as hex. */
+  /** The colour the diagram is a picture on: the frame's own plate, as hex. */
   surface: string
   /** The colour its words are drawn in there, as hex. */
   ink: string
@@ -28,7 +28,8 @@ const LIGHT_INK = "#fafafa"
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 
-function read(value: string | undefined) {
+/** A colour as six or eight hex digits, lowercase, or nothing where it is not one. */
+export function readColour(value: string | undefined) {
   const colour = value?.trim() ?? ""
   if (!HEX.test(colour)) return undefined
   const full = colour.length === 4 ? `#${[...colour.slice(1)].map((c) => c + c).join("")}` : colour
@@ -60,7 +61,7 @@ function luminance(colour: string) {
 }
 
 /** WCAG's ratio for two colours: 1 for a pair that matches, 21 for black on white. */
-function contrast(one: string, two: string) {
+export function contrast(one: string, two: string) {
   const [high, low] = [luminance(one), luminance(two)].sort((a, b) => b - a)
   return (high + 0.05) / (low + 0.05)
 }
@@ -71,12 +72,17 @@ const READS = 4.5
 /** How far off a surface a box is carried when the page's own token doesn't read against its words. */
 const SHADE = 6
 
+/** The colour words are drawn in on a surface, where the element's own colour does not read on it. */
+export function inkOn(surface: string) {
+  return luminance(opaque(readColour(surface) ?? PAPER)) > 0.5 ? INK : LIGHT_INK
+}
+
 /**
  * A surface on `on`: the page's token where it reads against `words`, and otherwise a shade of the
  * surface the diagram stands on, carried away from its words until it does. A token is the page's
  * own paper — white in light mode, near-black in dark — which reads on the page's own background and
- * nowhere else: on a filled bubble the same white sits under near-white words at 1.05:1, so the box
- * there is derived from the fill rather than borrowed from the page.
+ * nowhere else: on a dark code block the same white sits under near-white words at 1.05:1, so the
+ * box there is derived from the plate rather than borrowed from the page.
  */
 function surfaceColour(on: string, words: string, token: string | undefined) {
   if (token && contrast(token, words) >= READS) return token
@@ -93,10 +99,10 @@ function surfaceColour(on: string, words: string, token: string | undefined) {
  * words, connectors, labels, notes and sections are drawn in.
  */
 export function mermaidTheme({ surface, ink, tokens }: DiagramPalette): Record<string, string> {
-  const on = opaque(read(surface) ?? PAPER)
-  const words = opaque(read(ink) ?? (luminance(on) > 0.5 ? INK : LIGHT_INK))
+  const on = opaque(readColour(surface) ?? PAPER)
+  const words = opaque(readColour(ink) ?? (luminance(on) > 0.5 ? INK : LIGHT_INK))
   const token = (name: keyof DiagramTokens) => {
-    const colour = read(tokens[name])
+    const colour = readColour(tokens[name])
     if (!colour) return undefined
     const alpha = opacity(colour)
     return alpha < 1 ? mix(on, opaque(colour), alpha * 100) : colour

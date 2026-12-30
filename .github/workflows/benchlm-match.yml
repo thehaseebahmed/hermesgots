@@ -35,20 +35,15 @@ jobs:
           BENCHLM_DATA_KEY: ${{ secrets.BENCHLM_DATA_KEY }}
         run: node --experimental-strip-types scripts/build-rankings.mjs
         working-directory: app
-      # The new app (app-next/) ships the same file, so both apps draw the same scores.
-      - name: Copy the payload into the new app
-        run: |
-          if [ -d app-next/src/lib ]; then cp app/src/lib/rankings-data.ts app-next/src/lib/rankings-data.ts; fi
       - name: Commit the refreshed payload
         run: |
-          if git diff --quiet -- app/src/lib/rankings-data.ts app-next/src/lib/rankings-data.ts; then
+          if git diff --quiet -- app/src/lib/rankings-data.ts; then
             echo "BenchLM's surface is the one already committed"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src/lib/rankings-data.ts
-          if [ -f app-next/src/lib/rankings-data.ts ]; then git add app-next/src/lib/rankings-data.ts; fi
           git commit -m "chore(rankings): refresh the BenchLM payload"
           git push
       - name: Check model ids against BenchLM

@@ -460,7 +460,7 @@ class BothTransports(Env):
         _, _, relayed = self.each_transport(
             run=lambda: push._run(self.path, "run_done", "gots-unknown", body="Booked.")
         )
-        self.assertNotIn("chat", relayed[0], "a notice with no chat keeps today's entry")
+        self.assertNotIn("chat", relayed[0], "a notice with no chat keeps the plain entry")
 
     def test_web_push_and_ntfy_carry_the_chat_and_nothing_else_of_the_conversation(self):
         """A tray that can draw no reply and no read button is handed neither: only the chat the news

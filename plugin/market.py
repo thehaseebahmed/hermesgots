@@ -89,9 +89,9 @@ def _gate(kind: str) -> Optional[str]:
         return mcp.customisable()
     if kind == "canvas":
         # The Gallery's installs are imports, offered where a canvas can be built at all (ADR 0180).
-        from . import canvases, openui
+        from . import canvas_guide, canvases
 
-        return None if canvases.ready() and openui.canvas_ready() else CANVAS_UNAVAILABLE
+        return None if canvases.ready() and canvas_guide.ready() else CANVAS_UNAVAILABLE
     try:
         load("hermes_cli.web_server_profiles", "_config_profile_scope")
         for module, name in _NEEDS[kind]:

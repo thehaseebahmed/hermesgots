@@ -1,193 +1,122 @@
-import type { Tidied } from "@/lib/hermes"
-
 /**
- * The Dictation screen's rules: what one dictation counts as, which month it falls in, how a
- * device's mirror is compared with its bot's host, and the one rate the stats card shows (ADR 0060).
- * Nothing it imports survives to runtime — a type is erased — so `scripts/test-dictation-log.mjs`
- * still runs it as a pure rule.
+ * Which bot a take's History row belongs to. A take the phone's own model heard never reaches a bot's
+ * host, so it is no bot's take: it belongs to the sync server's default profile, the one log every
+ * device in the group reads (ADR 0288). A take a host heard stays with the bot that heard it.
+ *
+ * With no sync server linked the device picks one host: the host its oldest bot is on, ties broken by
+ * that address, so two phones holding the same bots answer the same one. That host's default profile
+ * is the row's bot. A host whose default-profile row this device does not hold has nowhere to put a
+ * row, and there the caller keeps the bot it already had.
+ *
+ * Import-free but for the address rules, so the unit tier pins both writers without a phone.
  */
+import { hostOriginUrl, isDefaultProfile, multiplexedProfile } from "./host-url.ts"
 
-/**
- * What the log needs of a row to count it, compare it and group it. `at` is when the words were said, on
- * the device's clock; `seenAt` is when that bot's host heard them, on its own, and `loggedAt` is the
- * instant the row is ordered and grouped by — the host's where it has answered, its own until then.
- */
-export interface Logged {
+/** What this rule needs of a bot: its address, its key and the profile it is. */
+export interface LogBot {
   id: string
-  at: number
-  loggedAt: number
-  seenAt?: number
-  words: number
-  ms: number
+  baseUrl: string
+  apiKey: string
+  hermesProfile?: string
+  /** The clock this device first saved the row, which is how the oldest bot's host is found. */
+  createdAt: number
 }
 
-/** The words in a take: whitespace splits, so a hyphenated word is one. */
-export function countWords(text: string): number {
-  const trimmed = text.trim()
-  return trimmed ? trimmed.split(/\s+/).length : 0
-}
-
-/** The month a dictation falls in, as `2026-10`: the key two rows are grouped under. */
-export function monthKey(at: number): string {
-  const date = new Date(at)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
-}
-
-const monthFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" })
-
-/** That month as the heading over its card. */
-export function monthLabel(at: number): string {
-  return monthFormat.format(at)
-}
-
-export interface MonthGroup<T> {
-  key: string
-  label: string
-  rows: T[]
+/** A bot a take can be written to: one with an address and a key. */
+function reachable(bot: LogBot): boolean {
+  return Boolean(bot.baseUrl.trim() && bot.apiKey)
 }
 
 /**
- * Rows into month groups, in the order the rows arrive (the screen hands them newest first, by the
- * instant each was logged). Grouping reads the same instant the order does, so a take said late one
- * night and heard just after midnight sits under the month it is drawn in rather than the one its
- * clock claims.
+ * The host a take the phone heard is logged on: the linked sync server, else the host of the oldest
+ * bot this device holds, and nothing where it holds no bot it can write to.
  */
-export function byMonth<T extends { loggedAt: number }>(rows: T[]): MonthGroup<T>[] {
-  const groups: MonthGroup<T>[] = []
-  for (const row of rows) {
-    const key = monthKey(row.loggedAt)
-    const last = groups.at(-1)
-    if (last?.key === key) last.rows.push(row)
-    else groups.push({ key, label: monthLabel(row.loggedAt), rows: [row] })
-  }
-  return groups
-}
-
-/** What a device's mirror and a host's answer are compared on: three numbers and a clock. */
-export interface Fingerprint {
-  count: number
-  newest: number | null
-  oldest: number | null
-  clearedAt: number
-}
-
-/** The instant a row is placed by: the host's answer where there is one, the device's stamp until then. */
-export function orderOf(row: { at: number; seenAt?: number }): number {
-  return row.seenAt ?? row.at
-}
-
-/** A mirror's side of that comparison, from the rows it holds for one bot. */
-export function fingerprintOf(rows: { at: number; seenAt?: number }[], clearedAt = 0): Fingerprint {
-  let newest: number | null = null
-  let oldest: number | null = null
-  for (const row of rows) {
-    const at = orderOf(row)
-    if (newest === null || at > newest) newest = at
-    if (oldest === null || at < oldest) oldest = at
-  }
-  return { count: rows.length, newest, oldest, clearedAt }
-}
-
-/** Whether a mirror already says what its host says, so an open costs one read and nothing else. */
-export function agrees(local: Fingerprint, host: Fingerprint): boolean {
-  return (
-    local.count === host.count &&
-    local.newest === host.newest &&
-    local.oldest === host.oldest &&
-    local.clearedAt === host.clearedAt
-  )
+export function logHost(
+  bots: LogBot[],
+  server: { url: string } | null | undefined,
+): string | undefined {
+  const linked = server?.url ? hostOriginUrl(server.url) : ""
+  if (linked) return linked
+  const usable = bots
+    .filter(reachable)
+    .map((bot) => ({ bot, host: hostOriginUrl(bot.baseUrl) }))
+    .filter((one) => Boolean(one.host))
+    .sort(
+      (a, b) =>
+        a.bot.createdAt - b.bot.createdAt ||
+        (a.host < b.host ? -1 : a.host > b.host ? 1 : 0) ||
+        (a.bot.id < b.bot.id ? -1 : a.bot.id > b.bot.id ? 1 : 0),
+    )
+  return usable[0]?.host
 }
 
 /**
- * A clear is settled without a diff: every row whose host had it, and heard it before the stamp, is
- * gone. A row the host never confirmed is left out on purpose — its words exist nowhere else, and a
- * clear takes away the log a host held rather than words it never received.
+ * The bot a take the phone heard is logged to, or undefined where the device holds no default-profile
+ * row on that host. The row at the host's own root is its default profile's; an older discovery left a
+ * named profile sitting at that address, and its own field says so, so it is not the one.
  */
-export function clearedAway<T extends { at: number; seenAt?: number }>(
-  rows: T[],
-  clearedAt: number,
-): T[] {
-  if (clearedAt <= 0) return []
-  return rows.filter((row) => row.seenAt !== undefined && row.seenAt < clearedAt)
-}
-
-/** The rows a page carries that the mirror's copy no longer matches, or never had. */
-export function toUpsert<T extends { id: string; at: number; heard?: string }>(
-  mirror: { id: string; at: number; heard?: string }[],
-  page: T[],
-): T[] {
-  const known = new Map(mirror.map((row) => [row.id, stampOf(row)]))
-  return page.filter((row) => known.get(row.id) !== stampOf(row))
+export function localTakeLogBot(
+  bots: LogBot[],
+  server: { url: string } | null | undefined,
+): LogBot | undefined {
+  const host = logHost(bots, server)
+  if (!host) return undefined
+  const defaults = bots
+    .filter((bot) => reachable(bot) && hostOriginUrl(bot.baseUrl) === host)
+    .filter((bot) => isDefaultProfile(bot))
+    .sort(
+      (a, b) =>
+        Number(Boolean(multiplexedProfile(a.baseUrl))) -
+          Number(Boolean(multiplexedProfile(b.baseUrl))) ||
+        a.createdAt - b.createdAt ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    )
+  return defaults[0]
 }
 
 /**
- * What one row says that another can disagree with: its clock, the words as heard it kept, and what
- * tidied it — so a mirror holding a row without those takes the host's copy, and one a host answers
- * without them keeps the device's (ADR 0062, ADR 0074).
+ * The bot a take said in no chat — the Mac's held key — falls back to where the log host holds no
+ * default-profile row: that host's oldest bot this device can write to, so the take still has a row.
  */
-function stampOf(row: Tidied & { at: number; heard?: string }): string {
-  return [
-    row.at,
-    row.heard ?? "",
-    row.level ?? "",
-    row.cleaned === undefined ? "" : String(row.cleaned),
-    row.provider ?? "",
-    row.model ?? "",
-  ].join("\u0000")
-}
-
-export interface Totals {
-  words: number
-  ms: number
-  count: number
-}
-
-/** The bots' last reported totals, added up: what the stats card and the menu row show. */
-export function sumTotals(list: Totals[]): Totals {
-  return list.reduce(
-    (total, one) => ({
-      words: total.words + one.words,
-      ms: total.ms + one.ms,
-      count: total.count + one.count,
-    }),
-    { words: 0, ms: 0, count: 0 },
-  )
+export function logHostBot(
+  bots: LogBot[],
+  server: { url: string } | null | undefined,
+): LogBot | undefined {
+  const host = logHost(bots, server)
+  if (!host) return undefined
+  return bots
+    .filter((bot) => reachable(bot) && hostOriginUrl(bot.baseUrl) === host)
+    .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
 }
 
 /**
- * Words per minute over the totals — the sum of the words over the sum of the minutes, never an
- * average of each take's own rate, which would let a three-word take weigh as much as a paragraph.
- * Nothing to divide by (no words yet, or no measured span) is no rate at all.
+ * The row a take hands its bot: a take the phone heard carries the log bot's id, so a device reading
+ * it back finds the log it went to; any other take carries the bot it was said in.
  */
-export function pooledRate(words: number, ms: number): number | null {
-  if (words <= 0 || ms <= 0) return null
-  return Math.round(words / (ms / 60_000))
+export function takeLogProfile(
+  heardOnPhone: boolean,
+  logBot: LogBot | undefined,
+  chatBot: { id: string },
+): string {
+  return heardOnPhone && logBot ? logBot.id : chatBot.id
 }
 
-/** A word count with its thousands marked, for a value read at a glance. */
-export function spelledCount(value: number): string {
-  return value.toLocaleString()
+/** A host a row can be written to. */
+export interface LogPlace {
+  baseUrl: string
+  apiKey: string
 }
 
-/** That count with its noun: "1 word", "1,204 words". */
-export function wordsLabel(words: number): string {
-  return `${spelledCount(words)} ${words === 1 ? "word" : "words"}`
-}
-
-/** The words as heard that can be kept: trimmed, and nothing at all where there are none. */
-export function heardOf(value: unknown): string | undefined {
-  const heard = typeof value === "string" ? value.trim() : ""
-  return heard || undefined
-}
-
-/** The texts one take draws, as the sheet sets them apart: { heard }, { tidied } or both (ADR 0062). */
-export function textsOf(row: { text: string; heard?: string }): {
-  heard?: string
-  tidied?: string
-} {
-  const tidied = row.text.trim()
-  const heard = heardOf(row.heard)
-  if (!heard) return { tidied }
-  if (heard === tidied) return { heard }
-  return { heard, tidied }
+/**
+ * Where a take's row is written: the log bot's own host for a take the phone heard, the chat's host
+ * for a take a host heard. The chat's host stands in where the device holds no log bot, so a take's
+ * row is never lost to a rule that found nowhere to put it.
+ */
+export function takeLogPlace(
+  heardOnPhone: boolean,
+  logBot: LogBot | undefined,
+  chatHost: LogPlace | undefined,
+): LogPlace | undefined {
+  if (!heardOnPhone || !logBot || !reachable(logBot)) return chatHost
+  return { baseUrl: logBot.baseUrl, apiKey: logBot.apiKey }
 }

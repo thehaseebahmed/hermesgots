@@ -4,7 +4,7 @@
  * own quirks (a browser's native clear is hidden, the field never autocompletes). What the words
  * narrow — a list, a pick, a set of models — stays the caller's.
  */
-import type { KeyboardEvent, Ref } from "react"
+import type { KeyboardEvent, ReactNode, Ref } from "react"
 import { SearchIcon, XIcon } from "lucide-react"
 
 import {
@@ -24,6 +24,8 @@ export function SearchField({
   id,
   autoFocus,
   className,
+  end,
+  finds,
 }: {
   value: string
   onChange: (value: string) => void
@@ -37,6 +39,10 @@ export function SearchField({
   autoFocus?: boolean
   /** One class from the caller, for a field that has to be as tall as the control beside it. */
   className?: string
+  /** What the words are looked for in, picked at the field's end. */
+  end?: ReactNode
+  /** The list of what was found, whether it is drawn, and the row in it the arrow keys stand on. */
+  finds?: { id: string; open: boolean; active?: string }
 }) {
   return (
     <InputGroup className={cn("h-11 rounded-full bg-background dark:bg-input/30", className)}>
@@ -54,6 +60,10 @@ export function SearchField({
         aria-label={label}
         autoComplete="off"
         autoFocus={autoFocus}
+        role={finds && "combobox"}
+        aria-expanded={finds?.open}
+        aria-controls={finds?.open ? finds.id : undefined}
+        aria-activedescendant={finds?.active}
         className="[&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
@@ -68,6 +78,11 @@ export function SearchField({
           >
             <XIcon />
           </InputGroupButton>
+        </InputGroupAddon>
+      )}
+      {end && (
+        <InputGroupAddon align="inline-end" className={value ? "-ml-2" : undefined}>
+          {end}
         </InputGroupAddon>
       )}
     </InputGroup>

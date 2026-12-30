@@ -147,3 +147,67 @@ test("the row it draws carries the id the chip is matched to", () => {
   )
   assert.equal(drawn[2].status, "done", "and it reads as finished, not as one still streaming")
 })
+
+const WRAPPED = (name, job, text) =>
+  `Cronjob Response: ${name}\n(job_id: ${job})\n-------------\n\n${text}\n\n` +
+  `To stop or manage this job, send me a new message (e.g. "stop reminder ${name}").`
+
+test("a wrapped user row is a routine turn of the bot's, not the user's request", () => {
+  const turns = foldTurns([
+    row(1, "user", "check the feeds", { timestamp: 100 }),
+    row(2, "assistant", "Working through the feeds.", { timestamp: 101, finish_reason: "stop" }),
+    row(3, "user", WRAPPED("Morning brief", "job-a", "Main is green."), {
+      timestamp: 102,
+      display_kind: "internal_notification",
+    }),
+  ])
+  assert.equal(turns.length, 2, "the request with its reply, then the routine's own turn")
+  const [reply, note] = turns
+  assert.equal(reply.routine, undefined)
+  assert.equal(note.user, "", "the routine note answers no request of the user's")
+  assert.equal(note.routine, true)
+  assert.equal(note.routineName, "Morning brief")
+  assert.equal(note.routineJobId, "job-a")
+  assert.equal(note.done, true, "a routine note is a finished message")
+  assert.deepEqual(kinds(note), ["text"])
+  assert.equal(words(note), "Main is green.", "the wrapper header and footer are stripped")
+  assert.equal(note.at, 102_000)
+})
+
+test("a plain user row beside a routine note stays the user's request", () => {
+  const turns = foldTurns([
+    row(1, "user", "is main green?", { timestamp: 100 }),
+    row(2, "assistant", "Yes.", { timestamp: 101, finish_reason: "stop" }),
+  ])
+  assert.equal(turns.length, 1)
+  assert.equal(turns[0].user, "is main green?")
+  assert.equal(turns[0].routine, undefined)
+  assert.equal(turns[0].routineName, undefined)
+})
+
+test("two routine notes back to back keep their own turns and lines", () => {
+  const turns = foldTurns([
+    row(1, "user", WRAPPED("Morning brief", "job-a", "Main is green."), { timestamp: 200 }),
+    row(2, "user", WRAPPED("Lisbon fares", "job-b", "Lisbon from €120."), { timestamp: 300 }),
+  ])
+  assert.equal(turns.length, 2)
+  assert.deepEqual(
+    turns.map((turn) => [turn.routine, turn.routineName, turn.routineJobId, words(turn)]),
+    [
+      [true, "Morning brief", "job-a", "Main is green."],
+      [true, "Lisbon fares", "job-b", "Lisbon from €120."],
+    ],
+  )
+})
+
+test("the message from a wrapped row carries the routine's name and job", () => {
+  const turns = foldTurns([
+    row(1, "user", WRAPPED("Morning brief", "job-a", "Main is green."), { timestamp: 102 }),
+  ])
+  const [message] = messagesOf("chat", turns)
+  assert.equal(message.role, "assistant")
+  assert.equal(message.routine, true)
+  assert.equal(message.routineName, "Morning brief")
+  assert.equal(message.routineJobId, "job-a")
+  assert.equal(message.content, "Main is green.")
+})

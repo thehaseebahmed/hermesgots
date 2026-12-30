@@ -43,17 +43,10 @@ describe("a Netlify deploy", () => {
   })
 
   it("takes the app's functions when it ships the app", () => {
-    const app = deploysIn().filter(({ command }) => /--dir=app-next\/dist\b/.test(command))
-    assert.ok(app.length > 1, "both the candidate and promotion deploys ship app-next/dist")
+    const app = deploysIn().filter(({ command }) => /--dir=app\/dist\b/.test(command))
+    assert.ok(app.length > 1, "both the candidate and promotion deploys ship app/dist")
     for (const { name, command } of app)
       assert.match(command, /--functions=app\/netlify\/functions\b/, `${name}: ${command}`)
-  })
-
-  it("no longer ships the deprecated app", () => {
-    const old = deploysIn()
-      .filter(({ command }) => /--dir=app\/dist\b/.test(command))
-      .map(({ name, command }) => `${name}: ${command}`)
-    assert.deepEqual(old, [], "a deploy still ships the old app's build")
   })
 
   it("is found in every workflow that names one, or the gate is not looking", () => {

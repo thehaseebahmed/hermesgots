@@ -1,7 +1,6 @@
 // The rule is textual, so its two failures are opposite: a note drawn as the user's message, and
 // the user's own words cut away. Each case says which side of that line it is on.
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
@@ -56,8 +55,8 @@ test("a snapshot or notice on its own draws nothing at all", () => {
 })
 
 test("a header with no payload under it is the user's own message", () => {
-  // A message may quote the host's words — this bug's own report is the likeliest way in — and the
-  // host never writes any of these headers without what follows them.
+  // A message may quote the host's words, and the host never writes any of these headers without
+  // what follows them.
   for (const content of [REPLAY_HEADER, TASK_SNAPSHOT_HEADER, RELOAD_NOTICE_HEADER]) {
     assert.equal(seamText(content), content, `a bare header stays whole: ${content.slice(0, 40)}…`)
     assert.ok(!isSeamScaffolding(row(content)), "so the fold draws the message")
@@ -87,14 +86,6 @@ test("an ordinary message is untouched, and a typed row is never read for the se
   assert.ok(!isSeamScaffolding(typed))
   assert.equal(seamDrawnContent(row(null)), "", "a row with no text draws none")
   assert.ok(!isSeamScaffolding(row("   ")), "and a blank row is not the seam")
-})
-
-test("the mock writes the host's own words, not a paraphrase of them", () => {
-  // The browser flows prove the fold over the mock's rows, so the fixture is the one place their
-  // prose can drift from Hermes's: `hermes-internals-drift.yml` holds the pins to a real checkout.
-  const source = readFileSync(new URL("./mock-hermes.mjs", import.meta.url), "utf8")
-  for (const text of [TASK_SNAPSHOT_HEADER, RELOAD_NOTICE_HEADER, RELOAD_NOTICE_BODY])
-    assert.ok(source.includes(text), `the mock writes ${text.slice(0, 48)}… as the host does`)
 })
 
 test("the host's process notices draw nothing, and a message about one stays the user's", () => {

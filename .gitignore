@@ -31,16 +31,10 @@ dist-share
 # setup, which `pnpm build:canvas-libraries` writes before a test or a build. 730 KB of minified
 # three is not a diff anyone reviews, and the build check is what proves the files are right.
 app/src/lib/generated/
-app-next/src/lib/generated/
 
 # Python
 __pycache__
 .astro
-
-# Reticle (see `.agents/skills/reticle/`): the daemon writes session state here, and `reticle init` writes the
-# pairing token beside it. Both are local, both change on every run.
-.reticle
-reticle.local.js
 
 # A plan is scratch, never a file the repository carries: a session's plan goes to `.scratch/` in
 # its worktree, and `git add -A` must not be able to pick one up.

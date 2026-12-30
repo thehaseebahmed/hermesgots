@@ -88,6 +88,10 @@ export async function resolve(specifier, context, next) {
       return next(specifier, context)
     }
   }
+  // `?inline` is Vite's too: an asset as the data URL that holds it (the widget's font face). A
+  // test needs only a string, not the bytes.
+  if (specifier.endsWith("?inline"))
+    return { url: 'data:text/javascript,export default "data:,"', shortCircuit: true }
   const found = locate(specifier, parent)
   if (found) return { url: pathToFileURL(found).href, shortCircuit: true }
   return next(specifier, context)

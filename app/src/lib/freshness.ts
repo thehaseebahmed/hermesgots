@@ -61,6 +61,15 @@ export const PROBE_TIMEOUT_MS = 120_000
  * authorization URL, which Hermes gives up to 30 s to produce before it answers.
  */
 export const MCP_ACCESS_MS = 40_000
+/**
+ * A marketplace read or change: the host asks a source of its own, or runs Hermes's installer over
+ * what it removes, before it answers.
+ */
+export const MARKET_READ_MS = 45_000
+/** How often a running add is asked after, while the marketplace is on screen. */
+export const MARKET_JOB_MS = 1_500
+/** How long the marketplace's search waits for the typing to stop. */
+export const MARKET_TYPING_MS = 300
 /** A plugin that lacks a route (an older one) is left alone this long before it's asked again. */
 export const MISSING_ROUTE_MS = 5 * 60_000
 /**
@@ -87,6 +96,9 @@ export const CHATS_MERGE_WAIT_MS = 5_000
  * merged, so a pass a minute after the last one leaves the timestamp where it is.
  */
 export const HEARD_EVERY_MS = 60_000
+
+/** How long a read status waits for the reads beside it before one `POST reads` carries the batch. */
+export const READ_BATCH_MS = 2_000
 
 /** Which runs are in flight and what waits on the user (`runs/live`), shared by every screen. */
 export const RUNS_MS = 10_000
@@ -169,10 +181,41 @@ export const AFK_MS = 5_000
 /** A browser session appears the moment a turn asks for one, which is while this tab is being read. */
 export const BROWSER_SESSIONS_MS = 15_000
 
+/** The bot's open tabs, read while they are listed: one it is stuck in should show within a moment. */
+export const BROWSE_TABS_MS = 5_000
+
+/** The rest between two pictures of a tab being watched, and after one that didn't come. */
+export const BROWSE_FRAME_MS = 200
+export const BROWSE_RETRY_MS = 2_000
+/** How often a chat at work in your Chrome is asked for its tab before it has opened one. */
+export const BROWSE_OPENING_MS = 1_000
+
+/** A bot's phone, read while it is shown; each read asks the phone how it is, at most every ten seconds. */
+export const PHONE_STATE_MS = 10_000
+
+/**
+ * The rest between two pictures of the phone, and after one that didn't come (also how often a
+ * pairing is checked). Each picture is a round trip over Tailscale, so it is slower than a tab's.
+ */
+export const PHONE_FRAME_MS = 250
+export const PHONE_RETRY_MS = 2_000
+
+/**
+ * How long a bot's WebBridge settings are trusted after its host answered them: the browser page
+ * draws the kept answer at once without asking the host again inside this window, and a retry
+ * always asks it again.
+ */
+export const WEB_BRIDGE_MS = 60_000
+
 /** The Code and Routines lists. */
 export const LIST_MS = 60_000
 /** Whether the host can dictate. */
 export const DICTATION_INFO_MS = 5 * 60_000
+/**
+ * How long a bot's model menu is trusted before its profile asks the host again: a return inside it
+ * opens from the kept answer without asking, and one past it shows the answer and refreshes behind.
+ */
+export const MODELS_MS = 60_000
 /**
  * How long a bot's providers are trusted before a section that draws them asks again: a key changes
  * when a reader writes one, and every write answers the block it made, so this is only the net under
@@ -210,3 +253,15 @@ export function canvasPaces(live: boolean) {
 
 /** The misses after which a canvas's retry waits no longer, so a count past it is not kept. */
 export const CANVAS_MISS_CAP = Math.ceil(Math.log2(SAFETY_MS / CANVAS_RETRY_MS)) + 1
+
+/** A call only checks background work after admission and while work remains active. */
+export const TALK_WORK_MS = 5_000
+export const TALK_RUN_RETRY_MS = 2_000
+export const TALK_RUN_RETRY_MAX_MS = 30_000
+/** A transient WebRTC disconnect gets time to recover without ending the conversation. */
+export const TALK_RECONNECT_GRACE_MS = 10_000
+export const TALK_MAX_MS = 2 * 60 * 60_000
+
+/** How often Developer's Speed test reads a running test back: a session takes a minute or more,
+ * and the page only moves a bar and a count. */
+export const SPEED_TEST_MS = 3_000

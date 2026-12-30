@@ -15,7 +15,7 @@ object WidgetRules {
     val ALL_SIZES = listOf(SIZE_2X2, SIZE_4X2, SIZE_4X4)
 
     /**
-     * Maps Android launcher dp dimensions to the closest host-rendered widget size class.
+     * Maps Android launcher dp dimensions to the closest widget size class.
      * Width is checked first so narrow widgets (`< 220dp`) always pick `2x2` rather than `4x2`.
      */
     fun sizeClassForDp(minWidthDp: Int, minHeightDp: Int): String {

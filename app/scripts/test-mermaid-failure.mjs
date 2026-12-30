@@ -1,36 +1,34 @@
+/**
+ * What a failed diagram says under it: mermaid's own first line where mermaid refused the source, and
+ * one plain sentence for any other failure. Never a stack trace, and never a second paragraph.
+ */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { failureLine, NotLoaded, NOT_DRAWN, NOT_LOADED } from "../src/lib/mermaid-failure.ts"
+import { failureLine, NOT_DRAWN, NOT_LOADED, NotLoaded } from "../src/lib/mermaid-failure.ts"
 
-test("mermaid's own refusal is the line, whatever it refused for", () => {
-  const parse = new Error(
-    "Parse error on line 3:\n...-->\n------^\nExpecting 'SEMI', 'NEWLINE', got 'EOF'",
-  )
+test("mermaid's own refusal is the line, first line only", () => {
   assert.equal(
-    failureLine(parse),
-    "Parse error on line 3:",
-    "a parse error is said in mermaid's words, its first line alone",
-  )
-
-  const unknown = new Error(
-    "No diagram type detected matching given configuration for text: graph TD\n  A --> B",
-  )
-  assert.equal(
-    failureLine(unknown),
-    "No diagram type detected matching given configuration for text: graph TD",
-    "and so is a fence mermaid holds no diagram type for",
+    failureLine(new Error("Parse error on line 2:\n... A --> \n----^\nExpecting 'SEMI'")),
+    "Parse error on line 2:",
   )
 })
 
-test("a failure that isn't the source's says so, and never blames it", () => {
-  const line = failureLine(new NotLoaded(new TypeError("Failed to fetch dynamically imported module")))
-  assert.equal(line, NOT_LOADED, "the chunk not arriving is said plainly")
-  assert.doesNotMatch(line, /parse|invalid|on line/i, `and blames no source (${line})`)
+test("a fence mermaid holds no diagram type for says so", () => {
+  assert.equal(
+    failureLine(new Error("No diagram type detected matching given configuration for text: hi")),
+    "No diagram type detected matching given configuration for text: hi",
+  )
 })
 
-test("anything else falls back to the one fixed sentence", () => {
-  assert.equal(failureLine(new TypeError("drawing is not a function")), NOT_DRAWN)
-  assert.equal(failureLine(undefined), NOT_DRAWN, "an error with no words at all")
-  assert.equal(failureLine(new Error("")), NOT_DRAWN)
+test("any other failure is the app's own sentence", () => {
+  assert.equal(failureLine(new Error("Cannot read properties of undefined")), NOT_DRAWN)
+  assert.equal(failureLine("something odd"), NOT_DRAWN)
+  assert.equal(failureLine(undefined), NOT_DRAWN)
+})
+
+test("a chunk that never arrived is said plainly, and never as the source's fault", () => {
+  assert.equal(failureLine(new NotLoaded(new Error("Failed to fetch"))), NOT_LOADED)
+  assert.notEqual(NOT_LOADED, NOT_DRAWN)
+  assert.ok(!/parse|line \d/i.test(NOT_LOADED), NOT_LOADED)
 })

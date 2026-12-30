@@ -3,7 +3,7 @@ name: macOS release
 # The Mac app for a dated tag on main (`v2026.09.17`, cut by `release.yml`), or for that tag run by
 # hand. It attaches three things to the release: the dmg a new Mac installs from, the signed update
 # bundle, and `latest.json`, the feed every installed Mac app checks (ADR 0311). A tag that didn't move
-# `app-next/**` builds nothing; release.yml copies the previous feed onto it instead.
+# `app/**` builds nothing; release.yml copies the previous feed onto it instead.
 #
 # The update bundle is signed with the updater's own key (`tauri signer generate`), which has nothing
 # to do with Apple: no Developer ID and no App Store. docs/agents/desktop.md says how to make the key.
@@ -71,7 +71,7 @@ jobs:
       TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      BUNDLE: app-next/src-tauri/target/universal-apple-darwin/release/bundle
+      BUNDLE: app/src-tauri/target/universal-apple-darwin/release/bundle
     steps:
       # Without the pair, every Mac would be handed a feed it refuses or a build that never checks.
       - name: The updater's key
@@ -95,23 +95,23 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       - name: Rust targets
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Install the app's dependencies
-        working-directory: app-next
+        working-directory: app
         run: pnpm install --frozen-lockfile
 
       # LiteRT's prebuilt dylibs, which the bundle's `macOS.frameworks` copies in (macos.yml does the same).
       - name: Fetch the LiteRT runtime
-        working-directory: app-next
+        working-directory: app
         run: pnpm desktop:litert
 
       # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
       - name: Build Apple Speech's helper
-        working-directory: app-next
+        working-directory: app
         run: pnpm desktop:speech
 
       # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
@@ -120,10 +120,10 @@ jobs:
         env:
           MAC_SIGNING_CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
           MAC_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MAC_SIGNING_CERTIFICATE_PASSWORD }}
-        run: app-next/scripts/mac-signing.sh keychain --require
+        run: app/scripts/mac-signing.sh keychain --require
 
       - name: Package the app
-        working-directory: app-next
+        working-directory: app
         env:
           # The site a server's sign-in comes back to (ADR 0324), production's as in android-release.yml.
           VITE_SITE_URL: ${{ vars.MEMENTO_SITE_URL }}
@@ -144,7 +144,7 @@ jobs:
           cp "$BUNDLE/macos/Gots.app.tar.gz.sig" "$out/$update.sig"
           # `gots_<version>_<commit>_<platform>`, as every install file is named.
           cp "$BUNDLE"/dmg/*.dmg "$out/gots_${VERSION}_${GITHUB_SHA::6}_macos.dmg"
-          node app-next/scripts/mac-updates.mjs feed "$out/latest.json" \
+          node app/scripts/mac-updates.mjs feed "$out/latest.json" \
             --version "$VERSION" --tag "$TAG" --bundle "$update" --signature "$out/$update.sig"
           cat "$out/latest.json"
           echo "dir=$out" >> "$GITHUB_OUTPUT"

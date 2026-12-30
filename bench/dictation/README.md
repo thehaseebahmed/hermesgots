@@ -167,7 +167,7 @@ what makes the count and the tail a cut's own doing.
 It is a job of its own and never a case in the plugin's unit tests: a decoder is not installed on
 every runner, and a timing assertion inside a required check is a flake waiting for a busy machine.
 `.github/workflows/dictation-bench.yml` runs it on the nightly sweep and on a pull request that
-touches `plugin/**`, the bench or the app's own cut rule (`app/src/lib/dictation.ts`, which the
+touches `plugin/**`, the bench or the app's own cut rule (`BubbleRecorder.kt`, which the
 `device` policy is copied from), installs the pinned decoder, proves it is there and caches the model.
 
 It does not compare against the committed baseline there, and says why: that file belongs to the

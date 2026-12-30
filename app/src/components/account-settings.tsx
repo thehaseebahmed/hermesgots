@@ -1,545 +1,247 @@
-import { Fragment, useEffect, useRef, useState } from "react"
-import {
-  CheckIcon,
-  CopyIcon,
-  FingerprintIcon,
-  KeyIcon,
-  LogOutIcon,
-  RefreshCwIcon,
-} from "lucide-react"
-
-import { AccountPicture } from "@/components/account-picture"
-import { Refusal } from "@/components/banner"
-import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { useCopiedCode } from "@/components/copied-code"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
-import { SignInButtons } from "@/components/sign-in-buttons"
-import { formatRelative } from "@/lib/format"
-import { forgetOrphans } from "@/lib/account"
-import {
-  addPasskey,
-  canAddPasskey,
-  canRotateRecoveryCode,
-  rotateRecoveryCode,
-  setUpSync,
-  signOut,
-  type PendingSetup,
-  syncNow,
-  unlockSyncWithPasskey,
-  unlockSyncWithRecoveryCode,
-  useSyncState,
-} from "@/lib/sync"
-import { failed, type AttemptFailure } from "@/lib/refusal"
-import { useRefusal } from "@/lib/use-refusal"
-import { cn } from "@/lib/utils"
-import { supportsPasskeys } from "@/lib/vault"
-
-/** What this screen says for a passkey the reader cancelled: the browser's own words say nothing. */
-const PASSKEY_CANCELLED = "Passkey cancelled."
-
 /**
- * A write that threw: a cancelled passkey is the screen's own sentence, said in passing because the
- * app wrote it, and anything else is the host's where it sent one and the app's where it didn't.
+ * Settings › Sign in (signed out) and Settings › Account (signed in). Signed out, the Sign in card
+ * explains what an account enables and carries the provider buttons and short FAQ; there is no
+ * separate Account page to open. Signed in, the Account page holds the profile, sign-out and the
+ * orphaned-documents prompt. Setup never asks for an account.
  */
-function threw(error: unknown): AttemptFailure {
-  if (error instanceof DOMException && error.name === "NotAllowedError")
-    return { ok: false, caught: error, alone: PASSKEY_CANCELLED }
-  return failed(error, "Something went wrong.")
+import { BellIcon, ChevronDownIcon, LinkIcon, LogOutIcon, TrophyIcon, UserIcon } from "lucide-react"
+import { useState } from "react"
+
+import { GitHubMark, GoogleMark } from "@/components/brand-marks"
+import { Presence } from "@/components/presence"
+import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { AskOnce } from "@/components/sheets"
+import type { Provider } from "@/lib/account"
+import { LEADERBOARD_URL } from "@/lib/community"
+import {
+  beginSignIn,
+  forgetOrphanDocuments,
+  signOutAccount,
+  useAccountSession,
+} from "@/lib/account-session"
+import { dateWords } from "@/lib/format"
+
+const LABELS: Record<Provider, string> = {
+  github: "Sign in with GitHub",
+  google: "Sign in with Google",
 }
 
-/** Sign-in with GitHub or Google, and end-to-end encrypted sync of bots and the chat list. */
+const BENEFITS = [
+  {
+    icon: BellIcon,
+    title: "Native Push Notifications",
+    href: undefined,
+  },
+  {
+    icon: TrophyIcon,
+    title: "Community Leaderboard",
+    href: LEADERBOARD_URL,
+  },
+] as const
+
+const QUESTIONS = [
+  {
+    q: "Why should I sign in?",
+    a: "It enables Native Push Notifications on Android and the Community Leaderboard. Everything else works without an account.",
+  },
+  {
+    q: "Is my data synced?",
+    a: "No. Your chats, projects and documents stay on your hosts — signing in doesn’t upload or sync them to an account.",
+  },
+  {
+    q: "What happens when I sign out?",
+    a: "This device turns Native Push Notifications off and hides Community. The host stays connected until its last signed-in device signs out.",
+  },
+] as const
+
+function wordsOf(error: unknown, fallback: string): string {
+  const words = error instanceof Error ? error.message.trim() : ""
+  return words || fallback
+}
+
+/** The signed-out Settings card: two benefits, provider buttons and three answers, in one place. */
+export function SignInSettings() {
+  const account = useAccountSession()
+  const [refusal, setRefusal] = useState<string>()
+
+  if (account.status !== "signed-out") return null
+
+  const signIn = (provider: Provider) => {
+    setRefusal(undefined)
+    try {
+      beginSignIn(provider)
+    } catch (error) {
+      setRefusal(wordsOf(error, "Couldn’t start sign-in."))
+    }
+  }
+
+  return (
+    <>
+      <SettingsSection title="Sign in">
+        <div className="flex flex-col gap-4 px-4 py-4">
+          <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+            Optional. Signing in connects this host and turns on two extras.
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-0 p-0">
+            {BENEFITS.map(({ icon: Icon, title, href }) => (
+              <li
+                key={title}
+                className="flex min-h-6 items-center gap-2.5 text-sm font-medium text-foreground"
+              >
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0">{title}</span>
+                {href && (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Open the community leaderboard"
+                    className="inline-flex size-11 -my-2.5 -ml-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <LinkIcon className="size-4" aria-hidden />
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-1 gap-2 self-center pt-1">
+            {account.providers.map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                onClick={() => signIn(provider)}
+                className="flex h-11 items-center justify-center gap-2.5 rounded-full bg-card px-4 text-sm font-medium whitespace-nowrap text-foreground ring-1 ring-border ring-inset transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {provider === "google" ? <GoogleMark /> : <GitHubMark />}
+                {LABELS[provider]}
+              </button>
+            ))}
+          </div>
+          {refusal && (
+            <p role="alert" className="m-0 text-sm text-destructive-ink">
+              {refusal}
+            </p>
+          )}
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Frequently Asked Questions">
+        {QUESTIONS.map(({ q, a }) => (
+          <details key={q} className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-[15px] font-medium select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+              {q}
+              <ChevronDownIcon
+                className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                aria-hidden
+              />
+            </summary>
+            <p className="m-0 px-4 pb-4 text-sm leading-relaxed text-muted-foreground">{a}</p>
+          </details>
+        ))}
+      </SettingsSection>
+    </>
+  )
+}
+
 export function AccountSettings() {
-  const sync = useSyncState()
+  const account = useAccountSession()
   const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState<PendingSetup>()
-  const [rotation, setRotation] = useState<{ code: string; confirm: () => Promise<void> }>()
-  const [asking, setAsking] = useState(false)
-  /** The question about documents an address left behind, and whether they have been forgotten. */
+  const [refusal, setRefusal] = useState<string>()
   const [forgetting, setForgetting] = useState(false)
   const [forgotten, setForgotten] = useState(false)
-  const refusal = useRefusal("account")
 
-  const { account } = sync
-  if (account.status === "loading" || account.status === "unavailable") return null
+  if (account.status !== "signed-in") return null
 
   const run = async (action: () => Promise<void>) => {
-    // A button is disabled while it's busy, but Enter in a dialog's field still submits its form:
-    // without this, asking for a new recovery code twice would start two of them.
     if (busy) return
     setBusy(true)
+    setRefusal(undefined)
     try {
       await action()
-      // The write landed, so the words of the last refusal go with it: a surface that only ever
-      // hands failures would keep them standing over a card that has answered since.
-      refusal.refuse({ ok: true })
     } catch (error) {
-      refusal.refuse(threw(error))
+      setRefusal(wordsOf(error, "Something went wrong."))
     } finally {
       setBusy(false)
     }
   }
 
-  const rotate = () =>
-    canRotateRecoveryCode()
-      ? void run(async () => setRotation(await rotateRecoveryCode()))
-      : setAsking(true)
-
-  return (
-    <Card className="rounded-3xl">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">Sync</CardTitle>
-        <CardDescription>
-          Bots, API keys and chat titles are encrypted on your device before they're stored on the
-          server.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {account.status === "signed-out" ? (
-          <SignInButtons providers={account.providers} />
-        ) : (
-          <FieldGroup>
-            <div className="flex items-center gap-3">
-              <AccountPicture
-                accountId={account.accountId}
-                src={account.user.pictureUrl}
-                className="size-10 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {account.user.name ?? account.user.email}
-                </p>
-                {account.user.name && account.user.email && (
-                  <p className="truncate text-sm text-muted-foreground">{account.user.email}</p>
-                )}
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                className="size-11 shrink-0 rounded-full"
-                aria-label="Sign out"
-                title="Sign out"
-                onClick={() => run(signOut)}
-              >
-                <LogOutIcon />
-              </Button>
-            </div>
-
-            {sync.vault === "unknown" && !sync.error && <Spinner />}
-
-            {sync.vault === "missing" && (
-              <Button
-                className="self-start"
-                disabled={busy}
-                onClick={() => run(async () => setPending(await setUpSync()))}
-              >
-                <FingerprintIcon data-icon="inline-start" />
-                Turn on sync
-              </Button>
-            )}
-
-            {sync.vault === "locked" && <UnlockSync />}
-
-            {sync.error && (
-              <p className="text-sm text-destructive" role="alert">
-                {sync.error}
-              </p>
-            )}
-
-            {sync.vault === "unlocked" && (
-              <div className="flex flex-col gap-3">
-                <LastSynced at={sync.syncedAt} />
-                <div className="flex flex-wrap gap-3">
-                  <Button
-                    variant="outline"
-                    disabled={sync.syncingChats || sync.syncingAccount}
-                    onClick={() => void syncNow()}
-                  >
-                    <RefreshCwIcon data-icon="inline-start" />
-                    Sync now
-                  </Button>
-                  {supportsPasskeys() && canAddPasskey() && (
-                    <Button variant="outline" disabled={busy} onClick={() => run(addPasskey)}>
-                      <FingerprintIcon data-icon="inline-start" />
-                      Add passkey
-                    </Button>
-                  )}
-                  <Button variant="outline" disabled={busy} onClick={rotate}>
-                    <KeyIcon data-icon="inline-start" />
-                    New recovery code
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {account.orphanedAt && !forgotten && (
-              // An address can settle on one sign-in and leave another of the person's behind, whose
-              // documents are sealed with a key nothing here ever held (ADR 0209). Forgetting is the
-              // only thing that can be done with them, so it is said plainly and asked for once.
-              <div className="flex flex-col gap-2 rounded-2xl bg-muted p-4 ring-1 ring-foreground/10">
-                <p className="text-sm font-medium">Documents from another sign-in</p>
-                <p className="text-sm text-muted-foreground">
-                  This email is signed in two ways. Documents saved under the other sign-in{" "}
-                  {new Date(account.orphanedAt).toLocaleDateString("en", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}{" "}
-                  can't be opened here — the key that seals them never left that device. Forgetting
-                  them deletes the server's copy.
-                </p>
-                <Button
-                  variant="outline"
-                  className="self-start"
-                  disabled={busy}
-                  onClick={() => setForgetting(true)}
-                >
-                  Forget them
-                </Button>
-              </div>
-            )}
-          </FieldGroup>
-        )}
-      </CardContent>
-
-      <Refusal hold={refusal} className="mx-6 mt-4 mb-0" />
-
-      <ConfirmDestructive
-        open={forgetting}
-        title="Forget those documents?"
-        description="They're sealed with a key this account doesn't have, so nothing it can read is lost."
-        confirmLabel="Forget"
-        onOpenChange={setForgetting}
-        onConfirm={async () => {
-          await forgetOrphans()
-          setForgotten(true)
-        }}
-      />
-
-      <RecoveryCodeDialog
-        code={pending?.recoveryCode}
-        onDone={() => {
-          const setup = pending
-          setPending(undefined)
-          run(async () => setup?.confirm())
-        }}
-      />
-      <RotationDialog
-        open={asking || Boolean(rotation)}
-        code={rotation?.code}
-        busy={busy}
-        onCancel={() => setAsking(false)}
-        onCurrentCode={(code) =>
-          void run(async () => {
-            setRotation(await rotateRecoveryCode(code))
-            setAsking(false)
-          })
-        }
-        onDone={() => {
-          const confirm = rotation?.confirm
-          setRotation(undefined)
-          // A rotation the host refused is the card's to say: `.catch` would answer with the failure
-          // and then throw it away, leaving a refused new code with nothing said at all.
-          if (confirm) void confirm().catch((error) => refusal.refuse(threw(error)))
-        }}
-      />
-    </Card>
-  )
-}
-
-/** Unlocks sync on this device with a passkey or the recovery code. */
-export function UnlockSync({ wide = false }: { wide?: boolean }) {
-  const sync = useSyncState()
-  const [busy, setBusy] = useState(false)
-  const [code, setCode] = useState("")
-  const refusal = useRefusal("unlock")
-
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true)
-    try {
-      await action()
-    } catch (error) {
-      refusal.refuse(threw(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  const name = account.user.name ?? ""
+  const email = account.user.email ?? ""
   return (
     <>
-      <Refusal hold={refusal} />
-      {sync.passkeys && supportsPasskeys() && (
-        <Button
-          className={cn("self-start", wide && "w-full")}
+      <SettingsSection title="Signed in">
+        <div className="flex min-h-[72px] items-center gap-3 px-4 py-3">
+          {account.user.pictureUrl ? (
+            <img
+              src={account.user.pictureUrl}
+              alt=""
+              className="size-10 shrink-0 rounded-full object-cover ring-1 ring-border"
+            />
+          ) : (
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <UserIcon className="size-5" aria-hidden />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base font-semibold">{name || email}</p>
+            {name && email && (
+              <p className="truncate text-[13px] text-muted-foreground">{email}</p>
+            )}
+          </div>
+        </div>
+        <SettingsRow
+          icon={LogOutIcon}
+          title="Sign out"
+          danger
           disabled={busy}
-          onClick={() => run(unlockSyncWithPasskey)}
-        >
-          <FingerprintIcon data-icon="inline-start" />
-          Unlock with passkey
-        </Button>
+          onClick={() => void run(signOutAccount)}
+        />
+      </SettingsSection>
+      {account.orphanedAt && !forgotten && (
+        <section className="flex flex-col gap-2 rounded-[20px] bg-muted p-4 ring-1 ring-border">
+          <p className="text-sm font-semibold">Documents from another sign-in</p>
+          <p className="text-sm text-muted-foreground">
+            This email is signed in two ways. Documents saved under the other sign-in{" "}
+            {dateWords(account.orphanedAt, "en", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })}{" "}
+            can’t be opened here — the key that seals them never left that device. Forgetting
+            them deletes the server’s copy.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setForgetting(true)}
+            className="h-11 self-start rounded-full px-4 text-sm font-medium hover:bg-accent disabled:opacity-50"
+          >
+            Forget them
+          </button>
+        </section>
       )}
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void run(async () => {
-            await unlockSyncWithRecoveryCode(code)
-            setCode("")
-          })
-        }}
-      >
-        <Field>
-          <FieldLabel htmlFor="recovery-code">Recovery code</FieldLabel>
-          <Input
-            id="recovery-code"
-            autoComplete="off"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
-            className="font-mono"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
+      {refusal && (
+        <p role="alert" className="px-1 text-sm text-destructive-ink">
+          {refusal}
+        </p>
+      )}
+      <Presence>
+        {forgetting && (
+          <AskOnce
+            title="Forget those documents?"
+            body="They're sealed with a key this account doesn't have, so nothing it can read is lost."
+            yes="Forget"
+            no="Cancel"
+            onYes={() => {
+              setForgetting(false)
+              void run(async () => {
+                await forgetOrphanDocuments()
+                setForgotten(true)
+              })
+            }}
+            onNo={() => setForgetting(false)}
           />
-        </Field>
-        <Button
-          type="submit"
-          variant={wide ? "default" : "outline"}
-          className={cn("h-11", wide ? "w-full" : "self-start")}
-          disabled={busy || !code.trim()}
-        >
-          Unlock
-        </Button>
-      </form>
-    </>
-  )
-}
-
-/** A recovery code with the copy button that marks it handled. */
-export function RecoveryCode({
-  code,
-  copied,
-  onCopied,
-}: {
-  code: string
-  copied: boolean
-  onCopied?: () => void
-}) {
-  const text = useRef<HTMLElement>(null)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code)
-    } catch {
-      // A browser that refuses the clipboard still gets the code selected to copy by hand.
-      const range = document.createRange()
-      if (text.current) range.selectNodeContents(text.current)
-      const selection = window.getSelection()
-      selection?.removeAllRanges()
-      selection?.addRange(range)
-    }
-    onCopied?.()
-  }
-  const groups = code.split("-")
-  return (
-    <div className="flex items-center gap-1 rounded-2xl bg-muted py-3 pr-1 pl-3">
-      {/* Centred, so a code too wide for the box is two tidy lines rather than one broken one. Each
-          hyphen carries a break opportunity of its own: the browser won't offer one at "…-7…" (a
-          hyphen before a digit is not a break in its eyes), so without a `wbr` a code runs under the
-          button instead of wrapping. */}
-      <code ref={text} className="min-w-0 flex-1 text-center font-mono text-sm select-all">
-        {groups.map((group, index) => (
-          <Fragment key={index}>
-            {group}
-            {index < groups.length - 1 && (
-              <>
-                -
-                <wbr />
-              </>
-            )}
-          </Fragment>
-        ))}
-      </code>
-      <Button
-        variant="ghost"
-        size="icon-lg"
-        className="size-11 shrink-0"
-        aria-label="Copy recovery code"
-        onClick={copy}
-      >
-        {copied ? <CheckIcon /> : <CopyIcon />}
-      </Button>
-    </div>
-  )
-}
-
-/** The code as a card of its own: shown, held until it's been copied, and the button that goes on. */
-function RecoveryCodeStep({
-  code,
-  title,
-  action,
-  onDone,
-}: {
-  code: string
-  title: string
-  action: string
-  onDone: () => void
-}) {
-  const { copied, noteCopied } = useCopiedCode(code)
-  return (
-    <>
-      <AlertDialogHeader>
-        <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>
-          It's the only way back into your chats on a new device.
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      <RecoveryCode code={code} copied={copied} onCopied={noteCopied} />
-      <AlertDialogFooter>
-        <AlertDialogAction disabled={!copied} onClick={onDone}>
-          {action}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </>
-  )
-}
-
-/** Asks for the code that can still open the account, before a new one replaces it. */
-function AskForCode({
-  busy,
-  onSubmit,
-  onCancel,
-}: {
-  busy: boolean
-  onSubmit: (code: string) => void
-  onCancel: () => void
-}) {
-  // The field goes with the step: showing the code unmounts it, so the next round starts empty
-  // rather than holding the code that was just retired.
-  const [current, setCurrent] = useState("")
-  return (
-    <form
-      className="grid gap-6"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onSubmit(current)
-      }}
-    >
-      <AlertDialogHeader>
-        <AlertDialogTitle>Enter your current recovery code</AlertDialogTitle>
-      </AlertDialogHeader>
-      <Input
-        aria-label="Current recovery code"
-        autoFocus
-        autoComplete="off"
-        autoCapitalize="characters"
-        autoCorrect="off"
-        spellCheck={false}
-        placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
-        className="font-mono"
-        value={current}
-        onChange={(event) => setCurrent(event.target.value)}
-      />
-      <AlertDialogFooter>
-        <AlertDialogCancel disabled={busy} onClick={onCancel}>
-          Cancel
-        </AlertDialogCancel>
-        <AlertDialogAction type="submit" disabled={busy || !current.trim()}>
-          Continue
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </form>
-  )
-}
-
-/**
- * Replacing a recovery code: one dialog for both steps, first asking for the code that can still open
- * the account, then showing the new one and waiting for it to be copied. A form in an AlertDialog is
- * the exception here, recorded in `docs/adr/0005-a-recovery-code-is-compulsory-a-passkey-is-optional.md`:
- * the two steps are one card, and the code the second step shows is the answer to the first.
- */
-function RotationDialog({
-  open,
-  code,
-  busy,
-  onCancel,
-  onCurrentCode,
-  onDone,
-}: {
-  open: boolean
-  code?: string
-  busy: boolean
-  onCancel: () => void
-  onCurrentCode: (code: string) => void
-  onDone: () => void
-}) {
-  return (
-    <AlertDialog open={open} onOpenChange={(open) => !open && onCancel()}>
-      {/* The dialog's own width is a phone's, which a code overflows: take what the screen gives. */}
-      <AlertDialogContent className="data-[size=default]:max-w-[calc(100%-1.5rem)]">
-        {code ? (
-          <RecoveryCodeStep
-            code={code}
-            title="Your new recovery code"
-            action="Use this code"
-            onDone={onDone}
-          />
-        ) : (
-          <AskForCode busy={busy} onSubmit={onCurrentCode} onCancel={onCancel} />
         )}
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-/** The code a vault this device is turning on waits on, shown over the card that asked for it. */
-export function RecoveryCodeDialog({
-  code,
-  title = "Your recovery code",
-  action = "I've saved it",
-  onDone,
-}: {
-  code?: string
-  title?: string
-  action?: string
-  onDone: () => void
-}) {
-  return (
-    <AlertDialog open={Boolean(code)}>
-      <AlertDialogContent>
-        <RecoveryCodeStep code={code ?? ""} title={title} action={action} onDone={onDone} />
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-/** "Last synced 5 min. ago", kept fresh while the card is open. */
-function LastSynced({ at }: { at?: number }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => window.clearInterval(timer)
-  }, [])
-  if (!at) return <p className="text-sm text-muted-foreground">Not synced yet</p>
-  const when = Math.max(now, at) - at < 60_000 ? "just now" : formatRelative(at, Math.max(now, at))
-  return (
-    <p className="text-sm text-muted-foreground">
-      Last synced{" "}
-      <time dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>
-        {when}
-      </time>
-    </p>
+      </Presence>
+    </>
   )
 }

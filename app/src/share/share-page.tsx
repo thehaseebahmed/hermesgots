@@ -1,25 +1,27 @@
 import { Component, useEffect, useState, type ReactNode } from "react"
-import { BookMarkedIcon, RotateCwIcon } from "lucide-react"
+import { RotateCwIcon } from "lucide-react"
 
-import { Banner } from "@/components/banner"
-import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
-import {
-  Evidence,
-  GlossaryCanvas,
-  GuideCanvas,
-  LedgerProvider,
-  QuizCanvas,
-} from "@/components/research-view/common"
-import { MemoCanvas } from "@/components/research-view/memo"
-import { ReviewCanvas } from "@/components/research-view/review"
-import { VerdictCanvas } from "@/components/research-view/verdict"
-import { VisitCanvas } from "@/components/research-view/visit"
-import { Button } from "@/components/ui/button"
+import { PillButton } from "@/components/page-frame"
+import { CompareWorkspace } from "@/components/research-compare-workspace"
+import { ClaimSheet, SourcesSheet } from "@/components/research-evidence"
+import { LearnWorkspace } from "@/components/research-learn-workspace"
+import { MissionFacts, MissionHeading, ResearchSegments } from "@/components/research-parts"
+import { ReviewWorkspace, type ReviewMode } from "@/components/research-review-workspace"
+import { VerifyWorkspace } from "@/components/research-verify-workspace"
+import { VisitWorkspace } from "@/components/research-visit-workspace"
+import { Responsive, useDevice } from "@/components/responsive"
 import { Spinner } from "@/components/ui/spinner"
-import { formatDate } from "@/lib/format"
-import { PAGE_BODY } from "@/lib/layout"
-import { MISSION_TYPES, sourcesOf, type Mission } from "@/lib/research-model"
-import { sharedFormat, type SharedMission } from "@/lib/share-format"
+import { dateWords } from "@/lib/format"
+import { openLink } from "@/lib/open-link"
+import {
+  contentOf,
+  formatName,
+  kindOf,
+  type Content,
+  type HostMission,
+  type Source,
+} from "@/lib/research-plan"
+import { learnFormats, type SharedMission } from "@/lib/share-format"
 import { cn } from "@/lib/utils"
 import { loadShare, type Loaded } from "./load"
 
@@ -32,118 +34,203 @@ class DrawBoundary extends Component<{ children: ReactNode }, { failed: boolean 
     return { failed: true }
   }
   render() {
-    if (this.state.failed)
-      return <Banner tone="error">Part of this share is damaged and can't be shown.</Banner>
-    return this.props.children
+    return this.state.failed ? <Damaged /> : this.props.children
   }
 }
 
-function Canvas({ mission, onCite }: { mission: Mission; onCite: (id: string) => void }) {
-  const outputs = mission.outputs ?? {}
-  switch (sharedFormat(mission)) {
-    case "memo":
-      return <MemoCanvas mission={mission} onCite={onCite} />
-    case "verdict":
-      return <VerdictCanvas mission={mission} onCite={onCite} />
-    case "review":
-      return <ReviewCanvas mission={mission} onCite={onCite} />
-    case "visit":
-      return <VisitCanvas mission={mission} onCite={onCite} />
-    case "quiz":
-      return <QuizCanvas questions={outputs.quiz ?? []} onCite={onCite} />
-    case "glossary":
-      return <GlossaryCanvas terms={outputs.glossary ?? []} onCite={onCite} />
-    default:
-      return <GuideCanvas mission={mission} onCite={onCite} />
+function Damaged() {
+  return (
+    <p role="alert" className="rounded-2xl bg-destructive/8 p-4 text-destructive-ink">
+      Part of this share is damaged and can’t be shown.
+    </p>
+  )
+}
+
+/** The mission in the shapes the workspaces draw, or undefined for one that can't be put in them. */
+function readable(mission: HostMission, sharedAt: number) {
+  try {
+    return contentOf(mission, sharedAt)
+  } catch {
+    return undefined
   }
+}
+
+const day = (at: number) =>
+  dateWords(new Date(at), undefined, { day: "numeric", month: "short", year: "numeric" })
+
+/** Opens a source's page. One whose address wasn't a web page's has none to open. */
+const openSource = (source: Source | undefined) => {
+  if (source?.url) openLink(source.url)
+}
+
+/** The mission in its kind's own workspace, or its words section by section where it has none. */
+function Delivered({
+  mission,
+  content,
+  onClaim,
+}: {
+  mission: HostMission
+  content: Content
+  onClaim: (id: string) => void
+}) {
+  const [review, setReview] = useState<ReviewMode>("Findings")
+  const shared = {
+    content,
+    references: true,
+    onClaim,
+    onSource: (id: string) => openSource(content.src[id]),
+  }
+  if (mission.type === "learn") {
+    const made = learnFormats(mission).map(formatName)
+    return (
+      <LearnWorkspace
+        content={content}
+        missionId={mission.id}
+        made={made}
+        initialMode={made.some((name) => name !== "Quiz") ? "Guide" : "Practice"}
+        references
+        onClaim={onClaim}
+        onSource={openSource}
+      />
+    )
+  }
+  if (content.memo && content.memo.opts.length > 1 && content.memo.rows.length > 0)
+    return <CompareWorkspace {...shared} memo={content.memo} />
+  if (content.verification && content.verdict)
+    return (
+      <VerifyWorkspace {...shared} verification={content.verification} verdict={content.verdict} />
+    )
+  if (content.review)
+    return <ReviewWorkspace {...shared} review={content.review} mode={review} onMode={setReview} />
+  if (content.visitGuide)
+    return <VisitWorkspace {...shared} guide={content.visitGuide} maps={false} />
+  return (
+    <div className="flex flex-col gap-5 text-[17px] leading-relaxed">
+      <p>{content.sum}</p>
+      {content.secs.map(([title, segs], i) => (
+        <section key={i} className="flex flex-col gap-2">
+          <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+          <p>
+            <ResearchSegments segs={segs} claims={content.cl} references onClaim={onClaim} />
+          </p>
+        </section>
+      ))}
+    </div>
+  )
 }
 
 function MadeWithGots() {
   return (
     <aside
       data-cta
-      className="flex flex-col items-start gap-3 rounded-3xl bg-muted px-5 py-5 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col items-start gap-3 rounded-[26px] bg-muted/50 p-[22px] sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex flex-col gap-0.5">
         <p className="font-semibold">Made with Gots</p>
         <p className="text-sm text-muted-foreground">Research that cites every claim.</p>
       </div>
-      <Button
-        nativeButton={false}
-        render={<a href={SITE_URL} rel="noopener" />}
-        className="h-11 rounded-full px-5"
+      <a
+        href={SITE_URL}
+        rel="noopener"
+        className="inline-flex h-11 shrink-0 items-center rounded-full bg-foreground px-5 text-[15px] font-semibold text-background"
       >
         Try Gots
-      </Button>
+      </a>
     </aside>
+  )
+}
+
+/** The page's own frame: it fills the window and lays itself out for the device that is. */
+function Frame({ children, centred }: { children: ReactNode; centred?: boolean }) {
+  return (
+    <Responsive className="min-h-dvh w-full bg-background text-foreground">
+      <Column centred={centred}>{children}</Column>
+    </Responsive>
+  )
+}
+
+function Column({ children, centred }: { children: ReactNode; centred?: boolean }) {
+  const phone = useDevice() === "phone"
+  return (
+    <main
+      className={cn(
+        "mx-auto flex min-h-dvh w-full max-w-[1120px] flex-col gap-[18px] pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]",
+        phone ? "px-4" : "px-7",
+        centred && "max-w-[560px] justify-center",
+      )}
+    >
+      {children}
+    </main>
   )
 }
 
 export function SharedView({ shared, expiresAt }: { shared: SharedMission; expiresAt?: number }) {
   const { mission, sharedAt } = shared
-  const [cited, setCited] = useState<string>()
-  const [open, setOpen] = useState(false)
-  const type = MISSION_TYPES.find((t) => t.id === mission.type)
-  const cite = (id: string) => {
-    setCited(id)
-    setOpen(true)
-  }
-  const sources = sourcesOf(mission.ledger).length
-
+  const [content] = useState(() => readable(mission, sharedAt))
+  const [claim, setClaim] = useState("")
+  const [sources, setSources] = useState(false)
+  const kind = kindOf(mission.type)
+  const dates = [
+    sharedAt > 0 && `Shared ${day(sharedAt)}`,
+    expiresAt && `Link works until ${day(expiresAt)}`,
+  ].filter(Boolean)
   return (
-    <LedgerProvider ledger={mission.ledger}>
-      <main
-        className={cn(
-          PAGE_BODY,
-          "flex flex-col gap-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]",
-        )}
-      >
-        <header className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">{type?.name ?? "Research"}</p>
-            {sources > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-11 rounded-full"
-                onClick={() => {
-                  setCited(undefined)
-                  setOpen(true)
-                }}
-              >
-                <BookMarkedIcon data-icon="inline-start" />
-                {sources} sources
-              </Button>
-            )}
+    <Frame>
+      <MissionHeading
+        kind={kind}
+        title={mission.title}
+        shared
+        learningGoal={
+          mission.type === "verify"
+            ? mission.restatement
+            : mission.goal !== mission.title
+              ? mission.goal
+              : undefined
+        }
+        facts={
+          <div data-dates>
+            <MissionFacts
+              when={dates.join(" · ")}
+              evidence={
+                content && {
+                  sources: content.nsrc,
+                  claims: content.nclaims,
+                  unit: mission.type === "literature" ? "paper" : "source",
+                  onSources: () => setSources(true),
+                }
+              }
+            />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">{mission.title}</h1>
-          <p data-dates className="text-sm text-muted-foreground">
-            {[
-              sharedAt > 0 && `Shared ${formatDate(sharedAt)}`,
-              expiresAt && `Link works until ${formatDate(expiresAt)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </header>
+        }
+      />
+      {content ? (
         <DrawBoundary>
-          <Canvas mission={mission} onCite={cite} />
+          <Delivered mission={mission} content={content} onClaim={setClaim} />
         </DrawBoundary>
-        <MadeWithGots />
-      </main>
-      <Popup open={open} onOpenChange={setOpen}>
-        <PopupContent initialFocus={false}>
-          <PopupHeader>
-            <PopupTitle>Sources</PopupTitle>
-          </PopupHeader>
-          <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <DrawBoundary>
-              <Evidence ledger={mission.ledger} active={cited} />
-            </DrawBoundary>
-          </div>
-        </PopupContent>
-      </Popup>
-    </LedgerProvider>
+      ) : (
+        <Damaged />
+      )}
+      <MadeWithGots />
+      <DrawBoundary>
+        {content && claim && (
+          <ClaimSheet
+            kind={kind}
+            c={content}
+            claimId={claim}
+            onSource={openSource}
+            onClose={() => setClaim("")}
+          />
+        )}
+        {content && sources && (
+          <SourcesSheet
+            title={mission.title}
+            c={content}
+            onSource={openSource}
+            onClose={() => setSources(false)}
+          />
+        )}
+      </DrawBoundary>
+    </Frame>
   )
 }
 
@@ -164,36 +251,31 @@ export function SharePage({ load = loadShare }: { load?: typeof loadShare }) {
 
   if (!loaded)
     return (
-      <div className="flex min-h-dvh items-center justify-center" aria-label="Opening the share">
+      <div
+        role="status"
+        aria-label="Opening the share"
+        className="flex min-h-dvh items-center justify-center bg-background"
+      >
         <Spinner className="size-6 text-muted-foreground" />
       </div>
     )
   if (loaded.kind === "failed")
     return (
-      <main
-        className={cn(
-          PAGE_BODY,
-          "flex min-h-dvh flex-col justify-center gap-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]",
-        )}
-      >
-        <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">This share can't be shown</h1>
-          <p data-reason className="text-muted-foreground">
-            {loaded.reason}
-          </p>
-        </div>
+      <Frame centred>
+        <h1 className="text-[26px]/[1.16] font-semibold tracking-tight">
+          This share can’t be shown
+        </h1>
+        <p data-reason className="text-muted-foreground">
+          {loaded.reason}
+        </p>
         {loaded.retry && (
-          <Button
-            variant="outline"
-            className="h-11 self-start rounded-full"
-            onClick={() => location.reload()}
-          >
-            <RotateCwIcon data-icon="inline-start" />
+          <PillButton size={44} className="self-start" onClick={() => location.reload()}>
+            <RotateCwIcon aria-hidden className="size-4" />
             Try again
-          </Button>
+          </PillButton>
         )}
         <MadeWithGots />
-      </main>
+      </Frame>
     )
   return <SharedView shared={loaded.shared} expiresAt={loaded.expiresAt} />
 }

@@ -28,6 +28,7 @@ test("a provider sold under several names answers the one mark it has", () => {
   assert.equal(providerMarkKey("copilot"), "githubcopilot")
   assert.equal(providerMarkKey("kimi"), "moonshotai")
   assert.equal(providerMarkKey("claude"), "anthropic")
+  assert.equal(providerMarkKey("chatgpt"), "openai")
 })
 
 test("a slug that names nothing falls back to the name the host gave it", () => {
@@ -36,11 +37,21 @@ test("a slug that names nothing falls back to the name the host gave it", () => 
   assert.equal(providerMarkKey("", "Anthropic"), "anthropic")
 })
 
+test("a speaking provider wears its mark where the collection ships one", () => {
+  assert.equal(providerMarkKey("elevenlabs", "ElevenLabs"), "elevenlabs")
+  assert.equal(providerMarkKey("custom:voice", "Eleven Labs"), "elevenlabs")
+  assert.equal(providerMarkKey("openai", "OpenAI"), "openai")
+  assert.equal(providerMarkKey("mistral", "Mistral"), "mistralai")
+})
+
 test("a provider the app has no artwork for answers nothing", () => {
   assert.equal(providerMarkKey("custom:my-router", "My Router"), undefined)
   assert.equal(providerMarkKey("nous", "Nous Portal"), undefined)
   assert.equal(providerMarkKey(""), undefined)
+  // simple-icons ships no Groq mark, so the row keeps the neutral glyph rather than a redrawn one.
   assert.equal(providerMarkKey("groq", "Groq"), undefined)
+  assert.equal(providerMarkKey("deepinfra", "DeepInfra"), undefined)
+  assert.equal(providerMarkKey("local", "Local"), undefined)
 })
 
 test("the slug is read before the name, and a slug alone is enough", () => {
@@ -52,7 +63,9 @@ test("every mark is a drawn path, one colour the caller sets", () => {
   for (const [key, path] of Object.entries(PROVIDER_MARKS)) {
     assert.match(key, /^[a-z0-9]+$/, `${key} is a simple-icons slug`)
     assert.match(path, /^[Mm]/, `${key}'s path is drawn from a move`)
-    assert.ok(path.length > 100, `${key}'s path is artwork rather than a dot`)
+    // A brand mark can be short — ElevenLabs' is two bars, 48 characters — so the floor only has to
+    // tell artwork from a placeholder dot.
+    assert.ok(path.length > 40, `${key}'s path is artwork rather than a dot`)
     assert.ok(!/["']/.test(path), `${key}'s path carries no attribute of its own`)
     assert.ok(!/fill=|stroke=/.test(path), `${key}'s path sets no colour`)
   }

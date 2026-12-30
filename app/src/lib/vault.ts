@@ -1,4 +1,4 @@
-import { isNative } from "@/lib/platform"
+import { isNative } from "./platform.ts"
 
 /**
  * End-to-end encryption for sync. One random data key encrypts everything Gots uploads; the
@@ -17,11 +17,12 @@ export interface Vault {
 }
 
 /**
- * The account's inbox: Gots plugins seal their bot records to its public half, so the registry
- * passes along URLs and API keys it can't read. The private half is sealed with the data key.
+ * The old account's inbox: Gots plugins sealed their bot records to its public half, so the old
+ * registry passed along URLs and API keys it couldn't read. The private half is sealed with the
+ * data key.
  */
 export interface Inbox {
-  /** Hex of the first 8 bytes of the public key's SHA-256; a link code carries the same bytes. */
+  /** Hex of the first 8 bytes of the public key's SHA-256; an old link code carried the same bytes. */
   keyId: string
   /** P-256, SPKI DER, base64. */
   publicKey: string

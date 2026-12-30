@@ -1,35 +1,60 @@
-import {
-  getWebBridge,
-  setWebBridge,
-  WEBBRIDGE_DEFAULT_URL,
-  type WebBridgeMode,
-  type WebBridgeRecord,
-  type WebBridgeState,
-} from "@/lib/hermes"
-import { useHostRecord, type HostRoute } from "@/lib/host-record"
-
-/** A host setting, since the tools it switches run there with the app closed. */
+/**
+ * How a bot browses, as its host's Gots plugin answers it (`/webbridge`): the built-in browser
+ * alone, Kimi WebBridge (your own Chrome) beside it, or WebBridge alone, with WebBridge's address,
+ * whether page scripts may run, and how its daemon answered. Import-free so a unit test can drive it;
+ * the record is `app/src/lib/hermes.ts`'s.
+ */
 export const WEBBRIDGE_FEATURE = "webbridge"
 
-export const WEBBRIDGE: HostRoute<WebBridgeRecord> = {
-  feature: WEBBRIDGE_FEATURE,
-  label: "the bot's browser",
-  read: (server, signal) => getWebBridge(server, signal),
-  write: (server, record, signal) =>
-    setWebBridge(
-      server,
-      record.change ?? { mode: record.mode, url: record.url, scripts: record.scripts },
-      signal,
-      record.status,
-    ),
+export type WebBridgeMode = "builtin" | "alongside" | "webbridge"
+export type WebBridgeState =
+  "ready" | "no_extension" | "daemon_down" | "unreachable" | "not_webbridge" | "unknown"
+
+export interface WebBridgeRecord {
+  mode: WebBridgeMode
+  url: string
+  scripts: boolean
+  defaultUrl: string
+  status: { state: WebBridgeState; version: string | null; update: boolean }
 }
 
-export const WEBBRIDGE_INITIAL: WebBridgeRecord = {
-  mode: "builtin",
-  url: WEBBRIDGE_DEFAULT_URL,
-  scripts: false,
-  defaultUrl: WEBBRIDGE_DEFAULT_URL,
-  status: { state: "unknown", version: null, update: false },
+export type WebBridgeChange = Partial<Pick<WebBridgeRecord, "mode" | "url" | "scripts">>
+
+/** The daemon's own loopback port, where the bot set no address. */
+export const WEBBRIDGE_DEFAULT_URL = "http://127.0.0.1:10086"
+
+const MODES: readonly WebBridgeMode[] = ["builtin", "alongside", "webbridge"]
+const STATES: readonly WebBridgeState[] = [
+  "ready",
+  "no_extension",
+  "daemon_down",
+  "unreachable",
+  "not_webbridge",
+  "unknown",
+]
+
+/**
+ * The host's answer as the page draws it. Anything unreadable reads as the built-in browser alone,
+ * as the plugin falls back, so a bot is never shown holding your Chrome on an answer nobody can read.
+ * A `null` status means the host didn't ask its daemon, so the last answer stands.
+ */
+export function webBridgeRecord(body: unknown, last?: WebBridgeRecord["status"]): WebBridgeRecord {
+  const held = (body ?? {}) as Record<string, unknown>
+  if (held.status == null && last)
+    return { ...webBridgeRecord({ ...held, status: {} }), status: last }
+  const status = (held.status ?? {}) as Record<string, unknown>
+  const defaultUrl = typeof held.default_url === "string" ? held.default_url : WEBBRIDGE_DEFAULT_URL
+  return {
+    mode: MODES.find((one) => one === held.mode) ?? "builtin",
+    url: typeof held.url === "string" && held.url ? held.url : defaultUrl,
+    scripts: held.scripts === true,
+    defaultUrl,
+    status: {
+      state: STATES.find((one) => one === status.state) ?? "unknown",
+      version: typeof status.version === "string" ? status.version : null,
+      update: status.update === true,
+    },
+  }
 }
 
 export const BROWSER_MODES: { id: WebBridgeMode; label: string; short: string; detail: string }[] =
@@ -38,45 +63,40 @@ export const BROWSER_MODES: { id: WebBridgeMode; label: string; short: string; d
       id: "builtin",
       label: "Built-in browser",
       short: "Built-in",
-      detail: "A headless browser on the bot's host",
+      detail: "A headless browser on its host",
     },
     {
       id: "alongside",
-      label: "Kimi WebBridge alongside built-in",
-      short: "Kimi WebBridge and built-in",
-      detail: "Your Chrome for logins, built-in for the rest",
+      label: "Your Chrome and built-in",
+      short: "Your Chrome and built-in",
+      detail: "Your Chrome for sign-ins, built-in for the rest",
     },
     {
       id: "webbridge",
-      label: "Kimi WebBridge only",
-      short: "Kimi WebBridge",
-      detail: "Your Chrome only; built-in tools off",
+      label: "Your Chrome only",
+      short: "Your Chrome",
+      detail: "Built-in browser tools off",
     },
   ]
 
-export function modeShort(mode: WebBridgeMode) {
-  return BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Built-in"
-}
+export const modeShort = (mode: WebBridgeMode) =>
+  BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Built-in"
 
-export const usesWebBridge = (mode: WebBridgeMode) => mode !== "builtin"
+export const usesChrome = (mode: WebBridgeMode) => mode !== "builtin"
 
 export function daemonLine(state: WebBridgeState, version: string | null) {
   switch (state) {
     case "ready":
       return version ? `Connected, ${version}` : "Connected"
     case "no_extension":
-      return "Chrome's extension isn't connected"
+      return "Chrome’s extension isn’t connected"
     case "daemon_down":
-      return "WebBridge isn't running on your computer"
+      return "WebBridge isn’t running on your computer"
     case "unreachable":
-      return "Can't reach this address"
+      return "Can’t reach this address"
     case "not_webbridge":
       return "Something other than WebBridge answers here"
     default:
       return "Not checked yet"
   }
-}
-
-export function useWebBridge(profile: { baseUrl: string; apiKey: string } | null | undefined) {
-  return useHostRecord(profile, WEBBRIDGE, WEBBRIDGE_INITIAL)
 }

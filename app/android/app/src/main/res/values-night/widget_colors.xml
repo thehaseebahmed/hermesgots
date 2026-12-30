@@ -3,4 +3,13 @@
     <color name="canvas_widget_surface">#18181B</color>
     <color name="canvas_widget_title">#FAFAFA</color>
     <color name="canvas_widget_status">#A1A1AA</color>
+    <!-- The widget picker, in the app's AMOLED palette (index.css): page, ink, muted ink, divider,
+         pressed layer, accent and the scrim behind the sheet. -->
+    <color name="widget_picker_page">#000000</color>
+    <color name="widget_picker_ink">#FAFAFA</color>
+    <color name="widget_picker_muted">#B7B7B7</color>
+    <color name="widget_picker_divider">#1F1F1F</color>
+    <color name="widget_picker_pressed">#1FFFFFFF</color>
+    <color name="widget_picker_accent">#A6E3A1</color>
+    <color name="widget_picker_scrim">#99000000</color>
 </resources>

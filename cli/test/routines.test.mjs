@@ -4,9 +4,9 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 
-import { readTranscript } from "../../app-next/src/chat-next/api.ts"
-import { foldTurns } from "../../app-next/src/chat-next/fold.ts"
-import { routineOf, routinesOf, runsByJob } from "../../app-next/src/lib/routine-plan.ts"
+import { readTranscript } from "../../app/src/chat-next/api.ts"
+import { foldTurns } from "../../app/src/chat-next/fold.ts"
+import { routineOf, routinesOf, runsByJob } from "../../app/src/lib/routine-plan.ts"
 
 import { FakeAgent } from "../src/agents/fake.ts"
 import { startServer } from "../src/api/serve.ts"

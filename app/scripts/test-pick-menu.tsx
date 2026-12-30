@@ -1,101 +1,122 @@
 /**
- * The pick menu's two variations, as Storybook draws them (`pick-menu.stories.tsx`): the same surface
- * and the same pick rows, opening above the pill a screen's foot holds or below one at its top.
- *
- * A story is where a designer reads the menu, so the shape it draws is proved here rather than left
- * to the build: the side the surface was asked for is the side the menu opens on, and what it opens
- * is the app's pick list — a radiogroup of rows with the chosen one ticked.
+ * The `/` and `@` menu's frame: it hangs directly on the composer box, in front of anything on the
+ * box's edge, and its scrolling lives inside the rounded card so the scrollbar cannot cross a corner.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { useRef, useState } from "react"
+import { MessageSquareIcon, ScaleIcon } from "lucide-react"
 
-import { PickList, PickSurface } from "@/components/pick-surface"
-import type { MenuSide } from "@/components/popup"
-import { Button } from "@/components/ui/button"
+import { BOTS } from "@/components/bots"
+import { Composer, EdgeNote } from "@/components/composer"
+import { HubScope } from "@/components/hub-scope"
+import { PickMenu } from "@/components/pick-menu"
+import { StartBox, type StartChoice } from "@/components/start-box"
+import { find, mount } from "./component-kit"
 
-import { click, find, findAll, laptop, mount, until, wordsOf } from "./component-kit.tsx"
+const ITEMS = Array.from({ length: 10 }, (_, index) => ({
+  key: `bot:${index}`,
+  name: `Bot ${index}`,
+  sub: "Bot",
+  icon: MessageSquareIcon,
+}))
 
-const OPTIONS = [
-  { id: "chat", label: "Chat" },
-  { id: "maze", label: "Maze" },
+const CHOICES: StartChoice[] = [
+  { id: "learn", label: "Learn", icon: MessageSquareIcon },
+  { id: "compare", label: "Compare", icon: ScaleIcon },
 ]
 
-/** A pill on a page that opens the pick surface, the way a screen holds it: shut until it is pressed,
- * since the form is decided as it opens and a width set after that would never be read. */
-function Menu({ side }: { side?: MenuSide }) {
-  const pill = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
-  const [pick, setPick] = useState("chat")
-  return (
-    <div className="flex h-dvh flex-col justify-between p-4">
-      <Button
-        ref={pill}
-        type="button"
-        variant="secondary"
-        className="h-11 self-start"
-        onClick={() => setOpen(true)}
-      >
-        Start with
-      </Button>
-      <PickSurface
-        open={open}
-        onOpenChange={setOpen}
-        anchor={pill}
-        side={side}
-        title="Start with"
-      >
-        <PickList
-          label="Choices"
-          options={OPTIONS}
-          selected={pick}
-          onPick={(id) => {
-            setPick(id)
-            setOpen(false)
-          }}
-        />
-      </PickSurface>
-    </div>
-  )
+const menu = <PickMenu label="Mentions" items={ITEMS} onPick={() => {}} />
+
+function layerOf(list: Element | null) {
+  return (list?.closest('[data-slot="composer-menu"]') ??
+    list?.closest(".absolute")) as HTMLElement | null
 }
 
-/** The side Base UI placed the menu on, which is the surface it was asked for. */
-const openedOn = () =>
-  find("[data-popup-form]")?.parentElement?.getAttribute("data-side") ??
-  find("[data-popup-form]")?.getAttribute("data-side")
+test("the pick menu scrolls inside its rounded card", async () => {
+  await mount(menu, async () => {
+    const list = find('[role="listbox"]') as HTMLElement
+    assert.ok(list.classList.contains("overflow-hidden"), "the listbox clips to its corners")
+    assert.ok(list.classList.contains("rounded-3xl"), "and keeps the rounded card")
+    assert.equal(
+      list.classList.contains("overflow-y-auto"),
+      false,
+      "the listbox itself is not the scroller",
+    )
+    const scroller = list.querySelector('[data-slot="pick-menu-scroll"]') as HTMLElement | null
+    assert.ok(scroller, "a scroller lives inside the rounded frame")
+    assert.ok(scroller.classList.contains("overflow-y-auto"), "and scrolls the rows")
+    assert.ok(scroller.classList.contains("max-h-64"), "to the same cap")
+    assert.equal(scroller.parentElement, list, "the scroller is the listbox's own child")
+    assert.equal(
+      scroller.querySelectorAll('[role="option"]').length,
+      ITEMS.length,
+      "every row sits inside the scroller",
+    )
+  })
+})
 
-test("a menu opens above the pill unless the surface asks for below", async () => {
+test("the chat composer's menu hangs on the box, over its edge note", async () => {
   await mount(
-    <Menu />,
-    laptop(async () => {
-      await click(find("button"))
-      await until(async () => Boolean(find("[data-popup-form]")), "the menu")
-      assert.equal(find("[data-popup-form]")?.getAttribute("data-popup-form"), "menu", "a menu")
-      assert.equal(openedOn(), "top", "above the pill, which is where a foot-of-screen pill opens")
-      assert.deepEqual(
-        findAll("[data-popup-form] [role='radio']").map((one) => wordsOf(one)),
-        ["Chat", "Maze"],
-        "and it opens the app's pick list",
+    <HubScope bot={BOTS[0]}>
+      <Composer
+        botName="Hermes"
+        value=""
+        edge={<EdgeNote>Hermes is offline</EdgeNote>}
+        menu={menu}
+      />
+    </HubScope>,
+    async () => {
+      const box = find('[data-slot="composer-box"]') as HTMLElement
+      const edge = [...document.querySelectorAll("p")].find(
+        (one) => one.textContent === "Hermes is offline",
       )
-    }),
+      assert.ok(edge, "the edge note is drawn")
+      const layer = layerOf(find('[role="listbox"]'))
+      assert.ok(layer, "the menu layer is drawn")
+      assert.equal(layer.parentElement, box, "the menu hangs from the box itself")
+      assert.ok(box.classList.contains("relative"), "and the box anchors it")
+      assert.equal(box.contains(edge), false, "the edge note is not inside the menu's anchor")
+      assert.equal(box.previousElementSibling, edge, "the edge note stays above the box")
+      assert.ok(layer.classList.contains("bottom-full"), "the menu sits immediately above the box")
+      assert.ok(layer.classList.contains("mb-2"), "with the box gap")
+      assert.ok(layer.classList.contains("inset-x-0"), "and spans the box's width")
+      assert.ok(layer.classList.contains("z-20"), "above the edge note")
+    },
   )
 })
 
-test("a menu asked to open below its button does, with the same rows inside", async () => {
+test("the start box's menu hangs on the box, over its row, note and edge", async () => {
   await mount(
-    <Menu side="bottom" />,
-    laptop(async () => {
-      await click(find("button") as Element)
-      await until(async () => Boolean(find("[data-popup-form]")), "the menu")
-      assert.equal(openedOn(), "bottom", "below the button that opened it")
-      assert.deepEqual(
-        findAll("[data-popup-form] [role='radio']").map((one) => wordsOf(one)),
-        ["Chat", "Maze"],
-        "with the same pick rows inside it",
+    <HubScope bot={BOTS[0]}>
+      <StartBox
+        choices={CHOICES}
+        value="learn"
+        note={<span id="start-note">A note</span>}
+        edge={<EdgeNote>Host is offline</EdgeNote>}
+        text=""
+        placeholder="Start"
+        menu={menu}
+      />
+    </HubScope>,
+    async () => {
+      const box = find('[data-slot="composer-box"]') as HTMLElement
+      const layer = layerOf(find('[role="listbox"]'))
+      assert.ok(layer, "the menu layer is drawn")
+      assert.equal(layer.parentElement, box, "the menu hangs from the box itself")
+      assert.ok(box.classList.contains("relative"), "and the box anchors it")
+      assert.equal(box.contains(find("#start-note")), false)
+      assert.equal(box.contains(find('[role="radiogroup"]')), false)
+      assert.equal(
+        box.contains(
+          [...document.querySelectorAll("p")].find((one) => one.textContent === "Host is offline") ??
+            null,
+        ),
+        false,
+        "the edge note is not inside the menu's anchor",
       )
-      // A press still picks and puts the menu away.
-      await click(findAll("[data-popup-form] [role='radio']")[1] ?? null)
-      await until(async () => !find("[data-popup-form]"), "the menu shut on the pick")
-    }),
+      assert.ok(layer.classList.contains("bottom-full"), "the menu sits immediately above the box")
+      assert.ok(layer.classList.contains("inset-x-0"), "and spans the box's width")
+      assert.ok(layer.classList.contains("z-20"), "above the row, note and edge")
+    },
   )
 })

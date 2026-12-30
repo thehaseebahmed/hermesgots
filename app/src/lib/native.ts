@@ -1,41 +1,38 @@
 import { App } from "@capacitor/app"
-import { Browser } from "@capacitor/browser"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-import { depth } from "@/lib/nav"
+import { setBackProgress } from "@/lib/back-gesture"
+import { readLocal, writeLocal } from "@/lib/local"
+import { isDesktop, onDesktopLink } from "@/lib/desktop"
+import { closeTopOverlay } from "@/lib/overlay-back"
 import { isNative } from "@/lib/platform"
-import { TELL_LONG_MS, tell } from "@/lib/tell"
-
-/** Sends the native Android app to the background while leaving its current screen intact. */
-export async function minimizeAndroidApp() {
-  if (!isNative() || Capacitor.getPlatform() !== "android") return
-  await App.minimizeApp()
-}
-
-/** The plugin's registration name, as `MainActivity` registers it: the phone's own settings screen. */
-const NOTIFICATION_SETTINGS_PLUGIN = "NotificationSettings"
-
-interface NotificationSettingsPlugin {
-  open(): Promise<void>
-}
-
-const NotificationSettings = registerPlugin<NotificationSettingsPlugin>(
-  NOTIFICATION_SETTINGS_PLUGIN,
-)
+import { tell } from "@/lib/tell"
 
 /**
- * Opens the phone's own notification settings for this app: the master switch, then every channel
- * with its own on/off, sound and peek setting. Those are the switches Android keeps and the app can
- * only read back, so this is where a phone changes them. Returns nothing when there is nothing to
- * open, and the message to show when the screen was asked for and refused.
+ * The Android app's ties to the device: sign-in returns, `gots://` links (the Mac app's too), and the
+ * back button.
+ */
+
+const NOTIFICATION_SETTINGS_PLUGIN = "NotificationSettings"
+const PREDICTIVE_BACK_PLUGIN = "PredictiveBack"
+
+const NotificationSettings = registerPlugin<{ open(): Promise<void> }>(NOTIFICATION_SETTINGS_PLUGIN)
+
+interface PredictiveBackBridge {
+  addListener(
+    event: "start" | "progress" | "cancel" | "commit",
+    listener: (data?: { progress?: number }) => void,
+  ): Promise<unknown>
+}
+
+const PredictiveBack = registerPlugin<PredictiveBackBridge>(PREDICTIVE_BACK_PLUGIN)
+
+/**
+ * Opens the phone's own notification screen for this app, where each kind of notice is its own
+ * channel. Answers the words to show where the phone refused; an APK without the plugin says nothing.
  */
 export async function openNotificationSettings(): Promise<string | undefined> {
-  if (!isNative()) return
-  // An APK built before the plugin has no screen to open and no method to call: one would throw.
-  if (!Capacitor.isPluginAvailable(NOTIFICATION_SETTINGS_PLUGIN)) {
-    console.debug("[gots] no notification settings plugin in this build")
-    return
-  }
+  if (!isNative() || !Capacitor.isPluginAvailable(NOTIFICATION_SETTINGS_PLUGIN)) return
   try {
     await NotificationSettings.open()
   } catch (error) {
@@ -46,83 +43,21 @@ export async function openNotificationSettings(): Promise<string | undefined> {
   }
 }
 
-interface OpenImagePlugin {
-  open(options: { dataBase64: string; name: string; type?: string }): Promise<void>
-}
-
-const OpenImage = registerPlugin<OpenImagePlugin>("OpenImage")
-
-/** The bytes behind a blob URL, as the base64 string the Android bridge carries, and their type. */
-async function blobBytes(url: string) {
-  const blob = await fetch(url).then((response) => response.blob())
-  const dataBase64 = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "")
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(blob)
-  })
-  return { dataBase64, type: blob.type }
-}
-
-/**
- * Opens a file in the platform's own app: the Android app is handed the bytes and a VIEW intent for
- * the file's type, and a browser opens the file in a new tab, where it shows what it can and saves
- * what it can't. Nothing is embedded in the thread, and nothing is held here beyond the one file a
- * tap hands over.
- */
-export async function openMediaViewer(
-  url: string,
-  { type, name }: { type: string; name?: string },
-) {
-  if (isNative()) {
-    try {
-      const bytes = await blobBytes(url)
-      const opened = bytes.type || type
-      if (bytes.dataBase64) {
-        await OpenImage.open({
-          dataBase64: bytes.dataBase64,
-          name: name ?? `media.${opened.split("/")[1] || "bin"}`,
-          type: opened,
-        })
-        return
-      }
-    } catch {
-      // The tab below still opens it.
-    }
-    // A file that isn't ours to hand over; the platform opens the URL itself.
-    void Browser.open({ url })
-    return
-  }
-  window.open(url, "_blank", "noopener")
-}
-
-/**
- * A URL opened outside the app: the platform's browser in the Android app, a new tab on the web.
- * The tab gets no opener and no referrer: a canvas or a message is not the app, and nothing it opens
- * is told where it came from.
- */
-export function openExternal(url: string) {
-  if (isNative()) {
-    void Browser.open({ url })
-    return
-  }
-  window.open(url, "_blank", "noopener,noreferrer")
-}
-
-/** The Netlify deploy the app signs in and syncs through, baked in by `pnpm build:android`. */
+/** The Netlify deploy the app signs in and syncs through, baked into the Android and Mac builds. */
 export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "").replace(/\/+$/, "")
 
 /**
- * The site this build is served from: the deploy baked into the app, whose webview sits on
- * `https://localhost`, or the origin of the page serving the site. One rule for everything that has
- * to name this site — the registry link, a Server access flow's return page, the start that hands the
- * host its address — since a copy per caller is an answer that drifts.
+ * The site this build is served from: the deploy baked into the Android and Mac apps, whose webviews
+ * sit on `https://localhost` and `tauri://localhost`, or the origin of the page serving the site. One rule for everything that has
+ * to name this site — a Server access flow's return page, the start that hands
+ * the host its address — since a copy per caller is an answer that drifts.
  */
 export function siteUrl() {
   return SITE_URL || (typeof window === "undefined" ? "" : window.location.origin)
 }
 
-const NATIVE_AUTH = "gots-native-auth"
+/** Set by `public/auth/native.html` as `gots-next:native-auth` when it starts a sign-in. */
+const NATIVE_AUTH = "native-auth"
 
 /**
  * Identity returns to the page that started sign-in, `/auth/native.html`. If it lands on the site
@@ -130,137 +65,10 @@ const NATIVE_AUTH = "gots-native-auth"
  */
 export function handBackNativeSignIn() {
   if (isNative() || !location.hash.includes("access_token=")) return false
-  let started: number
-  try {
-    started = Number(localStorage.getItem(NATIVE_AUTH))
-    localStorage.removeItem(NATIVE_AUTH)
-  } catch {
-    return false
-  }
+  const started = Number(readLocal(NATIVE_AUTH))
+  writeLocal(NATIVE_AUTH, null)
   if (!started || Date.now() - started > 10 * 60_000) return false
   location.replace(`/auth/native.html${location.hash}`)
-  return true
-}
-
-let backGuard: (() => boolean) | undefined
-
-/** Closes the frontmost open pop-up or dialog as Escape would. Returns whether there was one. */
-function closeTopPopup() {
-  const open = document.querySelectorAll<HTMLElement>(
-    '[role="dialog"][data-open], [role="alertdialog"][data-open]',
-  )
-  const top = open[open.length - 1]
-  if (!top) return false
-  top.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
-  return true
-}
-
-/**
- * A screen's say over the back button: return true when it handled the press itself. Returns the
- * cleanup, which leaves a guard the next screen already set alone.
- */
-export function setBackGuard(guard: () => boolean) {
-  backGuard = guard
-  return () => {
-    if (backGuard === guard) backGuard = undefined
-  }
-}
-
-/**
- * The app's way home, registered by the shell: behind every screen of the app's own layout stands
- * the tree, so the press that nothing in front of it took goes back to it (ADR 0260). The handler
- * answers whether it took the press, and a press already at Home is left to the app, whose own answer
- * is the exit. Returns the cleanup, which leaves a handler a later mount registered alone.
- */
-export function setHomeReturn(handler: () => boolean) {
-  homeReturn = handler
-  return () => {
-    if (homeReturn === handler) homeReturn = undefined
-  }
-}
-
-const EXIT_WINDOW = TELL_LONG_MS
-
-/** What one back press came to: a pop-up closed, a screen handled it, or nothing did. */
-type BackPress = "popup" | "screen" | "app"
-
-/**
- * Which layer of the app takes a press, in the order the app keeps: the frontmost pop-up first, as
- * Material's modal sheets and dialogs close on back, then the screen's own guard where it sets one
- * (a thread, a project, a session) — and "app" where neither did, which is the press the app's own
- * exit rules answer (`answerBackPress`).
- */
-export function pressBack(): BackPress {
-  if (closeTopPopup()) return "popup"
-  if (backGuard?.()) return "screen"
-  return "app"
-}
-
-/** What a whole press came to: a layer took it, Home took it, it armed the exit, or the app left. */
-export type BackAnswer = Exclude<BackPress, "app"> | "home" | "armed" | "leave"
-
-let armed: { href: string; idx: number; at: number } | undefined
-
-let homeReturn: (() => boolean) | undefined
-
-/**
- * Whether this press is the one the exit toast promised: the same address, the same step, inside the
- * window. The one rule both the app's press and a screen that stands on its own read, so the promise
- * the toast makes is kept the same way wherever it is made (ADR 0143, 0233).
- */
-function leavingOnSecondBack(): boolean {
-  if (
-    !armed ||
-    armed.href !== location.href ||
-    armed.idx !== depth() ||
-    Date.now() - armed.at >= EXIT_WINDOW
-  )
-    return false
-  armed = undefined
-  tell.dismiss()
-  void minimizeAndroidApp()
-  return true
-}
-
-/** Arms the exit and says what the next press does. */
-function armExit() {
-  armed = { href: location.href, idx: depth(), at: Date.now() }
-  tell.note("Press back again to exit", { long: true })
-}
-
-/**
- * The press the app answers itself. Home stands behind every screen of the app's own layout, so a
- * press nothing in front of it took goes back to the tree; a press already at Home is the app's own
- * and arms the exit — and it never opens the menu, because a reader asking to go back is asking for
- * the screen behind, not for a second one in front (ADR 0260). Leaving minimizes rather than exits,
- * as Android's own back does from 12 on, so a reply keeps streaming and the screen stays.
- */
-export function answerBackPress(): BackAnswer {
-  if (leavingOnSecondBack()) return "leave"
-  const before = armed
-  const taken = pressBack()
-  if (taken !== "app") {
-    // A press a screen takes cancels a promise an earlier press made — it stepped somewhere, or opened
-    // a pop-up — unless this very press armed the exit, as a screen that stands on its own does.
-    if (armed === before) armed = undefined
-    return taken
-  }
-  if (homeReturn?.()) {
-    if (armed === before) armed = undefined
-    return "home"
-  }
-  armExit()
-  return "armed"
-}
-
-/**
- * The press a screen that stands on its own takes — a canvas opened from its home-screen shortcut
- * (ADR 0233): the first arms the exit and says so, and the press it promised leaves. The app's menu
- * is never opened, and there is no Home behind it to return to: the screen is the app while it is
- * open (ADR 0260). Registered as the screen's back guard, so it answers `true` whichever press it was.
- */
-export function exitOnSecondBack(): boolean {
-  if (!leavingOnSecondBack()) armExit()
   return true
 }
 
@@ -296,7 +104,7 @@ function handLink(url: string | undefined) {
  * still sees the tap that opened the app.
  */
 export function onAppLink(take: AppLink) {
-  if (!isNative()) return
+  if (!isNative() && !isDesktop()) return
   appLinks.add(take)
   if (listeningForLinks) {
     // A handler that arrives after the launch address was read is still owed it.
@@ -304,6 +112,12 @@ export function onAppLink(take: AppLink) {
     return
   }
   listeningForLinks = true
+  if (isDesktop()) {
+    void onDesktopLink((url) => {
+      if (url.startsWith("gots://") && !handLink(url)) launchAddress = url
+    }).catch((error: unknown) => console.debug("[gots] the shell hands over no links", error))
+    return
+  }
   void App.addListener("appUrlOpen", ({ url }) => {
     handLink(url)
   })
@@ -314,8 +128,127 @@ export function onAppLink(take: AppLink) {
     .catch((error: unknown) => console.debug("[gots] launch address unread", error))
 }
 
+/** Whether the browser history has an entry behind the screen on top. */
+function historyDepth(): number {
+  return (window.history.state as { idx?: number } | null)?.idx ?? 0
+}
+
+/**
+ * Closes a dialog Base UI owns when it did not go through `useOverlayOpen` yet (an overlay outside
+ * the shared stack): Escape is the dismissal every Base UI dialog already answers.
+ */
+function closeTopDialogByEscape(): boolean {
+  const open = document.querySelectorAll<HTMLElement>(
+    '[role="dialog"][data-open], [role="alertdialog"][data-open]',
+  )
+  const top = open[open.length - 1]
+  if (!top) return false
+  top.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  return true
+}
+
+/** What one back press came to: an overlay closed, a screen handled it, history stepped, the exit armed, or the app left. */
+export type BackPress = "popup" | "screen" | "history" | "armed" | "leave"
+
+let backGuard: (() => boolean) | undefined
+
+/**
+ * A screen's say over the back button: return true when it handled the press itself. Returns the
+ * cleanup, which leaves a guard the next screen already set alone.
+ */
+export function setBackGuard(guard: () => boolean) {
+  backGuard = guard
+  return () => {
+    if (backGuard === guard) backGuard = undefined
+  }
+}
+
+/** Closes one overlay if any is open; otherwise steps the history back or leaves the press to the exit. */
+export function pressBack(): Exclude<BackPress, "armed" | "leave"> | "app" {
+  if (closeTopOverlay()) return "popup"
+  if (closeTopDialogByEscape()) return "popup"
+  if (backGuard?.()) return "screen"
+  if (historyDepth() > 0) {
+    window.history.back()
+    return "history"
+  }
+  return "app"
+}
+
+/** How long the exit toast waits for its second press: the app's own two-second promise. */
+const EXIT_WINDOW = 2000
+
+let armed: { href: string; idx: number; at: number } | undefined
+
+async function minimizeAndroidApp() {
+  if (!isNative()) return
+  try {
+    await App.minimizeApp()
+  } catch (error: unknown) {
+    console.debug("[gots] minimize refused", error)
+  }
+}
+
+function leavingOnSecondBack(): boolean {
+  if (
+    !armed ||
+    armed.href !== location.href ||
+    armed.idx !== historyDepth() ||
+    Date.now() - armed.at >= EXIT_WINDOW
+  )
+    return false
+  armed = undefined
+  void minimizeAndroidApp()
+  return true
+}
+
+function armExit() {
+  armed = { href: location.href, idx: historyDepth(), at: Date.now() }
+  tell("Press back again to exit")
+}
+
+/**
+ * The press Android's back button answers: the frontmost overlay closes first, otherwise history
+ * steps back; at the app's first entry the press arms the exit and the next press minimizes it.
+ */
+export function answerBackPress(): BackPress {
+  if (leavingOnSecondBack()) return "leave"
+  const before = armed
+  const taken = pressBack()
+  if (taken !== "app") {
+    // A press a screen takes cancels a promise an earlier press made — unless this very press armed
+    // the exit, as a screen that stands on its own does.
+    if (armed === before) armed = undefined
+    return taken
+  }
+  armExit()
+  return "armed"
+}
+
+/**
+ * The press a screen that stands on its own takes — a canvas opened from its home-screen shortcut
+ * (ADR 0233): the first arms the exit and says so, and the press it promised leaves. The app's menu
+ * is never opened, and there is no screen behind it to return to: the screen is the app while it is
+ * open. Registered as the screen's back guard, so it answers `true` whichever press it was.
+ */
+export function exitOnSecondBack(): boolean {
+  if (!leavingOnSecondBack()) armExit()
+  return true
+}
+
+/** Wires the page to Android's back button, so the app's own order answers every press. */
 export function handleBackButton() {
   if (!isNative()) return
+  if (Capacitor.isPluginAvailable(PREDICTIVE_BACK_PLUGIN)) {
+    void PredictiveBack.addListener("start", (data) => setBackProgress(data?.progress ?? 0))
+    void PredictiveBack.addListener("progress", (data) => setBackProgress(data?.progress ?? 0))
+    void PredictiveBack.addListener("cancel", () => setBackProgress(undefined))
+    void PredictiveBack.addListener("commit", () => {
+      setBackProgress(undefined)
+      answerBackPress()
+    })
+    return
+  }
   void App.addListener("backButton", () => {
     answerBackPress()
   })

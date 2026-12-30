@@ -349,3 +349,50 @@ test("with the archive, the turn the compaction cut in two is whole again, under
 test("an archive read that adds nothing leaves the transcript as it was", () => {
   assert.deepEqual(withArchive(live, live), live)
 })
+
+const said = (turns) =>
+  turns.map((turn) => turn.parts.filter((part) => part.kind === "text").map((part) => part.text))
+const done = (id, extra) => row(id, "assistant", "Done.", { finish_reason: "stop", ...extra })
+
+test("a first reply after a compaction that says what an older one did is drawn: it answers its own request", () => {
+  const turns = foldTurns([
+    row(1, "user", "one", { timestamp: 1 }),
+    done(2, { timestamp: 2 }),
+    { ...hidden(10), timestamp: 50 },
+    row(11, "user", "two", { timestamp: 60 }),
+    done(12, { timestamp: 61 }),
+  ])
+  assert.deepEqual(said(turns), [["Done."], ["Done."]])
+  assert.equal(turns[1].done, true, "and its turn is over")
+})
+
+test("a reply that finishes the work a compaction interrupted is drawn, whatever an older one said", () => {
+  const rows = [
+    row(1, "user", "one", { timestamp: 1 }),
+    done(2, { timestamp: 2 }),
+    row(3, "user", "two", { timestamp: 3 }),
+    row(4, "assistant", "", {
+      finish_reason: "tool_calls",
+      timestamp: 4,
+      tool_calls: [{ id: "c1", function: { name: "terminal", arguments: "{}" } }],
+    }),
+    row(5, "tool", "ok", { tool_call_id: "c1", timestamp: 5 }),
+    { ...hidden(10), timestamp: 50 },
+    done(11, { timestamp: 60 }),
+  ]
+  const turns = foldTurns(rows)
+  assert.deepEqual(said(turns), [["Done."], ["Done."]])
+  assert.equal(turns[1].done, true)
+})
+
+test("a reply the compaction wrote again is still drawn once", () => {
+  const turns = foldTurns([
+    row(1, "user", "one", { timestamp: 1 }),
+    done(2, { timestamp: 2 }),
+    { ...hidden(10), timestamp: 50 },
+    done(11, { timestamp: 50.1 }),
+    row(12, "user", "two", { timestamp: 60 }),
+    done(13, { timestamp: 61 }),
+  ])
+  assert.deepEqual(said(turns), [["Done."], ["Done."]])
+})

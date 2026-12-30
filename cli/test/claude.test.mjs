@@ -4,10 +4,10 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 
-import { cardsOf } from "../../app-next/src/chat-next/agents.ts"
-import { editDiffOf } from "../../app-next/src/chat-next/steps.ts"
-import { describeCall } from "../../app-next/src/lib/tool-calls.ts"
-import { kindOf } from "../../app-next/src/lib/tools.ts"
+import { cardsOf } from "../../app/src/chat-next/agents.ts"
+import { editDiffOf } from "../../app/src/chat-next/steps.ts"
+import { describeCall } from "../../app/src/lib/tool-calls.ts"
+import { kindOf } from "../../app/src/lib/tools.ts"
 import {
   followRun,
   postRun,
@@ -18,9 +18,9 @@ import {
   readTranscript,
   respond,
   stopRun,
-} from "../../app-next/src/chat-next/api.ts"
-import { foldTurns } from "../../app-next/src/chat-next/fold.ts"
-import { promptFrom } from "../../app-next/src/lib/run-prompt.ts"
+} from "../../app/src/chat-next/api.ts"
+import { foldTurns } from "../../app/src/chat-next/fold.ts"
+import { promptFrom } from "../../app/src/lib/run-prompt.ts"
 
 import { ClaudeAgent, mapPermissionMode } from "../src/agents/claude.ts"
 import { startServer } from "../src/api/serve.ts"
@@ -205,7 +205,7 @@ test("C6 (claude): 3-question AskUserQuestion asked sequentially, supports skip 
 
     await respond(rt.connection, q1, "Red")
 
-    // Q2: skip using empty string (app-next respond sends SKIPPED = "\u0000skipped")
+    // Q2: skip using empty string (the app's respond sends SKIPPED = "\u0000skipped")
     const deadline2 = Date.now() + 5000
     let q2
     while (Date.now() < deadline2) {

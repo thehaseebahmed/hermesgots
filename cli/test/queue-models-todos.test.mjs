@@ -14,9 +14,9 @@ import {
   readTranscript,
   steerQueued,
   stopRun,
-} from "../../app-next/src/chat-next/api.ts"
-import { foldTurns } from "../../app-next/src/chat-next/fold.ts"
-import { todosOf } from "../../app-next/src/chat-next/todos.ts"
+} from "../../app/src/chat-next/api.ts"
+import { foldTurns } from "../../app/src/chat-next/fold.ts"
+import { todosOf } from "../../app/src/chat-next/todos.ts"
 
 import { ClaudeAgent } from "../src/agents/claude.ts"
 import { FakeAgent } from "../src/agents/fake.ts"
@@ -303,7 +303,7 @@ test("models, capabilities, session title, and TodoWrite -> todo_list rows", asy
     const modelsWarm = await readModels(rt.connection)
     assert.ok(modelsWarm.providers[0].models.includes("opus"))
 
-    // Transcript parses through app-next todosOf().
+    // Transcript parses through the app's todosOf().
     const rows = await readTranscript(rt.connection, sessionId)
     const parsedTodos = todosOf(rows)
     assert.ok(parsedTodos, "expected todosOf() to parse translated todo_list row")
@@ -595,7 +595,7 @@ test("PR #552 review 5: parallel TodoWrite and Bash stay in one assistant row", 
     assert.equal(toolRows[0].tool_calls.length, 2)
 
     const parsedTodos = todosOf(rows)
-    assert.ok(parsedTodos, "expected app-next todosOf() to preserve parallel TodoWrite")
+    assert.ok(parsedTodos, "expected the app's todosOf() to preserve parallel TodoWrite")
     assert.equal(parsedTodos.items.length, 2)
     assert.deepEqual(parsedTodos.progress, { done: 1, total: 2 })
 

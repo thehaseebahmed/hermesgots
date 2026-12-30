@@ -13,11 +13,11 @@ import { PUSH_CATEGORIES, channelName } from "../src/lib/push-kinds.ts"
 const NAMED = [
   ["chat_input", "Questions and approvals", 4, true],
   ["chat_run_failed", "Run failed", 3, true],
-  ["chat_run_done", "Run finished", 3, false],
+  ["chat_run_done", "Run finished", 3, true],
   ["room_input", "Room needs you", 4, true],
   ["code_input", "Questions, approvals, plans", 4, true],
   ["code_run_failed", "Run failed", 3, true],
-  ["code_run_done", "Run finished", 3, false],
+  ["code_run_done", "Run finished", 3, true],
   ["code_setup_failed", "Project setup failed", 3, true],
   ["routine_failed", "Routine failed", 3, true],
   ["routine_message", "Routine ran", 3, true],
@@ -48,8 +48,8 @@ test("every type is created on the phone at the importance its row names", () =>
   for (const [id, , importance] of NAMED) assert.equal(byId(id).importance, importance, id)
 })
 
-test("a type starts on or off as it always did", () => {
-  assert.deepEqual(off, ["chat_run_done", "code_run_done"])
+test("every type starts on", () => {
+  assert.deepEqual(off, [])
   for (const [id, , , on] of NAMED) assert.equal(byId(id).on, on, id)
 })
 

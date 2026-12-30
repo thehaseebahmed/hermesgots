@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import plugin
-from plugin import canvases, chats, new_chats, openui, outbox, page_calls
+from plugin import canvas_guide, canvases, chats, new_chats, outbox, page_calls
 from plugin.store import connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, js_constant, route, temp_hermes_home, wire
 
@@ -1016,12 +1016,9 @@ class SessionTest(unittest.TestCase):
             {canvases.TOOL_LIST, canvases.TOOL_DATA_READ, canvases.TOOL_DATA_WRITE},
         )
 
-        # The guide is the canvas's, and the component library's is withheld from that session.
-        self.assertEqual(openui.canvas_content({"session_id": self.session + "-c1"}), openui.CANVAS_TEXT)
-        self.assertEqual(openui.content({"session_id": self.session + "-c1"}), "")
-        self.assertEqual(openui.canvas_content({"session_id": self.plain}), "")
-        with mock.patch.object(openui, "enabled", return_value=True):
-            self.assertEqual(openui.content({"session_id": self.plain}), openui.TEXT)
+        # The guide is told to the canvas's session and to no other.
+        self.assertEqual(canvas_guide.content({"session_id": self.session + "-c1"}), canvas_guide.TEXT)
+        self.assertEqual(canvas_guide.content({"session_id": self.plain}), "")
 
     def test_a_call_is_found_from_either_id_hermes_gives_it(self) -> None:
         # A tool and a hook are handed a task id that is the run's own, which is not always the
@@ -2540,7 +2537,7 @@ class RouteTest(unittest.TestCase):
         for wired, told, listed in ((True, True, True), (False, True, False), (True, False, False)):
             with self.subTest(wired=wired, told=told):
                 with mock.patch.object(canvases, "ready", return_value=wired), mock.patch.object(
-                    openui, "canvas_ready", return_value=told
+                    canvas_guide, "ready", return_value=told
                 ):
                     self.assertEqual("canvas" in self.call("/info")["payload"]["features"], listed)
 

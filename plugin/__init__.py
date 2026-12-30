@@ -47,6 +47,7 @@ from . import (
     phone_view,
     canvases,
     canvas_checks,
+    canvas_guide,
     canvas_transfer,
     gallery,
     canvas_vault,
@@ -87,7 +88,6 @@ from . import (
     model_changes,
     merges,
     model_timeout,
-    openui,
     outbox,
     page_calls,
     peers,
@@ -811,8 +811,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        # Whether the model is told the component library, which is what the openui feature means.
-        openui_info = openui.advertised()
         # The MCP screen is advertised only where Hermes's own MCP built-ins import, so a bot whose
         # Hermes is too old gets no row rather than an error; the switch, the removal, the Catalogue
         # and adding from it are advertised apart from it and from each other, because each needs a
@@ -1127,13 +1125,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # empty day, and the phone keeps the capture on the charm meanwhile.
                     *(["takes"] if await asyncio.to_thread(takes.available) is None else []),
                     "community",
-                    # The component library, told to a new session as a system-prompt section
-                    # (openui.py). Advertised only where this host took it: a host that can't add a
-                    # section says nothing, rather than offering a vocabulary never told.
-                    *([openui.FEATURE] if openui_info else []),
                     # A canvas is a page its bot writes and the app draws (canvases.py, ADR 0113),
                     # advertised only where its tools reach a canvas's session and that session is
-                    # told the design guide (openui.py) — a canvas with neither can't be worked.
+                    # told the design guide (canvas_guide.py) — a canvas with neither can't be worked.
                     # `canvas_data` rides with it: the paged read of a canvas's own data, which a
                     # device sweeps a collection at a time rather than in one answer. `canvas_vault`
                     # is the canvas's own backup switch, drawn on its options sheet where the host
@@ -1142,7 +1136,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # offered where the record can keep one, and nowhere it would be refused.
                     *(
                         ["canvas", "canvas_data", "canvas_vault", "canvas_mark", "canvas_widget_local"]
-                        if canvases.ready() and openui.canvas_ready()
+                        if canvases.ready() and canvas_guide.ready()
                         else []
                     ),
                     *(["canvas_checks"] if canvas_ready is None else []),
@@ -1150,7 +1144,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # a canvas's chat queues them on the plugin rather than posting them to the
                     # canvas's session. Advertised beside the canvas rows: an app that predates it
                     # keeps the one-session path, and the canvas it makes keeps it too.
-                    *([builds.FEATURE] if canvases.ready() and openui.canvas_ready() else []),
+                    *([builds.FEATURE] if canvases.ready() and canvas_guide.ready() else []),
                     # A canvas's kept versions can be previewed and restored, and its Undo is a
                     # restore of the version before (canvases.py): an app that predates it keeps
                     # the Undo it has, which the host now answers as a restore too. A canvas
@@ -1165,7 +1159,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                             gallery.FEATURE,
                             gallery.UPDATES_FEATURE,
                         ]
-                        if canvases.ready() and openui.canvas_ready()
+                        if canvases.ready() and canvas_guide.ready()
                         else []
                     ),
                     # Hermes's own MCP built-ins, and the MCP screen with them; see mcp.py.
@@ -1188,8 +1182,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # Whether the host lets a mission be written with another model than the profile's.
                     "writers": await asyncio.to_thread(research.llm_gate),
                 },
-                # `features` is matched with `includes`: the version rides in the sibling object.
-                **({"openui": openui_info} if openui_info else {}),
             }
         )
 
@@ -1726,13 +1718,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             {"object": "gots.delegation", "delegation": pick, "custom": custom}
         )
 
-    async def get_openui(request: "web.Request") -> "web.Response":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        on = await asyncio.to_thread(openui.enabled, store_path())
-        return web.json_response(openui.record(on))
-
     # A level a cached app's row still reads and writes, and nothing acts on: the reminder runs at a
     # fixed interval whatever it says (progress.py, ADR 0194).
     async def get_reminders(request: "web.Request") -> "web.Response":
@@ -1913,16 +1898,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         lambda rows: {"object": "gots.vault_lock", "locked": True, "sources": rows},
         "Couldn't lock this bot's password manager.",
     )
-
-    async def set_openui(request: "web.Request") -> "web.Response":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        body = await json_body(request)
-        if body is None or not isinstance(body.get("enabled"), bool):
-            return _error(web, 'Body must be {"enabled": true} or {"enabled": false}', 400)
-        on = await asyncio.to_thread(openui.set_enabled, store_path(), body["enabled"])
-        return web.json_response(openui.record(on))
 
     async def set_delegation(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -2958,7 +2933,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         button uses (`push.base_url`) — and it stays in the answer for the app builds that still read
         one. It is no longer the address the charm calls: the charm dials the tailnet, which a host in
         a container cannot see, so the app resolves the bot's hostname on the phone and builds the
-        address the charm is given (`talkAddressFor` in `app/src/lib/talk.ts`), and nothing here
+        address the charm is given (`talkAddressFor`), and nothing here
         guesses a second one. A request that can't say where it landed falls back to the address the
         app last subscribed from, and a bot nothing has ever reached is refused in words rather than
         handed an address guessed here.
@@ -4027,7 +4002,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if not isinstance(muted, bool):
             return _error(web, "Missing muted", 400)
         # Which bot character the profile is, for the notification's picture (0.33). None forgets
-        # the character, and the new app may send its coin face with it.
+        # the character, and the app may send its coin face with it.
         has_character = bool(body) and "bot" in body
         character = body.get("bot") if has_character else None
         if (
@@ -4463,7 +4438,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/model", set_host_model)
     app.router.add_get(f"{PREFIX}/fallbacks", get_fallbacks)
     app.router.add_get(f"{PREFIX}/delegation", get_delegation)
-    app.router.add_get(f"{PREFIX}/openui", get_openui)
     app.router.add_get(f"{PREFIX}/reminders", get_reminders)
     app.router.add_get(f"{PREFIX}/model-timeout", get_model_timeout)
     app.router.add_get(f"{PREFIX}/speed-tests", speed_route(speed_test.tests))
@@ -4509,7 +4483,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_delete(f"{PREFIX}/mcp/{{name}}", remove_mcp_server)
     app.router.add_post(f"{PREFIX}/fallbacks", set_fallbacks)
     app.router.add_post(f"{PREFIX}/delegation", set_delegation)
-    app.router.add_post(f"{PREFIX}/openui", set_openui)
     app.router.add_post(f"{PREFIX}/reminders", set_reminders)
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
     app.router.add_post(f"{PREFIX}/speed-tests", speed_route(speed_test.create, 202, starts=True))
@@ -5588,7 +5561,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         ``builds`` is what an app that knows the ``canvas_builds`` feature says: this canvas's
         requests are builds on their own sessions, and the queue hands them to the canvas's open
-        build (builds.py, ADR 0170). An app that says nothing keeps today's one-session path, so a
+        build (builds.py, ADR 0170). An app that says nothing keeps the one-session path, so a
         canvas it made is written by its own session exactly as it was before.
         """
         denied = unauthorized(request)
@@ -7273,8 +7246,8 @@ def _register(ctx) -> None:
         register_hook("on_room_member_activity", rooms.on_member_activity)
         # Automatic memory/skill reviews may rewrite installed skills; the four bundled craft
         # skills are plugin content, so the review keeps to memory where this host knows the hook
-        # (openui.py, ADR 0300). Feature-detected so an older host logs no unknown hook.
-        openui.register_review_hook(register_hook)
+        # (canvas_guide.py, ADR 0300). Feature-detected so an older host logs no unknown hook.
+        canvas_guide.register_review_hook(register_hook)
     # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
     # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
     # The provider's default is named lazily — `before_tool` on a bot's first browser call, or the
@@ -7313,7 +7286,7 @@ def _register(ctx) -> None:
     takes.register(ctx)
     take_reading.register(ctx)
     dictation_cleanup.register(ctx)
-    openui.register(ctx)
+    canvas_guide.register(ctx)
     # Gots is a delivery platform, so a routine's run is a row of this bot's chats
     # (platform_gots.py).
     platform_gots.register(ctx)

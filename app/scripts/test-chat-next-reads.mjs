@@ -66,6 +66,17 @@ test("rows written since are added to what is held, reading back to where it joi
   assert.deepEqual(asked, [0, 50], "the second page is the first that joins the held rows")
 })
 
+test("a chat opened after it moved on by pages is read one page deep, its older rows still to come", async () => {
+  const { asked, grow } = host(120)
+  const held = await readTranscript(connection, "s")
+  grow(200)
+  asked.length = 0
+  const read = await readNewest(connection, "s", undefined, held, { opening: true })
+  assert.equal(read.rows.at(-1).id, 320, "it opens on its newest row")
+  assert.deepEqual([read.rows.length, read.more, read.joined], [50, true, false])
+  assert.deepEqual(asked, [0], "no older page stands between the reader and it")
+})
+
 test("a transcript whose newest rows are not the held ones is read on to the start", async () => {
   const { asked } = host(120)
   // The device holds rows the host no longer has at its end, as after an undo or a compaction.
@@ -336,6 +347,8 @@ test("a prompt reads as the agent wrote it, without Hermes's skip hint or its re
   const prompt = promptFrom(live, "run_live")
   assert.equal(prompt?.question, "Which colour?")
   assert.deepEqual(prompt?.choices, ["Red", "Blue"])
+  assert.equal(prompt?.recommended, "Red", "the card draws the mark as its badge")
+  assert.equal(promptFrom({ ...live, choices: ["Red", "Blue"] }, "r")?.recommended, undefined)
   // Every locale Hermes ships quotes the word it asks for.
   for (const hint of [
     "Ответьте «skip», чтобы пропустить этот вопрос.",

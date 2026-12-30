@@ -13,12 +13,12 @@ import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { compareVersions, versionParts } from "../../app-next/src/lib/version-compare.ts"
+import { compareVersions, versionParts } from "../../app/src/lib/version-compare.ts"
 
 const PLUGIN_INSTALL = "thehaseebahmed/hermesgots/plugin"
 
 /** The file that carries each artifact's version, and the only place a bump is looked for. */
-const VERSION_FILE = { app: "app-next/package.json", plugin: "plugin/plugin.yaml" }
+const VERSION_FILE = { app: "app/package.json", plugin: "plugin/plugin.yaml" }
 
 const refuse = (reason) => ({ ok: false, reason })
 
@@ -105,8 +105,8 @@ export function decideRelease(state) {
   if (!app && !plugin) {
     return refuse(
       previous
-        ? `nothing to release: nothing under app-next/ or plugin/ moved since ${previous.tag}`
-        : "nothing to release: nothing under app-next/ or plugin/ has moved",
+        ? `nothing to release: nothing under app/ or plugin/ moved since ${previous.tag}`
+        : "nothing to release: nothing under app/ or plugin/ has moved",
     )
   }
 
@@ -124,7 +124,7 @@ export function decideRelease(state) {
   if (order !== null && order < 0) {
     return refuse(
       `the app needs plugin ${state.minPluginVersion} or newer — MIN_PLUGIN_VERSION in ` +
-        `app-next/src/lib/plugin-version.ts — and this release's plugin is ${state.pluginVersion}: the app would ` +
+        `app/src/lib/plugin-version.ts — and this release's plugin is ${state.pluginVersion}: the app would ` +
         `demand a plugin that doesn't exist at ${tag}. Raise plugin/plugin.yaml's version, or lower ` +
         `MIN_PLUGIN_VERSION`,
     )
@@ -226,7 +226,7 @@ export function releaseNotes(state) {
 export function shippedPaths(paths) {
   const shipped = { app: false, plugin: false }
   for (const file of paths) {
-    if (file.startsWith("app-next/")) shipped.app = true
+    if (file.startsWith("app/")) shipped.app = true
     else if (file.startsWith("plugin/")) shipped.plugin = true
   }
   return shipped
@@ -263,7 +263,7 @@ const resolves = (revision) => Boolean(gitQuiet("rev-parse", "--verify", `${revi
 const pluginVersionOf = (text) => /^version:\s*"?([^"\s]+)"?/m.exec(text)?.[1] ?? null
 
 /** A package's version at a revision, or null when that tag predates the package file. */
-function appVersionAt(tag, path = "app-next/package.json") {
+function appVersionAt(tag, path = "app/package.json") {
   let shown
   try {
     shown = git("show", `${tag}:${path}`)
@@ -284,11 +284,11 @@ function outputs(pairs) {
 /** The app's floor, from the file this checkout owns; a checkout without it is a refusal. */
 async function pluginFloor() {
   try {
-    const module = await import(pathToFileURL(resolve("app-next/src/lib/plugin-version.ts")).href)
+    const module = await import(pathToFileURL(resolve("app/src/lib/plugin-version.ts")).href)
     return module.MIN_PLUGIN_VERSION
   } catch (error) {
     console.error(
-      "app-next/src/lib/plugin-version.ts cannot be read, so the app's plugin floor is unknown: " +
+      "app/src/lib/plugin-version.ts cannot be read, so the app's plugin floor is unknown: " +
         error.message.split("\n")[0],
     )
     process.exit(1)
@@ -311,7 +311,7 @@ async function decide(args) {
     commit: git("rev-parse", "--short=7", "HEAD"),
     commitsSince: previousTag ? Number(git("rev-list", "--count", `${previousTag}..HEAD`)) : null,
     moved: movedBetween(previousTag),
-    appVersion: JSON.parse(readFileSync("app-next/package.json", "utf8")).version,
+    appVersion: JSON.parse(readFileSync("app/package.json", "utf8")).version,
     pluginVersion: pluginVersionOf(readFileSync("plugin/plugin.yaml", "utf8")),
     minPluginVersion,
     previous: previousTag
@@ -366,16 +366,16 @@ function describe(args) {
   // whose package.json this can't read is still a release when nothing app-side moved.
   let appVersion = ""
   try {
-    appVersion = JSON.parse(git("show", `${args.tag}:app-next/package.json`)).version
+    appVersion = JSON.parse(git("show", `${args.tag}:app/package.json`)).version
   } catch (error) {
     if (moved.app) {
-      console.error(`${args.tag} carries no app-next/package.json a release can read: ${error.message.split("\n")[0]}`)
+      console.error(`${args.tag} carries no app/package.json a release can read: ${error.message.split("\n")[0]}`)
       process.exit(1)
     }
   }
   if (moved.app && versionParts(String(appVersion ?? "")) === null) {
     console.error(
-      `app-next/package.json at ${args.tag} carries ${JSON.stringify(appVersion)}, which is not a version ` +
+      `app/package.json at ${args.tag} carries ${JSON.stringify(appVersion)}, which is not a version ` +
         "like 0.1.0 or 0.1.0-beta.1",
     )
     process.exit(1)

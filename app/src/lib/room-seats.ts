@@ -51,16 +51,3 @@ export function makerOf(picks: readonly Pick[]): number {
 export function seatedByAny(picks: readonly Pick[], profile: string | null | undefined): boolean {
   return picks.some((one) => seatsProfile(one.seatable, profile))
 }
-
-/**
- * What a room says about its own making: the profiles a create had to add to the making profile's
- * roster, or nothing where it added none (ADR 0129). It names the bots, never the Host's config.
- */
-export function seatedLine(seated: readonly string[] | undefined): string | undefined {
-  if (!seated?.length) return undefined
-  const names =
-    seated.length === 1
-      ? seated[0]
-      : `${seated.slice(0, -1).join(", ")} and ${seated[seated.length - 1]}`
-  return `The Host was configured to seat ${names}.`
-}

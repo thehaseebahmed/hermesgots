@@ -5,10 +5,6 @@
  */
 
 /**
- * One of a host's two maps as a mapping, or nothing where the answer isn't one — the guard both
- * readers of a host's block make before they read a key out of it.
- */
-/**
  * The scalar leaves of a values object, by dotted key: what a row can show and write back. A list of
  * scalars comes through as its entries, and an object or a list of objects is another page's shape and
  * is left out rather than drawn as a value nothing can save.
@@ -28,6 +24,10 @@ export function scalarsOf(raw: unknown): Record<string, SettingValue | string[]>
   return out
 }
 
+/**
+ * One of a host's two maps as a mapping, or nothing where the answer isn't one — the guard both
+ * readers of a host's block make before they read a key out of it.
+ */
 export function mappingOf(raw: unknown): Record<string, unknown> | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
   return raw as Record<string, unknown>

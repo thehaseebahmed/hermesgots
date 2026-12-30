@@ -13,7 +13,7 @@ import java.net.URLEncoder
  * and the bot's words, it answers nothing, and the one Confirm answers the words. The routes need no
  * session — the bot is the URL's profile and its key — which is why a service can speak them at all.
  *
- * The bounds are the page's too (`app/src/lib/dictation.ts`): a hung Piece is given a minute before
+ * The bounds: a hung Piece is given a minute before
  * it is called a failure, and a Piece is tried three times, because a phone loses a request to a
  * lift or a tunnel and one lost POST should not cost the take.
  */
@@ -102,22 +102,24 @@ class BubbleNet(val bot: BubbleConfig.Bot) {
                 return Result.failure(IOException("$code ${reason(connection)}".trim()))
             }
             val answer = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            val text = answer.optString("text")
-            val heard = answer.optString("heard").ifBlank { text }
-            Result.success(
-                Answer(
-                    text = text,
-                    heard = heard,
-                    ms = answer.optInt("ms"),
-                    level = answer.optString("level").takeIf { it.isNotBlank() },
-                    cleaned = if (answer.isNull("cleaned")) null else answer.optBoolean("cleaned"),
-                    provider = answer.optString("provider").takeIf { it.isNotBlank() },
-                    model = answer.optString("model").takeIf { it.isNotBlank() },
-                ),
-            )
+            Result.success(parseAnswer(answer))
         } catch (error: Exception) {
             Result.failure(IOException(error.message ?: UNREACHED))
         }
+    }
+
+    private fun parseAnswer(answer: JSONObject): Answer {
+        val text = answer.optString("text")
+        val heard = answer.optString("heard").ifBlank { text }
+        return Answer(
+            text = text,
+            heard = heard,
+            ms = answer.optInt("ms"),
+            level = answer.optString("level").takeIf { it.isNotBlank() },
+            cleaned = if (answer.isNull("cleaned")) null else answer.optBoolean("cleaned"),
+            provider = answer.optString("provider").takeIf { it.isNotBlank() },
+            model = answer.optString("model").takeIf { it.isNotBlank() },
+        )
     }
 
     /** A take the Bubble abandoned still holds its bot until the host drops it. */

@@ -32,7 +32,7 @@ import unittest
 BASE = "https://bot.example/api/plugins/gots"
 REPLY = plugin.PREFIX + "/push/reply/{token}"
 ANSWER = plugin.PREFIX + "/push/answer/{token}"
-HERMES_TS = Path(__file__).resolve().parents[2] / "app" / "src" / "lib" / "hermes.ts"
+SESSION_WORK_TS = Path(__file__).resolve().parents[2] / "app" / "src" / "lib" / "session-work.ts"
 PINNED = {"provider": "anthropic", "model": "claude-sonnet-5"}
 LINKED = {"token": "mh_x", "site": "https://app.example"}
 
@@ -335,7 +335,7 @@ class TheHint(unittest.TestCase):
     def test_the_plugins_run_hint_is_the_apps(self) -> None:
         self.assertEqual(
             prompt_builder.PLAN_HINT,
-            js_constant(HERMES_TS.read_text(encoding="utf-8"), "PLAN_HINT"),
+            js_constant(SESSION_WORK_TS.read_text(encoding="utf-8"), "PLAN_HINT"),
             "a reply's turn is told what the app's own send tells it",
         )
 

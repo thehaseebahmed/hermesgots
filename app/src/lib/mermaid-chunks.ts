@@ -7,7 +7,7 @@
  * walk starts at the door — the module `import("mermaid")` names — and the app's starts at the entry
  * and stops at that door, since the app asks for mermaid there rather than carrying it. A chunk is
  * mermaid's when it holds one of those nodes: one module only mermaid reaches is enough, and it is
- * never what the install precaches.
+ * never what the install precaches (ADR 0286, and app's ADR 0146 for the rule itself).
  *
  * Both callers walk the graph they have: the build, its module graph at `buildEnd`; the gate, the
  * built chunks and the imports between them. The path rides with the rule because four places name

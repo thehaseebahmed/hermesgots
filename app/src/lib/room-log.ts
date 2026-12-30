@@ -1,6 +1,43 @@
-import type { RoomAttachment, RoomEvent, RoomMember } from "./db.ts"
+/** One of a room's members: who it is, the handle the room addresses it by, and its profile. */
+export interface RoomMember {
+  memberId?: string
+  profile?: string
+  handle?: string
+  displayName?: string
+}
 
-export type { RoomEvent }
+/** What a room's stored file is, as the Host's store names it. */
+export type RoomKind = "image" | "pdf" | "file"
+
+/**
+ * A file a room's message carries, as the plugin hands it over (`plugin/rooms.py`). The bytes live in
+ * the Host's room store only, so a screen draws one through an address the plugin signs (ADR 0119).
+ */
+export interface RoomAttachment {
+  attachmentId: string
+  kind: RoomKind
+  name: string
+  size: number
+  mime: string
+}
+
+/**
+ * One row of a room's log, as the plugin hands it over and the device keeps it: the Host's own
+ * sequence, who spoke, and the little a room's screen draws (ADR 0116).
+ */
+export interface RoomEvent {
+  seq: number
+  eventId: string
+  kind: string
+  text?: string
+  memberId?: string
+  /** The label the log was written with, which outlives a roster that changed after it. */
+  name?: string
+  status?: string
+  reason?: string
+  error?: string
+  attachments?: RoomAttachment[]
+}
 
 /**
  * A room's log, folded into what its screen draws (ADR 0116).
@@ -252,24 +289,43 @@ function phase(
 }
 
 /**
- * The who-is-working line: the members now answering, named, or the ones queued where none has
- * started, or the room itself answering where its Host reports work but names no member (an older
- * gateway, or a state read that lands between two turns). The line is the room's, so it says who —
- * or, failing that, that the room is at work — and never what: the Host names the member, not the
- * tool it ran.
+ * What a room's row says under its title, from the plugin's last look at it (ADR 0307): who is
+ * answering while a member works, else its last message and whose it was, else nothing, and the row
+ * names its members instead.
  */
-export function workingLine(
-  working: RoomMember[],
-  queued: RoomMember[] = [],
-  roomWorking = false,
-): string | undefined {
-  const names = (members: RoomMember[]) => members.map(memberLabel).filter(Boolean)
-  if (names(working).length) return line(names(working), "working")
-  if (names(queued).length) return line(names(queued), "next")
-  return roomWorking ? "The room is answering…" : undefined
+export interface RoomGlance {
+  working?: boolean
+  activity?: { memberId: string; status: string }[]
+  last?: { text?: string; files?: number; memberId?: string }
 }
 
-function line(names: string[], doing: string): string {
-  if (names.length === 1) return `${names[0]} is ${doing}…`
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} are ${doing}…`
+export function glanceLine(glance: RoomGlance | undefined, members: RoomMember[]) {
+  if (!glance) return undefined
+  const names = (list: RoomMember[]) => list.map(memberLabel).filter(Boolean)
+  const answering = answeringLine(
+    names(workingMembers(members, glance.activity)),
+    names(queuedMembers(members, glance.activity)),
+    glance.working === true,
+  )
+  if (answering) return answering
+  const last = glance.last
+  if (!last || (!last.text && !last.files)) return undefined
+  const who = last.memberId ? memberName(members, last.memberId) || "A member" : "You"
+  const said = last.text || (last.files === 1 ? "A file" : `${last.files} files`)
+  return `${who}: ${said}`
+}
+
+/** Names as a sentence lists them: “Ada”, “Ada and Bo”, “Ada, Bo and Cy”. */
+export const nameList = (names: string[]) =>
+  names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+
+/**
+ * The who-is-answering line: the members the Host has answering now, else the ones queued, else the
+ * room itself where the Host reports work but names no member. It says who, never what.
+ */
+export function answeringLine(working: string[], queued: string[], busy: boolean) {
+  if (working.length)
+    return `${nameList(working)} ${working.length === 1 ? "is" : "are"} answering…`
+  if (queued.length) return `${nameList(queued)} ${queued.length === 1 ? "is" : "are"} next…`
+  return busy ? "The room is answering…" : undefined
 }

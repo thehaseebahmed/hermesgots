@@ -7,8 +7,7 @@
  * may differ in what they let in; the safety scripts are the same for all of them. A canvas composes
  * this with its theme, compiled classes and bridges; a page needs nothing more.
  *
- * Import-free, so `scripts/test-sandboxed-document.mjs` and `scripts/test-canvas-document.mjs` run
- * it as a pure rule.
+ * Import-free, so `scripts/test-canvas-document.mjs` runs it as a pure rule.
  */
 
 /**
@@ -52,23 +51,73 @@ export const NO_PEER = `(function(){var names=["RTCPeerConnection","webkitRTCPee
  */
 export const SUBMIT_IN_PLACE = `(function(){addEventListener("submit",function(event){if(event&&!event.defaultPrevented){event.preventDefault()}},false)})()`
 
+/** Where the tag opened at `at` closes: its first `>` outside a quoted value, or -1 for never. */
+export function tagEnd(html: string, at: number): number {
+  let quote: string | null = null
+  for (let i = at; i < html.length; i += 1) {
+    const ch = html[i]
+    if (quote) {
+      if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === ">") {
+      return i
+    } else if (ch === "<") {
+      return -1
+    }
+  }
+  return -1
+}
+
+/** Elements whose content is text, not markup: a `<head>` written inside one is not a head. */
+const RAW_TEXT = new Set([
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "xmp",
+  "noscript",
+  "noembed",
+  "noframes",
+  "iframe",
+  "plaintext",
+])
+
 /**
- * Where the page's own head starts, searched for in its markup: a comment that mentions `<head>`
- * must not be where the policy lands, or the page would be drawn with no policy at all. The host's
- * scan reads a document the same way, so the two agree on what its head is.
+ * Where the page's own head starts, found by walking its tags: a `<head>` in a comment, inside a
+ * quoted attribute or inside a script, style or other text element is not its head, or the policy
+ * would land where it governs nothing. A tag that never closes, or one with a bare `<` in it, ends the
+ * walk with no head, so the sandbox head is put first rather than somewhere the page chose.
  */
 export function findHead(html: string): { index: number; length: number } | null {
   let at = 0
   for (;;) {
-    const comment = html.indexOf("<!--", at)
-    const end = comment === -1 ? html.length : comment
-    const found = /<head\b[^>]*>/i.exec(html.slice(at, end))
-    if (found) return { index: at + found.index, length: found[0].length }
-    if (comment === -1) return null
-    const closed = html.indexOf("-->", comment + 4)
-    // An unterminated comment: nothing after it is markup, so there is no head to find.
-    if (closed === -1) return null
-    at = closed + 3
+    const lt = html.indexOf("<", at)
+    if (lt === -1) return null
+    if (html.startsWith("<!--", lt)) {
+      const closed = html.indexOf("-->", lt + 4)
+      // An unterminated comment: nothing after it is markup, so there is no head to find.
+      if (closed === -1) return null
+      at = closed + 3
+      continue
+    }
+    const name = /^<([a-z][a-z0-9-]*)/i.exec(html.slice(lt, lt + 64))
+    if (!name) {
+      at = lt + 1
+      continue
+    }
+    const end = tagEnd(html, lt + name[0].length)
+    if (end === -1) return null
+    const tag = name[1].toLowerCase()
+    if (tag === "head") return { index: lt, length: end + 1 - lt }
+    if (RAW_TEXT.has(tag)) {
+      const close = new RegExp(`</${tag}(?=[\\s/>])`, "gi")
+      close.lastIndex = end + 1
+      if (!close.exec(html)) return null
+      at = close.lastIndex
+      continue
+    }
+    at = end + 1
   }
 }
 
@@ -112,7 +161,14 @@ export function sandboxedDocument(
     policy,
     afterPolicy = "",
     afterSafety = "",
-  }: { policy: string; afterPolicy?: string; afterSafety?: string },
+    head = findHead(html),
+  }: {
+    policy: string
+    afterPolicy?: string
+    afterSafety?: string
+    /** The page's head, where the caller has found it already. */
+    head?: { index: number; length: number } | null
+  },
 ): string {
   const prefix =
     `<meta http-equiv="Content-Security-Policy" content="${policy}">` +
@@ -120,7 +176,6 @@ export function sandboxedDocument(
     `<script>${NO_PEER}</script>` +
     `<script>${SUBMIT_IN_PLACE}</script>` +
     afterSafety
-  const head = findHead(html)
   if (!head) return `<head>${prefix}</head>` + html
   const at = head.index + head.length
   return html.slice(0, at) + prefix + html.slice(at)

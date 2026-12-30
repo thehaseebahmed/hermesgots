@@ -1,58 +1,82 @@
-import type { LucideIcon } from "lucide-react"
+/**
+ * A switch of two or three labelled parts with a sliding pill: a toolbar's filter and a
+ * coding session's Mode switch draw the same control, so its height, gutter and pill stay in step.
+ */
+import type { KeyboardEvent } from "react"
 
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
-/**
- * A row of pills where one of a few values is active, each a radio of one group.
- *
- * One control for the app's short choices — a research format, a server's transport — so a change
- * to how it reads (its roles, its height, the shape of the raised pill) is one edit rather than one
- * per screen. The value is a radio rather than a pressed button: the pills are alternatives, and
- * only one is ever on.
- *
- * A value may be null, which is a choice of its own rather than a missing one: the usage threshold's
- * Off is a segment beside the percents, and its caller holds what off means (ADR 0026).
- */
-export function Segmented<T extends string | number | null>({
+export interface SegmentedOption<T extends string> {
+  value: T
+  label: string
+}
+
+export function Segmented<T extends string>({
   label,
   options,
   value,
   onChange,
-  disabled,
-  compact,
+  saving,
+  className,
 }: {
   label: string
-  options: { id: T; label: string; icon?: LucideIcon }[]
+  options: readonly SegmentedOption<T>[]
   value: T
-  onChange: (value: T) => void
-  disabled?: boolean
-  /**
-   * A row of many short values — the usage threshold's Off and six tens — narrows each pill's
-   * padding so the whole row fits a phone's width without scrolling (ADR 0026).
-   */
-  compact?: boolean
+  onChange?: (value: T) => void
+  /** While a picked part is being saved: it spins, and the other parts are disabled. */
+  saving?: boolean
+  className?: string
 }) {
+  const at = options.findIndex((option) => option.value === value)
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+    if (saving || at < 0) return
+    event.preventDefault()
+    const step = event.key === "ArrowRight" ? 1 : -1
+    const index = (at + step + options.length) % options.length
+    const next = options[index]
+    onChange?.(next.value)
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]?.focus()
+  }
   return (
-    <div className="flex gap-1 rounded-full bg-muted p-1" role="radiogroup" aria-label={label}>
+    <div
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className={cn(
+        "relative grid h-11 rounded-full bg-muted p-1 text-sm",
+        options.length === 2 ? "grid-cols-2" : "grid-cols-3",
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-1 left-1 rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none",
+          options.length === 2 ? "w-[calc((100%-8px)/2)]" : "w-[calc((100%-8px)/3)]",
+        )}
+        style={{ transform: at > 0 ? `translateX(${at * 100}%)` : undefined }}
+      />
       {options.map((option) => {
-        const Icon = option.icon
-        const on = value === option.id
+        const on = option.value === value
         return (
           <button
-            key={String(option.id)}
+            key={option.value}
             type="button"
-            role="radio"
-            aria-checked={on}
-            disabled={disabled}
-            onClick={() => onChange(option.id)}
+            role="tab"
+            aria-selected={on}
+            disabled={saving && !on}
+            onClick={() => {
+              if (!saving) onChange?.(option.value)
+            }}
             className={cn(
-              // 44px: the pills are the only control in their row, and a thumb hits the target.
-              "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted-foreground transition-colors disabled:opacity-50",
-              compact ? "px-1.5" : "px-3",
-              on && "bg-background text-foreground shadow-sm",
+              "relative inline-flex items-center justify-center gap-1.5 rounded-full whitespace-nowrap after:absolute after:inset-x-0 after:-inset-y-1",
+              on ? "font-semibold" : "font-medium text-muted-foreground",
+              saving && !on && "opacity-50",
             )}
           >
-            {Icon && <Icon className="size-4" aria-hidden />}
+            {on && saving && <Spinner aria-hidden className="size-3.5" />}
             {option.label}
           </button>
         )

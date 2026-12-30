@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-RAW = ROOT / "app-next" / "android" / "app" / "src" / "main" / "res" / "raw"
+RAW = ROOT / "app" / "android" / "app" / "src" / "main" / "res" / "raw"
 PROMPT = RAW / "smart_cleanup_prompt.txt"
 FIXTURES = HERE / "fixtures.json"
 PASS_CASES = HERE / "pass_cases.txt"

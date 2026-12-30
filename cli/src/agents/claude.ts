@@ -286,7 +286,7 @@ async function planModeRefusal(
 
 /** Claude Code's tool for a subagent: `Agent`, named `Task` before Claude Code 2.1. */
 const HELPER_TOOLS = new Set(["Agent", "Task"])
-/** Hermes's tool for a helper, which the app draws cards from (`app-next/src/chat-next/agents.ts`). */
+/** Hermes's tool for a helper, which the app draws cards from (`app/src/chat-next/agents.ts`). */
 export const DELEGATE_TOOL = "delegate_task"
 /** Claude Code's file tools name the file `file_path`; Hermes's name it `path`. */
 function withPath(input: Record<string, unknown>): Record<string, unknown> {
@@ -297,7 +297,7 @@ function withPath(input: Record<string, unknown>): Record<string, unknown> {
 
 /**
  * The Hermes tool each Claude Code tool call is recorded as, with its arguments reshaped to the
- * names the app reads (`path`, `urls`, `name`, `action`). `app-next/src/lib/tool-preview.ts` is
+ * names the app reads (`path`, `urls`, `name`, `action`). `app/src/lib/tool-preview.ts` is
  * the contract for both.
  */
 const HERMES_TOOLS: Record<
@@ -350,7 +350,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value)
 }
 
-/** The argument the app shows beside each Hermes tool, mirroring `app-next/src/lib/tool-preview.ts`. */
+/** The argument the app shows beside each Hermes tool, mirroring `app/src/lib/tool-preview.ts`. */
 const PRIMARY_ARGS: Record<string, string> = {
   terminal: "command",
   read_file: "path",
@@ -575,7 +575,7 @@ interface WarmSession {
 
 /**
  * The row a turn of Claude Code's own starts from. The app knows the host's notices by this opening
- * (`isBackgroundNotice` in `app-next/src/lib/compaction-seam.ts`) and draws none as the user's words.
+ * (`isBackgroundNotice` in `app/src/lib/compaction-seam.ts`) and draws none as the user's words.
  */
 function ownTurnNotice(ended: string[]): string {
   if (ended.length === 0) return "[IMPORTANT: 1 background event woke Claude Code.]"

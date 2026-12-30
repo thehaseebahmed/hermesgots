@@ -2,7 +2,7 @@
  * Reading a build's chunks, once: every asset's text read when it is first asked for, the entry
  * `dist/index.html` names, the assets a marker lives in, the assets that name a chunk, the canvas
  * route's own chunk, an asset's size, and a chunk's path from the build's root. Every chunk check
- * reads a build this way (`check-openui-chunks.mjs`, `check-canvas-library-chunks.mjs` and
+ * reads a build this way (`check-canvas-library-chunks.mjs` and
  * `check-mermaid-chunks.mjs`), so each answer is one linear scan of the same corpus rather than a
  * fresh walk per question.
  *
@@ -43,4 +43,61 @@ export function buildOf(assets = "dist/assets", { deep = false } = {}) {
   /** A chunk's path from the build's root — `assets/mermaid/chunk-….js` — as its URL spells it. */
   const pathOf = (file) => relative(join(assets, ".."), join(assets, file)).split("\\").join("/")
   return { chunks, read, entry, carriersOf, importersOf, canvasRoute, size, pathOf }
+}
+
+/**
+ * A call's argument list, found by its own brackets: from the `(` that opens it to the `)` that
+ * closes it, with the strings and the comments between stepped over, since a bracket inside one is
+ * no bracket of the code. Reading the worker this way — rather than from one call's start to the
+ * next one's — is what keeps a change of formatting from quietly changing what is asserted about it:
+ * a route chained with commas and one ended with a semicolon read the same.
+ */
+function argumentsOf(source, open) {
+  let depth = 0
+  for (let i = open; i < source.length; i++) {
+    const char = source[i]
+    if (char === '"' || char === "'" || char === "`") {
+      for (i += 1; i < source.length && source[i] !== char; i += 1) if (source[i] === "\\") i += 1
+      continue
+    }
+    if (char === "/" && source[i + 1] === "/") {
+      i = source.indexOf("\n", i)
+      if (i < 0) return ""
+      continue
+    }
+    if (char === "/" && source[i + 1] === "*") {
+      i = source.indexOf("*/", i)
+      if (i < 0) return ""
+      i += 1
+      continue
+    }
+    if (char === "(") depth += 1
+    else if (char === ")" && --depth === 0) return source.slice(open + 1, i)
+  }
+  return ""
+}
+
+/** Every call of one name in the worker, as the text between its own parentheses. */
+export function callsOf(worker, name) {
+  return [...worker.matchAll(new RegExp(`\\b${name}\\(`, "g"))].map((match) =>
+    argumentsOf(worker, match.index + match[0].length - 1),
+  )
+}
+
+/** The paths the built worker precaches, each spelled from the site's root (`/assets/…`). */
+export function precachedBy(worker) {
+  return callsOf(worker, "precacheAndRoute").flatMap((manifest) =>
+    [...manifest.matchAll(/url:\s*["']([^"']+)["']/g)].map(([, url]) => `/${url}`),
+  )
+}
+
+/**
+ * The worker's routes that answer a path under `prefix`. The path arrives in the worker as a
+ * regular expression's source with its slashes escaped (`\/assets\/mermaid\/`), so each slash
+ * may wear a backslash.
+ */
+export function routesFor(worker, prefix) {
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const path = new RegExp(prefix.split("/").filter(Boolean).map(escape).join("\\\\?/"))
+  return callsOf(worker, "registerRoute").filter((route) => path.test(route))
 }

@@ -2,10 +2,10 @@
 
 What the phone's Smart cleanup models do to a dictation, run on a development machine before an APK
 is built. Each engine's prompt is the Android app's own raw resource
-(`app-next/android/app/src/main/res/raw/smart_cleanup_prompt*.txt`), so a prompt change is tested
+(`app/android/app/src/main/res/raw/smart_cleanup_prompt*.txt`), so a prompt change is tested
 where it lands instead of in the app's build.
 
-The model runs through `smart_cli`: the phone's own turn (`app-next/android/app/jni/smart_complete.h`)
+The model runs through `smart_cli`: the phone's own turn (`app/android/app/jni/smart_complete.h`)
 built for this host against the llama.cpp commit the phone's libraries are built from. So the bench
 reads the same prompt format, the same kept prefix and the same prompt lookup decoding the phone
 does, CPU-only and greedy, with the same token budget, through the same deterministic pass:

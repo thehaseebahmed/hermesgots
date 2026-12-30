@@ -1,7 +1,7 @@
 /**
  * What a notification says and which switch silences it: the CLI's copy of the plugin's one table
  * (`plugin/notice.py`), cut to the kinds this host can have news of. The words, the categories and
- * the bounds are the plugin's, since the app (`app-next/src/lib/push-kinds.ts`), its service worker
+ * the bounds are the plugin's, since the app (`app/src/lib/push-kinds.ts`), its service worker
  * and the registry read the same ones.
  */
 

@@ -2,10 +2,9 @@
  * The one door between a canvas's page and the app (ADR 0114).
  *
  * The page is drawn in a frame with an opaque origin, so it reaches nothing of the app's and the
- * parent is its only door. A read is asked of the reader the screen hands this bridge — today one over
- * this device's copy of the canvas's data — so a page opens and lists what it holds with the host away
- * (ADR 0113); writes go to the host's one route, `POST canvases/<id>/call`, and its answer is what
- * the rows keep — or, with the bot away, the write itself, kept Pending (ADR 0149).
+ * parent is its only door. A read is answered from the copy of the canvas's data the screen reads
+ * from its host while the page is open (`canvas-copy.ts`); a write goes to the host's one route,
+ * `POST canvases/<id>/call`, and its answer is what the copy keeps. Nothing is kept on the device.
  *
  * Import-free but for the marker's own separator and the rule that cuts a label, so
  * `scripts/test-canvas-bridge.mjs` runs it as a pure rule.
@@ -42,10 +41,10 @@ export const POINT_SELECTOR_MAX = 200
 /**
  * What a page may ask of its data, in the order the page's half offers them: the same names the guide
  * tells a bot it may call, held here so a guide that names one more is a failing test rather than a
- * promise the app doesn't keep. `list` and `get` read a collection whole; `page` and `count` read it a
- * page at a time, which is how a collection of five thousand is read at all; `partial` asks whether
- * the rows the device holds are the canvas whole; `query` asks the host to filter, sort and page one,
- * because a phone holding five thousand rows is not the place to search them.
+ * promise the app doesn't keep. `list` reads a collection whole; `page` reads it a page at a time,
+ * which is how a collection of five thousand is read at all; `get` reads one document by its id and
+ * `count` only how many a collection holds; `partial` asks whether the copy holds the canvas whole;
+ * `query` asks the host to filter, sort and page one.
  */
 export const BRIDGE_METHODS = [
   "list",
@@ -153,16 +152,6 @@ const READ_WORDS: Record<CanvasReadShape, string> = {
 export const hostReadWords = (shape: CanvasReadShape) => READ_WORDS[shape]
 
 /**
- * The sentence a foreign canvas's trust is asked in: the fence the page stands under, named, since
- * what the reader agrees to is the page reading without asking. It is written out rather than read
- * off `READ_WORDS` — a dialog's body is one sentence of three lines (`lib/dialog-copy.ts`), and a
- * sentence built at runtime cannot be held to that — so `scripts/test-dialog-copy.mjs` fails when a
- * read the bridge answers is missing from it.
- */
-export const TRUST_WORDS =
-  "Its page loads web images and reads your chats, your projects, your routines and your usage without asking."
-
-/**
  * The words a grant is drawn in: a tool keeps its name, and a read of the bot's own says what it
  * reads.
  */
@@ -229,11 +218,6 @@ export interface CanvasDoc {
   id: string
   doc: unknown
   at: number
-  /**
-   * This device's own write, kept because its host has not answered it (ADR 0149): read back at once
-   * as this device holds it, sent in order when the host returns, and never outranking its answer.
-   */
-  pending?: boolean
 }
 
 /** What every call carries: the number its reply names it by, and the page that asked. */
@@ -275,8 +259,7 @@ export type BridgeCall =
   | (BridgeCallBase & { method: "tool"; tool: string; args: Record<string, unknown> })
   | (BridgeCallBase & { method: "open"; url: string })
 
-/** A call answered from this device's rows of the canvas's data: the five reads that never reach the
- * host. */
+/** A call answered from the copy of the canvas's data the screen holds: the five data reads. */
 export type BridgeDataCall = Extract<
   BridgeCall,
   { method: "list" | "get" | "page" | "count" | "partial" }
@@ -285,45 +268,10 @@ export type BridgeDataCall = Extract<
 /** A call the host answers: the canvas's own data, written through the host's one route. */
 export type BridgeWriteCall = Extract<BridgeCall, { method: "put" | "remove" }>
 
-/**
- * A write without the number a page's reply names it by: what the host's one route takes, and what a
- * write kept on this device (`canvas-outbox.ts`) holds — a Pending write answers no page, since the
- * page's promise was kept when it was made.
- */
+/** A write without the number a page's reply names it by: what the host's one route takes. */
 export type CanvasWrite =
   | { method: "put"; collection: string; id: string; doc: unknown }
   | { method: "remove"; collection: string; id: string }
-
-/**
- * The statuses a host refuses a canvas's write with — the one list a canvas's callers read: a document
- * past its cap or a name it won't take (400), a write it won't allow (403), one it will not store as
- * the canvas now stands (409), and the canvas being gone (404), which a put is refused by as a remove
- * is: there is nowhere left to store it. Every other status a host can send is no answer at all.
- */
-export const WRITE_REFUSALS: readonly number[] = [400, 403, 404, 409]
-
-/**
- * What a failed call to a canvas's host is, in the one judgement every caller of that host reads
- * (ADR 0149): `refused` when the host answered with a status it refuses a write by — its own words are
- * the page's answer, and a write is never queued for it; `answered` when it answered with any other
- * status, which is a read's answer and no refusal of a write, since a 5xx or a 429 is the bot not
- * being there yet; and `away` when the request never landed, so nothing answered at all.
- *
- * `hostAnswered` in `hermes.ts` says only whether a status came back; this says which of the three a
- * canvas's call is, so `withHost` in `canvases.ts`, a page's write and the queue beside them cannot
- * disagree about what "away" means. Import-free: the status is read off the failure rather than
- * tested with `instanceof`, since the only failures these callers see are the host's own
- * (`request` in `hermes.ts`, which is the one place that builds them) and the transport's, and only
- * the first carries a status.
- */
-export type HostVerdict = "refused" | "answered" | "away"
-
-export function hostVerdict(failure: unknown): HostVerdict {
-  const status =
-    failure && typeof failure === "object" ? (failure as { status?: unknown }).status : undefined
-  if (typeof status !== "number") return "away"
-  return WRITE_REFUSALS.includes(status) ? "refused" : "answered"
-}
 
 /** A call the host answers: the canvas's own data read by the host, or a declared tool. */
 export type BridgeHostCall = Extract<BridgeCall, { method: "read" | "query" | "tool" }>
@@ -507,11 +455,11 @@ export function readCall(data: unknown): BridgeCall | null {
 }
 
 /**
- * What a read is answered from: this device's rows of one canvas, asked as the call arrives, so a write
+ * What a read is answered from: the copy of one canvas's data, asked as the call arrives, so a write
  * landing never replaces a reader under a running page. `docs` and `count` are the two ways to ask for
  * a collection — the documents, or only how many there are — `get` and `page` are the two ways to ask
- * for less than one, and `whole` is what the sweep's mark says about them. Where those rows live is the
- * reader's business (`canvasReader` in `canvases.ts`); this is only what a read needs to answer.
+ * for less than one, and `whole` is what the sweep's mark says about them. `onlineCopy` in
+ * `canvas-copy.ts` is the one copy; this is only what a read needs to answer.
  *
  * Each read is the read its call is: a `get` is one row by its key, so it never carries a collection to
  * find a document in, and a `page` is one page of a collection, so a page of five reads five.
@@ -533,8 +481,7 @@ export interface CanvasCopy {
  * One page of a collection as the copy reads it — what a `page` call receives: the documents, and the
  * id the next page starts after — null where this was the collection's last page. Only the copy knows
  * whether another page follows, since it is the copy that read one row more than the page needed to
- * answer that. The host's own page of documents, off its route, is `CanvasDocsPage` in `hermes.ts`,
- * which carries the wire's field names (`documents`, `count`).
+ * answer that. The host's own page of documents is `dataPage` in `canvas-host.ts`.
  */
 export interface CanvasPageRows {
   rows: CanvasDoc[]
@@ -566,8 +513,8 @@ function partial(call: BridgeDataCall): Error {
 }
 
 /**
- * What a data read answers, from the rows and the sweep's mark it is given. No data read reaches the
- * host. A `list` is one collection's documents in the host's order — a bare array, which is the shape
+ * What a data read answers, from the copy and the sweep's mark it is given. A `page` of a collection
+ * too big to sweep is read from the host as it is asked (`canvas-copy.ts`). A `list` is one collection's documents in the host's order — a bare array, which is the shape
  * every canvas already written reads — and refuses past `LIST_MAX` rather than answering a short
  * array no page could tell was short; a `page` is that collection a page at a time, from the id it
  * was given, a `CanvasPageAnswer` with the total and where the next starts; a `count` is the index's
@@ -636,7 +583,7 @@ export function storedDoc(value: unknown): CanvasDoc | null {
  * the BMP (an emoji, say) would sort on the other side of a BMP name in a copy the app sorted with
  * `<` alone. `byCodePoint` is the comparison both sides agree on.
  */
-function byCodePoint(a: string, b: string): number {
+export function byCodePoint(a: string, b: string): number {
   const left = [...a]
   const right = [...b]
   for (let at = 0; at < Math.min(left.length, right.length); at += 1) {
@@ -852,7 +799,7 @@ export interface BridgeHost {
   frame(): Window | null
   /**
    * One read of the canvas's data, answered: what the page is told, or the error whose words it is
-   * told instead. Which copy the answer comes from is the reader's — today the one this device holds.
+   * told instead. The answer comes from the copy the screen reads from the host.
    */
   read(call: BridgeDataCall): Promise<unknown>
   /** A write through the host's route; its answer, or its error, is what the page is told. */
@@ -906,7 +853,7 @@ function once(
 }
 
 /**
- * The parent's listener: the four reads of the canvas's data this device answers are the reader's, and
+ * The parent's listener: the five reads of the canvas's data the copy answers are the reader's, and
  * whatever it answers — a value or an error — is what the page is told; a write is the host's, and a
  * host read, a `query` among them, or a tool call is the host's too — a tool call held until the
  * reader allows it. A link the page's reader tapped is opened through the app's own way out, once per

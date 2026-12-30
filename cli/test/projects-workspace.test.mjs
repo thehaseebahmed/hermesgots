@@ -6,9 +6,9 @@ import path from "node:path"
 import test from "node:test"
 import { promisify } from "node:util"
 
-import { followRun, postRun } from "../../app-next/src/chat-next/api.ts"
-import { projectsIn } from "../../app-next/src/lib/project-board.ts"
-import { startsCode, workspaceIn } from "../../app-next/src/lib/session-work.ts"
+import { followRun, postRun } from "../../app/src/chat-next/api.ts"
+import { projectsIn } from "../../app/src/lib/project-board.ts"
+import { startsCode, workspaceIn } from "../../app/src/lib/session-work.ts"
 
 import { FakeAgent } from "../src/agents/fake.ts"
 import { startServer } from "../src/api/serve.ts"

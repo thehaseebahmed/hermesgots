@@ -16,6 +16,7 @@ object WidgetConfig {
     private const val PREFIX_PENDING = "pending:"
     private const val PREFIX_CATALOG = "catalog:"
     private const val WIDGET_DIR = "widgets"
+    private const val KEY_THEME = "theme"
 
     /** Fields shared by a bound widget and a pending pin before Android assigns an `appWidgetId`. */
     data class Spec(
@@ -33,7 +34,24 @@ object WidgetConfig {
     data class CatalogEntry(
         val spec: Spec,
         val botName: String,
+        /** The canvas's mark where it is an emoji; a named icon is the app's and draws as the initial. */
+        val mark: String? = null,
+        /** The hue of the canvas's accent in Latte and in Mocha (oklch degrees), as its mark wears it. */
+        val hueLight: Double? = null,
+        val hueDark: Double? = null,
     )
+
+    /** The picker's look of one catalog row, read off the app's catalog item. */
+    internal fun entryOf(spec: Spec, botName: String, json: JSONObject): CatalogEntry {
+        fun hue(key: String) = json.optDouble(key, Double.NaN).takeIf { it.isFinite() }
+        return CatalogEntry(
+            spec = spec,
+            botName = botName,
+            mark = json.optString("mark").trim().takeIf { it.isNotEmpty() && it.length <= 16 },
+            hueLight = hue("hueLight"),
+            hueDark = hue("hueDark"),
+        )
+    }
 
     data class Binding(
         val appWidgetId: Int,
@@ -45,12 +63,11 @@ object WidgetConfig {
         val sizeClass: String,
         val supportedSizes: List<String> = WidgetRules.ALL_SIZES,
         val refreshMinutes: Int,
-        val lastEtag: String? = null,
         val lastMode: String? = null,
         val removed: Boolean = false,
     ) {
         fun withRemoved(nextRemoved: Boolean): Binding =
-            if (nextRemoved) copy(removed = true, lastEtag = null, lastMode = null)
+            if (nextRemoved) copy(removed = true, lastMode = null)
             else copy(removed = false)
 
         companion object {
@@ -58,7 +75,6 @@ object WidgetConfig {
                 spec: Spec,
                 appWidgetId: Int,
                 sizeClass: String = spec.sizeClass,
-                lastMode: String? = null,
             ): Binding = Binding(
                 appWidgetId = appWidgetId,
                 canvasId = spec.canvasId,
@@ -69,17 +85,12 @@ object WidgetConfig {
                 sizeClass = WidgetRules.clampSizeClass(sizeClass, spec.supportedSizes),
                 supportedSizes = spec.supportedSizes,
                 refreshMinutes = spec.refreshMinutes,
-                lastEtag = null,
-                lastMode = lastMode,
-                removed = false,
             )
         }
     }
 
     data class PendingPin(
         val spec: Spec,
-        val previewBase64: String?,
-        val previewMode: String?,
         val createdAt: Long,
     )
 
@@ -139,7 +150,6 @@ object WidgetConfig {
         ),
     )
         .put("appWidgetId", binding.appWidgetId)
-        .put("lastEtag", binding.lastEtag ?: JSONObject.NULL)
         .put("lastMode", binding.lastMode ?: JSONObject.NULL)
         .put("removed", binding.removed)
         .toString()
@@ -150,7 +160,6 @@ object WidgetConfig {
         val appWidgetId = json.optInt("appWidgetId", -1)
         if (appWidgetId < 0) return null
         val spec = parseSpec(json) ?: return null
-        val etag = if (json.isNull("lastEtag")) null else json.optString("lastEtag").takeIf(String::isNotBlank)
         val mode = if (json.isNull("lastMode")) null else json.optString("lastMode").takeIf(String::isNotBlank)
         return Binding(
             appWidgetId = appWidgetId,
@@ -162,7 +171,6 @@ object WidgetConfig {
             sizeClass = spec.sizeClass,
             supportedSizes = spec.supportedSizes,
             refreshMinutes = spec.refreshMinutes,
-            lastEtag = etag,
             lastMode = mode,
             removed = json.optBoolean("removed", false),
         )
@@ -183,6 +191,23 @@ object WidgetConfig {
         prefs(context).edit().remove("$PREFIX_WIDGET$appWidgetId").apply()
     }
 
+    /**
+     * The app's theme tokens for each mode, mirrored from the WebView so a widget's picture is
+     * drawn in the reader's palette while the app is closed. Answers whether anything changed.
+     */
+    fun saveTheme(context: Context, light: JSONObject?, dark: JSONObject?): Boolean {
+        val next = JSONObject().put("light", light ?: JSONObject()).put("dark", dark ?: JSONObject()).toString()
+        if (prefs(context).getString(KEY_THEME, null) == next) return false
+        prefs(context).edit().putString(KEY_THEME, next).apply()
+        return true
+    }
+
+    /** One mode's tokens as JSON, or null before the app named any. */
+    fun theme(context: Context, mode: String): String? = runCatching {
+        JSONObject(prefs(context).getString(KEY_THEME, null) ?: return null)
+            .optJSONObject(mode)?.takeIf { it.length() > 0 }?.toString()
+    }.getOrNull()
+
     fun all(context: Context): List<Binding> =
         prefs(context).all.entries
             .filter { (key, _) -> key.startsWith(PREFIX_WIDGET) }
@@ -194,7 +219,11 @@ object WidgetConfig {
     fun serializeCatalog(entries: List<CatalogEntry>): String {
         val arr = JSONArray()
         for (entry in entries) {
-            arr.put(writeSpec(JSONObject(), entry.spec).put("botName", entry.botName))
+            val row = writeSpec(JSONObject(), entry.spec).put("botName", entry.botName)
+            entry.mark?.let { row.put("mark", it) }
+            entry.hueLight?.let { row.put("hueLight", it) }
+            entry.hueDark?.let { row.put("hueDark", it) }
+            arr.put(row)
         }
         return arr.toString()
     }
@@ -206,7 +235,7 @@ object WidgetConfig {
             for (index in 0 until arr.length()) {
                 val obj = arr.optJSONObject(index) ?: continue
                 val spec = parseSpec(obj) ?: continue
-                add(CatalogEntry(spec = spec, botName = obj.optString("botName").trim()))
+                add(entryOf(spec, obj.optString("botName").trim(), obj))
             }
         }
     }
@@ -235,17 +264,19 @@ object WidgetConfig {
             .flatMap { (_, value) -> parseCatalog(value as? String) }
             .sortedBy { it.spec.title.lowercase() }
 
-    fun updateBotCredentials(context: Context, botId: String, botRoot: String, apiKey: String): List<Int> {
+    fun updateBotCredentials(context: Context, botId: String, botRoot: String, apiKey: String): List<Int> = synchronized(LocalWidgetCache) {
         val cleanRoot = botRoot.trim().trimEnd('/')
-        if (botId.isBlank() || cleanRoot.isEmpty()) return emptyList()
-        val matching = all(context).filter { it.botId == botId && !it.removed }
+        if (botId.isBlank() || cleanRoot.isEmpty()) return@synchronized emptyList()
+        val matching = all(context).filter { it.botId == botId }
         val store = prefs(context)
         val catalogKey = "$PREFIX_CATALOG$botId"
         val existingCatalog = parseCatalog(store.getString(catalogKey, null))
-        if (matching.isEmpty() && existingCatalog.isEmpty()) return emptyList()
+        if (matching.isEmpty() && existingCatalog.isEmpty()) return@synchronized emptyList()
         val editor = store.edit()
         for (binding in matching) {
-            val next = binding.copy(botRoot = cleanRoot, apiKey = apiKey)
+            val changed = binding.botRoot != cleanRoot || binding.apiKey != apiKey
+            if (changed) deleteImage(context, binding.appWidgetId)
+            val next = binding.copy(botRoot = cleanRoot, apiKey = apiKey, lastMode = if (changed) null else binding.lastMode, removed = if(changed) false else binding.removed)
             editor.putString("$PREFIX_WIDGET${binding.appWidgetId}", serializeBinding(next))
         }
         if (existingCatalog.isNotEmpty()) {
@@ -255,7 +286,7 @@ object WidgetConfig {
             editor.putString(catalogKey, serializeCatalog(refreshedCatalog))
         }
         editor.apply()
-        return matching.map { it.appWidgetId }
+        matching.map { it.appWidgetId }
     }
 
     fun updateCanvasMeta(
@@ -299,8 +330,6 @@ object WidgetConfig {
         val token = UUID.randomUUID().toString()
         val key = "$PREFIX_PENDING$token"
         val json = writeSpec(JSONObject(), pin.spec)
-            .put("previewBase64", pin.previewBase64 ?: JSONObject.NULL)
-            .put("previewMode", pin.previewMode ?: JSONObject.NULL)
             .put("createdAt", pin.createdAt)
         val store = prefs(context)
         val editor = store.edit().putString(key, json.toString())
@@ -319,12 +348,8 @@ object WidgetConfig {
         editor.apply()
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         val spec = parseSpec(json) ?: return null
-        val preview = if (json.isNull("previewBase64")) null else json.optString("previewBase64").takeIf(String::isNotBlank)
-        val mode = if (json.isNull("previewMode")) null else json.optString("previewMode").takeIf(String::isNotBlank)
         return PendingPin(
             spec = spec,
-            previewBase64 = preview,
-            previewMode = mode,
             createdAt = json.optLong("createdAt", 0L),
         )
     }
@@ -336,7 +361,22 @@ object WidgetConfig {
     fun ensureImageDir(context: Context): File =
         File(context.filesDir, WIDGET_DIR).apply { if (!exists()) mkdirs() }
 
+    /** The picture for one more of the launcher's cells (landscape beside portrait, say), beside the main one. */
+    fun cellImageFile(context: Context, appWidgetId: Int, cell: WidgetFit.Cell): File =
+        File(File(context.filesDir, WIDGET_DIR), "$appWidgetId@${cell.widthDp}x${cell.heightDp}.png")
+
+    /** Drops the pictures of cells the launcher no longer offers; `keep` empty drops them all. */
+    fun pruneCellImages(context: Context, appWidgetId: Int, keep: Collection<WidgetFit.Cell> = emptyList()) {
+        val names = keep.map { cellImageFile(context, appWidgetId, it).name }.toSet()
+        File(context.filesDir, WIDGET_DIR).listFiles { f -> f.name.startsWith("$appWidgetId@") && f.name.endsWith(".png") }
+            ?.filter { it.name !in names }
+            ?.forEach { runCatching { it.delete() } }
+    }
+
+    /** Every file kept for one widget: its pictures and the source they were drawn from. */
     fun deleteImage(context: Context, appWidgetId: Int) {
-        runCatching { imageFile(context, appWidgetId).delete() }
+        File(context.filesDir, WIDGET_DIR)
+            .listFiles { f -> f.name.startsWith("$appWidgetId.") || f.name.startsWith("$appWidgetId@") }
+            ?.forEach { runCatching { it.delete() } }
     }
 }

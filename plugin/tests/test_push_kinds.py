@@ -837,7 +837,7 @@ class OnScreen(unittest.TestCase):
             self.assertEqual(
                 bodies[0]["icon"],
                 "https://hermesgots.dev/pwa-192x192.png",
-                "the new app has no character picture, so it wears its Face mark",
+                "the app has no character picture, so it wears its Face mark",
             )
 
     def test_the_face_mark_wins_after_the_old_app_writes_a_character_back(self):
@@ -860,9 +860,9 @@ class OnScreen(unittest.TestCase):
             self.assertEqual(
                 bodies[0]["icon"],
                 "https://hermesgots.dev/pwa-192x192.png",
-                "the new app's Face mark stays once it has cleared the old character",
+                "the app's Face mark stays once it has cleared the old character",
             )
-            self.assertEqual(bodies[0]["bot"], "nova", "the old app's web push still names its character")
+            self.assertEqual(bodies[0]["bot"], "nova", "an older app's web push still names its character")
 
     def test_the_relay_wears_the_bots_coin_after_the_old_app_writes_a_character_back(self):
         face = {
@@ -896,7 +896,7 @@ class OnScreen(unittest.TestCase):
                 "?hue=150&tone=solid&lobes=7&turn=0.1&eyes=pill&finish=matte",
                 "the bot's coin face is its notification picture",
             )
-            self.assertEqual(bodies[0]["bot"], "nova", "while the old app's web push keeps its character")
+            self.assertEqual(bodies[0]["bot"], "nova", "while an earlier version's web push keeps its character")
 
 
 class TheCharm(unittest.TestCase):

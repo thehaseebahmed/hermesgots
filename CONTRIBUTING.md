@@ -6,7 +6,7 @@ Thanks for helping! Bug reports, ideas, fixes to these docs and code are all wel
 - **Want to change something?** Run the app on your machine:
 
   ```bash
-  cd app-next
+  cd app
   pnpm install
   pnpm dev
   ```
@@ -14,7 +14,7 @@ Thanks for helping! Bug reports, ideas, fixes to these docs and code are all wel
   [Development](docs/wiki/development.md) has the rest: a pretend host to test with, the checks to run, and how to send your change.
 - **Looking for a file?** See [Where things live](docs/wiki/repo-map.md).
 
-Before you open a pull request, from `app-next/`:
+Before you open a pull request, from `app/`:
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test && pnpm build

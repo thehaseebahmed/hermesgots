@@ -87,7 +87,6 @@ It answers with the plugin's version and a list of the features this host offers
 | --- | --- |
 | `projects/…/afk`, `afk`, `projects/…/tasks` | Working through a project's GitHub issues while you're away |
 | `charm`, `talk` | Gots Charm, a hardware gadget that was dropped |
-| `openui` | A setting of the previous app |
 
 ## Settings the plugin reads
 

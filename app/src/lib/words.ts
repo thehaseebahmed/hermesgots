@@ -74,7 +74,7 @@ function inline(line: string): string {
       .replace(/(\*|_)(.*?)\1/g, "$2")
       .replace(/~~(.*?)~~/g, "$1")
       .replace(/<[^>]+>/g, "")
-      .replace(/\\([\\`*_{}\[\]()#+\-.!>~|])/g, "$1")
+      .replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
       .replace(/\|/g, " ")
   )
 }
@@ -95,3 +95,15 @@ export function spoken(error: unknown, otherwise: string): string {
   if (error instanceof TypeError) return otherwise
   return error instanceof Error && error.message ? error.message : otherwise
 }
+
+/** A reply quoted into a new thread's box, as Markdown reads a quote, with a blank line after it. */
+export function quoteText(text: string) {
+  return `${text
+    .trim()
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n")}\n\n`
+}
+
+/** How a chat at rest over background jobs reads: "1 job running". */
+export const jobWords = (count: number) => `${count} ${count === 1 ? "job" : "jobs"} running`

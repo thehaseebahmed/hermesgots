@@ -10,6 +10,7 @@
 import type { User } from "@netlify/identity"
 
 import { fromBase64Url } from "./base64url.ts"
+import { readLocal, writeLocal } from "./local.ts"
 
 export interface Tokens {
   access: string
@@ -68,6 +69,17 @@ export function storedUser(access: string | null): User | null {
   return claims ? { id: claims.id, email: claims.email, userMetadata: {}, appMetadata: {} } : null
 }
 
+/** The access token `@netlify/identity` keeps in the page's `nf_jwt` cookie, decoded. */
+export function nfJwtFromCookie(cookie: string): string | null {
+  const match = /(?:^|;\s*)nf_jwt=([^;]*)/.exec(cookie)
+  if (!match) return null
+  try {
+    return decodeURIComponent(match[1]) || null
+  } catch {
+    return null
+  }
+}
+
 function decode(part: string) {
   return new TextDecoder().decode(fromBase64Url(part))
 }
@@ -78,11 +90,11 @@ function decode(part: string) {
  * with more than one provider those are not the same, so the answer is kept here and read before
  * the network is asked (`netlify/lib/accounts.ts`).
  */
-const ACCOUNT_KEY = "gots-account"
+const ACCOUNT_KEY = "account"
 
 export function rememberedAccount(identityId: string): string | null {
   try {
-    const raw = localStorage.getItem(ACCOUNT_KEY)
+    const raw = readLocal(ACCOUNT_KEY)
     if (!raw) return null
     const held = JSON.parse(raw) as { identity?: unknown; account?: unknown }
     return held.identity === identityId && typeof held.account === "string" ? held.account : null
@@ -92,9 +104,6 @@ export function rememberedAccount(identityId: string): string | null {
 }
 
 export function rememberAccount(identityId: string, account: string) {
-  try {
-    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ identity: identityId, account }))
-  } catch {
-    // A private window simply resolves the account again on the next call.
-  }
+  // A private window simply resolves the account again on the next call.
+  writeLocal(ACCOUNT_KEY, JSON.stringify({ identity: identityId, account }))
 }

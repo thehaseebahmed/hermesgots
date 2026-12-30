@@ -12,6 +12,7 @@ import {
   MAX_ATTACHMENTS,
   MAX_FILE_BYTES,
   MAX_INLINE_BYTES,
+  pastedFiles,
   pickRoad,
   ROOM_MAX_ATTACHMENTS,
   sizeRefusal,
@@ -260,4 +261,28 @@ test("a photo that needed no scaling is one copy, and it is the model's too", ()
   const photo = { size: 400 * 1024, type: "image/png" }
   assert.deepEqual(keptImage(photo, photo), { kept: photo, inline: photo })
   assert.deepEqual(keptImage(photo, null), { kept: photo, inline: photo })
+})
+
+test("a paste reads clipboard files then file items, once each", () => {
+  const a = { name: "cat.png", size: 100, type: "image/png", lastModified: 1 }
+  const b = { name: "notes.txt", size: 200, type: "text/plain", lastModified: 2 }
+  const c = { name: "spec.pdf", size: 300, type: "application/pdf", lastModified: 3 }
+  const read = pastedFiles({
+    files: [a, b],
+    items: [
+      { kind: "file", getAsFile: () => a },
+      { kind: "file", getAsFile: () => c },
+      { kind: "string", getAsFile: () => null },
+    ],
+  })
+  assert.deepEqual(read, [a, b, c], "the clipboard's files and file items, each once, in order")
+})
+
+test("a paste with no file stays the field's own", () => {
+  assert.deepEqual(
+    pastedFiles({ files: [], items: [{ kind: "string", getAsFile: () => null }] }),
+    [],
+  )
+  assert.deepEqual(pastedFiles(undefined), [])
+  assert.deepEqual(pastedFiles(null), [])
 })

@@ -1,6 +1,6 @@
 /**
  * The providers the models section names, each with its mark. The paths are the app's own
- * (app-next/src/lib/provider-marks.ts), which are simple-icons' (CC0 1.0): each provider's official
+ * (app/src/lib/provider-marks.ts), which are simple-icons' (CC0 1.0): each provider's official
  * single-colour mark, drawn in currentColor and never redrawn or recoloured.
  */
 export interface Provider {

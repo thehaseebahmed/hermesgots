@@ -5,12 +5,11 @@ import android.net.Uri
 
 /**
  * The link that opens what a notice is about: `gots://open?kind=&id=`, which the page reads as
- * `linkedPush` (`src/lib/push-kinds.ts`) and turns into the screen the kind and the id name. It
- * carries no route, so where it lands is decided in the app, the same as every other tap.
+ * `linkedPush` (`app/src/lib/push-kinds.ts`) and turns into the screen the kind and the id
+ * name. It carries no route, so where it lands is decided in the app, the same as every other tap.
  *
- * Built here once because two things open one: a tap on the tray entry, and the charm's answer to a
- * tap the phone could not answer at the time. The answer names only the session, so its link carries
- * no kind — which is the same link a notice with no kind builds.
+ * Built here once so every tap on a tray entry opens the same way. A notice with no kind builds a
+ * link with none.
  */
 object NoticeOpen {
     /** The `gots://open` intent for [id], of [kind] where the caller knows one. */

@@ -89,7 +89,7 @@ test("behind the switch the fold draws the note where the call was, outside the 
   )
 })
 
-test("with the switch off the fold is exactly today's: no row, the same group", () => {
+test("with the switch off the fold is unchanged: no row, the same group", () => {
   const [turn] = foldTurns(interrupted())
   assert.deepEqual(
     turn.parts.map((part) => part.kind),

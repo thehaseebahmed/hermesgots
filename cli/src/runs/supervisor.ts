@@ -199,7 +199,7 @@ function runKey(profile: string, runId: string): string {
   return `${profile}\0${runId}`
 }
 
-/** The mark both chat screens draw as a routine's own message (`app-next/src/lib/routine-message.ts`). */
+/** The mark both chat screens draw as a routine's own message (`app/src/lib/routine-message.ts`). */
 export const ROUTINE_KIND = "routine_message"
 /** How much of one routine answer the next turn's prompt carries. */
 const MAX_NOTE_CHARS = 4000
@@ -222,7 +222,7 @@ export function withRoutineNotes(prompt: string, notes: RoutineNote[]): string {
 
 /**
  * Appended to every turn's system prompt: how a reply shows the user a file, in the app's
- * `MEDIA:<path>` grammar (`app-next/src/lib/media-parts.ts`), and which files the host can serve.
+ * `MEDIA:<path>` grammar (`app/src/lib/media-parts.ts`), and which files the host can serve.
  * Fixed text, so a warm session and the prompt cache hold across turns.
  */
 export const MEDIA_INSTRUCTIONS =

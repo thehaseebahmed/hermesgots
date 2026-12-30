@@ -1,7 +1,6 @@
 # Rehearsal: Gots hero (GotsHero.tsx)
 
-Redrawn on the new app, 2026-12. The film before it showed the old app and ended on an interface
-drawn inside a thread, which the new app doesn't have; this one ends on a canvas, which it does.
+Redrawn 2026-12. The film ends on a canvas.
 
 Gold: `device-pair` for the layout (a window pinned top-left and off the bottom, a phone over its
 edge), `phone-touch` for the phone. The look, the coins and the composer are the scenes' own
@@ -23,10 +22,10 @@ sidebar, three days, no cost.
 Checked against the app's code and specs, not a running app:
 
 - Choices as a notification's buttons: `plugin/push.py`, `GotsMessagingService.kt`,
-  `app-next/public/push-sw.js`.
-- Canvas's tiles, its box's words and a card opening into its page: `app-next/docs/specs/canvas.md`,
-  `canvas-screen.tsx`, `app-next/DESIGN.md`.
-- The sidebar's order and the places' live lines: `app-next/docs/specs/menu.md`.
+  `app/public/push-sw.js`.
+- Canvas's tiles, its box's words and a card opening into its page: `app/docs/specs/canvas.md`,
+  `canvas-screen.tsx`, `app/DESIGN.md`.
+- The sidebar's order and the places' live lines: `app/docs/specs/menu.md`.
 
 Assumed: that a canvas's build may ask a question as a chat does, and the wording of the lines under
 a tile. The trip, its prices and its times are examples. The map is ours, drawn from no one's.

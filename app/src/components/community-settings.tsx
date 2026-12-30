@@ -1,27 +1,24 @@
+/**
+ * Settings › Community: the leaderboard switch, standing totals and the board name. Community is
+ * offered only while an account is signed in, joins only when switched on here, and leaves the
+ * account's name on the board across a sign-out (ADR 0295).
+ */
+import { ExternalLinkIcon, PenLineIcon, TrophyIcon } from "lucide-react"
 import { useState } from "react"
-import { useNavigate } from "react-router"
-import { ExternalLinkIcon, TrophyIcon } from "lucide-react"
 
-import { Banner, Refusal } from "@/components/banner"
-import { EditCard, EditForm, ValueRow } from "@/components/settings-chrome"
-import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
+import { Banner } from "@/components/banner"
+import { Presence } from "@/components/presence"
+import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { BottomSheet } from "@/components/sheets"
+import { Input } from "@/components/ui/input"
+import { useAccountSession } from "@/lib/account-session"
 import {
   LEADERBOARD_URL,
   joinCommunity,
   leaveCommunity,
   renameCommunity,
   useCommunity,
-  type Me,
 } from "@/lib/community"
-import { useLarge } from "@/lib/media"
-import { tell } from "@/lib/tell"
-import { useRefusal } from "@/lib/use-refusal"
-import { cn } from "@/lib/utils"
-
-/** Where the name is edited on a phone: the screen the settings page pushes. */
-export const BOARD_NAME_PATH = "/settings/community/name"
 
 const SHARED = [
   "Your name on the board — your GitHub username, or a handle Gots makes up",
@@ -34,10 +31,14 @@ const NEVER =
 
 const format = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
 
-/** What joining shares, and what never leaves the device; shown wherever the join is offered. */
-export function SharingNotes({ className }: { className?: string }) {
+function wordsOf(error: unknown, fallback: string): string {
+  const words = error instanceof Error ? error.message.trim() : ""
+  return words || fallback
+}
+
+function SharingNotes() {
   return (
-    <div className={cn("flex flex-col gap-3 text-sm text-muted-foreground", className)}>
+    <div className="flex flex-col gap-3 px-1 text-sm text-muted-foreground">
       <ul className="flex list-disc flex-col gap-1.5 pl-5">
         {SHARED.map((line) => (
           <li key={line}>{line}</li>
@@ -50,48 +51,25 @@ export function SharingNotes({ className }: { className?: string }) {
   )
 }
 
-/**
- * The leaderboard's switch, in the one row both places that offer it draw: Settings, and the setup
- * step that asks the same question. `shownAs` is who the board would name, which the read decides and
- * the switch's own position does not.
- */
-export function LeaderboardRow({
-  id,
-  checked,
-  disabled,
-  shownAs,
-  onCheckedChange,
-}: {
-  id: string
-  checked: boolean
-  disabled?: boolean
-  shownAs?: string
-  onCheckedChange: (checked: boolean) => void
-}) {
-  return (
-    <label
-      htmlFor={id}
-      className="flex min-h-14 cursor-pointer items-center gap-4 rounded-3xl bg-card px-5 py-3 text-card-foreground ring-1 ring-foreground/10"
-    >
-      <TrophyIcon className="size-5 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-base">Join the leaderboard</span>
-        {shownAs && (
-          <span className="truncate text-sm text-muted-foreground">Shown as @{shownAs}</span>
-        )}
-      </span>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
-    </label>
-  )
-}
-
-/** Settings > Community: the leaderboard switch, on by default from setup and off here. */
 export function CommunitySettings() {
-  const { me, setMe } = useCommunity()
+  const account = useAccountSession()
+  const signedIn = account.status === "signed-in"
+  const { me, setMe } = useCommunity(signedIn)
   const [busy, setBusy] = useState(false)
-  const [naming, setNaming] = useState(false)
-  const large = useLarge()
-  const navigate = useNavigate()
+  const [refusal, setRefusal] = useState<string>()
+  const [githubRefusal, setGithubRefusal] = useState<string>()
+  const [renameRefusal, setRenameRefusal] = useState<string>()
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState("")
+
+  if (!signedIn) return null
+  if (me === undefined)
+    return (
+      <div role="status" className="sr-only">
+        Reading your community status…
+      </div>
+    )
+
   const joined = me?.joined === true
   // A name Gots chose is the person's to change, whichever of the two names it is showing now: the
   // minted one, or the GitHub login they switched to (netlify/lib/community.ts, ADR 0208).
@@ -99,136 +77,177 @@ export function CommunitySettings() {
   // The login this account's own GitHub sign-in proved, where one has reached the board and it isn't
   // the name already shown.
   const github = joined && me.github && me.github !== me.login ? me.github : undefined
-  // A board that refuses the switch says so where the row is, not in passing: the words are the
-  // board's own ("That name is taken"), and the row is what asked.
-  const refusal = useRefusal(me?.joined ? me.login : undefined)
-
-  const showGithub = async () => {
-    if (!github) return
-    setBusy(true)
-    try {
-      await refusal.write("Show the GitHub name", async () => setMe(await renameCommunity(github)))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const change = async (join: boolean) => {
+    if (busy) return
     setBusy(true)
+    setRefusal(undefined)
     try {
       setMe(join ? await joinCommunity() : await leaveCommunity())
     } catch (error) {
-      tell.error(error instanceof Error && error.message ? error.message : "Couldn't change that")
+      setRefusal(wordsOf(error, "Couldn't change that"))
     } finally {
       setBusy(false)
     }
   }
 
-  if (me === undefined) return <Skeleton className="h-14 rounded-3xl" />
+  const showGithub = async () => {
+    if (!github || busy) return
+    setBusy(true)
+    setGithubRefusal(undefined)
+    try {
+      setMe(await renameCommunity(github))
+    } catch (error) {
+      setGithubRefusal(wordsOf(error, "Couldn't change that"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveName = async () => {
+    if (!joined || busy || !draft.trim()) return
+    setBusy(true)
+    setRenameRefusal(undefined)
+    try {
+      setMe(await renameCommunity(draft.trim()))
+      setEditing(false)
+    } catch (error) {
+      setRenameRefusal(wordsOf(error, "Couldn't change that"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const closeName = () => {
+    if (!busy) setEditing(false)
+  }
 
   return (
-    <div className="flex flex-col gap-4">
-      {me === null && <Banner tone="error">Couldn't read your community status.</Banner>}
-      <LeaderboardRow
-        id="community"
-        checked={joined}
-        disabled={busy || me === null}
-        // A minted name has its own row below, where it can be changed; the switch says who it is
-        // only where nothing else does.
-        shownAs={joined && !renameable ? me.login : undefined}
-        onCheckedChange={(checked) => void change(checked)}
-      />
-      {joined ? (
-        <>
-          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-3xl bg-border ring-1 ring-foreground/10">
-            {(
-              [
-                ["Today", me.totals.today],
-                ["7 days", me.totals.week],
-                ["30 days", me.totals.month],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label} className="flex flex-col gap-1 bg-card px-5 py-4">
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="text-xl font-medium tabular-nums">{format.format(value)}</dd>
-              </div>
-            ))}
-          </dl>
-          {renameable && (
-            <ValueRow
+    <>
+      <div className="flex flex-col gap-4">
+        {me === null && <Banner tone="error">Couldn't read your community status.</Banner>}
+        <SettingsSection title="">
+          <SettingsRow
+            icon={TrophyIcon}
+            title="Join the leaderboard"
+            sub={joined && !renameable ? `Shown as @${me.login}` : undefined}
+            checked={joined}
+            disabled={busy || me === null}
+            onCheckedChange={(checked) => void change(checked)}
+          />
+          {refusal && (
+            <p role="alert" className="px-4 pb-3 text-sm text-destructive-ink">
+              {refusal}
+            </p>
+          )}
+          {joined && renameable && (
+            <SettingsRow
+              icon={PenLineIcon}
               title="Name on the board"
               value={`@${me.login}`}
-              onClick={() => (large ? setNaming(true) : navigate(BOARD_NAME_PATH))}
+              onClick={() => {
+                setDraft(me.login)
+                setRenameRefusal(undefined)
+                setEditing(true)
+              }}
             />
           )}
-          {renameable && github && (
-            // The login GitHub itself proved for this account: tapping makes the board show it, with
-            // the picture and the profile link a login carries. The name row above puts it back.
-            <div className="flex flex-col gap-1">
-              <ValueRow
-                title="Show your GitHub name instead"
-                purpose={`@${github} — the name, picture and link GitHub has for you`}
-                value={`@${github}`}
-                busy={busy}
-                onClick={() => void showGithub()}
-              />
-              <Refusal hold={refusal} />
-            </div>
+          {github && (
+            <SettingsRow
+              icon={ExternalLinkIcon}
+              title="Show your GitHub name instead"
+              value={`@${github}`}
+              sub="The name, picture and link GitHub has for you"
+              disabled={busy}
+              onClick={() => void showGithub()}
+            />
           )}
-          {renameable && naming && large && (
-            <EditCard title="Edit name" onClose={() => setNaming(false)}>
-              <BoardNameForm
-                login={me.login}
-                surface="card"
-                onSaved={(next) => {
-                  setMe(next)
-                  setNaming(false)
-                }}
-                onCancel={() => setNaming(false)}
-              />
-            </EditCard>
+          {github && githubRefusal && (
+            <p role="alert" className="px-4 pb-3 text-sm text-destructive-ink">
+              {githubRefusal}
+            </p>
           )}
-          <Button
-            variant="outline"
-            size="lg"
-            className="h-11 rounded-full"
-            nativeButton={false}
-            render={<a href={LEADERBOARD_URL} target="_blank" rel="noreferrer" />}
-          >
-            View the leaderboard <ExternalLinkIcon />
-          </Button>
-        </>
-      ) : (
-        <SharingNotes className="px-2" />
-      )}
-    </div>
-  )
-}
-
-/**
- * The board's name, edited in one field: the screen a phone pushes (`routes/community-name.tsx`), or
- * the card beside the page from 1024px. Nothing is written until Save, and the server's refusal — a
- * name a GitHub account holds, a name already on the board — is what the form says, since the board
- * is the one that knows.
- */
-export function BoardNameForm({
-  login,
-  surface,
-  onSaved,
-  onCancel,
-}: {
-  login: string
-  surface: "screen" | "card"
-  onSaved: (me: Me) => void
-  onCancel: () => void
-}) {
-  return (
-    <EditForm
-      label="Name"
-      value={login}
-      surface={surface}
-      onSave={async (next) => onSaved(await renameCommunity(next))}
-      onCancel={onCancel}
-    />
+        </SettingsSection>
+        {joined ? (
+          <>
+            <dl
+              aria-label="Standing"
+              className="grid grid-cols-3 gap-px overflow-hidden rounded-[20px] bg-border ring-1 ring-border"
+            >
+              {(
+                [
+                  ["Today", me.totals.today],
+                  ["7 days", me.totals.week],
+                  ["30 days", me.totals.month],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="flex flex-col gap-1 bg-card px-5 py-4">
+                  <dt className="text-sm text-muted-foreground">{label}</dt>
+                  <dd className="text-xl font-medium tabular-nums">{format.format(value)}</dd>
+                </div>
+              ))}
+            </dl>
+            <a
+              href={LEADERBOARD_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium ring-1 ring-border hover:bg-accent"
+            >
+              View the leaderboard <ExternalLinkIcon className="size-4" aria-hidden />
+            </a>
+          </>
+        ) : (
+          <SharingNotes />
+        )}
+      </div>
+      <Presence>
+        {joined && renameable && editing && (
+          <BottomSheet label="Name on the board" onClose={closeName}>
+            <h2 className="px-1 pb-1 text-center text-base font-semibold">Name on the board</h2>
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void saveName()
+              }}
+            >
+              <Input
+                aria-label="Name"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                className="h-11"
+              />
+              {renameRefusal && (
+                <p role="alert" className="px-1 text-sm text-destructive-ink">
+                  {renameRefusal}
+                </p>
+              )}
+              <div className="flex items-center gap-2">
+                <span className="flex-1" />
+                <button
+                  type="button"
+                  onClick={closeName}
+                  disabled={busy}
+                  className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy || !draft.trim()}
+                  className="h-11 rounded-full bg-primary px-5 font-medium whitespace-nowrap text-primary-foreground disabled:opacity-50"
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          </BottomSheet>
+        )}
+      </Presence>
+    </>
   )
 }

@@ -1,71 +1,29 @@
 /**
- * Pure widget metadata, formatting, and sizing helpers shared by Canvas options, the widget preview
- * sheet, and Android widget pinning (`plugin/canvases.py`, `plugin/canvas_widgets.py`).
- *
- * Kept DOM-free and import-light so `scripts/test-canvas-widget.mjs` runs it as a unit test.
+ * A canvas widget's metadata as the host sends it, and the bounds it holds a refresh to
+ * (`plugin/canvases.py`). The words for sizes and refreshes are the
+ * screens' own (`components/canvas-data.ts`). Import-light, so `scripts/test-canvas-constants.mjs`
+ * checks it against the plugin.
  */
 
-import { WIDGET_SIZES, type CanvasWidgetSize } from "./canvas-document.ts"
+import { WIDGET_SIZES, type WidgetSize } from "./widget-sizes.ts"
 
 export interface CanvasWidgetMeta {
-  sizes: CanvasWidgetSize[]
-  defaultSize: CanvasWidgetSize
+  sizes: WidgetSize[]
+  defaultSize: WidgetSize
   refreshMinutes: number
 }
 
-export interface WidgetRefreshOption {
-  minutes: number
-  label: string
-}
-
-/** Standard refresh intervals offered in Canvas Options (0 means manual-only). */
-export const WIDGET_REFRESH_OPTIONS: readonly WidgetRefreshOption[] = [
-  { minutes: 15, label: "Every 15 minutes" },
-  { minutes: 30, label: "Every 30 minutes" },
-  { minutes: 60, label: "Every hour" },
-  { minutes: 360, label: "Every 6 hours" },
-  { minutes: 0, label: "Manual only" },
-]
-
-export const WIDGET_DEFAULT_SIZE: CanvasWidgetSize = "4x2"
+export const WIDGET_DEFAULT_SIZE: WidgetSize = "4x2"
 export const WIDGET_DEFAULT_REFRESH_MINUTES = 30
 export const WIDGET_MIN_REFRESH_MINUTES = 15
 export const WIDGET_MAX_REFRESH_MINUTES = 1440
 
-/** Preview box aspect and max-width classes matching each widget size class's render geometry. */
-export const WIDGET_ASPECT: Record<CanvasWidgetSize, string> = {
-  "2x2": "aspect-square max-w-[200px]",
-  "4x2": "aspect-[356/170] max-w-[356px]",
-  "4x4": "aspect-square max-w-[320px]",
-}
-
 /** Short request prefilled when the reader taps "Add a widget" in Canvas Options; craft rules live in `canvas-craft/widget.md`. */
 export const WIDGET_CREATE_PROMPT = "Add a home-screen widget view to this canvas."
+/** What Add widget starts a canvas's box with, for the reader to say what it shows. */
+export const ADD_WIDGET_ASK = "Add a home-screen widget to this canvas that shows: "
 
 const SIZE_SET = new Set<string>(WIDGET_SIZES)
-
-/** Formats a widget size class for UI labels (`2×2`, `4×2`, `4×4`). */
-export function formatWidgetSize(size: CanvasWidgetSize): string {
-  return size.replace("x", "×")
-}
-
-/** Formats a widget's supported sizes as a concise value line (`2×2, 4×2, 4×4`). */
-export function formatWidgetSizes(sizes: readonly CanvasWidgetSize[]): string {
-  return sizes.map(formatWidgetSize).join(", ")
-}
-
-/** Formats a refresh interval in minutes into a concise human label. */
-export function formatWidgetRefresh(minutes: number): string {
-  if (minutes === 0) return "Manual only"
-  const exact = WIDGET_REFRESH_OPTIONS.find((option) => option.minutes === minutes)
-  if (exact) return exact.label
-  if (minutes < 60) return `Every ${minutes} minutes`
-  if (minutes % 60 === 0) {
-    const hours = minutes / 60
-    return hours === 1 ? "Every hour" : `Every ${hours} hours`
-  }
-  return `Every ${minutes} minutes`
-}
 
 /** Clamps a refresh interval to the host's bounds (`0` for manual, or `[15, 1440]`). */
 export function clampWidgetRefresh(minutes: number): number {
@@ -82,16 +40,14 @@ export function widgetMetaOf(raw: unknown): CanvasWidgetMeta | undefined {
   const rawSizes = Array.isArray(record.sizes) ? record.sizes : []
   const sizes = Array.from(
     new Set(
-      rawSizes.filter(
-        (item): item is CanvasWidgetSize => typeof item === "string" && SIZE_SET.has(item),
-      ),
+      rawSizes.filter((item): item is WidgetSize => typeof item === "string" && SIZE_SET.has(item)),
     ),
   )
-  const resolvedSizes: CanvasWidgetSize[] = sizes.length > 0 ? sizes : [...WIDGET_SIZES]
+  const resolvedSizes: WidgetSize[] = sizes.length > 0 ? sizes : [...WIDGET_SIZES]
   const rawDefault = record.default_size
-  const defaultSize: CanvasWidgetSize =
-    typeof rawDefault === "string" && resolvedSizes.includes(rawDefault as CanvasWidgetSize)
-      ? (rawDefault as CanvasWidgetSize)
+  const defaultSize: WidgetSize =
+    typeof rawDefault === "string" && resolvedSizes.includes(rawDefault as WidgetSize)
+      ? (rawDefault as WidgetSize)
       : resolvedSizes.includes(WIDGET_DEFAULT_SIZE)
         ? WIDGET_DEFAULT_SIZE
         : resolvedSizes[0]
@@ -102,5 +58,23 @@ export function widgetMetaOf(raw: unknown): CanvasWidgetMeta | undefined {
     (rawRefresh === 0 ||
       (rawRefresh >= WIDGET_MIN_REFRESH_MINUTES && rawRefresh <= WIDGET_MAX_REFRESH_MINUTES))
   const refreshMinutes = validRefresh ? rawRefresh : WIDGET_DEFAULT_REFRESH_MINUTES
-  return { sizes: resolvedSizes, defaultSize, refreshMinutes }
+  return {
+    sizes: resolvedSizes,
+    defaultSize,
+    refreshMinutes,
+  }
+}
+
+/**
+ * When a widget's picture is drawn again, one rule for the board and the widget sheet: a new version,
+ * its own refresh coming round (never, for one drawn by hand), or Refresh now (`nudge`).
+ */
+export function pictureStamp(
+  version: number | undefined,
+  refresh: number | undefined,
+  now: number,
+  nudge = 0,
+) {
+  const every = (refresh ?? WIDGET_DEFAULT_REFRESH_MINUTES) * 60_000
+  return `${version ?? 0}:${every > 0 ? Math.floor(now / every) : 0}:${nudge}`
 }

@@ -1,11 +1,9 @@
 name: Deploy App
 
-# The app's deploy, one of the two a push to main can start: this one owns `app-next/**`, `app/**`
-# (the legacy Netlify functions and the share page still live there) and `netlify.toml`, and Deploy
+# The app's deploy, one of the two a push to main can start: this one owns `app/**` (the
+# Netlify functions and the share page live there too) and `netlify.toml`, and Deploy
 # Website (`deploy-website.yml`) owns `website/**` — neither runs for the other's paths, and each
 # calls the Tests workflow for only its own areas (`areas:` in the call).
-# The old app (`app/`) is deprecated: its web build is no longer deployed and no release publishes
-# it. `app-next/` is the app, and every app deploy lands on this site.
 # A merge to main gates and deploys a *candidate*: an unpublished Netlify branch deploy aliased
 # `candidate`, which costs none of the team's credits where a production deploy costs 15. Merges
 # publish nothing, so a merge can't reach users on its own. A hand-run on a branch without `promote`
@@ -14,7 +12,7 @@ name: Deploy App
 # tag, which release.yml dispatches): it gates the same way and then publishes a production deploy
 # (15 credits) of the same build. Netlify's own Git builds are off for the app site, so this is the
 # site's only builder.
-# `app-next/dist` is the exact build the Tests workflow gated, uploaded as an artifact and downloaded
+# `app/dist` is the exact build the Tests workflow gated, uploaded as an artifact and downloaded
 # again below, so a candidate and a promotion both carry the tested bytes.
 # docs/adr/0003-deploys-are-built-in-github-actions-and-promoted-by-hand.md and
 # docs/adr/0297-app-next-is-the-app-and-old-app-publishing-is-retired.md have the decisions.
@@ -26,8 +24,6 @@ on:
   push:
     branches: [main]
     paths:
-      - "app-next/**"
-      # The legacy functions and share page still ship with the app site.
       - "app/**"
       - "netlify.toml"
       - ".github/workflows/deploy.yml"
@@ -65,7 +61,7 @@ jobs:
       # This deploy ships the app and the share page, so these are the areas it gates; the website's
       # own deploy gates the website (deploy-website.yml), and a pull request still runs every area a
       # diff touches.
-      areas: app-next,share
+      areas: app,share
 
   # The candidate: a merge's or hand-run's build of the app, on the `candidate` alias with the app's
   # functions.
@@ -88,9 +84,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
-      # The functions stay in app/ and are bundled from source at deploy time, so their dependencies
+      # The functions are bundled from source at deploy time, so their dependencies
       # have to be here.
       - name: Install the functions' dependencies
         working-directory: app
@@ -100,31 +96,31 @@ jobs:
         # Same major as the upload in tests.yml, and as android-release.yml's.
         uses: actions/download-artifact@v7
         with:
-          name: app-next-dist
-          path: app-next/dist
+          name: app-dist
+          path: app/dist
 
       - name: Deploy a candidate
-        # netlify.toml builds app-next from the repository root: --dir and --functions are given
+        # netlify.toml builds app from the repository root: --dir and --functions are given
         # relative to the repo root.
         # The alias is what makes this a branch deploy — served at its own URL, out of production's
         # way. `--prod` is what this deliberately does not pass: that is the call Netlify meters at 15
         # credits and refuses once a team is out of them.
         # --no-build is what ships the artifact the gates built: without it the CLI runs
-        # netlify.toml's build command over app-next/dist first, and this job's environment has none
+        # netlify.toml's build command over app/dist first, and this job's environment has none
         # of the addresses the build bakes in, so the site served bytes no gate saw.
         run: |
           # --no-build has no fallback: an artifact that arrived empty would publish an empty site
           # and the job would report success, so the file the app opens is checked first.
-          test -f app-next/dist/index.html || {
-            echo "::error::app-next/dist has no index.html, so the tested build never arrived"
+          test -f app/dist/index.html || {
+            echo "::error::app/dist has no index.html, so the tested build never arrived"
             exit 1
           }
           npx --yes netlify-cli@27.12.0 deploy \
-            --dir=app-next/dist \
+            --dir=app/dist \
             --functions=app/netlify/functions \
             --no-build \
             --alias candidate \
-            --message "app-next ${{ github.ref_name }} ${{ github.sha }} $(git log -1 --format='%s')"
+            --message "${{ github.ref_name }} ${{ github.sha }} $(git log -1 --format='%s')"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
@@ -253,7 +249,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       # The functions are bundled from source at deploy time, so their dependencies have to be here.
       - name: Install the functions' dependencies
@@ -263,8 +259,8 @@ jobs:
       - name: Download the tested build
         uses: actions/download-artifact@v7
         with:
-          name: app-next-dist
-          path: app-next/dist
+          name: app-dist
+          path: app/dist
 
       - name: Publish to production
         # The one call that publishes here, and the one Netlify meters: a team out of credits is
@@ -273,16 +269,16 @@ jobs:
         # --no-build for the reason the candidate deploy gives: these are the bytes the gates made.
         run: |
           # The same check the candidate deploy makes, for the same reason: nothing here builds.
-          test -f app-next/dist/index.html || {
-            echo "::error::app-next/dist has no index.html, so the tested build never arrived"
+          test -f app/dist/index.html || {
+            echo "::error::app/dist has no index.html, so the tested build never arrived"
             exit 1
           }
           npx --yes netlify-cli@27.12.0 deploy \
-            --dir=app-next/dist \
+            --dir=app/dist \
             --functions=app/netlify/functions \
             --no-build \
             --prod \
-            --message "app-next ${{ github.ref_name }} ${{ github.sha }} $(git log -1 --format='%s')"
+            --message "${{ github.ref_name }} ${{ github.sha }} $(git log -1 --format='%s')"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}

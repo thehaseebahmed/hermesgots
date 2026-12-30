@@ -6,8 +6,8 @@
 #   usage: last-green.sh <workflow-file>        (in a step with GH_TOKEN set)
 #
 # Anything that isn't a schedule answers `run=true`: a pull request and a hand-run both asked for the
-# work, and a workflow that can't read its own history is not a night to skip. Two workflows share this
-# (`e2e-nightly.yml`, `dictation-bench.yml`) so the rule that decides "already passed" has one home.
+# work, and a workflow that can't read its own history is not a night to skip. `dictation-bench.yml`
+# calls it.
 set -euo pipefail
 
 workflow=${1:-}

@@ -10,7 +10,7 @@ rather than to two documents that are meant to agree.
 
 The skills are vendored snapshots of three upstreams, read-only and stripped of anything a scanner
 would run or a host execute: no script, no launcher, no engine. Each folder names itself in its own
-frontmatter, which is the name `openui.py` registers it under.
+frontmatter, which is the name `canvas_guide.py` registers it under.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ SPEC = ROOT / "DESIGN.md"
 PLUGIN_COPY = ROOT / "plugin" / "canvas" / "DESIGN.md"
 SKILLS = ROOT / "plugin" / "skills"
 
-# The skills the canvas guide names, in the order `openui.py` registers them: the craft the guide
+# The skills the canvas guide names, in the order `canvas_guide.py` registers them: the craft the guide
 # used to carry whole, and the three design skills it points at.
 BUNDLED = ("canvas-craft", "impeccable", "web-design-guidelines", "transitions-dev")
 # An extension a host could load and run, and the shebang that makes a suffixless file one anyway.

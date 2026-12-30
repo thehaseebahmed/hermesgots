@@ -18,6 +18,12 @@ android {
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+        // The APK ships one ABI: onnxruntime-android alone adds about 72 MB across every ABI, and the
+        // phones and tablets the app supports are arm64-v8a (ADR 0351). A build that needs another
+        // ABI (the widget-drawing emulator is x86_64) sets ANDROID_ABIS, comma separated.
+        ndk {
+            abiFilters.addAll((System.getenv("ANDROID_ABIS") ?: "arm64-v8a").split(",").collect { it.trim() })
+        }
     }
     signingConfigs {
         release {
@@ -64,6 +70,16 @@ dependencies {
     // the app and not only of the plugin that registers the token.
     implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     implementation "androidx.work:work-runtime-ktx:$androidxWorkVersion"
+    // On-device transcription: LiteRT runtime, its GPU accelerator and the Qualcomm NPU runtime.
+    implementation "com.google.ai.edge.litert:litert:2.4.1"
+    implementation "com.google.ai.edge.litert:litert-gpu:2.4.1"
+    implementation "com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.4.1"
+    // The experimental Peel Listen 1, whose three zipformer graphs are ONNX rather than TFLite
+    // (ADR 0292). Its Java API is the same one the JVM bench runs.
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.22.0"
+    // Smart cleanup: llama.cpp built into this app (`src/main/jniLibs/arm64-v8a`, pinned to llama.cpp
+    // 000778bff) because the published AAR (`dev.ffmpegkit-maintained:llama-android`) pins a July
+    // build that refuses Coot Scribe's GGUF — see ADR 0285. Rebuild with scripts/build-llama-android.sh.
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:$orgJsonVersion"

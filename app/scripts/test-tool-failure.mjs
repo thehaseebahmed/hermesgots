@@ -64,6 +64,27 @@ test("a call the reader turned down never ran, so it did not fail", () => {
   assert.deepEqual(callOutcome("terminal", refused), { state: "refused" }, "the host's blocked status")
 })
 
+test("a host refusal envelope without the blocked status is still a call nobody ran", () => {
+  const skipped = envelope({
+    approved: false,
+    message: "BLOCKED: this chat runs only preapproved actions, so this command was skipped without asking.",
+    outcome: "preapproved",
+    user_consent: false,
+    user_summary: "This chat runs only preapproved actions — the command was skipped.",
+  })
+  assert.deepEqual(callOutcome("terminal", skipped), { state: "refused" })
+  assert.deepEqual(callOutcome("patch", skipped), { state: "refused" }, "the gate result as a tool result")
+  assert.deepEqual(
+    callOutcome("write_file", envelope({ approved: false, outcome: "denied", message: "BLOCKED: denied" })),
+    { state: "refused" },
+  )
+  assert.deepEqual(
+    callOutcome("read_file", envelope({ approved: true, message: null })),
+    { state: "ok" },
+    "an approval result that allowed the call is not a refusal",
+  )
+})
+
 test("a run's line counts a refused call apart from the ones that ran", () => {
   const ran = { toolCallId: "c-1", tool: "read_file", label: "/etc/hosts", status: "completed", startedAt: 1, endedAt: 2 }
   const refused = { toolCallId: "c-2", tool: "terminal", label: "rm -rf /var/log", status: "refused", startedAt: 1, endedAt: 2 }

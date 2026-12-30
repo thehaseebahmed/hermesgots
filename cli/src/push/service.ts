@@ -69,7 +69,7 @@ const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/
 /** The app's own origin, as a browser's `location.origin` spells it. */
 const WEB = /^https?:\/\/[^\s/?#]+$/
 const BOT_ID = /^[a-z0-9-]{1,32}$/
-/** The new app's Face mark at its own origin: the picture where a profile has no coin face. */
+/** The app's Face mark at its own origin: the picture where a profile has no coin face. */
 export const FACE_MARK = "/pwa-192x192.png"
 const COIN_PATH = "/.netlify/functions/face"
 const FACE_TONES = ["solid", "light"]

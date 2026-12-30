@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -29,6 +30,17 @@ class GotsAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         live = this
         BubbleService.keyboard(keyboardUp())
+        BubbleService.accessibility(true)
+        // A process rebirth rebinds this service; restart the Bubble as the window-only type when the
+        // user left it on. A phone that refuses a background start simply waits for the app to open.
+        if (BubbleRules.recoversInBackground(
+                BubbleConfig.enabled(this),
+                Settings.canDrawOverlays(this),
+                BubbleService.watching(),
+            )
+        ) {
+            runCatching { BubbleService.boot(this) }
+        }
     }
 
     /**
@@ -48,7 +60,7 @@ class GotsAccessibilityService : AccessibilityService() {
     /** Both ways out of the service end the mark: a destroy without an unbind is still no typing. */
     private fun gone() {
         if (live === this) live = null
-        BubbleService.standDown()
+        BubbleService.accessibility(false)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

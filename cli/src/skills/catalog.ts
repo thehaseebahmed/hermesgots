@@ -29,7 +29,7 @@ const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 export type SkillOrigin = "yours" | "plugin"
 
-/** One row in the shape `app-next/src/lib/skills-host.ts` reads. */
+/** One row in the shape `app/src/lib/skills-host.ts` reads. */
 export interface SkillRow {
   name: string
   description: string

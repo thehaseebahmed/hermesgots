@@ -28,7 +28,7 @@ hermes gots status
 | "This host can't hold sync. Update the Gots plugin." | Run `hermes plugins update gots`, then `hermes gateway restart`. |
 | "This host is synced with another server" | You linked this host from somewhere else first. On this device, link the host that was linked first there. |
 | No QR code, only an address and a key | Your terminal can't draw one. Type the two into the app instead. |
-| The app asks you to sign in before anything else | You've opened the previous version of Gots. See [Get the app](get-the-app.md#whats-available-today). |
+| The app asks you to sign in before anything else | You've opened `app.hermesgots.dev`, which still has an earlier version of Gots. See [Get the app](get-the-app.md#whats-available-today). |
 
 ## A bot is offline
 

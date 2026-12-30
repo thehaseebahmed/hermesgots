@@ -6,12 +6,14 @@ A map of this repository.
 
 | Folder | What's in it |
 | --- | --- |
-| `app-next/` | **The app:** web, Android and Mac. Start here. |
-| `app-next/android/` | The Android side: the Bubble, widgets, notifications |
-| `app-next/src-tauri/` | The Mac side |
+| `app/` | **The app:** web, Android and Mac. Start here. |
+| `app/android/` | The Android side: the Bubble, widgets, notifications |
+| `app/src-tauri/` | The Mac side |
+| `app/netlify/` | The account and sharing functions |
+| `app/scripts/` | Tests, build scripts and the pretend host |
+| `cli/` | The [gots CLI](gots-cli.md) |
 | `plugin/` | The Gots plugin that runs inside Hermes. Python. |
 | `website/` | hermesgots.dev, and the online copy of this wiki |
-| `app/` | The previous app. It isn't published any more. Three things in it are still used: the account and sharing functions in `netlify/functions`, the share page, and the pretend host for development. |
 | `bench/` | Speed and quality measurements for dictation and canvases |
 | `.github/` | Automatic tests, builds and releases |
 
@@ -20,13 +22,13 @@ A map of this repository.
 | Where | What it is | Who it's for |
 | --- | --- | --- |
 | `docs/wiki/` | This wiki | Everyone |
-| `app-next/DESIGN.md` | How the app looks and moves, and why | Anyone changing a screen |
-| `app-next/docs/specs/` | One file per screen, with every state it has. The tests read these. | Anyone changing that screen |
+| `app/DESIGN.md` | How the app looks and moves, and why | Anyone changing a screen |
+| `app/docs/specs/` | One file per screen, with every state it has. The tests read these. | Anyone changing that screen |
 | `docs/adr/` | Decisions, one per file: what was chosen and why. Old ones stay, even when replaced. | Anyone asking "why is it like this?" |
 | `GLOSSARY.md` | The exact words the code uses | Contributors |
 | `AGENTS.md`, `docs/agents/`, `.agents/skills/` | Instructions for AI coding agents, one area per file. Detailed, and useful to people too. | AI agents and contributors |
 | `plugin/ROUTES.md` | Exactly how the plugin behaves, address by address | Anyone changing the plugin |
-| `fixes.md`, `migrations/` | Notes on known problems and on moving old data | Contributors |
+| `fixes.md`, `migrations/` | Known problems, and work still to move from the app to the plugin | Contributors |
 
 ## How a message travels
 

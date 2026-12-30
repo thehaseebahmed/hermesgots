@@ -3,8 +3,8 @@
  * can't reach the app's loaded fonts, so a page asking for the theme's sans would otherwise get
  * whatever the device calls `system-ui` — Roboto on one phone, One UI Sans on another, DejaVu on the
  * host that checks it. Carrying Figtree, the face the canvas design names, makes
- * the preview and the home screen widget the same letters wherever they are drawn. The app's
- * widget preview carries the same rule (`app-next/src/lib/widget-font.ts`).
+ * the preview and the home screen widget the same letters wherever they are drawn. The host's
+ * harness carries the same rule (`app/src/lib/widget-font.ts`).
  *
  * An unlayered `--font-sans` outranks the one Tailwind's theme layer writes, so a page that names no
  * face gets Figtree and a page that styles its own still wins.

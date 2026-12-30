@@ -25,13 +25,11 @@ from typing import Dict, Iterator, List, Sequence, Tuple
 
 from . import ROOT
 
-# The app's own numbers (`app/src/lib/dictation.ts`): PIECE_MS, PAUSE_MS, LONG_PIECE_MS, QUIET_MIN,
-# QUIET_MAX and SAMPLE_MS, with the floor's creep towards a noisier room. A cap that takes no pause is
-# a zero here and no constant there, which is why `app_rule_problems` keeps no fourth name for it.
-# That function reads the app's file and holds these numbers to it, because a bench that slices by a
-# rule the app has stopped running measures the wrong thing and calls it a baseline. The phone's own
-# recorder (`BubbleRecorder.kt`) cuts by the same rule with no page to ask, so it is read there too:
-# its numbers are compiled into the APK, and a copy nothing checks is a copy that drifts.
+# The phone bubble's own numbers (`BubbleRecorder.kt`): PIECE_MS, PAUSE_MS, LONG_PIECE_MS, QUIET_MIN
+# and QUIET_MAX, with the floor's creep towards a noisier room. A cap that takes no pause is a zero
+# here and no constant there, which is why `app_rule_problems` keeps no fourth name for it. That
+# function reads the recorder's file and holds these numbers to it, because a bench that slices by a
+# rule the phone has stopped running measures the wrong thing and calls it a baseline.
 QUIET_MIN = 0.012
 QUIET_MAX = 0.05
 WINDOW_MS = 50
@@ -80,13 +78,12 @@ class CutPolicy:
         }
 
 
-APP_RULE = ROOT / "app" / "src" / "lib" / "dictation.ts"
 PHONE_RULE = (
     ROOT / "app" / "android" / "app" / "src" / "main" / "java" / "dev" / "hermesgots" / "BubbleRecorder.kt"
 )
 
 POLICIES: Dict[str, CutPolicy] = {
-    # The rule the app runs today, and the numbers `app_rule_problems` holds to its file (#771). A
+    # The rule the phone runs today, and the numbers `app_rule_problems` holds to its file (#771). A
     # Piece is also the tail a Stop waits for, so its cap takes no pause: `cap_pause_ms` of zero.
     "device": CutPolicy("device", floor_ms=1200, pause_ms=350, cap_ms=25_000, cap_pause_ms=0),
     "long-floor": CutPolicy(
@@ -145,29 +142,19 @@ def _read_elsewhere(path: Path) -> Tuple[array, int]:
 
 
 def app_rule_problems(policy: CutPolicy) -> List[str]:
-    """The ``device`` policy against both recorders that run it: a rule that drifts is a baseline that lies.
+    """The ``device`` policy against the recorder that runs it: a rule that drifts is a baseline that lies.
 
-    The app's cut is TypeScript, the phone's is Kotlin and the bench's is Python, so the numbers live
-    three times by necessity, and this is where they are put side by side. It compares the numbers
-    each side declares, not the shape of its branch: what it can prove is that a number moved, never
-    that each side consults it where the policy does. The phone's window is compared as a span —
-    ``FRAME`` samples at ``RATE`` — because it counts samples where the page counts milliseconds.
+    The phone's cut is Kotlin and the bench's is Python, so the numbers live twice by necessity, and
+    this is where they are put side by side. It compares the numbers each side declares, not the shape
+    of its branch: what it can prove is that a number moved, never that each side consults it where
+    the policy does. The phone's window is compared as a span — ``FRAME`` samples at ``RATE`` —
+    because it counts samples where the policy counts milliseconds.
     """
-    return (
-        _span(APP_RULE, policy, ("const", "let"), window="SAMPLE_MS")
-        + _span(PHONE_RULE, policy, ("private const val", "const val"))
-        + _window_problems(PHONE_RULE, policy)
-    )
+    return _span(PHONE_RULE, policy) + _window_problems(PHONE_RULE, policy)
 
 
-def _span(
-    path: Path, policy: CutPolicy, declares: Tuple[str, ...], window: str = ""
-) -> List[str]:
-    """One file's numbers, with its own word for a constant: the two languages do not spell it alike.
-
-    ``window`` names the constant that states the meter's tick where a file keeps it as milliseconds;
-    the phone keeps its tick as a sample count, so it is compared by `_window_problems` instead.
-    """
+def _span(path: Path, policy: CutPolicy) -> List[str]:
+    """The recorder's numbers beside the policy's; its window is `_window_problems`'s to compare."""
     if not path.exists():
         return [f"{path.relative_to(ROOT)} isn't here: the cut rule can't be compared"]
     text = path.read_text()
@@ -179,12 +166,9 @@ def _span(
         "QUIET_MIN": stated["quiet_min"],
         "QUIET_MAX": stated["quiet_max"],
     }
-    if window:
-        named[window] = stated["window_ms"]
-    words = "|".join(declares)
     problems = []
     for name, mine in named.items():
-        found = re.search(rf"\b(?:{words})\s+{name}\s*=\s*([0-9_.]+)", text)
+        found = re.search(rf"\bconst val\s+{name}\s*=\s*([0-9_.]+)", text)
         if found is None:
             problems.append(f"{path.name} declares no {name}: the policy can't be compared")
             continue

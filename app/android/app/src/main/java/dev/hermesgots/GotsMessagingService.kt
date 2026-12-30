@@ -31,8 +31,8 @@ import java.net.URL
  * A push to the Android app arrives as a data-only message (`message` in `app/netlify/lib/fcm.ts`),
  * because a `notification` payload is drawn by Android itself, with no code of ours running, and
  * Android's own drawing has no room for a button — an approval could only be answered by opening
- * Gots. So this service draws the entry: the notice's title and the body under it, the bot's plain
- * face (`happy.png`, or the copy `app/scripts/build-badges.mjs` ships), the channel the app makes for
+ * Gots. So this service draws the entry: the notice's title and the body under it, the bot's picture
+ * when the push carries one, the channel the app makes for
  * the category, the tag a newer notice about the same thing replaces, and the two buttons an
  * approval carries, each posting its own link through [NoticeAnswerReceiver] with the app closed, and
  * a chat's Reply, typed inline and posted to its own one-shot link the same way, and its Mark as
@@ -52,11 +52,6 @@ class GotsMessagingService : FirebaseMessagingService() {
         val subject = Notice.clearSubject(message.data)
         if (subject != null) {
             NoticeDrawer.clearSubject(this, subject)
-            // The charm's record goes with the tray's: another device settled this subject, so the
-            // face it still holds is no longer news. Asked after the tray is clear, and where a
-            // charm that cannot be written throws nothing into that work — a phone with no charm
-            // saved, Bluetooth off or a lost grant all leave the tray entry exactly as it is.
-            runCatching { CharmNotifier.clear(this, subject) }
             return
         }
         val widgetCanvasId = Notice.widgetRefreshCanvasId(message.data)
@@ -77,10 +72,6 @@ class GotsMessagingService : FirebaseMessagingService() {
         queueArrival(message.data)
         channelFor(notice.channel, notice.category)
         NoticeDrawer.post(this, notice.tag, entry(notice, pictureOf(notice)))
-        // The moment the notice reports, on the charm as well as in the tray. It is asked for after
-        // the entry is drawn and can never throw into it: an alert for a wrist is a bonus beside the
-        // notice, never a reason to lose one.
-        charmAlert(notice)
     }
 
     /**
@@ -101,32 +92,6 @@ class GotsMessagingService : FirebaseMessagingService() {
                     NoticeArrivals.append(stored, session, System.currentTimeMillis(), kind),
                 )
                 .apply()
-        }
-    }
-
-    /**
-     * Hands a notice that carries both a bot and a reason to the charm. The subject is the id the
-     * notice is about — the one a clear for it names — so the record and its clear cannot disagree.
-     * The title, the body and the buttons are the ones the tray entry shows, so the charm reads like
-     * the notification and its buttons are the entry's own; the character is whose art the card's
-     * face is drawn from, out of the APK, since this runs with the app closed. A notice with either
-     * field missing, or with neither, is tray news only.
-     */
-    private fun charmAlert(notice: Notice) {
-        val bot = notice.charm ?: return
-        val reason = notice.charmReason ?: return
-        if (notice.id.isBlank()) return
-        runCatching {
-            CharmNotifier.alert(
-                this,
-                bot,
-                reason,
-                notice.id,
-                notice.title,
-                notice.body,
-                notice.charmActions,
-                notice.character,
-            )
         }
     }
 
@@ -235,12 +200,12 @@ class GotsMessagingService : FirebaseMessagingService() {
 
     /**
      * What a tap opens: the app, told the kind and the id and never a route, so the screen is decided
-     * there (`linkedPush` in `src/lib/push-kinds.ts`) — the same link ntfy's notification carries.
+     * there (`linkedPush` in `app/src/lib/push-kinds.ts`) — the link ntfy's notification carries.
      */
     private fun openIntent(kind: String, id: String, tag: String): PendingIntent =
         PendingIntent.getActivity(this, tag.hashCode(), openLink(kind, id), pendingFlags())
 
-    /** The `gots://open` link a tap and a chat's shortcut both open, built in one place with the charm. */
+    /** The `gots://open` link a tap and a chat's shortcut both open, built in one place. */
     private fun openLink(kind: String, id: String): Intent = NoticeOpen.link(kind, id)
 
     /** A button's broadcast, carrying the one link a press is allowed to post. */
@@ -380,7 +345,7 @@ class GotsMessagingService : FirebaseMessagingService() {
 
         /**
          * The categories that wait on the user, and so may peek: the same list Settings reads, where
-         * every one of them is at importance 4 (`PUSH_CATEGORIES` in `src/lib/push-kinds.ts`).
+         * every one of them is at importance 4 (`PUSH_CATEGORIES` in `app/src/lib/push-kinds.ts`).
          */
         private val WAITS = setOf("chat_input", "code_input", "room_input", "research_input")
     }

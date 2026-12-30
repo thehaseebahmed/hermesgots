@@ -1,6 +1,6 @@
 name: Windows
 
-# The Windows app: the same Tauri shell around the same web build (app-next/src-tauri, ADR 0347).
+# The Windows app: the same Tauri shell around the same web build (app/src-tauri, ADR 0347).
 # Tauri cannot be cross-compiled for Windows from here, so this job is the only build of it there is.
 # It packages an NSIS setup executable and keeps it as a run artifact: a pull request's run is the gate
 # that the shell still builds on Windows; what anyone installs is the asset a release attaches below.
@@ -16,30 +16,30 @@ on:
   push:
     branches: [main]
     paths:
-      - "app-next/src-tauri/**"
-      - "app-next/src/**"
-      - "app-next/public/**"
-      - "app-next/index.html"
-      - "app-next/hold.html"
-      - "app-next/package.json"
-      - "app-next/pnpm-lock.yaml"
-      - "app-next/vite.config.ts"
-      - "app-next/scripts/**"
-      - "app-next/tsconfig*.json"
+      - "app/src-tauri/**"
+      - "app/src/**"
+      - "app/public/**"
+      - "app/index.html"
+      - "app/hold.html"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app/vite.config.ts"
+      - "app/scripts/**"
+      - "app/tsconfig*.json"
       - ".github/workflows/windows.yml"
   # The same paths, written out: a YAML alias is not a form GitHub's parser promises.
   pull_request:
     paths:
-      - "app-next/src-tauri/**"
-      - "app-next/src/**"
-      - "app-next/public/**"
-      - "app-next/index.html"
-      - "app-next/hold.html"
-      - "app-next/package.json"
-      - "app-next/pnpm-lock.yaml"
-      - "app-next/vite.config.ts"
-      - "app-next/scripts/**"
-      - "app-next/tsconfig*.json"
+      - "app/src-tauri/**"
+      - "app/src/**"
+      - "app/public/**"
+      - "app/index.html"
+      - "app/hold.html"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app/vite.config.ts"
+      - "app/scripts/**"
+      - "app/tsconfig*.json"
       - ".github/workflows/windows.yml"
   # Run by hand on any branch: that branch is packaged, and its installer kept as an artifact.
   workflow_dispatch:
@@ -65,7 +65,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       # Windows 10 and 11 carry WebView2, and this runner has it. Rust and its MSVC toolchain come
       # with the image.
@@ -80,12 +80,12 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            app-next/src-tauri/target
-          key: windows-rust-${{ hashFiles('app-next/src-tauri/Cargo.lock') }}
+            app/src-tauri/target
+          key: windows-rust-${{ hashFiles('app/src-tauri/Cargo.lock') }}
           restore-keys: windows-rust-
 
       - name: Install the app's dependencies
-        working-directory: app-next
+        working-directory: app
         run: pnpm install --frozen-lockfile
 
       # `desktop:build` runs the three scripts and then `tauri build`: the runtime is fetched for this
@@ -104,7 +104,7 @@ jobs:
           git config --global core.longpaths true
           git ls-remote --heads https://github.com/dialai-ca/llama-cpp-rs | Select-Object -First 3
           $log = Join-Path $env:RUNNER_TEMP "fetch.log"
-          cargo fetch --manifest-path app-next/src-tauri/Cargo.toml 2>&1 | Tee-Object -FilePath $log
+          cargo fetch --manifest-path app/src-tauri/Cargo.toml 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) {
             $at = (Select-String -Path $log -Pattern "error" | Select-Object -First 1).LineNumber
             $lines = (Get-Content $log | Select-Object -Skip ([Math]::Max($at - 1, 0)) -First 24) -join " | "
@@ -118,7 +118,7 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP "crate.log"
-          cargo test --manifest-path app-next/src-tauri/dictation/Cargo.toml --no-default-features 2>&1 |
+          cargo test --manifest-path app/src-tauri/dictation/Cargo.toml --no-default-features 2>&1 |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) {
             $at = (Select-String -Path $log -Pattern "error|panicked|FAILED" | Select-Object -First 1).LineNumber
@@ -133,7 +133,7 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP "smart.log"
-          cargo test --manifest-path app-next/src-tauri/dictation/Cargo.toml --features smart 2>&1 |
+          cargo test --manifest-path app/src-tauri/dictation/Cargo.toml --features smart 2>&1 |
             Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) {
             $at = (Select-String -Path $log -Pattern "error|panicked|FAILED" | Select-Object -First 1).LineNumber
@@ -143,7 +143,7 @@ jobs:
           }
 
       - name: Package the app
-        working-directory: app-next
+        working-directory: app
         shell: pwsh
         run: |
           # The cache restores `target/` whole, so an older build's installer can still lie in the
@@ -165,9 +165,9 @@ jobs:
       - name: Read the installer back
         shell: pwsh
         run: |
-          $version = (Get-Content app-next/package.json -Raw | ConvertFrom-Json).version
+          $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
           $expected = "Gots_${version}_x64-setup.exe"
-          $dir = "app-next/src-tauri/target/release/bundle/nsis"
+          $dir = "app/src-tauri/target/release/bundle/nsis"
           $setups = @(Get-ChildItem -Path $dir -Filter *.exe -ErrorAction SilentlyContinue)
           if ($setups.Count -ne 1) {
             Write-Error "expected one setup executable in $dir, found $($setups.Count)"
@@ -180,14 +180,14 @@ jobs:
           $info = (Get-Item $setups[0].FullName).VersionInfo
           Write-Output "installer: $($setups[0].Name) ($($setups[0].Length) bytes)"
           Write-Output "product: $($info.ProductName) $($info.ProductVersion)"
-          $runtime = "app-next/src-tauri/lib/libLiteRt.dll"
+          $runtime = "app/src-tauri/lib/libLiteRt.dll"
           if (-not (Test-Path $runtime)) { Write-Error "the runtime $runtime was not fetched"; exit 1 }
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7
         with:
           name: gots-windows-installer
-          path: app-next/src-tauri/target/release/bundle/nsis/*.exe
+          path: app/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14
 

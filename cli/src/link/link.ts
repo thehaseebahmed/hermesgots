@@ -152,7 +152,7 @@ export async function runLink(options: RunLinkOptions): Promise<RunLinkResult> {
 
 /**
  * What `gots link --json` prints, for a program that links this host for its user (the Mac app,
- * `app-next/src-tauri/local-host`): the address and default key the app links with, and the
+ * `app/src-tauri/local-host`): the address and default key the app links with, and the
  * profiles. It carries the key, so it goes to the program's pipe and nowhere else.
  */
 export function linkJson(result: RunLinkResult): string {

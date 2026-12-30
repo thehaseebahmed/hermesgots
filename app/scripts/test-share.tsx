@@ -11,28 +11,21 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
+import { contentOf } from "@/lib/research-plan"
 import { sealShare } from "@/lib/share-crypto"
-import {
-  DEFAULT_SHARE_OPTIONS,
-  readShare,
-  SHAREABLE,
-  shareEnvelope,
-  type ShareEnvelope,
-} from "@/lib/share-format"
+import { readShare, SHAREABLE, shareEnvelope } from "@/lib/share-format"
 import { loadShare } from "@/share/load"
 import { SharePage, SharedView, SITE_URL } from "@/share/share-page"
-import {
-  absent,
-  click,
-  find,
-  findAll,
-  findText,
-  mount,
-  settle,
-  text,
-  until,
-} from "./component-kit.tsx"
+import { absent, click, find, mount, settle } from "./component-kit.tsx"
 import { SHARE_PREVIEWS } from "../share-previews/previews.mjs"
+
+const DEFAULT_SHARE_OPTIONS = { preferences: false, searches: false }
+type ShareEnvelope = ReturnType<typeof shareEnvelope>
+
+const text = () => document.body.textContent ?? ""
+const findAll = (selector: string) => [...document.querySelectorAll(selector)]
+const findText = (selector: string, label: string) =>
+  findAll(selector).find((one) => one.textContent?.includes(label)) ?? null
 
 const TYPES = ["learn", "compare", "verify", "literature", "visit"] as const
 const fixture = (type: (typeof TYPES)[number]): ShareEnvelope =>
@@ -62,7 +55,8 @@ for (const type of TYPES) {
     assert.equal(shared.sharedAt, Date.UTC(2026, 11, 2, 12))
     await mount(<SharedView shared={shared} expiresAt={Date.UTC(2026, 11, 9)} />, async () => {
       assert.ok(find("h1")?.textContent?.includes(shared.mission.title))
-      assert.ok(text().includes(DRAWS[type]), `the ${type} canvas draws`)
+      if (type === "visit") await click(findText('[role="tab"]', "See"))
+      assert.ok(text().includes(DRAWS[type]), `the ${type} workspace draws`)
       assert.ok(find("[data-dates]")?.textContent?.includes("Link works until"))
       assert.equal(find("[data-cta] a")?.getAttribute("href"), SITE_URL)
       absent('[role="alert"]', "nothing about it is damaged")
@@ -70,11 +64,35 @@ for (const type of TYPES) {
   })
 }
 
-test("a citation opens the sources on its claim", async () => {
+test("a citation opens its claim, with the passage it was checked against", async () => {
   const shared = readShare(fixture("learn"))
   await mount(<SharedView shared={shared} />, async () => {
-    await click(findAll('button[aria-label^="Source "]')[0] ?? null)
-    await until(async () => Boolean(find('[id^="claim-"]')), "the sources drawer")
+    const chip = find('button[aria-label^="Claim "]')
+    const id = `c${chip?.getAttribute("aria-label")?.replace("Claim ", "")}`
+    await click(chip)
+    const [words, , quote] = contentOf(shared.mission, 0).cl[id]!
+    const sheet = find('[role="dialog"]')?.textContent ?? ""
+    assert.ok(sheet.includes(words), "the claim")
+    assert.ok(quote && sheet.includes(quote), "its passage")
+  })
+})
+
+test("a shared guide offers only the formats it holds, and nothing a reader can't do", async () => {
+  await mount(<SharedView shared={readShare(fixture("learn"))} />, async () => {
+    absent('[role="status"]')
+    for (const words of ["Make a", "Research further", "Reading stats"])
+      assert.ok(!findText("button, h2", words), `no ${words}`)
+  })
+})
+
+test("a shared visit offers no map, whose tiles the page's policy refuses", async () => {
+  await mount(<SharedView shared={readShare(fixture("visit"))} />, async () => {
+    for (const tab of ["See", "Eat", "Stay"]) {
+      const at = findText('[role="tab"]', tab)
+      if (!at) continue
+      await click(at)
+      assert.ok(!findText("button", "Show map"), `no map under ${tab}`)
+    }
   })
 })
 
@@ -153,7 +171,7 @@ test("what the sharer turns on travels; the question never does and the quotes a
 test("only a delivered mission of a type the page draws is shared", () => {
   assert.throws(
     () => shareEnvelope({ ...raw(), stage: "reading" }, DEFAULT_SHARE_OPTIONS),
-    /delivered/,
+    /finished/,
   )
   assert.throws(
     () => shareEnvelope({ ...raw(), type: "prepare" }, DEFAULT_SHARE_OPTIONS),
@@ -184,8 +202,10 @@ test("a link that isn't http(s) is no link, and a picture that isn't Commons's i
     }, fixture("visit")),
   )
   assert.equal(visit.mission.outputs?.visit?.cover, undefined)
-  assert.equal(visit.mission.outputs?.visit?.places[0].image, undefined)
-  assert.equal(visit.mission.outputs?.visit?.places[1].image?.page, "")
+  const places = visit.mission.outputs?.visit?.cards.filter((card) => card.category === "place")
+  assert.equal(places?.[0]?.image, undefined)
+  assert.ok(places?.[1]?.image, "the picture itself is Commons's")
+  assert.equal(places[1].image.page, undefined)
   await mount(<SharedView shared={visit} />, async () => {
     assert.ok(
       findAll("img").every((img) =>
@@ -205,9 +225,8 @@ test("fields a share never carries are dropped, however they were put there", ()
       m.busy = "brief"
     }),
   )
-  assert.equal(shared.mission.researcher, undefined)
-  assert.equal(shared.mission.profileId, "")
-  assert.equal(shared.mission.error, undefined)
+  assert.ok(!JSON.stringify(shared.mission).includes("leak"))
+  assert.equal(shared.mission.error, "")
   assert.equal(shared.mission.busy, undefined)
 })
 
@@ -228,11 +247,9 @@ test("a newer, damaged, oversized or empty share says why", () => {
 })
 
 test("a share that reads but won't draw shows a sentence, not a blank page", async () => {
-  const shared = readShare(
-    hostile((m) => {
-      m.outputs.guide.sections[0].paragraphs[0][0].text = { not: "text" }
-    }),
-  )
+  const shared = readShare(fixture("learn"))
+  // The reader turns every wrong type into an empty one, so the hole is made behind it.
+  shared.mission.outputs = { guide: [{ title: "Broken", paragraphs: null as never }] }
   const error = console.error
   console.error = () => {}
   try {

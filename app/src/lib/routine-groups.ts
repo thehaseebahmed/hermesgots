@@ -9,8 +9,13 @@
  * (`interval`, `cron`, `once`), and an interval with no honest name among the first three is not made
  * to wear one.
  */
-import type { CronJob } from "./hermes.ts"
 import { readSchedule, type CronSchedule } from "./schedule.ts"
+
+/** What a head needs of a routine: its name and its schedule. */
+export interface GroupedRoutine {
+  title: string
+  schedule: CronSchedule
+}
 
 export type RoutineGroupKey = "daily" | "weekly" | "monthly" | "custom"
 
@@ -25,10 +30,10 @@ const LABELS: Record<RoutineGroupKey, string> = {
 }
 
 /** The groups as one head each, with the empty ones dropped and each head's routines A to Z. */
-export interface RoutineGroup {
+export interface RoutineGroup<T extends GroupedRoutine = GroupedRoutine> {
   key: RoutineGroupKey
   label: string
-  items: CronJob[]
+  items: T[]
 }
 
 const MINUTES_A_DAY = 24 * 60
@@ -59,8 +64,8 @@ export function routineGroupOf(schedule: CronSchedule): RoutineGroupKey {
 }
 
 /** The routines grouped for the profile: every head that holds one, in the fixed order, A to Z. */
-export function routineGroups(jobs: readonly CronJob[]): RoutineGroup[] {
-  const by = new Map<RoutineGroupKey, CronJob[]>()
+export function routineGroups<T extends GroupedRoutine>(jobs: readonly T[]): RoutineGroup<T>[] {
+  const by = new Map<RoutineGroupKey, T[]>()
   for (const job of jobs) {
     const key = routineGroupOf(job.schedule)
     const held = by.get(key)

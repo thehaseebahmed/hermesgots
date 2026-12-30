@@ -3068,7 +3068,7 @@ def create(
     ``builds`` is what an app that knows the ``canvas_builds`` feature says: this canvas's requests
     are builds on their own sessions (ADR 0170, ``builds.py``), and the outbox routes the items its
     chat queues into them. A caller that says nothing — an app from before the feature — gets
-    today's one-session path, where the prompt runs on the canvas's own session and every write is
+    the one-session path, where the prompt runs on the canvas's own session and every write is
     a version, exactly as it did before builds existed.
 
     The prompt is queued on that session as its first turn, so the canvas is built with the app

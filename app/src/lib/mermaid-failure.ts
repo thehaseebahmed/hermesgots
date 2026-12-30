@@ -1,8 +1,8 @@
 /**
- * What a failed diagram says under it. mermaid's own first line where mermaid refused the source —
- * a parse error, or a fence it holds no diagram type for — since that is the sentence a reader can
- * act on; the app's own sentence for any other failure drawing it; and, for the one failure that
- * never reached the source at all, the plain word that the chunk did not arrive.
+ * What a failed diagram says under it. mermaid's own first line where mermaid refused the source — a
+ * parse error, or a fence it holds no diagram type for — since that is the sentence a reader can act
+ * on; the app's own sentence for any other failure drawing it; and, for the one failure that never
+ * reached the source at all, the plain word that the chunk did not arrive.
  */
 
 /** The openings mermaid's refusals wear. */

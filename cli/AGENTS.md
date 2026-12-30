@@ -1,6 +1,6 @@
 # cli/
 
-Guidance for agents working on `@hermesgots/cli`, the standalone Node/TypeScript service that exposes local coding agents (currently Claude Code; Codex deferred) over the subset of the Hermes and Gots plugin APIs that `app-next/` uses.
+Guidance for agents working on `@hermesgots/cli`, the standalone Node/TypeScript service that exposes local coding agents (currently Claude Code; Codex deferred) over the subset of the Hermes and Gots plugin APIs that `app/` uses.
 
 The root `AGENTS.md` still applies (Conventional Commits, no secrets, never commit `.scratch/` or `tsconfig.tsbuildinfo`).
 
@@ -20,8 +20,8 @@ pnpm format:check # prettier --check src test
 
 ## Boundaries
 
-- `cli/src/` must **never** import from `app-next/`, `app/`, or `plugin/`.
-- Only `cli/test/*.mjs` test files may import dependency-free `app-next/src/` parsers directly so CI catches contract drift without pulling `app-next` into `tsc -b`.
+- `cli/src/` must **never** import from `app/` or `plugin/`.
+- Only `cli/test/*.mjs` test files may import dependency-free `app/src/` parsers directly so CI catches contract drift without pulling `app` into `tsc -b`.
 - Never modify `plugin/` or `app/` for CLI work.
 
 ## Key invariants

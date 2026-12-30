@@ -339,10 +339,11 @@ def buttons(notice: Optional[Notice]) -> Optional[str]:
 def icon(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
     """This profile's picture at the app's own origin, or None while the origin is unknown.
 
-    The old app wears its character's badged picture (``/bots/<id>/notify.png``); a profile with no
-    character is the new app, which wears its Face mark (``/pwa-192x192.png``). The badge is the
-    app's own file (``build-badges.mjs``), so it is named where the app lives rather than at the
-    host, which may be a tunnel or a LAN name that a phone's ntfy server can't reach.
+    Earlier versions of Gots wear a character's badged picture (``/bots/<id>/notify.png``); a
+    profile with no character is the current app, which wears its Face mark (``/pwa-192x192.png``).
+    The badge is the app's own file (``build-badges.mjs``), so it is named where the app lives
+    rather than at the host, which may be a tunnel or a LAN name that a phone's ntfy server can't
+    reach.
     """
     if not origin:
         return None
@@ -448,8 +449,8 @@ def deliver(
     if all(device in (on_screen or []) for device in chosen):
         return None
     # The notice already carries the bot whose picture it wears; the store answers for a caller
-    # that handed one without it. A face the new app sent draws its coin; otherwise the new app
-    # wears its Face mark, and the old app its character's badged picture.
+    # that handed one without it. A face the app sent draws its coin; otherwise the app
+    # wears its Face mark, and earlier versions of Gots a character's badged picture.
     picture_bot = carried(notice).get("bot") or bot_of(path)
     status = publish(
         held,

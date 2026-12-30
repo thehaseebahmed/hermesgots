@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
+import { readLocal, writeLocal } from "@/lib/local"
 
 /** The community leaderboard (`netlify/lib/community.ts`): joining, leaving and your own standing. */
 
@@ -25,25 +26,26 @@ export type Me = { joined: false } | ({ joined: true } & Standing)
 const url = (route: string) => functionUrl("community", { route })
 
 /** The last standing this device read, so the screen opens as it was rather than as off. */
-const CACHE_KEY = "community:me"
+const CACHE_KEY = "community"
 
-function cached(): Me | null {
+function cached(): Me | undefined {
   try {
-    const value = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null") as Me | null
+    const value = JSON.parse(readLocal(CACHE_KEY) ?? "null") as Me | null
     if (value?.joined === false) return value
     if (value?.joined === true && typeof value.totals?.today === "number") return value
-    return null
   } catch {
-    return null
+    // A value this device can't read is one it never had.
   }
+  return undefined
 }
 
 function remember(me: Me) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(me))
-  } catch {
-    // Private windows and blocked storage just mean no cache.
-  }
+  writeLocal(CACHE_KEY, JSON.stringify(me))
+}
+
+/** Forgets the last standing, so the next account on this device never opens on this one's. */
+export function forgetCommunity() {
+  writeLocal(CACHE_KEY, null)
 }
 
 async function send(method: string, route: string, body?: unknown) {
@@ -54,6 +56,13 @@ async function send(method: string, route: string, body?: unknown) {
   return me
 }
 
+/**
+ * Whether the board switch's position has to be sent. Until the server's answer lands, a cached or
+ * failed standing may not be the account's, so the position always is; after it, only a change.
+ */
+export const boardNeedsSend = (on: boolean, me: Me | null | undefined, read: boolean) =>
+  !read || on !== (me?.joined === true)
+
 export const joinCommunity = () => send("POST", "join")
 export const leaveCommunity = () => send("POST", "leave")
 
@@ -61,20 +70,28 @@ export const leaveCommunity = () => send("POST", "leave")
 export const renameCommunity = (login: string) => send("POST", "name", { login })
 
 /**
- * The account's standing: the device's last read at once, then the server's. Undefined only before
- * this device has ever read it; null when the read failed and there's nothing to show.
+ * The account's standing: the device's last read at once, then the server's. `me` is undefined
+ * while there's nothing to show yet, and null when the read failed with nothing cached; `read` says
+ * whether the server's answer has landed, since a cached standing may be another device's past.
+ * Nothing is asked until `enabled`.
  */
-export function useCommunity() {
+export function useCommunity(enabled = true) {
   const [me, setMe] = useState<Me | null | undefined>(cached)
+  const [read, setRead] = useState(false)
   useEffect(() => {
+    if (!enabled) return
     let live = true
     send("GET", "me").then(
-      (value) => live && setMe(value),
+      (value) => {
+        if (!live) return
+        setMe(value)
+        setRead(true)
+      },
       () => live && setMe((previous) => previous ?? null),
     )
     return () => {
       live = false
     }
-  }, [])
-  return { me, setMe }
+  }, [enabled])
+  return { me, read, setMe }
 }

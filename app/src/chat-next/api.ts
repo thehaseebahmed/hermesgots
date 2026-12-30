@@ -1,13 +1,16 @@
 import { pluginRoot, serverRoot } from "../lib/host-url.ts"
-import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS } from "../lib/freshness.ts"
-import { ask, sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
+import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, WRITE_TIMEOUT_MS } from "../lib/freshness.ts"
+import { sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
+import { hostRequest } from "../lib/plugin-request.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
 import { prefetches, takePrefetchedPage } from "../lib/push-prefetch.ts"
+import type { FailureDetail } from "../lib/turn-failure.ts"
 
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
 import { isLast, newestRead, PAGE, repeats, uniq } from "./pages.ts"
+import { todosOf, type SessionTodos } from "./todos.ts"
 import type { Waiting } from "./state"
 
 /** A bot's server, as its base URL (`/v1` or not, `/p/<profile>` or not) and key. */
@@ -29,6 +32,12 @@ export interface RunEvent {
   text?: string
   /** What the run cost, on its end (`run.completed`). */
   usage?: { input_tokens?: number; output_tokens?: number }
+  /**
+   * The reply's whole words, on its end (`run.completed`). A Main's delivered turn may say them
+   * nowhere else: its relayed deltas start a beat after the turn does, and a reply the provider
+   * never streamed has none.
+   */
+  output?: string
   /** An interim line (`message.interim`) the deltas already carried. */
   already_streamed?: boolean
   tool?: string
@@ -51,6 +60,9 @@ const root = ({ server }: Connection) => serverRoot(server)
 // A bot served at `/p/<profile>` reaches its plugin inside the plugin's own prefix.
 const plugin = ({ server }: Connection) => pluginRoot(server)
 const headers = ({ key }: Connection) => ({ Authorization: `Bearer ${key}` })
+/** One request to this bot's host: no network refuses it at once and every answer marks the host. */
+const callHost = (connection: Connection, input: RequestInfo | URL, init?: RequestInit) =>
+  hostRequest({ baseUrl: connection.server }, String(input), init ?? {})
 const within = (signal?: AbortSignal, timeoutMs = READ_TIMEOUT_MS) =>
   AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(timeoutMs)])
 /** A read that got no answer at all (no connection, or none in time): the host is away. */
@@ -127,7 +139,8 @@ export async function readPage(
 ): Promise<Row[]> {
   let response: Response
   try {
-    response = await ask(
+    response = await callHost(
+      connection,
       `${root(connection)}/api/sessions/${encodeURIComponent(session)}/messages?order=latest&limit=${limit}&offset=${offset}&inline_images=false${archived ? "&include_compacted=true" : ""}`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -169,6 +182,9 @@ async function keptNewest(
   }
 }
 
+/** The host's own page cap for a display-order archive read. */
+export const ARCHIVE_PAGE = 500
+
 /**
  * A session's whole transcript, oldest row first. With `archived` it holds the rows a compaction took
  * out of it too, in the conversation's order rather than the ids'. The host pages newest-first by offset, so older
@@ -179,13 +195,14 @@ export async function readTranscript(
   session: string,
   signal?: AbortSignal,
   archived = false,
+  limit = PAGE,
 ): Promise<Row[]> {
   const pages: Row[][] = []
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await readPage(connection, session, offset, signal, archived)
+  for (let offset = 0; ; offset += limit) {
+    const page = await readPage(connection, session, offset, signal, archived, limit)
     if (repeats(page, pages[0])) throw new HostStuck(`The host answered offset ${offset} again.`)
     pages.unshift(page)
-    if (isLast(page)) break
+    if (page.length < limit) break
   }
   return uniq(pages.flat())
 }
@@ -207,6 +224,7 @@ export async function readNewest(
   session: string,
   signal?: AbortSignal,
   held?: Row[],
+  { opening = false } = {},
 ): Promise<{ rows: Row[]; more: boolean | undefined; joined: boolean }> {
   // The page a run's push read while the phone was still in a tray (`push-prefetch.ts`) answers this
   // open — if the host's newest row is still the page's newest. A row written since makes the page
@@ -239,18 +257,8 @@ export async function readNewest(
     pages.unshift(page)
     const read = newestRead(pages, held)
     if (read) return read
+    if (opening) return { rows: page, more: true, joined: false }
   }
-}
-
-/** Starts a turn on the host; it carries on without us, so the run's id is all there is to keep. */
-export function startRun(
-  connection: Connection,
-  session: string,
-  input: string,
-  key: string,
-  posting: Posting = {},
-): Promise<string> {
-  return postRun(connection, { session_id: session, input }, key, posting)
 }
 
 /**
@@ -267,7 +275,7 @@ export async function postRun(
   const started = performance.now()
   let response: Response
   try {
-    response = await ask(`${root(connection)}/v1/runs`, {
+    response = await callHost(connection, `${root(connection)}/v1/runs`, {
       method: "POST",
       headers: {
         ...headers(connection),
@@ -291,11 +299,15 @@ export async function postRun(
 
 /** Stops a run; the plugin stops the subagents it started (`delegation.sweep_stops`). */
 export async function stopRun(connection: Connection, runId: string) {
-  const response = await ask(`${root(connection)}/v1/runs/${encodeURIComponent(runId)}/stop`, {
-    method: "POST",
-    headers: headers(connection),
-    signal: within(),
-  })
+  const response = await callHost(
+    connection,
+    `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/stop`,
+    {
+      method: "POST",
+      headers: headers(connection),
+      signal: within(),
+    },
+  )
   await goneRun(response, runId)
   ensure(response)
 }
@@ -310,14 +322,26 @@ export async function readLiveRun(
   session: string,
   signal?: AbortSignal,
 ): Promise<string | null | undefined> {
+  return (await readLiveWork(connection, session, signal))?.run
+}
+
+/** The same account, with when the session's last run ended, in ms, where the host has seen one end. */
+export async function readLiveWork(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<{ run: string | null; ended?: number } | undefined> {
   try {
-    const response = await ask(`${plugin(connection)}/runs/live`, {
+    const response = await callHost(connection, `${plugin(connection)}/runs/live`, {
       headers: headers(connection),
       signal: within(signal),
     })
     if (!response.ok) return undefined
-    const { run_ids } = (await response.json()) as { run_ids?: Record<string, string> }
-    return run_ids ? (run_ids[session] ?? null) : undefined
+    const { run_ids, ended } = (await response.json()) as {
+      run_ids?: Record<string, string>
+      ended?: Record<string, number>
+    }
+    return run_ids ? { run: run_ids[session] ?? null, ended: ended?.[session] } : undefined
   } catch {
     return undefined
   }
@@ -329,18 +353,33 @@ export async function readLiveRun(
  * has no other way to learn it. Undefined where the host cannot answer, or waits on nothing this
  * screen can answer.
  */
+/** The host's own run projection, shared by live recovery and the prompt reader. */
+export async function readRunState(connection: Connection, runId: string, signal?: AbortSignal) {
+  const response = await callHost(
+    connection,
+    `${root(connection)}/v1/runs/${encodeURIComponent(runId)}`,
+    {
+      headers: headers(connection),
+      signal: within(signal),
+    },
+  )
+  if (!response.ok) throw new Error("The host could not report the last turn.")
+  return (await response.json()) as {
+    status: string
+    created_at?: number
+    output?: string
+    pending_controls?: unknown[]
+    approval?: unknown
+    clarify?: unknown
+  }
+}
 export async function readRun(
   connection: Connection,
   runId: string,
   signal?: AbortSignal,
 ): Promise<Waiting | undefined> {
   try {
-    const response = await ask(`${root(connection)}/v1/runs/${encodeURIComponent(runId)}`, {
-      headers: headers(connection),
-      signal: within(signal),
-    })
-    if (!response.ok) return undefined
-    return promptOf((await response.json()) as unknown, runId)
+    return promptOf(await readRunState(connection, runId, signal), runId)
   } catch {
     return undefined
   }
@@ -350,24 +389,123 @@ export async function readRun(
  * What the session's last failed run ended with, as the plugin kept it (`failures.py`). Hermes writes
  * one notice for every failed turn and keeps the provider's own words out of the transcript, so a
  * device that never watched the run — a second one, or this one opened the next morning — reads the
- * reason here. A host without the plugin, or one whose store kept none, has no answer.
+ * reason here. A host from Hermes 1.0.5 on also names the classified provider failure: its closed
+ * reason, retry verdict, limit reset and attempts are read when present; an older host sends none and
+ * only the words come back. A host without the plugin, or one whose store kept none, has no answer.
  */
 export async function readSessionFailure(
   connection: Connection,
   session: string,
   signal?: AbortSignal,
-): Promise<{ text: string; at?: number } | undefined> {
+): Promise<(FailureDetail & { at?: number }) | undefined> {
   try {
-    const response = await ask(
+    const response = await callHost(
+      connection,
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/failure`,
       { headers: headers(connection), signal: within(signal) },
     )
     if (!response.ok) return undefined
-    const { text, at } = (await response.json()) as { text?: unknown; at?: unknown }
-    if (typeof text !== "string" || !text.trim()) return undefined
-    // The host's clock, in ms: a reason older than the turn it would explain is another failure's.
-    return { text, ...(typeof at === "number" && at > 0 ? { at: at * 1000 } : {}) }
+    const said = (await response.json()) as Record<string, unknown>
+    const text = typeof said.text === "string" ? said.text : ""
+    const failureClass =
+      typeof said.failure_class === "string" && said.failure_class.trim()
+        ? said.failure_class.trim()
+        : undefined
+    if (!text.trim() && !failureClass) return undefined
+    // The host's clock, in ms: a reason or reset older than the moment it is read is another
+    // failure's or already past, which the card's own rule leaves out.
+    const at = typeof said.at === "number" && said.at > 0 ? said.at * 1000 : undefined
+    const retryable =
+      typeof said.failure_retryable === "boolean" ? said.failure_retryable : undefined
+    const resetsAt =
+      typeof said.failure_resets_at === "number" && said.failure_resets_at > 0
+        ? said.failure_resets_at * 1000
+        : undefined
+    const attempts =
+      typeof said.failure_attempts === "number" &&
+      Number.isInteger(said.failure_attempts) &&
+      said.failure_attempts >= 0
+        ? said.failure_attempts
+        : undefined
+    return {
+      text,
+      ...(at !== undefined ? { at } : {}),
+      ...(failureClass ? { failureClass } : {}),
+      ...(retryable !== undefined ? { retryable } : {}),
+      ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(attempts !== undefined ? { attempts } : {}),
+    }
   } catch {
+    return undefined
+  }
+}
+
+/**
+ * A time the host compacted the session's context, as the plugin recorded it (`compactions.py`).
+ */
+export interface SessionCompaction {
+  at: number
+  /** The summary row the compaction wrote, where the host names it. */
+  row?: number
+}
+
+/**
+ * The compactions the plugin recorded for the session, oldest first. Undefined when the host has no
+ * context route (an older plugin), could not answer, or answered without a list.
+ */
+export async function readSessionCompactions(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<SessionCompaction[] | undefined> {
+  try {
+    const response = await callHost(
+      connection,
+      `${plugin(connection)}/sessions/${encodeURIComponent(session)}/context`,
+      { headers: headers(connection), signal: within(signal) },
+    )
+    if (!response.ok) return undefined
+    const { compactions } = (await response.json()) as { compactions?: unknown }
+    if (!Array.isArray(compactions)) return undefined
+    const found: SessionCompaction[] = []
+    for (const raw of compactions) {
+      const item = (raw ?? {}) as { at?: unknown; row?: unknown }
+      if (typeof item.at !== "number" || !Number.isFinite(item.at)) continue
+      const row = typeof item.row === "number" && Number.isInteger(item.row) ? item.row : undefined
+      found.push({ at: item.at, ...(row === undefined ? {} : { row }) })
+    }
+    return found
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The chat's to-do list, read locally from its transcript: the newest todo write paired with its
+ * call. By default it reads the newest page only; with `allPages` it walks newer pages first until
+ * it finds a list or the transcript starts. Undefined when no page holds one, the host didn't
+ * answer, or the read failed; a list the agent cleared comes back as an empty one.
+ */
+export async function readTodos(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+  { allPages = false }: { allPages?: boolean } = {},
+): Promise<SessionTodos | undefined> {
+  try {
+    const pages: Row[][] = []
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await readPage(connection, session, offset, signal)
+      if (repeats(page, pages[0])) throw new HostStuck(`The host answered offset ${offset} again.`)
+      pages.unshift(page)
+      const todos = todosOf(uniq(pages.flat()))
+      if (todos) return todos
+      if (!allPages || isLast(page)) return undefined
+    }
+  } catch (error) {
+    // An abort or a host that can't be reached is no news; anything else is a broken answer.
+    if (!signal?.aborted && !(error instanceof DOMException) && !(error instanceof TypeError))
+      console.warn("Couldn't read the to-do list", error)
     return undefined
   }
 }
@@ -382,7 +520,8 @@ export async function readAgents(
   signal?: AbortSignal,
 ): Promise<Agent[] | undefined> {
   try {
-    const response = await ask(
+    const response = await callHost(
+      connection,
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/agents`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -458,7 +597,8 @@ export async function readQueue(
   signal?: AbortSignal,
 ): Promise<{ items: Queued[]; paused: boolean; started: Started[] } | undefined> {
   try {
-    const response = await ask(
+    const response = await callHost(
+      connection,
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
       {
         headers: headers(connection),
@@ -498,11 +638,89 @@ export async function actOnQueued(
   id: string,
   action: "remove" | "send",
 ) {
-  const response = await ask(
+  const response = await callHost(
+    connection,
     `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/${action}`,
     { method: "POST", headers: headers(connection), signal: within() },
   )
   ensure(response)
+}
+
+/**
+ * Holds a message on the plugin until the session's run is over, when the plugin starts it as a run
+ * of its own (`plugin/outbox.py`): `body` is the `POST /v1/runs` body it posts then. A host without
+ * the plugin refuses it, and the message stays with the reader.
+ */
+export async function queueMessage(
+  connection: Connection,
+  session: string,
+  text: string,
+  body: Record<string, unknown>,
+): Promise<Queued> {
+  const response = await callHost(
+    connection,
+    `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": "application/json" },
+      body: JSON.stringify({ text, attachments: [], body }),
+      signal: within(),
+    },
+  )
+  ensure(response)
+  const { item } = (await response.json()) as { item?: Parameters<typeof queuedItem>[0] }
+  // No item is the plugin keeping nothing: the message did not go.
+  if (!item?.id) throw new Error("The bot didn't take the message.")
+  return queuedItem(item)
+}
+
+/**
+ * Hands a queued message to the run that's going, which reads it between steps and carries on.
+ * Hermes hands back a steer the agent never read, and the plugin puts it first in the queue.
+ */
+export async function steerQueued(connection: Connection, session: string, id: string) {
+  const response = await callHost(
+    connection,
+    `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/steer`,
+    { method: "POST", headers: headers(connection), signal: within() },
+  )
+  ensure(response)
+}
+
+/** A skill the bot can run, for the `/` menu. */
+export interface SkillItem {
+  name: string
+  description?: string
+}
+
+/**
+ * The skills the bot's profile can run, as the Gots plugin lists them under the profile (Hermes's
+ * own `/v1/skills` is unscoped): the ones switched off, or that don't load, are left out.
+ */
+export async function readSkills(
+  connection: Connection,
+  signal?: AbortSignal,
+): Promise<SkillItem[]> {
+  const response = await callHost(connection, `${plugin(connection)}/skills`, {
+    headers: headers(connection),
+    signal: within(signal),
+  })
+  ensure(response)
+  const { data } = (await response.json()) as {
+    data?: { name?: unknown; description?: unknown; enabled?: unknown; loadError?: unknown }[]
+  }
+  return (Array.isArray(data) ? data : []).flatMap((skill) =>
+    typeof skill?.name === "string" && skill.name && skill.enabled !== false && !skill.loadError
+      ? [
+          {
+            name: skill.name,
+            ...(typeof skill.description === "string" && skill.description
+              ? { description: skill.description }
+              : {}),
+          },
+        ]
+      : [],
+  )
 }
 
 /** One answer of a call, as the plugin holds it: the question's words and what Hermes is sent. */
@@ -534,12 +752,16 @@ export async function holdAnswers(
   runId: string,
   answers: HeldAnswer[],
 ): Promise<string> {
-  const response = await ask(`${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
-    method: "POST",
-    headers: { ...headers(connection), "Content-Type": "application/json" },
-    body: JSON.stringify({ answers }),
-    signal: within(),
-  })
+  const response = await callHost(
+    connection,
+    `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": "application/json" },
+      body: JSON.stringify({ answers }),
+      signal: within(),
+    },
+  )
   if (!response.ok) throw new Error((await refusal(response)) ?? answered(response))
   const body = (await response.json().catch(() => undefined)) as { hold?: unknown } | undefined
   if (typeof body?.hold !== "string" || !body.hold)
@@ -554,10 +776,14 @@ export async function readHeldAnswers(
   signal?: AbortSignal,
 ): Promise<HeldAnswers | undefined> {
   try {
-    const response = await ask(`${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
-      headers: headers(connection),
-      signal: within(signal),
-    })
+    const response = await callHost(
+      connection,
+      `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`,
+      {
+        headers: headers(connection),
+        signal: within(signal),
+      },
+    )
     if (!response.ok) return undefined
     const body = (await response.json()) as Partial<Record<keyof HeldAnswers, unknown>>
     const state = body.state
@@ -582,16 +808,29 @@ export async function readHeldAnswers(
 }
 
 /**
+ * What an answer route says when nothing waits there: a refusal that gives the plugin route its
+ * chance. `not_found` is Hermes's refusal for a turn delivered to a Bot Chat, which binds no run
+ * admission for its own answer route to settle.
+ */
+const ANSWER_GONE = new Set([
+  "approval_not_pending",
+  "approval_not_active",
+  "run_not_found",
+  "not_found",
+])
+
+/**
  * Answers the prompt a run is held up on through Hermes's own route. It takes exactly the prompt's
  * id, its generation and the one field for the kind: `choice` for an approval, `answer` for a
- * question.
+ * question. A delivered turn's prompt settles on the plugin's own route instead.
  */
 export async function respond(connection: Connection, waiting: Waiting, value: string) {
   const kind = waiting.kind === "approval" ? "approval" : "clarify"
   // Hermes takes an empty answer as no answer at all and ends the whole call on it; its own skip
   // value is recorded as the question skipped, after which it asks the call's next one.
   const sent = kind === "clarify" && !value.trim() ? SKIPPED : value
-  const response = await ask(
+  const response = await callHost(
+    connection,
     `${root(connection)}/v1/runs/${encodeURIComponent(waiting.run)}/${kind}`,
     {
       method: "POST",
@@ -604,8 +843,36 @@ export async function respond(connection: Connection, waiting: Waiting, value: s
       signal: within(),
     },
   )
-  await goneRun(response, waiting.run)
-  ensure(response)
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null
+    const code = typeof body?.error?.code === "string" ? body.error.code : undefined
+    if (code && ANSWER_GONE.has(code)) {
+      const fallback = await callHost(
+        connection,
+        `${plugin(connection)}/runs/${encodeURIComponent(waiting.run)}/${kind}`,
+        {
+          method: "POST",
+          headers: { ...headers(connection), "Content-Type": "application/json" },
+          body: JSON.stringify(
+            kind === "approval"
+              ? { choice: sent }
+              : {
+                  clarify_id: waiting.promptId,
+                  answers: { [waiting.promptId]: sent },
+                  outcome: "submitted",
+                },
+          ),
+          signal: within(),
+        },
+      )
+      if (fallback.ok) return
+      if (code === "run_not_found") throw new RunGone(`The host has no run ${waiting.run}.`)
+      throw new Error((await refusal(fallback)) ?? answered(fallback))
+    }
+    if (response.status === 404 && code === "run_not_found")
+      throw new RunGone(`The host has no run ${waiting.run}.`)
+    ensure(response)
+  }
 }
 
 /**
@@ -618,11 +885,17 @@ export async function followRun(
   onEvent: (event: RunEvent) => void,
   signal?: AbortSignal,
   idleMs = RUN_STREAM_IDLE_MS,
+  lastSeq?: number,
 ) {
-  const response = await ask(`${root(connection)}/v1/runs/${encodeURIComponent(runId)}/events`, {
-    headers: headers(connection),
-    signal,
-  })
+  const query = lastSeq === undefined ? "" : `?last_seq=${lastSeq}`
+  const response = await callHost(
+    connection,
+    `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/events${query}`,
+    {
+      headers: headers(connection),
+      signal,
+    },
+  )
   await goneRun(response, runId)
   ensure(response)
   if (!response.body) throw new Error("The host sent no stream.")
@@ -674,4 +947,328 @@ export async function followRun(
       }
     }
   }
+}
+
+/** One provider the bot's host is configured for, with the models it lists. */
+export interface ModelProvider {
+  slug: string
+  name: string
+  models: string[]
+}
+
+/** The bot's own model on its host, and every model it could run on instead. */
+export interface ModelMenu {
+  model?: string
+  provider?: string
+  /** The configured providers that list models, the bot's own first. */
+  providers: ModelProvider[]
+}
+
+/**
+ * Hermes's model options (`/api/model/options`). `refresh` has Hermes ask every custom endpoint
+ * again, which a plain read only does for the current one.
+ */
+export async function readModels(
+  connection: Connection,
+  { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {},
+): Promise<ModelMenu> {
+  const response = await callHost(
+    connection,
+    `${root(connection)}/api/model/options${refresh ? "?refresh=true" : ""}`,
+    {
+      headers: headers(connection),
+      signal: within(signal),
+    },
+  )
+  ensure(response)
+  const body = (await response.json()) as {
+    model?: unknown
+    provider?: unknown
+    providers?: unknown
+  }
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined)
+  const provider = text(body?.provider)
+  const providers = (Array.isArray(body?.providers) ? body.providers : []).flatMap(
+    (row: { slug?: unknown; name?: unknown; models?: unknown; authenticated?: unknown }) => {
+      if (!row || typeof row !== "object" || row.authenticated === false) return []
+      const slug = text(row.slug)
+      const listed: unknown[] = Array.isArray(row.models) ? row.models : []
+      const models = [...new Set(listed.filter((m): m is string => typeof m === "string" && !!m))]
+      return slug && models.length ? [{ slug, name: text(row.name) ?? slug, models }] : []
+    },
+  )
+  const own = providers.findIndex((one: ModelProvider) => one.slug === provider)
+  return {
+    model: text(body?.model),
+    provider,
+    providers:
+      own > 0
+        ? [providers[own], ...providers.filter((_: unknown, i: number) => i !== own)]
+        : providers,
+  }
+}
+
+/** A refusal in the API server's error shape, with the host's own sentence where it gives one. */
+export class HostSaid extends Error {
+  readonly status: number
+  readonly body: unknown
+
+  constructor(message: string, status: number, body: unknown) {
+    super(message)
+    this.status = status
+    this.body = body
+  }
+}
+
+async function said(response: Response) {
+  if (response.ok) return
+  const body = (await response.json().catch(() => null)) as {
+    error?: { message?: unknown } | string
+    message?: unknown
+  } | null
+  const raw = typeof body?.error === "object" ? body.error?.message : (body?.error ?? body?.message)
+  throw new HostSaid(
+    typeof raw === "string" && raw ? raw : answered(response),
+    response.status,
+    body,
+  )
+}
+
+/** Whether the bot's host can turn speech into words (the plugin's `info`), and why not. */
+export interface DictationReady {
+  ready: boolean
+  reason?: string
+  waitMs?: number
+  provider?: string
+  live?: { provider: string; rate: 16000 }
+}
+
+export async function readDictation(
+  connection: Connection,
+  signal?: AbortSignal,
+): Promise<DictationReady> {
+  const response = await callHost(connection, `${plugin(connection)}/info`, {
+    headers: headers(connection),
+    signal: within(signal),
+  })
+  ensure(response)
+  const raw = (
+    (await response.json()) as {
+      dictation?: {
+        ready?: unknown
+        reason?: unknown
+        wait_ms?: unknown
+        provider?: { name?: unknown }
+        live?: { provider?: unknown; rate?: unknown }
+      }
+    }
+  )?.dictation
+  if (!raw || typeof raw !== "object") return { ready: false }
+  return {
+    ready: Boolean(raw.ready),
+    ...(typeof raw.provider?.name === "string" ? { provider: raw.provider.name } : {}),
+    ...(raw.live?.rate === 16000 &&
+    typeof raw.live.provider === "string" &&
+    ["openai", "xai", "elevenlabs"].includes(raw.live.provider)
+      ? { live: { provider: raw.live.provider, rate: 16000 as const } }
+      : {}),
+    ...(typeof raw.reason === "string" && raw.reason ? { reason: raw.reason } : {}),
+    // How long the host says a take's confirm may take (ADR 0074).
+    ...(typeof raw.wait_ms === "number" && raw.wait_ms > 0 ? { waitMs: raw.wait_ms } : {}),
+  }
+}
+
+/**
+ * Whether the host reads `model_options` off a run's body, which is where the composer's thinking
+ * level rides (ADR 0288). A host older than the field ignores it without saying so, so the chip is
+ * drawn only where the host advertises it: a control that changes nothing is worse than no control.
+ * `undefined` is a probe that got no answer, which a caller may ask again — not a host that answered
+ * without the field.
+ */
+export async function supportsModelOptions(connection: Connection): Promise<boolean | undefined> {
+  const response = await callHost(connection, `${root(connection)}/v1/capabilities`, {
+    headers: headers(connection),
+  }).catch(() => undefined)
+  if (!response?.ok) return undefined
+  const features = (
+    (await response.json().catch(() => undefined)) as
+      { features?: Record<string, unknown> } | undefined
+  )?.features
+  if (!features || typeof features !== "object") return undefined
+  return Boolean(features.model_options)
+}
+
+/** Has the host load its speech model while you talk, so the take's pieces don't wait for it. */
+export async function warmDictation(connection: Connection) {
+  await callHost(connection, `${plugin(connection)}/dictation/warm`, {
+    method: "POST",
+    headers: headers(connection),
+    signal: within(undefined, WRITE_TIMEOUT_MS),
+  }).catch(() => undefined)
+}
+
+/** One hung piece upload must not hold the take. */
+const PIECE_UPLOAD_MS = 60_000
+/** A confirm's wait where the host states none; a host that does says how long (ADR 0074). */
+const CONFIRM_MS = 120_000
+
+/** One piece of a take, `index` in it; the words come back only at the confirm. */
+export async function uploadPiece(
+  connection: Connection,
+  take: string,
+  index: number,
+  clip: Blob,
+  ms: number,
+) {
+  const query = new URLSearchParams({ index: String(index) })
+  if (ms > 0) query.set("ms", String(Math.round(ms)))
+  const response = await callHost(
+    connection,
+    `${plugin(connection)}/dictation/${encodeURIComponent(take)}/piece?${query}`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": clip.type || "audio/webm" },
+      body: clip,
+      signal: within(undefined, PIECE_UPLOAD_MS),
+    },
+  )
+  await said(response)
+}
+
+/**
+ * A Confirm's answer: the words it landed, and what tidied them. The host answers the words it heard
+ * beside the ones that landed, the level and model that tidied them, and how long the take was
+ * spoken — everything a take's History row is drawn from.
+ */
+export interface ConfirmedTake {
+  text: string
+  /** The words the host heard, before its cleanup. */
+  heard?: string
+  level?: string
+  cleaned?: boolean
+  provider?: string
+  model?: string
+  /** How long the take was spoken, in milliseconds, on the host's own clock. */
+  ms?: number
+}
+
+export async function confirmTake(
+  connection: Connection,
+  take: string,
+  pieces: number,
+  waitMs = CONFIRM_MS,
+): Promise<ConfirmedTake | { missing: number[] }> {
+  const response = await callHost(
+    connection,
+    `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
+    {
+      method: "POST",
+      headers: headers(connection),
+      body: JSON.stringify({ pieces }),
+      signal: within(undefined, waitMs),
+    },
+  )
+  if (response.status === 409) {
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { missing?: unknown } | null
+    if (Array.isArray(body?.missing))
+      return { missing: body.missing.filter((one): one is number => Number.isInteger(one)) }
+  }
+  return confirmed(response)
+}
+
+/** The live and uploaded take return the same authoritative History envelope. */
+async function confirmed(response: Response): Promise<ConfirmedTake> {
+  await said(response)
+  const body = (await response.json()) as {
+    text?: unknown
+    heard?: unknown
+    level?: unknown
+    cleaned?: unknown
+    provider?: unknown
+    model?: unknown
+    ms?: unknown
+  }
+  if (typeof body?.text !== "string") throw new Error("The host didn’t answer the take.")
+  const word = (value: unknown) =>
+    typeof value === "string" && value.trim() ? value.trim() : undefined
+  // The words heard, what tidied them and how long they took ride along: they are what the take's
+  // History row says. A host too old to answer them carries none, and the row is the words alone.
+  return {
+    text: body.text,
+    ...(word(body.heard) ? { heard: word(body.heard) } : {}),
+    ...(word(body.level) ? { level: word(body.level) } : {}),
+    ...(typeof body.cleaned === "boolean" ? { cleaned: body.cleaned } : {}),
+    ...(word(body.provider) ? { provider: word(body.provider) } : {}),
+    ...(word(body.model) ? { model: word(body.model) } : {}),
+    ...(typeof body.ms === "number" && Number.isFinite(body.ms) ? { ms: body.ms } : {}),
+  }
+}
+
+/** Bearer-authenticated PCM frames keep the provider socket open on the bot, not the device. */
+const livePath = (connection: Connection, take: string, action: string) =>
+  `${plugin(connection)}/dictation/${encodeURIComponent(take)}/live/${action}`
+
+export async function openLiveDictation(connection: Connection, take: string, provider: string) {
+  const response = await callHost(connection, livePath(connection, take, "start"), {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "application/json" },
+    body: JSON.stringify({ provider }),
+    signal: within(undefined, 5000),
+  })
+  await said(response)
+  const answer = await response.json()
+  if (answer.provider !== provider) throw new Error("Live transcription provider changed.")
+}
+
+export async function pushLiveDictation(
+  connection: Connection,
+  take: string,
+  index: number,
+  pcm: Blob,
+) {
+  const response = await callHost(connection, livePath(connection, take, `frame?index=${index}`), {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "application/octet-stream" },
+    body: pcm,
+    signal: within(undefined, 4000),
+  })
+  await said(response)
+  const answer = await response.json()
+  if (answer.index !== index || typeof answer.text !== "string")
+    throw new Error("Live audio frame was not acknowledged.")
+  return answer.text as string
+}
+
+export async function finishLiveDictation(connection: Connection, take: string, frames: number) {
+  const response = await callHost(connection, livePath(connection, take, "finish"), {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "application/json" },
+    body: JSON.stringify({ frames }),
+    signal: within(undefined, 40_000),
+  })
+  return confirmed(response)
+}
+
+/** Takes a take off the host at once, rather than waiting for it to expire. */
+export async function cancelTake(connection: Connection, take: string) {
+  await callHost(connection, `${plugin(connection)}/dictation/${encodeURIComponent(take)}`, {
+    method: "DELETE",
+    headers: headers(connection),
+    signal: within(undefined, WRITE_TIMEOUT_MS),
+  }).catch(() => undefined)
+}
+
+/** A reply's words in the host's own voice (the plugin's `speak`): the sound, as the host made it. */
+export async function speak(connection: Connection, text: string, signal?: AbortSignal) {
+  const response = await callHost(connection, `${plugin(connection)}/speak`, {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "text/plain; charset=utf-8" },
+    body: text,
+    signal: within(signal, 60_000),
+  })
+  await said(response)
+  return response.blob()
 }

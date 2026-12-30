@@ -49,7 +49,7 @@ _WORD = re.compile(r"[^\W_]+")
 # Hermes writes a message with parts (a picture beside its words) as JSON behind this mark.
 _JSON_MARK = "\x00json:"
 # The lines the app adds under your words for the model: a tagged thread, an element pointed at, a
-# request asked again (``app-next/src/lib/request-text.ts``). They are not something you said.
+# request asked again (``app/src/lib/request-text.ts``). They are not something you said.
 _MARKER_LINE = re.compile(r"^\[(?:MENTION|POINT|RETRY|END OF RETRY) \u2014 .*$", re.M)
 # What a mission's written formats hold beside words: ids, addresses and settings.
 _NOT_WORDS = {"id", "url", "source", "sources", "cites", "claims", "format", "type", "kind"}

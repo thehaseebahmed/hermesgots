@@ -84,13 +84,15 @@ export function prepend(rows: Row[], older: Row[]): Row[] {
 
 /**
  * How many places the turns `next` hold sit further down than the turns `prev` did, found by the
- * first turn of `prev` that has a row of its own and is in `next` still; undefined where no turn
- * says. Turns added above make it positive; turns added below leave it 0.
+ * last turn of `prev` that has a row of its own and is in `next` still; undefined where no turn
+ * says. Turns added above make it positive; turns added below leave it 0. The last, since the
+ * host's archive can put turns in the middle: the marks kept by place (a turn you stopped, an
+ * answer you gave) are on the newest turns, which keep theirs.
  */
 export function shift(prev: Turn[], next: Turn[]): number | undefined {
   const rowAt = new Map<number, number>()
   next.forEach((turn, at) => turn.row !== undefined && rowAt.set(turn.row, at))
-  for (let from = 0; from < prev.length; from++) {
+  for (let from = prev.length - 1; from >= 0; from--) {
     const row = prev[from].row
     const to = row === undefined ? undefined : rowAt.get(row)
     if (to !== undefined) return to - from

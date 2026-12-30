@@ -158,7 +158,7 @@ export function clarifyUnwire(sent: string, multiSelect: boolean): string | stri
  * stores the reply as sent, where its own surfaces turn the word into no answer. A choice the
  * question really offered under that name is an answer.
  */
-function skipped(response: Record<string, unknown>): boolean {
+export function skipped(response: Record<string, unknown>): boolean {
   const said = response?.user_response
   if (typeof said !== "string" || said.trim().toLowerCase() !== SKIP_WORD) return false
   const offered = Array.isArray(response?.choices_offered) ? response.choices_offered : []

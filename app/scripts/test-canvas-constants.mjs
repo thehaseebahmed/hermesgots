@@ -20,7 +20,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { PAGE_MAX, PAGE_ROWS, QUERY_OPS } from "../src/lib/canvas-bridge.ts"
-import { WIDGET_SIZES } from "../src/lib/canvas-document.ts"
+import { WIDGET_SIZES } from "../src/lib/widget-sizes.ts"
 import {
   WIDGET_DEFAULT_REFRESH_MINUTES,
   WIDGET_DEFAULT_SIZE,
@@ -90,19 +90,13 @@ test("the widget size classes and refresh bounds match the host's constants", ()
   assert.deepEqual(
     [...WIDGET_SIZES],
     hostWidgetSizes(),
-    "canvas-document.ts's WIDGET_SIZES matches canvases.py's WIDGET_SIZES",
+    "widget-sizes.ts's WIDGET_SIZES matches canvases.py's WIDGET_SIZES",
   )
   assert.equal(WIDGET_DEFAULT_SIZE, hostCanvasString("WIDGET_DEFAULT_SIZE"))
   assert.equal(
     WIDGET_DEFAULT_REFRESH_MINUTES,
     hostNumber("WIDGET_DEFAULT_REFRESH_MINUTES", canvasesSource),
   )
-  assert.equal(
-    WIDGET_MIN_REFRESH_MINUTES,
-    hostNumber("WIDGET_MIN_REFRESH_MINUTES", canvasesSource),
-  )
-  assert.equal(
-    WIDGET_MAX_REFRESH_MINUTES,
-    hostNumber("WIDGET_MAX_REFRESH_MINUTES", canvasesSource),
-  )
+  assert.equal(WIDGET_MIN_REFRESH_MINUTES, hostNumber("WIDGET_MIN_REFRESH_MINUTES", canvasesSource))
+  assert.equal(WIDGET_MAX_REFRESH_MINUTES, hostNumber("WIDGET_MAX_REFRESH_MINUTES", canvasesSource))
 })

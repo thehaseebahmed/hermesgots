@@ -7,8 +7,8 @@ import path from "node:path"
 import test from "node:test"
 import { promisify } from "node:util"
 
-import { followRun, postRun, readTranscript } from "../../app-next/src/chat-next/api.ts"
-import { closeIn, workspaceIn } from "../../app-next/src/lib/session-work.ts"
+import { followRun, postRun, readTranscript } from "../../app/src/chat-next/api.ts"
+import { closeIn, workspaceIn } from "../../app/src/lib/session-work.ts"
 
 import { ClaudeAgent } from "../src/agents/claude.ts"
 import { startServer } from "../src/api/serve.ts"

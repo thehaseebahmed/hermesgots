@@ -11,18 +11,16 @@ name: Dictation bench
 # milliseconds are printed and uploaded to be read.
 on:
   schedule:
-    # The nightly sweep's own bench, the same night the browser registry runs. A night whose main is
-    # the commit the last green bench already passed is skipped.
+    # Nightly. A night whose main is the commit the last green bench already passed is skipped.
     - cron: "40 2 * * *"
   pull_request:
     paths:
-      # The plugin is what is measured; the bench is the instrument; the app's own cut rule and the
-      # phone's copy of it are where the bench's `device` policy is copied from, so a change to either
-      # has to run the comparison. The bench's own directory, not `bench/` whole: the canvas bench
+      # The plugin is what is measured; the bench is the instrument; the phone's
+      # own cut rule is where the bench's `device` policy is copied from, so a change to it has to run
+      # the comparison. The bench's own directory, not `bench/` whole: the canvas bench
       # beside it (bench/canvas/, no gate reads it) is a different instrument over a different host.
       - "plugin/**"
       - "bench/dictation/**"
-      - "app/src/lib/dictation.ts"
       - "app/android/app/src/main/java/dev/hermesgots/BubbleRecorder.kt"
       - ".github/workflows/dictation-bench.yml"
   workflow_dispatch:

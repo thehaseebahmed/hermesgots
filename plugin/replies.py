@@ -3,15 +3,15 @@
 Hermes tells an ``api_server`` run that the rendering layer is unknown, so it should assume plain
 text and use no markdown (``agent/prompt_builder.py``'s ``PLATFORM_HINTS["api_server"]``). Every
 reply here is read in the Gots app, whose thread draws a message through ``react-markdown``
-(``app/src/components/chat/markdown.tsx``), so that default is wrong on this surface: the section
+(``app/src/components/markdown.tsx``), so that default is wrong on this surface: the section
 says so in its own words, because a model told both needs to be told which one holds.
 
 It is a section rather than a line in ``prompt_builder`` because a section reaches every session. A
 plain chat has no worktree, so ``session_prompt`` is never built for it and its ``instructions``
 carry only the app's own hint; a section is registered once with the host and rendered into each new
 session's prompt, chat or coding alike, after the platform hint in the volatile tail — so the rule is
-the last thing the run is told about formatting. ``openui`` and a routine's delivery are told the
-same way.
+the last thing the run is told about formatting. A canvas's guide and a routine's delivery are
+told the same way.
 
 Fixed text that names no path, branch or issue, so every session's prompt shares these bytes. Hermes
 freezes a section into the prompt when the session starts and restores those bytes on resume, so a

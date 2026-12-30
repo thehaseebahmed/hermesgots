@@ -69,7 +69,7 @@ jobs:
           node-version: 22
 
       - name: Download the tested build
-        # Same major as the upload in tests.yml, and as the app-next-dist handoffs in deploy.yml.
+        # Same major as the upload in tests.yml, and as the app-dist handoffs in deploy.yml.
         uses: actions/download-artifact@v7
         with:
           name: website-dist

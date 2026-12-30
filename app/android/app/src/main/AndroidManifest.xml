@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <application
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -35,6 +36,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="gots" android:host="canvas" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gots" android:host="link" />
             </intent-filter>
 
             <!-- A tap on an ntfy notification: the ntfy app opens the link the plugin published. -->
@@ -82,11 +90,33 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- The Bubble: a window over other apps, and the microphone a take needs while it is one. -->
+        <!-- The Bubble: a window over other apps, and the microphone a take needs while it is one.
+             The idle Bubble starts as specialUse, the one type Android lets a boot or background
+             start create; the microphone type is added only while the app or the bubble is visible. -->
         <service
             android:name=".BubbleService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="specialUse|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent dictation Bubble shown over the keyboard in any app" />
+        </service>
+
+        <!-- A reboot or app update restores the Bubble when the user left it on. -->
+        <receiver
+            android:name=".BubbleBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Keeps a transcription model download running in the background with a Cancel action. -->
+        <service
+            android:name=".LocalModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Where the words land: the field the app in front has focused, and nothing else. -->
         <service
@@ -100,6 +130,39 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- Gots Voice Typing: the voice-only keyboard the reader picks in the phone's keyboard list
+             beside Google Voice Typing and Samsung Keyboard, because those keyboards' own mic keys
+             call only their makers' engines (ADR 0352). -->
+        <service
+            android:name=".GotsVoiceInputMethod"
+            android:exported="true"
+            android:label="@string/voice_input_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/voice_input_method" />
+        </service>
+
+        <!-- Gots as the phone's voice input: another keyboard's own microphone key binds this, and
+             the words land in whatever field that keyboard is typing into. It needs no
+             accessibility grant, because nothing here types into another app (ADR 0292). -->
+        <service
+            android:name=".GotsRecognitionService"
+            android:exported="true"
+            android:label="@string/voice_input_label"
+            android:permission="android.permission.BIND_RECOGNITION_SERVICE">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/voice_input" />
         </service>
 
         <!--
@@ -132,7 +195,7 @@
             android:name=".NoticeAnswerReceiver"
             android:exported="false" />
 
-        <!-- Dynamic home-screen widgets rendered by the Hermes host for widget-enabled Canvases. -->
+        <!-- Home-screen widgets for the canvases that have one, drawn by the phone itself. -->
         <receiver
             android:name=".CanvasWidgetProvider"
             android:exported="true"
@@ -155,7 +218,7 @@
             android:name=".CanvasWidgetConfigActivity"
             android:exported="true"
             android:label="@string/canvas_widget_picker_title"
-            android:theme="@style/AppTheme.NoActionBar">
+            android:theme="@style/WidgetPickerTheme">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
@@ -169,27 +232,15 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Capacitor's WebView asks for both before it lets a page record audio. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- The proximity lock that turns the screen off while a call is held to the ear. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The Bubble draws over the app in front, and holds the microphone while it does. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Android's battery exemption keeps the Bubble running when Gots stays in the background. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <!-- The Gots Charm syncs over Bluetooth LE. Scanning only finds the charm by its service and is
-         never used for location, so Android 12+ asks for nearby devices, not location. -->
-    <uses-permission
-        android:name="android.permission.BLUETOOTH_SCAN"
-        android:usesPermissionFlags="neverForLocation"
-        tools:node="replace"
-        tools:targetApi="s" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Android 11 and older ask for location to scan for BLE devices; newer ones never do. The
-         Bluetooth plugin asks for both locations on every version, so these replace its own. -->
-    <uses-permission
-        android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="30"
-        tools:node="replace" />
-    <uses-permission
-        android:name="android.permission.ACCESS_COARSE_LOCATION"
-        android:maxSdkVersion="30"
-        tools:node="replace" />
-    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 </manifest>

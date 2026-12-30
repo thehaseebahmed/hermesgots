@@ -14,8 +14,8 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 
-import { attachmentsText, splitAttachments } from "../../app-next/src/lib/attachment-text.ts"
-import { followRun, postRun, readTranscript } from "../../app-next/src/chat-next/api.ts"
+import { attachmentsText, splitAttachments } from "../../app/src/lib/attachment-text.ts"
+import { followRun, postRun, readTranscript } from "../../app/src/chat-next/api.ts"
 
 import { FakeAgent } from "../src/agents/fake.ts"
 import { startServer } from "../src/api/serve.ts"

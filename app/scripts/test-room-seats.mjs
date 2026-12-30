@@ -24,7 +24,11 @@ test("a Host that named no roster filters nothing", () => {
 })
 
 test("a bot with no profile is no seat where a roster is named", () => {
-  assert.equal(seatsProfile(["coder"], null), false, "no roster names it, and the create would name it")
+  assert.equal(
+    seatsProfile(["coder"], null),
+    false,
+    "no roster names it, and the create would name it",
+  )
   assert.equal(seatsProfile(["coder"], undefined), false)
   assert.equal(seatsProfile(["coder"], ""), false)
   assert.equal(seatsProfile(null, null), true, "where no roster is named there is no rule to break")
@@ -43,7 +47,11 @@ test("where no connection seats them all, the first pick makes it and the create
     { profile: "ada", seatable: ["zed"] },
     { profile: "zed", seatable: ["zed"] },
   ]
-  assert.equal(makerOf(picks), 0, "pick order still names the room, and the create seats what it can't")
+  assert.equal(
+    makerOf(picks),
+    0,
+    "pick order still names the room, and the create seats what it can't",
+  )
 })
 
 test("a connection that named every pick outranks one still owing its answer", () => {
@@ -77,7 +85,11 @@ test("a profile no picked connection seats is marked as needing the Host", () =>
     { profile: "zed", seatable: ["zed"] },
   ]
   assert.equal(seatedByAny(picks, "zed"), true, "one connection names it, so nothing is written")
-  assert.equal(seatedByAny(picks, "ada"), false, "no connection names it, so the Host will be configured")
+  assert.equal(
+    seatedByAny(picks, "ada"),
+    false,
+    "no connection names it, so the Host will be configured",
+  )
   assert.equal(
     seatedByAny([{ profile: "ada", seatable: undefined }], "ada"),
     true,

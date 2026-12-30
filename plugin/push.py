@@ -352,7 +352,7 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
     # own file, at the origin its subscription named, never the host's address, which may be a
     # tunnel. It is the bot's plain face rather than the badge the browser's tray and ntfy wear:
     # Android badges a conversation's picture with the app's icon itself. A profile with no
-    # character, or one the new app told to wear its coin or Face mark, wears that instead.
+    # character, or one the app told to wear its coin or Face mark, wears that instead.
     picture = notification_picture(path, web(path), fields.get("bot"))
     answer = _post_relay(
         path,
@@ -405,11 +405,11 @@ def notification_picture(
 ) -> Optional[str]:
     """This profile's picture at the app's own origin, or None while the origin is unknown.
 
-    The old app wears its character's pictures (``/bots/<id>/happy.png`` and the badged
-    ``/bots/<id>/notify.png``). Once the new app has told its profile its coin face, the profile
+    Earlier versions of Gots wear character pictures (``/bots/<id>/happy.png`` and the badged
+    ``/bots/<id>/notify.png``). Once the app has told its profile its coin face, the profile
     wears that coin's PNG on every picture; without a face it falls back to the Face mark
-    (``/pwa-192x192.png``). The preference outlives a character the old app writes back, so a
-    mixed host keeps the new app's picture on the shared Android relay and ntfy.
+    (``/pwa-192x192.png``). The preference outlives a character an earlier version writes back,
+    so a mixed host keeps the app's picture on the shared Android relay and ntfy.
     """
     if not origin:
         return None
@@ -424,10 +424,10 @@ def notification_picture(
 
 
 def wears_face_mark(path: Path) -> bool:
-    """Whether this profile has told the plugin its app is the new app.
+    """Whether this profile has told the plugin its app wears the Face mark.
 
-    The pref outlives a character the old app writes back, so a mixed host keeps the new app's
-    picture on the shared pictures (Android relay and ntfy) once the new app has cleared it.
+    The pref outlives a character an earlier version writes back, so a mixed host keeps the app's
+    picture on the shared pictures (Android relay and ntfy) once the app has cleared it.
     """
     return _pref(path, "face") == "1"
 
@@ -759,8 +759,8 @@ def notify(
 
 
 BOT_ID = re.compile(r"^[a-z0-9-]{1,32}$")
-# The new app's Face mark at its own origin: the fallback notification picture when a profile has
-# no coin face yet. The old app keeps its character's pictures under ``/bots/<id>/``.
+# The app's Face mark at its own origin: the fallback notification picture when a profile has
+# no coin face yet. Earlier versions of Gots use character pictures under ``/bots/<id>/``.
 FACE_MARK = "/pwa-192x192.png"
 COIN_PATH = "/.netlify/functions/face"
 FACE_TONES = ("solid", "light")
@@ -870,7 +870,7 @@ def _set_pref(path: Path, key: str, value: Optional[str]) -> None:
 def set_bot(path: Path, bot: Optional[str]) -> None:
     """Which of the app's bot characters this profile is, so a notification shows its picture.
 
-    None forgets the character: the new app draws its own coin face, or its Face mark as a
+    None forgets the character: the app draws its own coin face, or its Face mark as a
     fallback, instead of an old character.
     """
     if bot is None:
@@ -1131,7 +1131,7 @@ def base(path: Path) -> Optional[str]:
 
 # The app's own origin, as a browser's `location.origin` spells it: scheme, host and port, no path,
 # no search and no fragment. A notification's picture is the app's own file (`/bots/<id>/notify.png`
-# for the old app's character, the `/.netlify/functions/face` coin PNG for the new app's face, or
+# for an earlier version's character, the `/.netlify/functions/face` coin PNG for the app's face, or
 # `/pwa-192x192.png` as its fallback), so it is named at
 # this origin rather than at the host, which may be a tunnel or a LAN name.
 WEB = re.compile(r"^https?://[^\s/?#]+$")

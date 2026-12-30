@@ -1,10 +1,9 @@
 [build]
-  # The app lives in app-next/ and the legacy functions in app/, so the site builds from the
-  # repository root where both packages are reachable; Netlify's functions directory has to sit
-  # inside the base directory.
+  # The site builds from the repository root, where this file is, so the deploy workflows and
+  # Netlify name the same paths.
   base = "."
-  command = "corepack enable && (cd app && pnpm install --frozen-lockfile) && (cd app-next && pnpm install --frozen-lockfile && pnpm build)"
-  publish = "app-next/dist"
+  command = "corepack enable && (cd app && pnpm install --frozen-lockfile && pnpm build)"
+  publish = "app/dist"
 
 [functions]
   directory = "app/netlify/functions"

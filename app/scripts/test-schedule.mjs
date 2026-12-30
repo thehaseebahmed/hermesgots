@@ -148,7 +148,7 @@ test("every preset builds the expression the host parses", () => {
 })
 
 test("every stored shape opens as the preset that builds it, and back again", () => {
-  for (const text of ["30m", "2h", "30 9 * * *", "0 10 * * 1-5", "in 15m"]) {
+  for (const text of ["30m", "2h", "60h", "120h", "30 9 * * *", "0 10 * * 1-5", "in 15m"]) {
     assert.equal(scheduleOf(choiceOf(text)), text, text)
   }
 })

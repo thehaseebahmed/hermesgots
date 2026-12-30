@@ -1,12 +1,7 @@
 /**
  * The libraries a canvas may ask for by name, as a rule: what a page asked for is fetched and
  * nothing else, once, and one that fails to arrive is that library absent rather than a page that
- * draws nothing.
- *
- * Two things are held here. The invariant is structural — every `?raw` in `canvas-library-sources.ts`
- * sits inside an `import(`, so Vite emits one chunk per library and a page asking for none fetches
- * none — and `loadLibraries` is the rule the route answers a page's asks by, driven here with a fake
- * loader so the module's sources are never what the rule is tested through.
+ * draws nothing. The catalogue is the same seven names the plugin refuses a canvas write by.
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -22,6 +17,22 @@ const source = readFileSync(
 
 /** The module's code: a comment saying a source is read as `?raw` is prose, and no import. */
 const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
+
+test("the catalogue names the same libraries the plugin refuses writes by", () => {
+  const carried = JSON.parse(
+    readFileSync(new URL("../../plugin/canvas/libraries.json", import.meta.url), "utf8"),
+  )
+  assert.deepEqual(
+    LIBRARIES,
+    Object.keys(carried),
+    "the app's catalogue and the host's refusal list are one list, in one order",
+  )
+  assert.deepEqual(
+    CATALOGUE.map((one) => one.global),
+    CATALOGUE.map((one) => carried[one.name].global),
+    "and each entry names the global the host knows",
+  )
+})
 
 test("no source is imported ahead of its ask", () => {
   const raws = [...code.matchAll(/\?raw/g)]
@@ -40,32 +51,6 @@ test("no source is imported ahead of its ask", () => {
       /import\(\s*["'][^"')]*$/,
       `the ?raw at ${raw.index} is not inside an import(): ${before.slice(-60)}`,
     )
-  }
-})
-
-test("each thunk reads the file the catalogue names", () => {
-  // The catalogue says where a library's bytes come from and the thunk says what to import: two
-  // statements of one fact, and only the specifier decides what the page is given. A specifier that
-  // drifted from the entry would pass the size check (it measures the entry) while the app inlined
-  // another file.
-  const specifier = (file) =>
-    file.startsWith("src/lib/")
-      ? `./${file.slice("src/lib/".length)}`
-      : file.startsWith("node_modules/")
-        ? `../../${file}`
-        : file
-  for (const one of CATALOGUE) {
-    // Under its own key, not merely somewhere in the module: two entries could swap files and every
-    // other check would still pass, since the size check measures the entry and the chunk check a
-    // marker. The window is the thunk's own body — no thunk here is longer than a few lines.
-    const at = code.indexOf(`${one.name}: `)
-    assert.ok(at > -1, `${one.name} has a thunk of its own`)
-    const thunk = code.slice(at, at + 700)
-    for (const file of [one.source, one.css, one.setup].filter(Boolean))
-      assert.ok(
-        thunk.includes(`"${specifier(file)}?raw"`),
-        `${one.name}'s thunk imports ${file}, and no other`,
-      )
   }
 })
 
@@ -99,17 +84,8 @@ test("a page that asks for no library fetches none of one", async () => {
   assert.deepEqual(asked, [], "a page asking for nothing asked for nothing")
 })
 
-test("a name the build does not carry is absent, and the page draws with the rest", async () => {
+test("a library that fails to arrive is that library absent", async () => {
   const { load } = fake({ chart: "CHART" })
-  assert.deepEqual(await loadLibraries(["chart", "plotly"], load), { chart: { script: "CHART" } })
-})
-
-test("a chunk that fails to load is that one library absent, not a blank page", async () => {
-  const load = async (name) => {
-    if (name === "icons") throw new Error("a chunk that never arrived")
-    return { script: `${name}'s source` }
-  }
-  assert.deepEqual(await loadLibraries(["icons", "date"], load), {
-    date: { script: "date's source" },
-  })
+  const loaded = await loadLibraries(["chart", "d3"], load)
+  assert.deepEqual(loaded, { chart: { script: "CHART" } })
 })

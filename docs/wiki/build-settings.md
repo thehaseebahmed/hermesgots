@@ -11,7 +11,7 @@ On GitHub, open your fork's **Settings › Secrets and variables › Actions**.
 - A **secret** is hidden after you save it. Use it for passwords and keys.
 - A **variable** stays readable. Use it for addresses and names.
 
-Some values are built into the app: `SHARE_URL`, `SHARE_CANDIDATE_URL`, `SENTRY_DSN` and the site addresses. Changing one of those does nothing until the next build.
+Some values are built into the app: `SHARE_URL`, `SHARE_CANDIDATE_URL` and the site addresses. Changing one of those does nothing until the next build.
 
 > [!NOTE]
 > `MEMENTO` in some names is what Gots was called while it was being built. A **candidate** is a test version of a site, published at its own address on every change.
@@ -62,18 +62,13 @@ Without any of these, you still get an app, unsigned and without notifications t
 
 | Name | Kind | What it is | Without it |
 | --- | --- | --- | --- |
-| `MAC_SIGNING_CERTIFICATE`, `MAC_SIGNING_CERTIFICATE_PASSWORD` | Secrets | A certificate you make with `app-next/scripts/mac-signing.sh make`. It lets a Mac remember what it allowed Gots to do | Each update asks for permissions again, and no release is built |
+| `MAC_SIGNING_CERTIFICATE`, `MAC_SIGNING_CERTIFICATE_PASSWORD` | Secrets | A certificate you make with `app/scripts/mac-signing.sh make`. It lets a Mac remember what it allowed Gots to do | Each update asks for permissions again, and no release is built |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secrets | The key that proves an update is yours. Make it with `tauri signer generate` | No release is built, and the Latest channel gets nothing |
 | `TAURI_UPDATER_PUBKEY` | Variable | The public half of that key | The app doesn't update itself |
 
 ## Crash reports
 
-| Name | Kind | What it is | Without it |
-| --- | --- | --- | --- |
-| `SENTRY_DSN` | Variable | A [Sentry](https://sentry.io) project's address. Only the previous app reads it | Nothing is reported |
-| `SENTRY_AUTH_TOKEN` | Secret | Lets a build send Sentry the files that make its reports readable | Reports are harder to read |
-
-The plugin has its own, `GOTS_SENTRY_DSN`. Set it on the host with `hermes config set GOTS_SENTRY_DSN …`, not on GitHub. It needs the `sentry-sdk` Python package.
+The plugin can send its crash reports to a [Sentry](https://sentry.io) project: `GOTS_SENTRY_DSN`. Set it on the host with `hermes config set GOTS_SENTRY_DSN …`, not on GitHub. It needs the `sentry-sdk` Python package.
 
 ## Not in this list
 

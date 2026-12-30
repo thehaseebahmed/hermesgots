@@ -37,7 +37,7 @@ from .store import connect, home_of, now_ms
 logger = logging.getLogger(__name__)
 
 # The feature `info` advertises where a canvas's requests are builds: an app that predates it keeps
-# today's one-session path, so a canvas it made carries no build flag (canvases.create).
+# the one-session path, so a canvas it made carries no build flag (canvases.create).
 FEATURE = "canvas_builds"
 
 # A build's session is named outside `gots-…` (and `memento-…`), which is what keeps it out of every

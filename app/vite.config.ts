@@ -1,7 +1,5 @@
 import { execSync } from "node:child_process"
 import path from "node:path"
-import { sentryVitePlugin } from "@sentry/vite-plugin"
-import { reticle } from "@reticlehq/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
@@ -14,6 +12,7 @@ import {
   mermaidChunks,
   type MermaidSplit,
 } from "./src/lib/mermaid-chunks.ts"
+import { CANVAS_LIBRARIES, canvasLibraryChunk } from "./src/lib/canvas-library-chunks.ts"
 
 /**
  * Names mermaid's chunks with the one rule in `src/lib/mermaid-chunks.ts`: a chunk carrying a module
@@ -65,6 +64,10 @@ function mermaidChunksPlugin() {
   }
 }
 
+const CANVAS_CSS = "assets/canvas-css/"
+const CANVAS_CSS_MODULE =
+  /(?:\/src\/lib\/canvas-tailwind\.ts$|node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?tailwindcss\/)/
+
 function commit() {
   // Netlify exposes the deployed commit; fall back to git locally.
   if (process.env.COMMIT_REF) return process.env.COMMIT_REF.slice(0, 7)
@@ -79,10 +82,6 @@ function commit() {
 
 const version = `${pkg.version} · ${commit()}`
 
-// Source maps are built and uploaded only where a token can pay for them, and the files are dropped
-// after the upload so the deploy serves no readable source. A build without the token is unchanged.
-const uploads = Boolean(process.env.SENTRY_AUTH_TOKEN)
-
 export default defineConfig(({ mode }) => {
   const mermaid = mermaidChunksPlugin()
 
@@ -92,31 +91,51 @@ export default defineConfig(({ mode }) => {
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
     },
     build: {
-      sourcemap: uploads,
-      rolldownOptions: { output: { chunkFileNames: mermaid.fileNames } },
+      rolldownOptions: {
+        // Two pages of their own, each only in the build that opens it: the Mac app's hold-to-dictate
+        // overlay (the Tauri CLI's build) and the page Android draws a home screen widget in (the
+        // native build outside Tauri's, ADR 0315). A second entry splits the shared modules out of
+        // the startup chunk into preloads, about 17 kB more gzip, which the site would pay for over
+        // the network and these read off the disk.
+        input: {
+          index: path.resolve(import.meta.dirname, "index.html"),
+          ...(process.env.TAURI_ENV_PLATFORM
+            ? { hold: path.resolve(import.meta.dirname, "hold.html") }
+            : {}),
+          ...(mode === "native" && !process.env.TAURI_ENV_PLATFORM
+            ? { widget: path.resolve(import.meta.dirname, "widget.html") }
+            : {}),
+        },
+        output: {
+          chunkFileNames: (chunk) => {
+            const named = mermaid.fileNames(chunk)
+            if (named.startsWith(MERMAID)) return named
+            if (chunk.moduleIds.some((id) => CANVAS_CSS_MODULE.test(id)))
+              return `${CANVAS_CSS}[name]-[hash].js`
+            if (canvasLibraryChunk(chunk.moduleIds)) return `${CANVAS_LIBRARIES}[name]-[hash].js`
+            return named
+          },
+        },
+      },
     },
     plugins: [
       mermaid.plugin,
-      uploads &&
-        sentryVitePlugin({
-          org: "tha-org",
-          project: "gots-app",
-          authToken: process.env.SENTRY_AUTH_TOKEN,
-          // The same string the app reports as its release, so a stack lands on the build it came from.
-          release: { name: version },
-          sourcemaps: { filesToDeleteAfterUpload: ["./dist/**/*.map"] },
-          telemetry: false,
-        }),
-      // Dev-only: the Reticle verification SDK's build plugin (`.agents/skills/reticle/`). It stamps source
-      // locations and injects the connect call while the dev server runs, and is inert in a build.
-      reticle(),
       react(),
       tailwindcss(),
       VitePWA({
         // The Android app ships its assets in the APK; a service worker would only serve stale ones.
         disable: mode === "native",
         registerType: "autoUpdate",
-        includeAssets: ["favicon.png", "apple-touch-icon.png", "bots/**/*.png"],
+        // The same `/sw.js` earlier versions of Gots registered, so this worker replaces theirs
+        // rather than running beside it.
+        filename: "sw.js",
+        includeAssets: [
+          "favicon.svg",
+          "mark.svg",
+          "favicon-48.png",
+          "favicon-96.png",
+          "apple-touch-icon.png",
+        ],
         manifest: {
           name: "Gots",
           short_name: "Gots",
@@ -156,14 +175,18 @@ export default defineConfig(({ mode }) => {
           },
         },
         workbox: {
+          // The app shell's main chunk sits just over workbox's 2 MiB default; keep it precached.
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-          globIgnores: [`${MERMAID}**`],
+          // A diagram, a canvas's Tailwind compiler or a canvas's libraries are fetched the first
+          // time one opens, and never at install: mermaid's chunks are about 5 MB, canvas-tailwind is
+          // ~320 kB and the canvas libraries ~2.4 MB.
+          globIgnores: [`${MERMAID}**`, `${CANVAS_CSS}**`, `${CANVAS_LIBRARIES}**`],
           navigateFallback: "/index.html",
-          // Netlify Identity, the sync function and the app's sign-in page must always reach the network.
+          // Netlify Identity, the account functions and the sign-in page must always reach the network.
           navigateFallbackDenylist: [/^\/\.netlify\//, /^\/auth\//],
-          // Never let the service worker touch calls to the Hermes server. The one route below is
-          // mermaid's, and workbox takes a partial RegExp match only from this origin, so a third
-          // party's copy of the path is never answered from this cache.
+          // Never let the service worker touch calls to the Hermes server. The routes below are
+          // on-demand assets from this origin, so a third party's copy is never answered from cache.
           runtimeCaching: [
             {
               // A RegExp's source escapes its slashes, so the path is escaped as it goes in.
@@ -172,6 +195,27 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: "gots-mermaid",
                 expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
+              // A canvas that drew once draws again offline (ADR 0293): what it asked for stays here,
+              // with no age limit, and every library fits at once with room for a release's new
+              // copies, so a visited canvas never loses one to another or to the calendar.
+              urlPattern: new RegExp(`\\/${CANVAS_LIBRARIES.replaceAll("/", "\\/")}[^/]+\\.js$`),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "gots-canvas-libraries",
+                expiration: { maxEntries: 32 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
+              urlPattern: new RegExp(`\\/${CANVAS_CSS.replaceAll("/", "\\/")}[^/]+\\.js$`),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "gots-canvas-css",
+                expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 30 },
                 cacheableResponse: { statuses: [200] },
               },
             },

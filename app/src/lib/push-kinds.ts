@@ -1,14 +1,13 @@
 import type { Conversation } from "@/lib/db"
 
-import { routineRunPath } from "./routine-run.ts"
-import { sessionPath } from "./session-path.ts"
+import { routineRunPath, sessionPath } from "./legacy-paths.ts"
 
 /**
  * What a push can be about, and which of it a device wants. A push has a kind (`plugin/push.py`
  * and `netlify/lib/fcm.ts` keep the same lists), and the plugin puts it in a category: the kind
  * within the feature it belongs to (a session's kinds are Code's when it is a project session, else
- * Chats'; a research mission's are Research's). The user switches categories, alone or a whole feature at once, and each is an Android
- * notification channel of its own, so Android's settings can turn it off too.
+ * Chats'; a research mission's are Research's). The user switches each category on its own, and each
+ * is an Android notification channel of its own, so Android's settings can turn it off too.
  */
 
 export type PushFeature = "chats" | "code" | "routines" | "research" | "meetings"
@@ -34,7 +33,7 @@ export interface PushCategoryInfo {
   id: PushCategory
   feature: PushFeature
   title: string
-  /** On until the user turns it off; the quieter ones start off. */
+  /** On until the user turns it off. */
   on: boolean
   /**
    * Android's importance for its channel: 4 makes a sound and peeks, 3 makes a sound, 2 is silent.
@@ -60,7 +59,7 @@ export const PUSH_CATEGORIES: PushCategoryInfo[] = [
     importance: 4,
   },
   { id: "chat_run_failed", feature: "chats", title: "Run failed", on: true, importance: 3 },
-  { id: "chat_run_done", feature: "chats", title: "Run finished", on: false, importance: 3 },
+  { id: "chat_run_done", feature: "chats", title: "Run finished", on: true, importance: 3 },
   // A room of bots waits on the user as a whole, so it is switched apart from a chat's questions.
   { id: "room_input", feature: "chats", title: "Room needs you", on: true, importance: 4 },
   {
@@ -71,7 +70,7 @@ export const PUSH_CATEGORIES: PushCategoryInfo[] = [
     importance: 4,
   },
   { id: "code_run_failed", feature: "code", title: "Run failed", on: true, importance: 3 },
-  { id: "code_run_done", feature: "code", title: "Run finished", on: false, importance: 3 },
+  { id: "code_run_done", feature: "code", title: "Run finished", on: true, importance: 3 },
   {
     id: "code_setup_failed",
     feature: "code",
@@ -276,6 +275,8 @@ export function aboutSubject(entry: TrayPush, subject: string) {
   return pushSubject(entry) === subject
 }
 
-export function chatSubject(chat: Pick<Conversation, "id" | "hermesSessionId" | "room">) {
+export function chatSubject(
+  chat: Pick<Conversation, "id" | "hermesSessionId"> & { room?: unknown },
+) {
   return chat.room ? chat.id : chat.hermesSessionId
 }

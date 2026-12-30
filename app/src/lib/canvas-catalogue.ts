@@ -9,20 +9,20 @@
  *
  * Import-free, and holding no source text of its own: a name, a path and a number. The bytes live in
  * `canvas-library-sources.ts`, which is what a page's ask is answered from, so this reads as data to
- * everything that only needs the list — `scripts/test-canvas-document.mjs`, and the three artifacts
- * `scripts/build-canvas-catalogue.mjs` writes from it: the guide's compact library line, the craft
- * skill's full `libraries.md` and the host's `libraries.json`.
+ * everything that only needs the list — `scripts/test-canvas-document.mjs`, and the two artifacts
+ * `scripts/build-canvas-catalogue.mjs` writes from it: the guide's library block and the host's
+ * `libraries.json`.
  *
- * An entry carries what the craft reference has to say about it too — the name it is called by, and
- * the expression a page writes to use it — because a reference hand-written beside this list is the
- * copy that drifts. Adding a library is one entry here and one run of the build (ADR 0147).
+ * An entry carries what the guide has to say about it too — the name it is called by, and the
+ * expression a page writes to use it — because a block hand-written beside this list is the copy
+ * that drifts. Adding a library is one entry here and one run of the build (ADR 0147).
  */
 
 /** One library the app carries: what a page asks for, what the app imports, and what it costs. */
 interface CanvasLibraryEntry {
   /** The name a page asks by, as `data-canvas-lib` carries it. */
   name: string
-  /** The library's own name, as the craft reference calls it: Chart.js, Day.js, lucide. */
+  /** The library's own name, as the guide calls it: Chart.js, Day.js, lucide. */
   label: string
   /** The npm package the source ships in. */
   package: string
@@ -31,9 +31,9 @@ interface CanvasLibraryEntry {
   /** The global a page reads once the source has run. */
   global: string
   /**
-   * What the craft reference tells a page to write once the source has run: the global itself, or
-   * the entry point that takes a call (`lucide.createIcons()`), so a library whose use is more than
-   * a name is still one entry and no special case in the reference's composition.
+   * What the guide tells a page to write once the source has run: the global itself, or the entry
+   * point that takes a call (`lucide.createIcons()`), so a library whose use is more than a name is
+   * still one entry and no special case in the block's composition.
    */
   call?: string
   /** The source's size in bytes, measured from the file the app inlines. */
@@ -48,7 +48,7 @@ interface CanvasLibraryEntry {
    * JavaScript expects and no stylesheet can say — as the path it is read from.
    */
   setup?: string
-  /** One clause the craft reference adds after the global, where the global alone would mislead. */
+  /** One clause the guide adds after the global, where the global alone would mislead. */
   hint?: string
 }
 

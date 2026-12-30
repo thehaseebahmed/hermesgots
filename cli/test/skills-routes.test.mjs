@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 
-import { readSkills } from "../../app-next/src/chat-next/api.ts"
+import { readSkills } from "../../app/src/chat-next/api.ts"
 
 import { startServer } from "../src/api/serve.ts"
 import { runLink } from "../src/link/link.ts"
@@ -84,7 +84,7 @@ test("a Claude profile advertises skill reading, a Codex profile doesn't", async
   }
 })
 
-test("the composer's / menu reads the skills that load, through app-next's own parser", async () => {
+test("the composer's / menu reads the skills that load, through app's own parser", async () => {
   const rt = await createRuntime()
   try {
     assert.deepEqual(await readSkills(rt.connection), [

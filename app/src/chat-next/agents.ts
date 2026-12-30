@@ -25,10 +25,13 @@ export const delegated = (agent: Agent): DelegatedAgent => ({
   startedAt: agent.started_at ?? null,
   endedAt: agent.ended_at ?? null,
   toolCalls: agent.tool_calls ?? 0,
-  status: agent.status === "running" || agent.status === "stopped" ? agent.status : "done",
+  status:
+    agent.status === "running" || agent.status === "stopped" || agent.status === "failed"
+      ? agent.status
+      : "done",
 })
 
-export type CardStatus = "starting" | "running" | "done" | "stopped"
+export type CardStatus = "starting" | "running" | "done" | "stopped" | "failed"
 
 /** One subagent a turn set to work: what it was asked, and what its child is doing. */
 export interface Card {
@@ -79,7 +82,13 @@ const failed = (call: ToolCall) =>
   /^\[\w+\] .*\(\d[\d,]* chars result\) FAILED\b/.test(call.result ?? "")
 
 const statusOf = (agent: Agent): CardStatus =>
-  agent.status === "running" ? "running" : agent.status === "stopped" ? "stopped" : "done"
+  agent.status === "running"
+    ? "running"
+    : agent.status === "stopped"
+      ? "stopped"
+      : agent.status === "failed"
+        ? "failed"
+        : "done"
 
 /**
  * The cards each turn draws, one list per turn in call order. A call finds its child by goal — the

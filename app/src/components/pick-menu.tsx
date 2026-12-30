@@ -1,177 +1,101 @@
-import { useMemo, useRef, useState, type ReactNode } from "react"
-import { ChevronDownIcon } from "lucide-react"
+/**
+ * The menu that opens over the composer while you type `/` or `@`: the skills the bot can run, or
+ * the threads and bots you can point it at. A tap puts the pick into the message, and the keyboard
+ * walks it from the words field (`usePickKeys`), which keeps focus throughout: the lit row is the
+ * field's active descendant and is scrolled into view. Its rows scroll inside the rounded card, so
+ * the scrollbar stays inside the corners.
+ */
+import type { LucideIcon } from "lucide-react"
+import { useEffect, useId, type ReactNode, type RefObject } from "react"
 
-import { PILL } from "@/components/chat/pill"
-import { PickList, PickSurface, type PickOption } from "@/components/pick-surface"
-import type { MenuSide } from "@/components/popup"
-import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
-/** The id the row that picks nothing answers with: no option id can be this. */
-const NONE = "\u0000none"
-
-/**
- * A pick and the control that opens it, in one component: the pill above a composer, the full-width
- * box a form field holds, and the app's one pick surface under either — the bottom sheet a phone and
- * a tablet get, the menu beside the trigger from 1024px (ADR 0237). A picker is read for one row
- * someone is looking for rather than for the order the rows were added in, so the list is a
- * `PickList`: each row leads with a picture or an icon, and a list too long to read carries a search.
- *
- * `name` is what the control is called — the field's label, and the surface's title — and, with a
- * `value` in it, the words a screen reader hears: `Bot: Hermes`. A control holding nothing yet says
- * the words it reads — its `placeholder` where it has one (a log's *All bots*), its name otherwise
- * (New routine).
- *
- * The two shapes are the two places a pick stands: `pill` in a row of controls, and `field` in a
- * form, which takes the field's own border and its full width (New project's Bot, Meetings' bot). A
- * pick that can stand on no row at all — a log's *All bots* — says so with `clear`, one row above the
- * rest.
- */
-export function PickMenu({
-  name,
-  title = name,
-  variant = "pill",
-  value,
-  placeholder,
-  leading,
-  options,
-  groups,
-  selected,
-  searchable,
-  disabled,
-  side,
-  clear,
-  loading,
-  empty,
-  data,
-  id,
-  initialOpen,
-  onPick,
-}: {
-  /** What the control is called: the field's label, the surface's title, and half the spoken name. */
+export interface PickItem {
+  key: string
   name: string
-  /** The surface's title where it differs from the control's name. */
-  title?: string
-  /** Where the pick stands: a pill in a row of controls, or the box a form field holds. */
-  variant?: "pill" | "field"
-  /** What the control reads: the picked row's label, or nothing where nothing is picked yet. */
-  value?: string
-  /** What an empty box says it is for, in a field that has picked nothing. */
-  placeholder?: string
-  /** What stands before the value: the bot's face, an icon. */
+  sub?: string
+  icon?: LucideIcon
+  /** Custom leading mark — e.g. a bot's coin or a known external agent's vendor mark. */
   leading?: ReactNode
-  /** The rows, where they stand in one list. */
-  options?: PickOption[]
-  /** The same rows under headings, for a list that says what tells its rows apart (ADR 0258). */
-  groups?: { label?: string; options: PickOption[] }[]
-  /** The row that is picked, ticked in the list; the control's words are the caller's `value`. */
-  selected?: string
-  /** Whether the list carries a search; left out, it does once there are more than six rows. */
-  searchable?: boolean
-  /** Whether there is nothing to pick yet: the control stands shut, and says so. */
-  disabled?: boolean
-  /** Which side of the trigger the menu opens on; a control at a screen's foot opens upward. */
-  side?: MenuSide
-  /** A row above the rest that picks none of them, for a control that can stand on no row. */
-  clear?: { label: string; onPick: () => void }
-  /** Whether the list is still being read: the surface says so rather than drawing an empty list. */
-  loading?: boolean
-  /** What a list with no rows says. */
-  empty?: ReactNode
-  /** A `data-` attribute for a flow to read the surface by. */
-  data?: Record<string, string>
-  /** The trigger's own id, so a field's `<label>` points at the control that opens the list. */
-  id?: string
-  /** Whether the list is open when it is first drawn: a story's, since a screen opens it on a press. */
-  initialOpen?: boolean
-  onPick: (id: string) => void
+}
+
+export function PickMenu<T extends PickItem>({
+  label,
+  items,
+  note,
+  onPick,
+  active = -1,
+  field,
+}: {
+  label: string
+  items: T[]
+  /** Said where there is nothing to pick: still reading, none, or no match. */
+  note?: string
+  onPick: (item: T) => void
+  /** The row the keyboard has lit, which Tab or Enter picks; -1 for none. */
+  active?: number
+  /** The words field that drives the menu, told which row is lit. */
+  field?: RefObject<HTMLTextAreaElement | null>
 }) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(Boolean(initialOpen))
-  // One shape for the list whatever the caller handed over: the rows under no heading where they
-  // stand in one list, and the row that picks nothing above them.
-  const listed = useMemo(() => {
-    const rows = groups ?? [{ options: options ?? [] }]
-    // The row that picks nothing is the list's own, so a flow can read it by name whatever it says.
-    return clear
-      ? [{ options: [{ id: NONE, label: clear.label, data: { "data-pick-clear": "" } }] }, ...rows]
-      : rows
-  }, [groups, options, clear])
-  const count = listed.reduce((total, group) => total + group.options.length, 0)
-  const label = value ?? placeholder ?? name
-  // What the control says, in the words a screen reader hears: whose the value is, or the words it
-  // reads while it holds none.
-  const spoken = value ? `${name}: ${value}` : label
+  const id = useId()
+  const lit = active >= 0 && active < items.length ? `${id}-${active}` : undefined
+  useEffect(() => {
+    const node = field?.current
+    if (!node) return
+    node.setAttribute("aria-controls", id)
+    node.setAttribute("aria-expanded", "true")
+    if (lit) node.setAttribute("aria-activedescendant", lit)
+    else node.removeAttribute("aria-activedescendant")
+    if (lit) document.getElementById(lit)?.scrollIntoView?.({ block: "nearest" })
+    return () => {
+      node.removeAttribute("aria-controls")
+      node.removeAttribute("aria-expanded")
+      node.removeAttribute("aria-activedescendant")
+    }
+  }, [field, id, lit])
   return (
-    <>
-      <Button
-        ref={trigger}
-        id={id}
-        type="button"
-        variant={variant === "pill" ? "secondary" : "outline"}
-        disabled={disabled}
-        className={cn(
-          variant === "pill"
-            ? cn(PILL, "pr-2.5 pl-2")
-            : "h-11 w-full justify-start gap-2 rounded-4xl border-input bg-input/30 px-3 text-base font-normal",
-        )}
-        aria-label={spoken}
-        // What the trigger opens, as every pop-up trigger in the app says it: a bare button would
-        // announce nothing.
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
+    <div
+      id={id}
+      role="listbox"
+      aria-label={label}
+      className="max-h-64 overflow-hidden rounded-3xl bg-popover shadow-lg ring-1 ring-border"
+    >
+      <div
+        data-slot="pick-menu-scroll"
+        className="flex max-h-64 flex-col overflow-y-auto p-1.5"
       >
-        {leading}
-        <span
-          className={cn(
-            "truncate",
-            variant === "pill" ? "max-w-48" : "flex-1 text-left",
-            !value && variant === "field" && "text-muted-foreground",
-          )}
-        >
-          {label}
-        </span>
-        <ChevronDownIcon
-          className={cn("text-muted-foreground", variant === "field" && "ml-auto")}
-        />
-      </Button>
-      <PickSurface
-        open={open}
-        onOpenChange={setOpen}
-        title={title}
-        anchor={trigger}
-        // A field's menu is the field's width, so the list lines up with the box it came out of.
-        {...(variant === "field" ? { matchAnchor: true } : {})}
-        {...(side ? { side } : {})}
-        {...(data ? { data } : {})}
-      >
-        {loading ? (
-          <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
-            <Spinner className="size-4" /> Reading…
-          </p>
-        ) : count === 0 ? (
-          <p className="px-1 py-2 text-sm text-muted-foreground">
-            {empty ?? "Nothing to pick yet."}
-          </p>
-        ) : (
-          <PickList
-            label={title}
-            groups={listed}
-            {...(searchable === undefined ? {} : { searchable })}
-            {...(selected ? { selected } : {})}
-            onPick={(id) => {
-              setOpen(false)
-              if (id === NONE) {
-                clear?.onPick()
-                return
-              }
-              onPick(id)
-            }}
-          />
+        <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">{label}</p>
+        {items.length === 0 && note && (
+          <p className="px-2 pb-2 text-sm text-muted-foreground">{note}</p>
         )}
-      </PickSurface>
-    </>
+        {items.map((item, index) => (
+          <button
+            key={item.key}
+            id={`${id}-${index}`}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={index === active}
+            // The words field keeps focus, so typing carries on after a pick by pointer too.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onPick(item)}
+            className={cn(
+              "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
+              index === active && "bg-accent",
+            )}
+          >
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+              {item.leading ?? (item.icon ? <item.icon className="size-4" aria-hidden /> : null)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{item.name}</span>
+              {item.sub && (
+                <span className="block truncate text-xs text-muted-foreground">{item.sub}</span>
+              )}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

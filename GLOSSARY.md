@@ -37,7 +37,7 @@ The sign-in service an account session lives in. The Android app talks to it dir
 _Avoid_: auth server, login service, GoTrue
 
 **Sign in with GitHub**:
-The only way to get an account session. On Android it leaves the app and comes back through a Custom Tab.
+One way to get an account session; Google is the other. On Android it leaves the app and comes back through a Custom Tab.
 _Avoid_: log in, authorise, connect account
 
 **Sync**:
@@ -57,7 +57,7 @@ A host linked in a sync group after the sync server: it keeps its own bots' chat
 _Avoid_: secondary server, worker, replica
 
 **Gots CLI**:
-The standalone Node/TypeScript host service (`@hermesgots/cli`, command `gots`) that serves local coding agents (Claude Code, and later Codex) over the subset of the Hermes and Gots plugin APIs used by `app-next/`, without requiring Hermes Agent.
+The standalone Node/TypeScript host service (`@hermesgots/cli`, command `gots`) that serves local coding agents (Claude Code, and later Codex) over the subset of the Hermes and Gots plugin APIs used by `app/`, without requiring Hermes Agent.
 _Avoid_: wrapper, bridge, local daemon
 
 **Host runtime**:
@@ -105,7 +105,7 @@ A run that stopped and the reader has not looked since: it ended — finished or
 _Avoid_: activity, unread events, new content
 
 **Read mark**:
-When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced, and a status pulled from the account is never written into it; it is one of the two facts an item's read point is made of (`read-marks.ts`, ADR 0188). A mark is monotonic, and the oldest drop once the store is full.
+When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced, and a status pulled from the account is never written into it; it is one of the two facts an item's read point is made of (ADR 0188). A mark is monotonic, and the oldest drop once the store is full.
 _Avoid_: last seen, read receipt, unread count
 
 **Read status**:
@@ -113,7 +113,7 @@ When an item was last read on any of the account's devices. It is carried to the
 _Avoid_: last read, seen at, read receipt
 
 **Read point**:
-The moment an item has been read to, as the later of this device's read mark and the account's read status (`read-point.ts`, ADR 0188). It is what every dot and the Unread pill measure, so a marker clears on a device that did not read the item while a device offline since its own read still knows the thread was rendered. An item read nowhere has no read point, so nothing is ever behind it.
+The moment an item has been read to, as the later of this device's read mark and the account's read status (ADR 0188). It is what every dot and the Unread pill measure, so a marker clears on a device that did not read the item while a device offline since its own read still knows the thread was rendered. An item read nowhere has no read point, so nothing is ever behind it.
 _Avoid_: read marker, unread timestamp, seen marker
 
 **Question**:
@@ -321,7 +321,7 @@ the routines page's row.
 _Avoid_: thread, conversation, sub-chat, secondary chat
 
 **Blank chat**:
-A chat-next chat with no record yet: the bot's face, an empty thread and the composer, whose first send makes the chat and hands the message to the thread that draws it (ADR 0111). A New chat press opens one on its own screen, with the bot picked above the composer, and its first send makes the chat (ADR 0186).
+A chat with no record yet: the bot's face, an empty thread and the composer, whose first send makes the chat and hands the message to the thread that draws it (ADR 0111). A New chat press opens one on its own screen, with the bot picked above the composer, and its first send makes the chat (ADR 0186).
 _Avoid_: draft chat, empty chat
 
 **Unstarted chat**:
@@ -472,7 +472,7 @@ The sheet a **Subagent count** opens: the session's subagent cards, grouped Runn
 _Avoid_: agent list, delegation sheet, subagent drawer
 
 **AFK**:
-A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**. Drawn only where Developer Settings' **AFK** switch is on — off by default, while AFK is hidden for now (`afk-mode.ts`, ADR 0254) — so off, a project offers no row to turn it on, Code no pill for its sessions and a bot no Coding page.
+A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**.
 _Avoid_: autopilot, unattended mode, auto mode, yolo
 
 **Host prompt**:
@@ -838,14 +838,6 @@ name, which no row draws. At the split width the list keeps the lane and the ite
 until one is picked.
 _Avoid_: chats list, all chats, merged list, inbox, global chat list
 
-**List screen**:
-One of the three screens the app draws as a list of what a bot works in: **Chat** (`/chat`),
-**Projects** (`/projects`) and **Code** (`/code`). Developer Settings' **Hide Chat, Projects and Code**
-(on by default) takes the three away together: their sidebar rows and their addresses go, a visit lands **Home**, and
-every way back or out that would land one lands Home too — while a project's own screen and a
-session's chat stay screens of their own (`list-screens.ts`, ADR 0240).
-_Avoid_: list page, feature screen, hidden screens
-
 **Hermes setting**:
 A setting of the bot's Hermes itself: the same knob the Hermes Dashboard shows, named as Hermes names it. The General page is the Dashboard's own Config > General tab mirrored, so its rows are whatever that host's schema holds and its cards are the sections the host files them under — a key Hermes adds later is a row without an app release.
 _Avoid_: bot setting, server setting, config
@@ -880,10 +872,6 @@ _Avoid_: memory file, soul file, identity file
 
 **Delegation**:
 A setting page of the bot's Hermes itself, the Dashboard's Config > Delegation tab mirrored through the same body as General. It leads with the subagent model, then the host's own scalar keys in one card with no caption. The endpoint keys (`base_url`, `api_key`, `api_mode`) and `fallback_providers` are never drawn.
-
-**General old**:
-The address `/settings/bots/<id>/general-old` and nothing more: the page Settings > Bot > General held before the host's own General tab took its place, kept whole there so a reader who wants it back can still reach it while the rows it held lead the bot page.
-_Avoid_: legacy settings, old general tab, deprecated page
 
 **Progress reminder**:
 A note Gots puts in front of the bot when a chat that has a todo list has worked twenty-five tool calls without writing it: a short update if the bot has one, and — required — the list brought up to date, naming `todo_list` and how the list should read (one item in progress, the order the bot is working in, completed only once its check has passed). The note says to carry on with the work rather than end there, since a reply of words and no tool call ends the run. A chat with no list is never asked, and no setting changes the interval or turns the note down. A thread draws nothing for the note, since it is the host talking to the model; the one place it is drawn is the device's own developer view, behind **Show progress reminders** in Developer settings, where it stands as a row of its own with the note behind a tap.
@@ -929,8 +917,8 @@ _Avoid_: cron job, scheduled task, trigger; automation, for a job with one step
 **Automation**:
 A routine with more than one step. Something starts it (a schedule, a call to its web address, another
 automation, or the reader), and then a bot, a script or the reader does each step, whose ways out say
-which step comes next. It is designed in the new app's Storybook and not built yet
-(`app-next/docs/specs/automations.md`).
+which step comes next. It is designed in the app's Storybook and not built yet
+(`app/docs/specs/automations.md`).
 _Avoid_: workflow, pipeline, flow, routine (for a job with more than one step)
 
 **Routines screen**:
@@ -961,71 +949,17 @@ The dot on the sidebar's **Routines** row, worn while any routine of any enabled
 reports a state rather than news behind a read point, so opening the screen does not clear it.
 _Avoid_: unread count, badge, alert
 
-## Diagnostics
-
-**Network log**:
-The record this device keeps of its own requests to a bot's host, while Developer settings' **Network log** switch is on: one **request** for each call the app made, in the order it made them, held newest-first and only as far back as its cap reaches. It is this device's observation — a request is there because this phone made it — so it never syncs, never leaves the device except when a person copies it, and never says what a bot did.
-_Avoid_: telemetry, metrics, performance data, trace, diagnostics
-
-**Request**:
-One call this device made to a bot's host, as the network log holds it: the route the app names it by, the bot it was for, when it was asked, how long until its answer began, the status it answered with, and how it ended — answered, refused, never landed, timed out or stopped. A request that opens a stream holds its first frame too, which is what reads as how long connecting took. It is neither a turn's duration nor a model's thinking, which are the host's to measure.
-_Avoid_: span, sample, entry, event, latency
-
-**The log book**:
-The lines the Developer page's **Debug Charm** screen has read from the charm's own log and still holds, oldest first, for as long as the page is open. Each read asks the charm only for the rows after the last one the book holds, so a ring that keeps a handful of seconds still leaves a reader the whole visit; it is capped at its newest thousand lines, and it is never stored, synced or uploaded — leaving the page ends it.
-_Avoid_: log history, log cache, session log, transcript
-
-**A line**:
-One line the firmware printed, however many of the ring's twenty-six-column rows carried it: a row flagged as carrying a line on belongs to the line above it rather than starting its own. The book draws and copies lines, so what a person reads and pastes is what the firmware printed rather than the panel's wrap.
-_Avoid_: record, entry, message
-
-**Stream open**:
-The wait between asking a bot's host for a stream and its first frame arriving: the time to first byte, plus however long the host took to send its first event. It is the closest this device comes to a connect time — DNS, TCP and TLS happen below it and are not visible here — so the strip draws it as **Connected in**, never as a handshake's own figure.
-_Avoid_: connect latency, handshake, connection time, round trip
-
-**First words**:
-The wait between this device sending a message and the reply's first words arriving, with the network, the host's queue and the model's own start all inside one figure. It is what a person means when they say a bot is slow, it is kept only for a message this device sent, and it is never called network time nor compared with a request's own duration.
-_Avoid_: response time, latency, time to first token, bot latency
-
 ## Testing
 
 **Tier**:
-One of the three places a test can sit — unit, component or end-to-end — each named for the class of failure it owns.
+One of the two places a test can sit — unit or component — each named for the class of failure it owns.
 _Avoid_: level, layer, test type, pyramid
-
-**Flow**:
-One path a user takes through the app in a real browser, against a test host.
-_Avoid_: test, case, scenario, spec
-
-**Sweep**:
-The end-to-end flows run together as one pass. Not AFK's sweep, which passes over a project's tasks.
-_Avoid_: suite, run, regression set, full test
 
 **Test host**:
 The stand-in for a bot's Hermes that a test talks to, answering in the shapes the real one answers. It is not a Host: what it says is no evidence about the machine a bot's Hermes runs on.
 _Avoid_: fake, stub, fixture
 
-## Generative replies
-
-**Interface**:
-What a reply draws in place of a stretch of its text: a handful of Gots' own components — a card, a table, a list, a callout, a chart, a map — chosen and filled by the model. A reply may carry more than one, in the order they appear, and one that can't be drawn is the text it came from.
-_Avoid_: widget, generated UI, component tree, card set, view
-
-**Component library**:
-The components an interface may be made of, and what each takes and means. The app writes it once; the host tells it to the model. Not the app's Library, which is the files an agent made.
-_Avoid_: palette, vocabulary, catalogue, kit, widget set
-
-**Block**:
-One fenced stretch of interface code inside a reply's text. A finished block draws an interface, redraws an earlier one in its place, or draws nothing.
-_Avoid_: fence, code block, snippet
-
-**Patch**:
-A block that names an earlier interface's id and redraws that interface in its place; it draws nothing of its own.
-_Avoid_: update, diff, override
-
-**Component reference**:
-The page that shows every component the library offers — a live drawing, its source and its props. A reader's document, not the model's.
-_Avoid_: gallery, component gallery, library page, showcase
+## Diagrams
 
 **Diagram**:
 A closed `mermaid` fence in a reply's text, drawn as the picture it describes where the fence stood. It is drawn from a fence that already arrived: one still streaming, one set into a list and one mermaid cannot parse each stay the code they are. A tap opens it larger.
@@ -1357,7 +1291,6 @@ What the account remembers of a start: the project last started on a bot, and th
 chosen for a project. Kept in the `code` document, one record per choice, so a device that does not
 know a record leaves it alone.
 _Avoid_: last session, recent project, start defaults
-
 
 **Theme**:
 The palette the app draws with: Catppuccin, or AMOLED. A device picks its theme in Settings ›

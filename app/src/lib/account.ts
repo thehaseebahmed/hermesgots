@@ -9,11 +9,18 @@ import {
   type User,
 } from "@netlify/identity"
 
-import { rememberedAccount, rememberAccount, storedUser } from "@/lib/identity-session"
+import {
+  nfJwtFromCookie,
+  rememberedAccount,
+  rememberAccount,
+  storedUser,
+} from "@/lib/identity-session"
 import { SITE_URL } from "@/lib/native"
 import { isNative } from "@/lib/platform"
+import { readDeviceSession } from "@/lib/account-device"
 import {
   loadNativeAccount,
+  nativeDeviceCall,
   nativeSignIn,
   nativeSignOut,
   nativeSyncCall,
@@ -21,10 +28,10 @@ import {
 } from "@/lib/native-account"
 
 /**
- * GitHub and Google sign-in through Netlify Identity, and the sync function's document API. Signing
- * in only proves who owns the documents; it never unlocks them (see `vault.ts`). Which *account* a
- * sign-in belongs to is `netlify/lib/accounts.ts`'s answer: one person, however many providers they
- * signed in with, is one account id.
+ * GitHub and Google sign-in through Netlify Identity, and a signed-in call to the site's functions.
+ * Signing in only proves who owns the documents; it never unlocks them (see `vault.ts`). Which
+ * *account* a sign-in belongs to is `netlify/lib/accounts.ts`'s answer: one person, however many
+ * providers they signed in with, is one account id.
  */
 
 /** The providers Gots offers, in the order their buttons stand in. */
@@ -37,10 +44,9 @@ export type Account =
   | { status: "unavailable" }
   /** Signed out, with the providers this deploy has: one button each. */
   | { status: "signed-out"; providers: Provider[] }
-  | { status: "signed-in"; user: User; accountId: string; orphanedAt?: number }
+  | { status: "signed-in"; user: User; accountId: string; orphanedAt?: number; session?: "device" }
 
 const FUNCTIONS = `${isNative() ? SITE_URL : ""}/.netlify/functions`
-const ENDPOINT = `${FUNCTIONS}/sync`
 
 /** What the server says about a sign-in's account: its id, and what the address left behind. */
 interface Resolved {
@@ -94,14 +100,7 @@ export async function loadAccount(): Promise<Account> {
 /** The access token `@netlify/identity` keeps for the page, in a cookie it makes readable to it: what
  *  this client has to prove a session with when the identity service can't be asked. */
 function storedToken() {
-  const match = /(?:^|;\s*)nf_jwt=([^;]*)/.exec(document.cookie)
-  if (!match) return null
-  try {
-    return decodeURIComponent(match[1])
-  } catch {
-    // A cookie something else mangled is no token, not a reason to fail the load.
-    return null
-  }
+  return nfJwtFromCookie(document.cookie)
 }
 
 /**
@@ -225,6 +224,20 @@ export async function callFunction(
   body?: unknown,
   { keepalive = false }: { keepalive?: boolean } = {},
 ) {
+  // A host-inherited device has no Identity session; its signed-in device token is what the
+  // account-feature functions (Community, push devices, sign-out) accept for it.
+  const device = readDeviceSession()
+  if (device) {
+    if (isNative()) return nativeDeviceCall(method, url, body, device.token)
+    const headers: Record<string, string> = { Authorization: `Bearer ${device.token}` }
+    if (body !== undefined) headers["Content-Type"] = "application/json"
+    return fetch(url, {
+      method,
+      keepalive,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  }
   if (isNative()) return nativeSyncCall(method, url, body)
   const send = () =>
     fetch(url, {
@@ -239,10 +252,6 @@ export async function callFunction(
   return response
 }
 
-function call(method: string, doc: string, body?: unknown) {
-  return callFunction(method, `${ENDPOINT}?doc=${encodeURIComponent(doc)}`, body)
-}
-
 export function functionUrl(name: string, query: Record<string, string>) {
   return `${FUNCTIONS}/${name}?${new URLSearchParams(query)}`
 }
@@ -250,24 +259,4 @@ export function functionUrl(name: string, query: Record<string, string>) {
 export async function failure(response: Response) {
   const body = await response.json().catch(() => null)
   return new SyncError(body?.error ?? `Sync failed (${response.status})`, response.status)
-}
-
-export async function getDoc<T>(doc: string): Promise<{ etag?: string; data: T } | null> {
-  const response = await call("GET", doc)
-  if (response.status === 404) return null
-  if (!response.ok) throw await failure(response)
-  return response.json()
-}
-
-/** Writes over the version read (`etag`), or creates it. False when someone else wrote first. */
-export async function putDoc(doc: string, data: unknown, etag?: string) {
-  const response = await call("PUT", doc, { data, etag })
-  if (response.status === 412) return false
-  if (!response.ok) throw await failure(response)
-  return true
-}
-
-export async function deleteDoc(doc: string) {
-  const response = await call("DELETE", doc)
-  if (!response.ok) throw await failure(response)
 }

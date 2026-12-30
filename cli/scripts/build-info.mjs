@@ -1,6 +1,6 @@
 // Writes dist/build-info.json beside the built entry file: the version, commit and build time,
 // so `gots --version` reads `v0.1.0 · abc1234` and `Built …` the way the app's About line does
-// (app-next/vite.config.ts). Every build path runs it: pnpm build, prepare, and root-prepare.mjs.
+// (app/vite.config.ts). Every build path runs it: pnpm build, prepare, and root-prepare.mjs.
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"

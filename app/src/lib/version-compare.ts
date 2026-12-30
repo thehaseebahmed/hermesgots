@@ -1,8 +1,7 @@
 /**
  * Versions as the app compares them: three numbers, optionally followed by a prerelease after a
  * dash, as the publish writes them. A fourth part or a missing number is not a version, so no
- * comparison is made of it — one grammar, so the plugin check and the charm's firmware row cannot
- * drift apart.
+ * comparison is made of it. The plugin floor (`plugin-version.ts`) reads versions through this.
  */
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/
 

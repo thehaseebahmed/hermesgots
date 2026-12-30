@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build `smart_cli`, the phone's Smart cleanup turn (`app-next/android/app/jni/smart_complete.h`) for
+# Build `smart_cli`, the phone's Smart cleanup turn (`app/android/app/jni/smart_complete.h`) for
 # this host, against the llama.cpp commit the phone's libraries are built from. The bench runs every
 # fixture through it, so a run reads the prompt format, the kept prefix and the lookup decoding the
 # phone runs rather than another binding's.
@@ -9,10 +9,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-JNI="$ROOT/app-next/android/app/jni"
+JNI="$ROOT/app/android/app/jni"
 # One pinned commit for the phone and the bench: the one the Android build script names.
 LLAMA_COMMIT="$(sed -n 's/^LLAMA_COMMIT="\${LLAMA_COMMIT:-\([0-9a-f]*\)}"$/\1/p' \
-  "$ROOT/app-next/android/scripts/build-llama-android.sh")"
+  "$ROOT/app/android/scripts/build-llama-android.sh")"
 WORK="${WORK:-$ROOT/.scratch/smart-cli}"
 
 if [[ -z "$LLAMA_COMMIT" ]]; then

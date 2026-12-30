@@ -48,8 +48,6 @@ class CanvasWidgetPlugin : Plugin() {
             call.getInt("refreshMinutes", WidgetRules.DEFAULT_REFRESH_MINUTES)
                 ?: WidgetRules.DEFAULT_REFRESH_MINUTES,
         )
-        val previewPng = call.getString("previewPng")?.takeIf { it.isNotBlank() }
-        val previewMode = call.getString("previewMode")?.takeIf { it == "light" || it == "dark" }
 
         val token = WidgetConfig.savePendingPin(
             context,
@@ -64,8 +62,6 @@ class CanvasWidgetPlugin : Plugin() {
                     supportedSizes = supportedSizes,
                     refreshMinutes = refreshMinutes,
                 ),
-                previewBase64 = previewPng,
-                previewMode = previewMode,
                 createdAt = System.currentTimeMillis(),
             ),
         )
@@ -99,6 +95,7 @@ class CanvasWidgetPlugin : Plugin() {
         val apiKey = call.getString("apiKey").orEmpty()
         val updated = WidgetConfig.updateBotCredentials(context, botId, botRoot, apiKey)
         for (appWidgetId in updated) {
+            CanvasWidgetProvider.renderWidget(context,appWidgetId)
             CanvasWidgetWorker.enqueueNow(context, appWidgetId)
         }
         call.resolve(JSObject().put("updated", updated.size))
@@ -117,10 +114,12 @@ class CanvasWidgetPlugin : Plugin() {
         } else {
             null
         }
+        val refreshNow=call.getBoolean("refreshNow",false)==true
         val updated = WidgetConfig.updateCanvasMeta(context, canvasId, title, refreshMinutes)
         for (binding in updated) {
             CanvasWidgetWorker.schedulePeriodic(context, binding.appWidgetId, binding.refreshMinutes)
             CanvasWidgetProvider.renderWidget(context, binding.appWidgetId, binding = binding)
+            if(refreshNow) CanvasWidgetWorker.enqueueNow(context,binding.appWidgetId)
         }
         call.resolve(JSObject().put("updated", updated.size))
     }
@@ -146,18 +145,46 @@ class CanvasWidgetPlugin : Plugin() {
                         defaultBotRoot = botRoot,
                         defaultApiKey = apiKey,
                     ) ?: continue
-                    add(WidgetConfig.CatalogEntry(spec = spec, botName = botName))
+                    add(WidgetConfig.entryOf(spec, botName, row))
                 }
             }
         }
         WidgetConfig.replaceBotCatalog(context, botId, entries)
+        val known=call.getArray("knownWidgetIds")
+        if(known!=null){
+            val ids=(0 until known.length()).map{known.optString(it)}.toSet()
+            synchronized(LocalWidgetCache){for(binding in WidgetConfig.all(context).filter { it.botId==botId && it.canvasId !in ids }){
+                WidgetConfig.deleteImage(context,binding.appWidgetId)
+                val updated=binding.withRemoved(true)
+                WidgetConfig.put(context,updated)
+                CanvasWidgetProvider.renderWidget(context,binding.appWidgetId,binding=updated)
+            }}
+        }
         call.resolve(JSObject().put("count", entries.size))
+    }
+
+    @PluginMethod
+    fun syncTheme(call: PluginCall) {
+        val changed = WidgetConfig.saveTheme(context, call.getObject("light"), call.getObject("dark"))
+        if (changed) {
+            for (binding in WidgetConfig.all(context).filter { !it.removed }) {
+                CanvasWidgetWorker.enqueueNow(context, binding.appWidgetId)
+            }
+        }
+        call.resolve(JSObject().put("changed", changed))
     }
 
     @PluginMethod
     fun removeBotCatalog(call: PluginCall) {
         val botId = call.getString("botId")?.trim().orEmpty()
         WidgetConfig.removeBotCatalog(context, botId)
+        synchronized(LocalWidgetCache){for (binding in WidgetConfig.all(context).filter { it.botId == botId }) {
+            CanvasWidgetWorker.cancel(context, binding.appWidgetId)
+            WidgetConfig.deleteImage(context, binding.appWidgetId)
+            val updated = binding.withRemoved(true).copy(apiKey = "")
+            WidgetConfig.put(context, updated)
+            CanvasWidgetProvider.renderWidget(context, binding.appWidgetId, binding = updated)
+        }}
         call.resolve()
     }
 }

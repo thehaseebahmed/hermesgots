@@ -28,6 +28,8 @@ export type KindId =
   | "code"
   | "web"
   | "browsed"
+  | "skill"
+  | "learned"
   | "plan"
   | "pr"
   | "cron"
@@ -63,6 +65,20 @@ const BROWSED: Kind = {
   verb: "Browsed",
   doing: "Browsing",
   title: { one: "a page", many: "pages" },
+}
+/** Hermes's skill tool: it makes, rewrites, patches or removes a skill and its files. */
+const SKILL: Kind = {
+  id: "skill",
+  verb: "Updated",
+  doing: "Updating",
+  title: { one: "a skill", many: "skills" },
+}
+/** A skill the bot read (`skill_view`): its own id, as `read` would fold it into a run of file reads. */
+const LEARNED: Kind = {
+  id: "learned",
+  verb: "Read",
+  doing: "Reading",
+  title: { one: "a skill", many: "skills" },
 }
 const PLANNED: Kind = { id: "plan", verb: "Updated", doing: "Updating", title: "todos" }
 const CHECKED_PLAN: Kind = { id: "plan", verb: "Checked", doing: "Checking", title: "todos" }
@@ -153,6 +169,8 @@ const KINDS: Record<string, Kind> = {
   search_files: CODE,
   web_search: WEB,
   web_extract: WEB,
+  skill_manage: SKILL,
+  skill_view: LEARNED,
   // The retired tool only ever opened its pull request, and keeps those words.
   open_pull_request: OPENED_PR,
 }
@@ -218,7 +236,7 @@ export function actionOfPreview(tool: string, label?: string) {
 export function kindOf(tool: ToolEvent): Kind {
   if (tool.tool === "write_file") return CREATED
   if (tool.tool === "patch") return tool.created ? CREATED : EDITED
-  if (tool.tool.startsWith("browser_")) return BROWSED
+  if (tool.tool.startsWith("browser_") || tool.tool.startsWith("browse_")) return BROWSED
   if (TODO_TOOLS.has(tool.tool)) return taskCount(tool) === undefined ? CHECKED_PLAN : PLANNED
   // A call whose row is the action it took: a cron or a pull request call says what it did, and one
   // whose action the table doesn't know draws the generic row rather than a claim it can't back
@@ -266,9 +284,10 @@ const noun = (kind: Kind, count: number) =>
 /**
  * "Ran a command", "reading a file", "searched code": each kind once, in the order it first appears.
  * A refused call never ran, so it is counted apart — a run of one refused command reads "Refused a
- * command" rather than claiming it (ADR 0098).
+ * command" rather than claiming it (ADR 0098). `live` words every kind in the continuous, for a
+ * stretch still at work: "Running a command, browsing a page".
  */
-export function phrases(tools: ToolEvent[]) {
+export function phrases(tools: ToolEvent[], live = false) {
   const counts = new Map<Kind, { count: number; running: boolean; refused: number }>()
   for (const tool of tools) {
     const kind = kindOf(tool)
@@ -277,10 +296,14 @@ export function phrases(tools: ToolEvent[]) {
       counts.set(kind, { ...seen, refused: seen.refused + 1 })
       continue
     }
-    counts.set(kind, { ...seen, count: seen.count + 1, running: seen.running || tool.status === "running" })
+    counts.set(kind, {
+      ...seen,
+      count: seen.count + 1,
+      running: seen.running || tool.status === "running",
+    })
   }
   return [...counts].flatMap(([kind, { count, running, refused }]) => [
-    ...(count ? [`${running ? kind.doing : kind.verb} ${noun(kind, count)}`] : []),
+    ...(count ? [`${live || running ? kind.doing : kind.verb} ${noun(kind, count)}`] : []),
     ...(refused ? [`${REFUSED} ${noun(kind, refused)}`] : []),
   ])
 }
@@ -294,22 +317,24 @@ const firstLine = (text: string) => text.trim().split("\n")[0].trim()
 
 /** What a call's result says happened: it worked, it failed, or nobody ran it (ADR 0098). */
 export type CallOutcome =
-  | { state: "ok" }
-  | { state: "failed"; reason?: string }
-  | { state: "refused" }
+  { state: "ok" } | { state: "failed"; reason?: string } | { state: "refused" }
 
 /**
  * The rule a result is read by: a terminal command on its exit code, every other tool on
  * `success: false` or a non-empty `error`; `error: null` is a call that worked; a `user_summary` is a
- * description and never a reason; and a result whose `status` is `blocked` is a call nobody ran
- * (ADR 0098).
+ * description and never a reason; and a result whose `status` is `blocked`, or whose approval gate
+ * says `approved: false` or `user_consent: false`, is a call nobody ran (ADR 0098, ADR 0300).
  */
 export function callOutcome(tool: string, result?: string): CallOutcome {
   if (!result) return { state: "ok" }
   const envelope = readEnvelope(result)
-  if (!envelope) return /^Error\b/.test(result) ? { state: "failed", reason: firstLine(result) } : { state: "ok" }
+  if (!envelope)
+    return /^Error\b/.test(result)
+      ? { state: "failed", reason: firstLine(result) }
+      : { state: "ok" }
   const fields = envelope.fields
   if (fields.status === "blocked") return { state: "refused" }
+  if (fields.approved === false || fields.user_consent === false) return { state: "refused" }
   const error = fields.error ?? fields.message
   const said = typeof error === "string" && error.trim() ? firstLine(error) : undefined
   if (tool === "terminal") {

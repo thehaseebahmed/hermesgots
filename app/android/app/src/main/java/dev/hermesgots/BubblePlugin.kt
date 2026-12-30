@@ -1,9 +1,12 @@
 package dev.hermesgots
 
 import android.Manifest
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSArray
@@ -51,6 +54,10 @@ class BubblePlugin : Plugin() {
                 vocabulary = words,
                 waitMs = call.getInt("waitMs") ?: BubbleConfig.UNASKED,
                 cloud = call.getBoolean("cloud") ?: false,
+                face = readFace(call.getObject("face")),
+                logRoot = call.getString("logRoot").orEmpty(),
+                logKey = call.getString("logKey").orEmpty(),
+                logProfileId = call.getString("logProfileId").orEmpty(),
             ),
         )
         if (BubbleConfig.enabled(context)) BubbleService.refresh(context)
@@ -118,13 +125,102 @@ class BubblePlugin : Plugin() {
         call.resolve()
     }
 
+    /** Starts or refreshes the Bubble when Gots opens or resumes, if the phone has every grant. */
+    @PluginMethod
+    fun ensure(call: PluginCall) {
+        val enabled = BubbleConfig.enabled(context)
+        val overlay = Settings.canDrawOverlays(context)
+        val accessibility = GotsAccessibilityService.connected()
+        val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val running = BubbleService.watching()
+        val work = runCatching {
+            if (BubbleRules.reconciles(enabled, overlay, accessibility, microphone, running)) {
+                BubbleService.start(context)
+            } else if (enabled && overlay && accessibility && microphone) {
+                BubbleService.refresh(context)
+            }
+        }
+        if (work.isFailure) call.reject(work.exceptionOrNull()?.message ?: "The Bubble couldn't start.")
+        else call.resolve()
+    }
+
     @PluginMethod
     fun state(call: PluginCall) {
         val answer = JSObject()
             .put("enabled", BubbleConfig.enabled(context))
+            .put("localTranscription", BubbleConfig.localTranscription(context))
+            .put("microphone", ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED)
             .put("overlay", Settings.canDrawOverlays(context))
             .put("accessibility", GotsAccessibilityService.connected())
+            .put("battery", ignoringBatteryOptimizations())
+            .put("running", BubbleService.watching())
         call.resolve(answer)
+    }
+
+    private fun ignoringBatteryOptimizations(): Boolean {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return power.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    /** Whether a take is heard on the phone instead of its bot's host. */
+    @PluginMethod
+    fun setLocalTranscription(call: PluginCall) {
+        val on = call.getBoolean("on") ?: false
+        BubbleConfig.setLocalTranscription(context, on)
+        call.resolve()
+    }
+
+    /** The mark's size and transparency, as Settings' Resize shows them. */
+    @PluginMethod
+    fun frame(call: PluginCall) {
+        val frame = BubbleConfig.frame(context)
+        call.resolve(
+            JSObject()
+                .put("size", frame.size.toDouble())
+                .put("transparency", frame.transparency.toDouble()),
+        )
+    }
+
+    /** Saves a new size and transparency; a mark on screen is drawn again by them. */
+    @PluginMethod
+    fun setFrame(call: PluginCall) {
+        val now = BubbleConfig.frame(context)
+        BubbleConfig.saveFrame(
+            context,
+            BubbleConfig.Frame(
+                size = call.getFloat("size") ?: now.size,
+                transparency = call.getFloat("transparency") ?: now.transparency,
+            ),
+        )
+        val work = runCatching { if (BubbleService.watching()) BubbleService.refresh(context) }
+        if (work.isFailure) call.reject(work.exceptionOrNull()?.message ?: "The Bubble couldn't be resized.")
+        else call.resolve()
+    }
+
+    /** Mirrors Developer's Smart Cleanup switch to the phone's prefs. */
+    @PluginMethod
+    fun setSmartCleanup(call: PluginCall) {
+        val on = call.getBoolean("on") ?: false
+        BubbleConfig.setSmartCleanup(context, on)
+        call.resolve()
+    }
+
+    /** The bot's coin as the page sent it; a phone written before faces draws the Pine default. */
+    private fun readFace(raw: JSObject?): BubbleConfig.Face {
+        val home = BubbleConfig.Face()
+        if (raw == null) return home
+        val eyes = raw.optString("eyes", home.eyes).takeIf { it.isNotBlank() } ?: home.eyes
+        val finish = raw.optString("finish", home.finish).takeIf { it.isNotBlank() } ?: home.finish
+        return BubbleConfig.Face(
+            hue = raw.optInt("hue", home.hue).coerceIn(0, 359),
+            tone = if (raw.optString("tone", home.tone) == "light") "light" else "solid",
+            lobes = raw.optInt("lobes", home.lobes),
+            turn = raw.optDouble("turn", home.turn.toDouble()).toFloat().coerceIn(0f, 1f),
+            eyes = eyes,
+            finish = finish,
+        )
     }
 
     /**
@@ -178,6 +274,55 @@ class BubblePlugin : Plugin() {
         screen(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), call)
     }
 
+    /** Android's own exemption request keeps battery management from stopping the Bubble. */
+    @PluginMethod
+    fun openBattery(call: PluginCall) {
+        screen(
+            Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}"),
+            ),
+            call,
+        )
+    }
+
+    /**
+     * The phone's own voice input, which another keyboard's microphone key binds: whether it is
+     * Gots Voice Typing (the reader's keyboard), and the app that holds the voice recognizer when it
+     * is not. An app cannot set either default itself, so the page only reads them (ADR 0352).
+     */
+    @PluginMethod
+    fun voiceInput(call: PluginCall) {
+        val keyboard = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD,
+        )
+        if (VoiceInputRules.isOwnKeyboard(keyboard, context.packageName)) {
+            call.resolve(JSObject().put("own", true).put("label", "Gots"))
+            return
+        }
+        val raw = Settings.Secure.getString(context.contentResolver, VOICE_INPUT).orEmpty().trim()
+        val component = raw.takeIf { it.isNotBlank() }?.let(ComponentName::unflattenFromString)
+        if (component == null) {
+            call.resolve(JSObject().put("own", false).put("label", ""))
+            return
+        }
+        val label = runCatching {
+            context.packageManager.getApplicationLabel(
+                context.packageManager.getApplicationInfo(component.packageName, 0),
+            ).toString()
+        }.getOrDefault(component.packageName)
+        call.resolve(
+            JSObject().put("own", component.packageName == context.packageName).put("label", label),
+        )
+    }
+
+    /** The phone's keyboard list, where Gots Voice Typing is picked. Some phones hide that page. */
+    @PluginMethod
+    fun openVoiceInput(call: PluginCall) {
+        screen(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), call)
+    }
+
     /** Both grants live on a screen of the phone's, and neither can be asked for in place. */
     private fun screen(intent: Intent, call: PluginCall) {
         val opened = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -186,5 +331,10 @@ class BubblePlugin : Plugin() {
             return
         }
         call.resolve()
+    }
+
+    companion object {
+        /** The phone's stored recognizer component. Newer SDKs keep the constant's key private. */
+        private const val VOICE_INPUT = "voice_recognition_service"
     }
 }

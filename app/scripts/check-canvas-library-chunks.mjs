@@ -6,13 +6,15 @@
  *
  *   node scripts/check-canvas-library-chunks.mjs
  *
- * What it cannot prove is what a phone fetches: these are the files the build emitted, and which
- * of them a visit asks for is the other half — `pnpm e2e canvas` counts those requests.
+ * What it cannot prove is what a phone fetches: these are the files the build emitted, not
+ * which of them a visit asks for.
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
-import { buildOf } from "./chunks.mjs"
+import { CANVAS_LIBRARIES } from "../src/lib/canvas-library-chunks.ts"
+import { MERMAID } from "../src/lib/mermaid-chunks.ts"
+import { buildOf, precachedBy, routesFor } from "./chunks.mjs"
 
 const ASSETS = "dist/assets"
 /** The host's own copy of the catalogue (`build-canvas-catalogue.mjs` writes it from the app's). */
@@ -51,7 +53,13 @@ assert.deepEqual(
     `unmarked, ${stale.join(", ") || "none"} stale`,
 )
 
-const { chunks, read, carriersOf, importersOf, canvasRoute, size } = buildOf(ASSETS)
+// Deep, since the libraries sit under `CANVAS_LIBRARIES` rather than beside the app's own chunks.
+const build = buildOf(ASSETS, { deep: true })
+const { chunks, read, importersOf, canvasRoute, size, pathOf } = build
+// Mermaid's chunks carry copies of their own (its bundle holds Day.js), which no canvas page is
+// given: a library's carrier is looked for outside them.
+const carriersOf = (marker) =>
+  build.carriersOf(marker).filter((file) => !pathOf(file).startsWith(MERMAID))
 
 /** The canvas route's own chunk: the one asset that draws its frame, since the route is lazy. */
 const routeChunk = canvasRoute()
@@ -96,9 +104,41 @@ assert.equal(
   `each library is a chunk of its own: ${found.map((one) => `${one.name} ${one.chunk}`).join(", ")}`,
 )
 
+// Only a canvas that asks fetches a library, so nothing of them may be in what the install
+// downloads: the precache once carried all of them, about 2.4 MB, to every phone that never opened
+// a canvas. They live under one path, the precache skips it, and one route keeps what a canvas
+// fetched so it draws again offline (ADR 0293).
+const worker = readFileSync("dist/sw.js", "utf8")
+const precached = precachedBy(worker)
+assert.ok(precached.length > 0, "the built service worker precaches the install")
+const held = chunks.filter((file) => pathOf(file).startsWith(CANVAS_LIBRARIES))
+for (const { name, chunk } of found)
+  assert.ok(
+    pathOf(chunk).startsWith(CANVAS_LIBRARIES),
+    `${name}'s chunk ${pathOf(chunk)} sits outside ${CANVAS_LIBRARIES}, so the install precaches it`,
+  )
+const installed = held.filter((file) => precached.includes(`/${pathOf(file)}`))
+assert.deepEqual(installed, [], `nothing under ${CANVAS_LIBRARIES} is precached`)
+const routes = routesFor(worker, CANVAS_LIBRARIES)
+assert.equal(
+  routes.length,
+  1,
+  `exactly one route answers ${CANVAS_LIBRARIES}, found ${routes.length}`,
+)
+assert.match(
+  routes[0],
+  /CacheFirst/,
+  `the route holding ${CANVAS_LIBRARIES} answers from the cache first`,
+)
+const room = Number(/maxEntries:\s*(\d+)/.exec(routes[0])?.[1])
+assert.ok(
+  room >= held.length,
+  `the route keeps every library at once: room for ${room}, and the build has ${held.length}`,
+)
+
 for (const { name, chunk, bytes } of found)
   console.log(
-    `${name} lives in ${chunk} (${(bytes / 1000).toFixed(1)} kB), which only ${routeChunk} imports`,
+    `${name} lives in ${chunk} (${(bytes / 1000).toFixed(1)} kB), which only ${routeChunk} imports and the install never fetches`,
   )
 console.log(
   `canvas libraries: ${found.length} chunks, each fetched only by the canvas route, ` +

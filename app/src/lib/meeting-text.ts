@@ -65,27 +65,10 @@ export function parseTranscript(text: string): {
   return { lines: out, duration: Math.round(Math.max(clockAt, end)), timed }
 }
 
-/** `4:05`, or `1:02:05` past the hour. */
-export function clock(total: number) {
-  const s = Math.max(0, Math.floor(total))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
-}
-
 /** The seconds a host's stamp (`12:04`, `1:02:04`) names, or undefined when it isn't one. */
 export function stampSeconds(stamp: string) {
   const match = stamp.trim().match(/^(?:(\d{1,2}):)?(\d{1,3}):(\d{2})$/)
   return match ? seconds(match) : undefined
-}
-
-/** `7 min`, `1 h 2 min`; under a minute, `40 s`. */
-export function length(total: number) {
-  if (total < 60) return `${Math.max(1, Math.round(total))} s`
-  const minutes = Math.round(total / 60)
-  const h = Math.floor(minutes / 60)
-  return h ? `${h} h ${minutes % 60} min` : `${minutes} min`
 }
 
 /** A chunk stays under the host's 9 MB limit (and the API server's 10 MB body cap). */

@@ -318,3 +318,26 @@ test("the app's own list is saved only where the transport has no channels", () 
   assert.match(set, /syncNtfy\(\)/, "and ntfy's with its topic, since the sender is its only switch")
   assert.doesNotMatch(set, /syncCategories/, "and the phone's registration is never its business")
 })
+
+test("the app clears an earlier version's notification character and sends its coin face", () => {
+  const sync = body("syncMutes")
+  assert.ok(sync, "syncMutes is in push.ts")
+  assert.doesNotMatch(sync, /bot\.botId/, "it does not send an earlier version's character")
+  assert.match(sync, /faceOf\(bot\.face, bot\.id\)/, "it reads the bot's coin face")
+  assert.match(sync, /setPushMuted\(bot, muted, face\)/)
+  const routes = read("push-routes.ts")
+  assert.match(routes, /bot:\s*null/, "the mute write clears the stored character")
+  assert.match(routes, /siteUrl/, "and names the app's site for native installs")
+  assert.match(routes, /\bface\b/, "and carries the bot's coin face")
+})
+
+test("the ntfy switch says a bot needs a topic, not a token", () => {
+  const enable = body("enableNtfy")
+  assert.ok(enable, "enableNtfy is in push.ts")
+  assert.match(enable, /add its topic on its ntfy page/, "the refusal names the topic")
+  assert.doesNotMatch(
+    enable,
+    /server, topic and token/,
+    "a token is optional, so the refusal asks for none",
+  )
+})

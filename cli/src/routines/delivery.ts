@@ -51,7 +51,7 @@ const updatedOf = (value: Record<string, unknown>) =>
 /**
  * The chat a ref names in this bot's list. A ref naming no chat lands in Main, because a lost answer
  * is worse than a wrong chat. Main is the record flagged `main`, else the chat the app's own Chat
- * opens when nothing is flagged (`mainChat` in `app-next/src/lib/chats.ts`): the newest plain chat.
+ * opens when nothing is flagged (`mainChat` in `app/src/lib/chats.ts`): the newest plain chat.
  * Null when the bot has no chat at all.
  */
 export function chatForRef(chats: ChatDoc, ref: string): ChatTarget | null {

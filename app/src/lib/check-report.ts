@@ -5,8 +5,8 @@
  * its own words: it opens on `CHECK_OPENING` and ends on `CHECK_CLOSING`. Every heading here is the
  * host's, and `plugin/tests` holds each to the plugin's own.
  */
-import { WIDGET_SIZES } from "./canvas-document.ts"
-import type { CanvasCheckAnswer } from "./canvas-harness.ts"
+import { WIDGET_SIZES } from "./widget-sizes.ts"
+import type { CanvasCheckAnswer } from "./canvas-check.ts"
 
 export const CHECK_OPENING = "The canvas's draft was checked on the rendered page."
 export const CHECK_TESTS = "Tests:"

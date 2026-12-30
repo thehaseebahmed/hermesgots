@@ -10,11 +10,11 @@ import {
   hostBotId,
   linkHost,
   parseHostLink,
-} from "../../app-next/src/lib/link-host.ts"
-import { mergeDocs } from "../../app-next/src/lib/merge.ts"
-import { pluginRequest, readRefusal } from "../../app-next/src/lib/plugin-request.ts"
-import { startsCode } from "../../app-next/src/lib/session-work.ts"
-import { hostDocs } from "../../app-next/src/lib/sync-server.ts"
+} from "../../app/src/lib/link-host.ts"
+import { mergeDocs } from "../../app/src/lib/merge.ts"
+import { pluginRequest, readRefusal } from "../../app/src/lib/plugin-request.ts"
+import { startsCode } from "../../app/src/lib/session-work.ts"
+import { hostDocs } from "../../app/src/lib/sync-server.ts"
 
 import { rotateKeys, runLink } from "../src/link/link.ts"
 import { startServer } from "../src/api/serve.ts"
@@ -127,7 +127,7 @@ test("L1: linkHost links a fresh host as sync server and sync docs/chats/reads w
     assert.deepEqual(info, infoFixture)
     assert.ok(startsCode(info.features), "the app's Code draws its start composer for this host")
 
-    // Verify app-next's hostDocs works end-to-end against real HTTP server.
+    // Verify app's hostDocs works end-to-end against real HTTP server.
     const docs = hostDocs(linked.server)
     assert.equal(await docs.getDoc("bots"), null)
     assert.equal(await docs.putDoc("bots", { bot1: { at: 1, value: { name: "Claude" } } }), true)
@@ -141,7 +141,7 @@ test("L1: linkHost links a fresh host as sync server and sync docs/chats/reads w
     await docs.deleteDoc("bots")
     assert.equal(await docs.getDoc("bots"), null)
 
-    // Verify /chats and /reads work and merge cleanly with app-next's mergeDocs.
+    // Verify /chats and /reads work and merge cleanly with app's mergeDocs.
     const chatsFixture = await loadFixture("chats.json")
     const chatsRes = await pluginRequest(
       { baseUrl: `${localUrl}/v1`, apiKey: linkedCli.defaultKey },
@@ -270,7 +270,7 @@ test("L3: host in another group refuses with 409 another_group and syncServer", 
     assert.equal(joinBody.error.code, "another_group")
     assert.equal(joinBody.syncServer, "https://existing-sync.example")
 
-    // app-next linkHost refuses and saves no bot.
+    // The app's linkHost refuses and saves no bot.
     memoryStorage({
       "sync-server": { url: "https://sync.example", key: "sync-key", group: "group-1" },
     })

@@ -16,8 +16,8 @@ import {
   readTranscript,
   stopRun,
   supportsModelOptions,
-} from "../../app-next/src/chat-next/api.ts"
-import { foldTurns } from "../../app-next/src/chat-next/fold.ts"
+} from "../../app/src/chat-next/api.ts"
+import { foldTurns } from "../../app/src/chat-next/fold.ts"
 
 import { FakeAgent } from "../src/agents/fake.ts"
 import { startServer } from "../src/api/serve.ts"
@@ -274,7 +274,7 @@ test("C13: keepalives arrive every 10s by default and prevent idle timeout while
     const keepaliveCount = rawText.split("\n").filter((l) => l.startsWith(": keepalive")).length
     assert.ok(keepaliveCount >= 2, `expected >= 2 keepalives, got ${keepaliveCount}`)
 
-    // Drive a second quiet run through app-next's followRun with idleMs=250 (< quiet 350ms).
+    // Drive a second quiet run through app's followRun with idleMs=250 (< quiet 350ms).
     const runId2 = await postRun(
       rt.connection,
       { session_id: "gots-c13-b", input: [{ role: "user", content: "quiet:350" }] },
@@ -332,7 +332,7 @@ test("capabilities, session metadata, pagination, chat cwd, instructions ignored
   let nowMs = 1_700_000_000_000
   const rt = await createFakeRuntime({ clock: { now: () => nowMs } })
   try {
-    // Capabilities via app-next helper + raw check.
+    // Capabilities via the app's helper + raw check.
     assert.equal(await supportsModelOptions(rt.connection), false)
     const caps = await (
       await fetch(`${rt.url}/v1/capabilities`, {

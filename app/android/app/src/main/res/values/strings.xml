@@ -19,5 +19,16 @@
     <string name="canvas_widget_removed">Widget removed</string>
     <string name="canvas_widget_picker_title">Choose a widget</string>
     <string name="canvas_widget_picker_empty">No canvases have a widget yet.</string>
-    <string name="canvas_widget_picker_cancel">Cancel</string>
+    <string name="canvas_widget_preview_value" translatable="false" formatted="false">78%</string>
+    <!-- Gots as the phone's voice input: the label the keyboard list and the system picker show. -->
+    <string name="voice_input_label">Gots Voice Typing</string>
+    <!-- What the voice-only panel says before a take starts. -->
+    <string name="voice_input_talk">Tap to talk</string>
+    <!-- The round mic button's name while the panel is at rest. -->
+    <string name="voice_input_start">Start dictating</string>
+    <!-- What the voice-only panel says while it hears and while the words are made. -->
+    <string name="voice_input_listening">Listening…</string>
+    <string name="voice_input_writing">Writing…</string>
+    <string name="voice_input_done">Done</string>
+    <string name="voice_input_cancel">Cancel</string>
 </resources>

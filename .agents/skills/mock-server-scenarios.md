@@ -69,7 +69,6 @@ Send these phrases in a chat message to trigger specific mock behaviors:
 | `think out loud` + `stall` | The same three stretches and two calls, then a 2.5s hold after the last with nothing else on the wire, so a client's thinking rows are the only thing on it |
 | `think at length` (+ `stall`) | One long working-out before the answer: eight paragraphs of markdown, far taller than the cap a thought reads to (ADR 0217), so the row it opens draws the first stretch of it closed on a shadow, and a tap reads the rest; with `stall`, a hold after the last piece |
 | `think long between calls` | The long working-out of `think at length` between two calls: a short stretch, `du -sh /var/log`, the long stretch, `journalctl --disk-usage`, then a short stretch and the answer — so a row's list reads call, working-out, call at the moment the second call lands, and the working-out between them is the one the cap closes (ADR 0217) |
-| `draw the interface` | A reply carrying an interface: an `openui-lang` block with `# id: sales`, the receipt under it (long enough to scroll a phone's thread), a pause, then a patch block reusing that id — it changes the card and table in place and draws nothing where it sits — then a block naming a component the library doesn't have (it draws as the code the model sent), then a closing line. One reply, so a patch never arrives as a second message |
 | `fail` | Tool call fails with "Permission denied" |
 | `fail the turn` | The run ends as failed before it says anything, with no answer in the transcript |
 | `out of usage` | The provider refuses the turn — the account's usage is spent — so the run ends as failed with the provider's words, and the transcript's notice stands in the turn's place as it does on a real host; `GET /api/plugins/gots/sessions/{id}/failure` then answers those words, as the plugin's own table does |
@@ -163,7 +162,6 @@ pnpm mock
 |--------|------|-------------|
 | GET | `/api/plugins/gots/info` | Plugin manifest with features list |
 | GET | `/api/plugins/gots/skills` | The profile's skills for the composer's `/` menu (3 fixtures) |
-| GET | `/api/plugins/gots/openui` | The interface switch on: `{ object: "gots.openui", enabled: true }`, the shape `plugin/openui.py` serves so a reply's block draws |
 | GET | `/api/plugins/gots/cron/runs?per_job=24` | Ledger-style run history per job |
 | GET | `/api/plugins/gots/github` | `{ connected: true, login: "mock-user" }` or `connected: false` |
 | GET | `/api/plugins/gots/github/repos` | 5 mock repos (gots, maze, dotfiles, zigbee-bridge, ha-automations) |
@@ -346,7 +344,6 @@ pnpm mock
 # receipt under them still streams, and the patch that lands a few seconds later changes the card
 # and adds the table's fourth row without moving where you are reading
 # Below it, the block naming Sparkline draws as the code the model sent, and the reply still ends
-# GET /api/plugins/gots/openui answers { enabled: true } — the switch a drawing gate reads
 ```
 
 ---
@@ -366,4 +363,4 @@ pnpm mock
 - **Source**: `app/scripts/mock-hermes.mjs` — update when adding routes to real API
 - **Package script**: `app/package.json` → `"mock": "node scripts/mock-hermes.mjs"`
 - **Docs**: `AGENTS.md`'s **Commands**, and the rows in `docs/agents/app-layout.md` for `layout.ts`,
-  `canvas-tailwind.ts`, `busy-words.ts` and `dictation-log.ts`
+  `canvas-tailwind.ts` and `dictation-log.ts`

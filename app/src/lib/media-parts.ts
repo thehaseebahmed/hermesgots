@@ -91,9 +91,9 @@ function mergeTextEitherSideOfFences(text: string, parts: MediaPart[]): MediaPar
 
 /**
  * Splits a reply into text and the media it names with `MEDIA:<path>` tags: each tag its own part,
- * and the tags sent together (only whitespace between) one part, which draws as one Gallery. What a
- * part's files are — and so where each one draws — is the reader's to say, from the type the host
- * answers. A tag inside a fenced code block is an example, not media, and stays in the text.
+ * and the tags sent together (only whitespace between) one part. What a part's files are — and so
+ * where each one draws — is the reader's to say, from the type the host answers. A tag inside a
+ * fenced code block is an example, not media, and stays in the text.
  */
 export function mediaImages(text: string): MediaPart[] {
   const parts: MediaPart[] = []

@@ -1,119 +1,147 @@
+/**
+ * A diagram is drawn in this app's own colours: the tokens the page resolves where the drawing
+ * stands, mapped onto mermaid's `base` theme. Every colour mermaid is handed is a plain hex, because
+ * its sanitiser drops anything else, and every colour its words are drawn on reads at 4.5:1.
+ */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { mermaidTheme } from "../src/lib/mermaid-theme.ts"
+import {
+  contrast,
+  DIAGRAM_TOKENS,
+  inkOn,
+  mermaidTheme,
+  readColour,
+} from "../src/lib/mermaid-theme.ts"
 
-const HEX = /^#[0-9a-f]{6}$/
-
+/** The colours the page resolves in each mode, as the browser answers them, in hex. */
 const LIGHT = {
-  background: "#ffffff",
-  foreground: "#0a0a0a",
-  card: "#ffffff",
-  muted: "#f5f5f5",
-  "muted-foreground": "#737373",
-  border: "#e5e5e5",
-  accent: "#f5f5f5",
-  warning: "#ec7c0e",
-  destructive: "#e7000b",
+  surface: "#f4f4f5",
+  ink: "#23243a",
+  tokens: {
+    background: "#f4f4f5",
+    foreground: "#23243a",
+    card: "#f4f4f5",
+    muted: "#ededeF",
+    "muted-foreground": "#6a6b7d",
+    border: "#dcdce2",
+    accent: "#ededeF",
+    warning: "#c98a1e",
+    destructive: "#c33b4b",
+  },
 }
 
 const DARK = {
-  background: "#0a0a0a",
-  foreground: "#fafafa",
-  card: "#171717",
-  muted: "#262626",
-  "muted-foreground": "#a1a1a1",
-  border: "#aaaaaa",
-  accent: "#404040",
-  warning: "#ec7c0e",
-  destructive: "#ff6467",
+  surface: "#3b3b4b",
+  ink: "#dcdce8",
+  tokens: {
+    background: "#272733",
+    foreground: "#dcdce8",
+    card: "#3b3b4b",
+    muted: "#4a4a5c",
+    "muted-foreground": "#c6c8d4",
+    border: "#4a4a5c",
+    accent: "#4a4a5c",
+    warning: "#e8c063",
+    destructive: "#f07b81",
+  },
 }
 
-test("a light page's diagram is drawn in the page's own colours", () => {
-  const theme = mermaidTheme({ surface: "#f5f5f5", ink: "#0a0a0a", tokens: LIGHT })
+const hex = /^#[0-9a-f]{6}$/
 
-  assert.equal(theme.background, "#f5f5f5", "the drawing stands on the plate its frame already has")
-  assert.equal(theme.mainBkg, "#ffffff", "a box is filled with the page's own paper")
-  assert.equal(theme.textColor, "#0a0a0a", "its words are the page's")
-  assert.equal(theme.nodeBorder, "#e5e5e5", "a box is outlined in the page's border")
-  assert.equal(theme.lineColor, "#737373", "a connector reads without shouting")
-  assert.equal(theme.edgeLabelBackground, "#f5f5f5", "a label sits on the plate, not on the line")
+/** Every variable mermaid is handed, in each palette. */
+function drawn(palette) {
+  return Object.entries(mermaidTheme(palette))
+}
 
-  for (const [name, value] of Object.entries(theme))
-    assert.match(value, HEX, `${name} is a colour mermaid can parse, not ${JSON.stringify(value)}`)
+test("every colour handed to mermaid is a plain hex", () => {
+  for (const palette of [LIGHT, DARK])
+    for (const [name, colour] of drawn(palette))
+      assert.ok(hex.test(colour), `${name} is a plain hex (${colour})`)
 })
 
-test("a dark page's diagram is drawn dark, from the same tokens", () => {
-  const light = mermaidTheme({ surface: "#f5f5f5", ink: "#0a0a0a", tokens: LIGHT })
-  const dark = mermaidTheme({ surface: "#262626", ink: "#fafafa", tokens: DARK })
-
-  assert.equal(dark.background, "#262626", "the dark plate the frame is filled with")
-  assert.equal(dark.mainBkg, "#171717", "a box a shade off it")
-  assert.equal(dark.textColor, "#fafafa", "light words on it")
-  assert.equal(dark.nodeBorder, "#aaaaaa")
-  assert.equal(dark.lineColor, "#a1a1a1")
-
-  for (const name of ["background", "mainBkg", "textColor", "nodeBorder"])
-    assert.notEqual(dark[name], light[name], `${name} follows the mode the page is in`)
+test("the drawing stands on the surface it was read from, not on another", () => {
+  assert.equal(mermaidTheme(LIGHT).background, LIGHT.surface)
+  assert.equal(mermaidTheme(DARK).background, DARK.surface)
 })
 
-/** WCAG's ratio for two hex colours, read here so the module's own arithmetic is not the judge. */
-const ratio = (one, other) => {
-  const luminance = (hex) => {
-    const [r, g, b] = [1, 3, 5].map((at) => {
-      const channel = parseInt(hex.slice(at, at + 2), 16) / 255
-      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-    })
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+test("the words read against the surface, and against every box they are drawn on", () => {
+  for (const palette of [LIGHT, DARK]) {
+    const theme = mermaidTheme(palette)
+    assert.equal(theme.textColor, palette.ink)
+    for (const name of ["mainBkg", "secondaryColor", "tertiaryColor", "clusterBkg"]) {
+      const ratio = contrast(theme[name], theme.primaryTextColor)
+      assert.ok(ratio >= 4.5, `${name} reads under the words in ${palette === LIGHT ? "light" : "dark"} (${ratio.toFixed(2)}:1)`)
+    }
   }
-  const [high, low] = [luminance(one), luminance(other)].sort((a, b) => b - a)
-  return (high + 0.05) / (low + 0.05)
-}
-
-test("a box on a filled surface is derived from that surface, not from the page's paper", () => {
-  const surface = "#008236"
-  const ink = "#f0fdf4"
-  const theme = mermaidTheme({ surface, ink, tokens: { ...LIGHT, card: "#ffffff" } })
-
-  assert.equal(theme.background, surface, "the drawing stands on the bubble's own fill")
-  assert.notEqual(theme.mainBkg, "#ffffff", "the page's white is no white on a green bubble")
-  assert.ok(
-    ratio(theme.mainBkg, ink) >= 4.5,
-    `its box carries the bubble's words at ${ratio(theme.mainBkg, ink).toFixed(2)}:1`,
-  )
-  assert.match(theme.mainBkg, HEX, "and it is still a colour mermaid can parse")
 })
 
-test("a token the page doesn't answer falls back to a shade of the two it did", () => {
+test("a box the page's own token already reads on is the page's box", () => {
+  assert.equal(mermaidTheme(DARK).mainBkg, DARK.tokens.card)
+})
+
+test("a box the page's token cannot read on is a shade of the surface instead", () => {
+  // A light card on a dark plate: white under near-white words is 1.03:1, so the box is derived.
+  const onDark = {
+    surface: "#171717",
+    ink: "#fafafa",
+    tokens: { card: "#ffffff", muted: "#f0f0f0", border: "#e5e5e5" },
+  }
+  const theme = mermaidTheme(onDark)
+  assert.notEqual(theme.mainBkg, "#ffffff")
+  assert.ok(contrast(theme.mainBkg, theme.primaryTextColor) >= 4.5)
+  assert.ok(contrast(theme.mainBkg, onDark.surface) < 2, "and stays close to the plate it sits on")
+})
+
+test("a token with an alpha is mixed into the surface rather than handed on", () => {
   const theme = mermaidTheme({
-    surface: "#0a0a0a",
-    ink: "",
-    tokens: { foreground: "", muted: "var(--muted)", border: "oklch(0.922 0 0)" },
+    surface: "#ffffff",
+    ink: "#0a0a0a",
+    tokens: { muted: "#7c3aed22" },
   })
+  assert.ok(hex.test(theme.secondaryColor), theme.secondaryColor)
+  assert.notEqual(theme.secondaryColor, "#7c3aed")
+})
 
-  assert.equal(theme.background, "#0a0a0a", "the surface it was given is the one it keeps")
-  assert.equal(theme.textColor, "#fafafa", "with no words to hand, words that read on it")
-  for (const [name, value] of Object.entries(theme))
-    assert.match(value, HEX, `${name} is a colour mermaid can parse, not ${JSON.stringify(value)}`)
-  assert.notEqual(
-    theme.nodeBorder,
-    "oklch(0.922 0 0)",
-    "a colour mermaid can't parse is answered with one it can",
+test("a page that hands no tokens still draws, from the surface and its words", () => {
+  const theme = mermaidTheme({ surface: "#ffffff", ink: "#0a0a0a", tokens: {} })
+  for (const [, colour] of Object.entries(theme)) assert.ok(hex.test(colour), colour)
+  assert.ok(
+    contrast(theme.mainBkg, theme.primaryTextColor) >= 4.5,
+    "a box with no token of its own reads under the words, and its border is what tells it from the page",
   )
-  assert.notEqual(theme.nodeBorder, theme.background, "and an outline still reads against its box")
+  assert.notEqual(theme.lineColor, theme.background, "and connectors are not the page")
 })
 
-test("a token the page writes translucent is mixed into the surface it sits on", () => {
-  const theme = mermaidTheme({ surface: "#262626", ink: "#fafafa", tokens: { border: "#ffffff1a" } })
-
-  assert.notEqual(theme.nodeBorder, "#ffffff", "a border at a tenth is not drawn as solid white")
-  assert.equal(theme.nodeBorder, "#3c3c3c", "it is the white mixed into the plate by its own alpha")
+test("the ink is the surface's own contrast where the element brings none", () => {
+  assert.equal(inkOn("#171717"), "#fafafa")
+  assert.equal(inkOn("#ffffff"), "#0a0a0a")
 })
 
-test("a page that answered nothing is drawn as a light page, never as nothing", () => {
-  const theme = mermaidTheme({ surface: "", ink: "", tokens: {} })
+test("a colour is read as hex, and anything else is not read at all", () => {
+  assert.equal(readColour("#ABC"), "#aabbcc")
+  assert.equal(readColour("#AABBCC"), "#aabbcc")
+  assert.equal(readColour("#aabbcc80"), "#aabbcc80", "a token with an alpha keeps it")
+  assert.equal(readColour("oklch(0.4 0.03 280)"), undefined)
+  assert.equal(readColour(""), undefined)
+  assert.equal(readColour(undefined), undefined)
+})
 
-  for (const [name, value] of Object.entries(theme))
-    assert.match(value, HEX, `${name} is a colour mermaid can parse, not ${JSON.stringify(value)}`)
-  assert.equal(theme.textColor, "#0a0a0a", "dark words on the light page it fell back to")
+test("every token a diagram may read is one the app's palette defines", async () => {
+  assert.deepEqual(DIAGRAM_TOKENS, [
+    "background",
+    "foreground",
+    "card",
+    "muted",
+    "muted-foreground",
+    "border",
+    "accent",
+    "warning",
+    "destructive",
+  ])
+  // A token the palette does not define resolves to nothing in the browser, and the drawing falls back.
+  const { readFile } = await import("node:fs/promises")
+  const css = await readFile(new URL("../src/index.css", import.meta.url), "utf8")
+  for (const token of DIAGRAM_TOKENS)
+    assert.ok(css.includes(`--${token}:`), `index.css defines --${token}`)
 })

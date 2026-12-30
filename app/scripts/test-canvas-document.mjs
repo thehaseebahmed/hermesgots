@@ -40,7 +40,7 @@ test("CSP is the first head element and allows no connection or frame", () => {
   const html = canvasDocument(PAGE, { mode: "light", tokens: LIGHT })
   const head = headOf(html)
   const first = head.slice(head.indexOf(">") + 1).trimStart()
-  assert.ok(first.startsWith("<meta http-equiv=\"Content-Security-Policy\""), first.slice(0, 80))
+  assert.ok(first.startsWith('<meta http-equiv="Content-Security-Policy"'), first.slice(0, 80))
   assert.match(first, /default-src 'none'/)
   assert.match(first, /connect-src 'none'/)
   assert.match(first, /frame-src 'none'/)
@@ -48,7 +48,10 @@ test("CSP is the first head element and allows no connection or frame", () => {
   assert.match(first, /script-src 'unsafe-inline'/)
   // The page's own policy is the only one: nothing later in the head may loosen it.
   assert.equal(head.match(/Content-Security-Policy/g).length, 1)
-  assert.equal(CANVAS_CSP, first.slice(first.indexOf('content="') + 9, first.indexOf('"', first.indexOf('content="') + 9)))
+  assert.equal(
+    CANVAS_CSP,
+    first.slice(first.indexOf('content="') + 9, first.indexOf('"', first.indexOf('content="') + 9)),
+  )
 })
 
 test("RTCPeerConnection is gone before the page's scripts", () => {
@@ -109,10 +112,7 @@ test("a form submits in place", () => {
   const second = { addEventListener: (type, fn) => stopped.push({ type, fn }) }
   second.window = second
   vm.createContext(second)
-  vm.runInContext(
-    `addEventListener("submit", function (event) { event.preventDefault() })`,
-    second,
-  )
+  vm.runInContext(`addEventListener("submit", function (event) { event.preventDefault() })`, second)
   vm.runInContext(SUBMIT_IN_PLACE, second)
   const cancelled = []
   const own = {
@@ -153,7 +153,10 @@ test("a page's scrollbar is the app's thin bar", () => {
   // bar is the one the screen around it draws rather than the engine's 15px rail inside it.
   assert.match(html, /scrollbar-width: ?thin/)
   assert.match(html, /scrollbar-color: ?var\(--scrollbar-thumb\) transparent/)
-  assert.match(html, /--scrollbar-thumb: ?color-mix\(in oklch, ?var\(--foreground\) 18%, ?transparent\)/)
+  assert.match(
+    html,
+    /--scrollbar-thumb: ?color-mix\(in oklch, ?var\(--foreground\) 18%, ?transparent\)/,
+  )
   assert.match(html, /width: ?8px; ?height: ?8px/)
   // The mix is of the token the theme declares, and the theme is written first.
   assert.ok(html.indexOf("--foreground:") < html.indexOf("--scrollbar-thumb"))
@@ -175,8 +178,8 @@ test("a comment naming the head is not where the policy lands", () => {
   // The page's own comment can say `<head>`; splicing the policy into it would draw the page with
   // no policy at all, which is the one thing this module exists to prevent.
   const noted = PAGE.replace(
-    "<html lang=\"en\">",
-    "<html lang=\"en\"><!-- the <head> below carries the theme and the policy -->",
+    '<html lang="en">',
+    '<html lang="en"><!-- the <head> below carries the theme and the policy -->',
   )
   const html = canvasDocument(noted, { mode: "light", tokens: LIGHT })
   const comment = html.indexOf("<!--")
@@ -189,7 +192,10 @@ test("a comment naming the head is not where the policy lands", () => {
 })
 
 test("a document with no head is refused rather than drawn unstyled", () => {
-  assert.throws(() => canvasDocument("<html><body>hi</body></html>", { mode: "light", tokens: LIGHT }), /head/)
+  assert.throws(
+    () => canvasDocument("<html><body>hi</body></html>", { mode: "light", tokens: LIGHT }),
+    /head/,
+  )
 })
 
 test("the page reports its scroll to the app and starts where it was told", () => {
@@ -230,7 +236,11 @@ test("the tokens are read off the app's own theme, only the ones a canvas is tol
   ])
   const read = (name) => styles.get(name) ?? ""
   const tokens = themeTokens(read)
-  assert.deepEqual(tokens, { background: "oklch(1 0 0)", foreground: "oklch(0.145 0 0)", radius: "0.625rem" })
+  assert.deepEqual(tokens, {
+    background: "oklch(1 0 0)",
+    foreground: "oklch(0.145 0 0)",
+    radius: "0.625rem",
+  })
 })
 
 test("the tokens the page is given are the ones its guide names", () => {
@@ -307,13 +317,20 @@ test("a named library is inlined and an unknown one dropped", () => {
     ),
     { mode: "light", tokens: LIGHT, libraries: { date: { script: "window.dayjs=function(){}" } } },
   )
-  assert.match(quoted, /<script>window\.dayjs=function\(\)\{\}<\/script>/, "a quoted `>` doesn't hide the ask")
+  assert.match(
+    quoted,
+    /<script>window\.dayjs=function\(\)\{\}<\/script>/,
+    "a quoted `>` doesn't hide the ask",
+  )
 })
 
 // The one table of asks both parsers are held to: this suite and `plugin/tests/test_canvases.py` read
 // the same file, so the host can never refuse a tag the app would have answered.
 const LIBRARY_ASKS = JSON.parse(
-  readFileSync(new URL("../../plugin/tests/fixtures/canvas-library-asks.json", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../plugin/tests/fixtures/canvas-library-asks.json", import.meta.url),
+    "utf8",
+  ),
 )
 
 test("the app plans the same asks the host reads", () => {
@@ -353,7 +370,7 @@ test("a library's stylesheet rides the head and its setup follows its source", (
   const page = PAGE.replace(
     "<title>Tip</title>",
     '<title>Tip</title>\n    <script data-canvas-lib="leaflet"></script>',
-  ).replace("<h1>Tip</h1>", '<h1>Tip</h1>\n    <style>.mine{margin:0}</style>')
+  ).replace("<h1>Tip</h1>", "<h1>Tip</h1>\n    <style>.mine{margin:0}</style>")
   const leaflet = {
     script: "window.L=function(){}",
     css: '.leaflet-container{background:url("data:image/png;base64,AA")}',
@@ -372,7 +389,7 @@ test("a library's stylesheet rides the head and its setup follows its source", (
   assert.ok(head.indexOf(leaflet.css) < head.indexOf(".p-4{padding:1rem}"))
   // …and before anything the page wrote, so a stylesheet of the page's own still wins.
   assert.ok(head.indexOf(leaflet.css) < head.indexOf("<title>Tip</title>"))
-  assert.ok(html.indexOf(leaflet.css) < html.indexOf('<style>.mine{margin:0}</style>'))
+  assert.ok(html.indexOf(leaflet.css) < html.indexOf("<style>.mine{margin:0}</style>"))
   // The setup runs right after the source, where the page put the ask.
   assert.ok(
     html.includes(`<script>${leaflet.script}</script><script>${leaflet.setup}</script>`),
@@ -387,7 +404,7 @@ test("a library's stylesheet rides the head and its setup follows its source", (
     ),
     { mode: "light", tokens: LIGHT, libraries: { leaflet } },
   )
-  assert.equal((twice.split(leaflet.css).length - 1), 1, "the stylesheet is hoisted once")
+  assert.equal(twice.split(leaflet.css).length - 1, 1, "the stylesheet is hoisted once")
 })
 
 test("bg-primary compiles to the token's variable", async () => {
@@ -417,7 +434,10 @@ test("dark: classes follow the app's mode, not the phone's", async () => {
   const light = canvasDocument(PAGE, { mode: "light", tokens: LIGHT })
   assert.match(dark, /<html lang="en" class="dark">/, "the dark page says so on its html")
   assert.equal(/<html[^>]*class="[^"]*\bdark\b/.test(light), false, "the light page doesn't")
-  const base = readFileSync(new URL("../node_modules/tailwindcss/index.css", import.meta.url), "utf8")
+  const base = readFileSync(
+    new URL("../node_modules/tailwindcss/index.css", import.meta.url),
+    "utf8",
+  )
   const css = await compileCanvasCss(base, ["dark:bg-card"])
   assert.match(css, /:where\(\.dark, \.dark \*\)/, "the variant is the page's own class")
   assert.equal(css.includes("prefers-color-scheme"), false, "and not the phone's setting")
@@ -426,7 +446,7 @@ test("dark: classes follow the app's mode, not the phone's", async () => {
 test("compiled CSS can't end the style element it rides in", () => {
   // `before:content-['</style>']` compiles to a raw close tag: unescaped, the style element ends and
   // the rest of the utilities spill into the page as text.
-  const page = PAGE.replace("<h1>Tip</h1>", '<h1 class="before:content-[\'x\']">Tip</h1>')
+  const page = PAGE.replace("<h1>Tip</h1>", "<h1 class=\"before:content-['x']\">Tip</h1>")
   const html = canvasDocument(page, {
     mode: "light",
     tokens: LIGHT,
@@ -477,9 +497,7 @@ test("the classes compiled are the ones the page's class attributes name", () =>
 test("the canvas guide and its craft data guide name exactly the bridge methods the app answers", () => {
   // The guide is what a bot is told it may call, and `canvas-craft/data.md` owns the full contract:
   // a name in one and not the other, or a method the app doesn't answer, is a page that draws a
-  // hole. The library names and the guide's length are the catalogue suite's
-  // (`test-canvas-catalogue.mjs` holds the artifact to a fresh render and to the generator's gate),
-  // so they are not asserted a second time here.
+  // hole.
   const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
   const data = readFileSync(
     new URL("../../plugin/skills/canvas-craft/data.md", import.meta.url),
@@ -499,53 +517,19 @@ test("the canvas guide and its craft data guide name exactly the bridge methods 
   assert.deepEqual(listed.filter((name) => name !== "onChange").sort(), [...BRIDGE_METHODS].sort())
 })
 
-test("the guide alone keeps the fallback contract when the craft skill is unavailable", () => {
-  // ADR 0044 lets a user switch plugin skills off, and an older host may not register them at all.
-  // The compact guide is then all a build is told, so the method, design floor, sections, data
-  // calls, library names and the two sandbox UX rules must still stand there without the skill.
-  const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
-  for (const heading of [
-    "# Canvas",
-    "## The user's design",
-    "## The floor",
-    "## The method",
-    "## Craft",
-    "## Points",
-    "## Design skills",
-    "## Libraries",
-    "## Its data",
-  ]) {
-    assert.ok(guide.includes(heading), `the guide keeps ${heading}`)
-  }
-  for (const phrase of [
-    "under 256 KB",
-    "canvas.data",
-    "submit is cancelled in place",
-    "`http(s)` link opens in the app",
-    "gots:canvas-craft",
-    "DESIGN.md",
-  ]) {
-    assert.ok(guide.toLowerCase().includes(phrase.toLowerCase()), `the guide keeps ${phrase}`)
-  }
-  for (const method of BRIDGE_METHODS) {
-    assert.ok(guide.includes(`\`${method}\``), `the fallback names ${method}`)
-  }
-})
-
 test("the canvas section names the skills it can load", () => {
   // A canvas's session only hears of these from the guide, and a name it can't load is a dead
   // end: each one has to be a folder the plugin really ships, sharing it with the skill's own name.
   const guide = readFileSync(new URL("../../plugin/canvas/prompt.txt", import.meta.url), "utf8")
-  for (const name of [
-    "canvas-craft",
-    "impeccable",
-    "web-design-guidelines",
-    "transitions-dev",
-  ]) {
+  for (const name of ["canvas-craft", "impeccable", "web-design-guidelines", "transitions-dev"]) {
     assert.ok(guide.includes(`gots:${name}`), `the guide names gots:${name}`)
     const skill = new URL(`../../plugin/skills/${name}/SKILL.md`, import.meta.url)
     assert.ok(existsSync(skill), `plugin/skills/${name}/SKILL.md exists`)
-    assert.match(readFileSync(skill, "utf8"), new RegExp(`^name: ${name}$`, "m"), "the folder is its name")
+    assert.match(
+      readFileSync(skill, "utf8"),
+      new RegExp(`^name: ${name}$`, "m"),
+      "the folder is its name",
+    )
   }
   assert.match(guide, /DESIGN\.md/, "the guide points at the app's own design system")
   // The two traps the sandbox leaves a page: its submit goes nowhere, and a link's target is the app.
@@ -585,7 +569,10 @@ test("a commented ask is no ask, and the ask under it still draws", () => {
     tokens: LIGHT,
     libraries: { chart: { script: "window.Chart=function(){}" } },
   })
-  assert.ok(html.includes('<!-- docs: <script data-canvas-lib="chart"></script> -->'), "the comment stands as written")
+  assert.ok(
+    html.includes('<!-- docs: <script data-canvas-lib="chart"></script> -->'),
+    "the comment stands as written",
+  )
   const at = html.indexOf("window.Chart=function(){}")
   assert.ok(at > html.indexOf("-->"), "the source takes the ask's place, after the comment")
   assert.equal(html.split("data-canvas-lib").length - 1, 1, "only the comment still names one")
@@ -600,7 +587,9 @@ test("a foreign canvas is drawn under the policy with no https images", () => {
   assert.equal(FOREIGN_CANVAS_CSP, CANVAS_CSP.replace(" https:;", ";"))
   assert.equal(headOf(html).match(/Content-Security-Policy/g).length, 1)
   // A canvas its own bot wrote keeps its photos.
-  assert.ok(canvasDocument(PAGE, { mode: "light", tokens: LIGHT }).includes(`content="${CANVAS_CSP}"`))
+  assert.ok(
+    canvasDocument(PAGE, { mode: "light", tokens: LIGHT }).includes(`content="${CANVAS_CSP}"`),
+  )
 })
 
 test("widgetSize stamps data-widget-size on html and leaves regular canvases untouched", () => {
@@ -618,4 +607,43 @@ test("widgetSize stamps data-widget-size on html and leaves regular canvases unt
   })
   assert.match(replaced, /<html\b[^>]*\bdata-widget-size="4x2"/)
   assert.equal(replaced.match(/data-widget-size=/g).length, 1)
+})
+
+test("a <head> written inside an attribute, a script or a title is not the page's head", () => {
+  for (const [page, kept] of [
+    [
+      `<!doctype html><html lang="en" data-note="<head>"><head><title>x</title></head><body></body></html>`,
+      `<html lang="en" data-note="<head>"><head>`,
+    ],
+    [
+      `<!doctype html><html><head><script>const s = "<head>"</script></head><body></body></html>`,
+      `<script>const s = "<head>"</script>`,
+    ],
+    [`<html><title><head></title><head></head><body></body></html>`, `<title><head></title>`],
+  ]) {
+    const drawn = canvasDocument(page, { mode: "light", tokens: LIGHT })
+    assert.ok(drawn.includes(kept), `the page's own text stays whole: ${kept}`)
+    const policy = drawn.indexOf("Content-Security-Policy")
+    assert.ok(policy >= 0 && policy < drawn.indexOf("<body"), "the policy is in the head")
+  }
+})
+
+test("dark mode keeps an html tag whole when a value holds a >, and grows a bare class", () => {
+  const quoted = canvasDocument(`<html lang="en" data-x="a>b"><head></head><body></body></html>`, {
+    mode: "dark",
+    tokens: DARK,
+  })
+  assert.match(quoted, /<html lang="en" data-x="a>b" class="dark">/)
+  const bare = canvasDocument(`<html lang="en" class=app><head></head><body></body></html>`, {
+    mode: "dark",
+    tokens: DARK,
+  })
+  assert.match(bare, /<html lang="en" class="app dark">/)
+  assert.equal((bare.match(/\bclass=/g) ?? []).length >= 1, true)
+  assert.equal(/<html[^>]*class=[^>]*class=/.test(bare), false, "one class attribute, not two")
+})
+
+test("a <!-- inside a script doesn't hide the markup after it from the class scan", () => {
+  const page = `<script>const open = "<!--"</script><div class="bg-primary text-foreground"></div><script>const close = "-->"</script>`
+  assert.deepEqual(canvasClasses(page), ["bg-primary", "text-foreground"])
 })

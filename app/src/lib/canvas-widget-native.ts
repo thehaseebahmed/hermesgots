@@ -1,190 +1,199 @@
 /**
- * Android Capacitor bridge for pinning live Canvas home-screen widgets (`CanvasWidgetPlugin.kt`).
+ * The Android app's home screen widgets for canvases (`CanvasWidgetPlugin.kt`): pin one, and keep
+ * the launcher's picker and pinned widgets in step with each bot's canvases. The phone reads and
+ * draws a widget on its own clock, at the launcher's own cell and in the app's palette, with the app
+ * closed (ADR 0317), so all the app hands over is where the host is, its key, the canvas's sizes and
+ * refresh, and the theme (`syncCanvasWidgetTheme`).
  *
- * Sibling to `canvas-shortcut.ts`: on web/PWA or an APK built before `CanvasWidgetPlugin`,
- * `canPinCanvasWidget()` returns `false` so no dead menu row is ever drawn.
+ * On the web, or an older Android build without the bridge, `canPinCanvasWidget()` is false and
+ * nothing here does anything.
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-import { WIDGET_SIZES, type CanvasMode, type CanvasWidgetSize } from "./canvas-document.ts"
-import { clampWidgetRefresh } from "./canvas-widget.ts"
-import type { Canvas } from "./canvases.ts"
-import type { Profile } from "./db.ts"
-import { pluginRoot } from "./host-url.ts"
-import { isNative } from "./platform.ts"
-import { quietly } from "./report.ts"
+import { WIDGET_SIZES, type WidgetSize } from "@/lib/widget-sizes"
+import type { HostCanvas } from "@/lib/canvas-host"
+import {
+  WIDGET_DEFAULT_REFRESH_MINUTES,
+  WIDGET_DEFAULT_SIZE,
+  clampWidgetRefresh,
+} from "@/lib/canvas-widget"
+import { hueOf, isEmoji } from "@/components/canvas-data"
+import { accentForHue } from "@/components/coin"
+import { pluginRoot } from "@/lib/host-url"
+import { isNative } from "@/lib/platform"
+import { subscribeTheme } from "@/lib/theme"
+import { widgetPalette } from "@/lib/widget-palette"
 
 const PLUGIN = "CanvasWidget"
 
-export interface PinCanvasWidgetOptions {
-  canvasId: string
-  botId: string
-  title: string
-  botRoot: string
-  apiKey: string
-  size: CanvasWidgetSize
-  sizes: CanvasWidgetSize[]
-  refreshMinutes: number
-  previewPng?: string
-  previewMode?: CanvasMode
-}
-
-export interface SyncCanvasWidgetBotOptions {
-  botId: string
-  botRoot: string
-  apiKey: string
-}
-
-export interface SyncCanvasWidgetConfigOptions {
-  canvasId: string
-  title?: string
-  refreshMinutes?: number
-}
-
-export interface SyncCanvasWidgetCatalogItem {
+interface CatalogItem {
   canvasId: string
   title: string
-  defaultSize: CanvasWidgetSize
-  sizes: CanvasWidgetSize[]
+  defaultSize: WidgetSize
+  sizes: WidgetSize[]
   refreshMinutes: number
-}
-
-export interface SyncCanvasWidgetCatalogOptions {
-  botId: string
-  botName: string
-  botRoot: string
-  apiKey: string
-  canvases: SyncCanvasWidgetCatalogItem[]
+  /** The canvas's mark where it is an emoji; the picker draws a named icon as the title's initial. */
+  mark?: string
+  /** Its mark's hue in Latte and Mocha, so the picker's plate wears the board's colour. */
+  hueLight: number
+  hueDark: number
 }
 
 interface CanvasWidgetBridge {
-  pinWidget(options: PinCanvasWidgetOptions): Promise<void>
-  syncBotCredentials(options: SyncCanvasWidgetBotOptions): Promise<{ updated: number }>
-  syncCanvasWidget(options: SyncCanvasWidgetConfigOptions): Promise<{ updated: number }>
-  syncCatalog(options: SyncCanvasWidgetCatalogOptions): Promise<{ count: number }>
+  pinWidget(options: {
+    canvasId: string
+    botId: string
+    title: string
+    botRoot: string
+    apiKey: string
+    size: WidgetSize
+    sizes: WidgetSize[]
+    refreshMinutes: number
+  }): Promise<void>
+  syncCanvasWidget(options: {
+    canvasId: string
+    title?: string
+    refreshMinutes?: number
+    refreshNow?: boolean
+  }): Promise<{ updated: number }>
+  syncBotCredentials(options: {
+    botId: string
+    botRoot: string
+    apiKey: string
+  }): Promise<{ updated: number }>
   removeBotCatalog(options: { botId: string }): Promise<void>
+  syncTheme(options: {
+    light: Record<string, string>
+    dark: Record<string, string>
+  }): Promise<{ changed: boolean }>
+  syncCatalog(options: {
+    botId: string
+    botName: string
+    botRoot: string
+    apiKey: string
+    canvases: CatalogItem[]
+    knownWidgetIds?: string[]
+  }): Promise<{ count: number }>
 }
 
 const CanvasWidget = registerPlugin<CanvasWidgetBridge>(PLUGIN)
 
-/**
- * Whether this build can pin a live Android home-screen widget: the Android APK whose native
- * bridge carries `CanvasWidget`. Web/PWA and older APKs omit the menu row cleanly.
- */
+/** The bot a widget belongs to: its id, name, and how to reach its host. */
+export interface WidgetBot {
+  id: string
+  name: string
+  baseUrl: string
+  apiKey: string
+}
+
+type WidgetCanvas = Pick<HostCanvas, "id" | "title" | "archived" | "widget" | "mark">
+
+/** Whether this is the Android app with the widget bridge in it. */
 export function canPinCanvasWidget(): boolean {
   return isNative() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable(PLUGIN)
 }
 
-function widgetItemOf(
-  canvas: Pick<Canvas, "id" | "title" | "widget">,
-): SyncCanvasWidgetCatalogItem {
-  const sizes = canvas.widget?.sizes?.length ? [...canvas.widget.sizes] : [...WIDGET_SIZES]
-  const rawDefault = canvas.widget?.defaultSize
+/** A canvas as the launcher's picker lists it, its widget as `widgetMetaOf` read it. */
+export function catalogItem(canvas: WidgetCanvas): CatalogItem {
+  const w = canvas.widget
+  const hue = hueOf(canvas.id)
   return {
     canvasId: canvas.id,
     title: canvas.title.trim() || "Canvas",
-    defaultSize: rawDefault && sizes.includes(rawDefault) ? rawDefault : sizes[0],
-    sizes,
-    refreshMinutes: clampWidgetRefresh(canvas.widget?.refreshMinutes ?? 30),
+    defaultSize: w?.defaultSize ?? WIDGET_DEFAULT_SIZE,
+    sizes: w ? [...w.sizes] : [...WIDGET_SIZES],
+    refreshMinutes: w?.refreshMinutes ?? WIDGET_DEFAULT_REFRESH_MINUTES,
+    ...(isEmoji(canvas.mark) ? { mark: canvas.mark } : {}),
+    hueLight: accentForHue(hue).h,
+    hueDark: accentForHue(hue, true).h,
   }
 }
 
-/** Builds the native pin payload from a profile, canvas, and chosen size/preview. */
-export function buildPinWidgetPayload(
-  profile: Pick<Profile, "id" | "baseUrl" | "apiKey">,
-  canvas: Pick<Canvas, "id" | "title" | "widget">,
-  options: {
-    size: CanvasWidgetSize
-    previewPng?: string
-    previewMode?: CanvasMode
-  },
-): PinCanvasWidgetOptions {
-  const item = widgetItemOf(canvas)
-  return {
+/** Asks the launcher to put a canvas's widget on the home screen, at the size picked. */
+export async function pinCanvasWidget(
+  bot: WidgetBot,
+  canvas: WidgetCanvas,
+  options: { size: WidgetSize },
+) {
+  if (!canPinCanvasWidget()) throw new Error("Home screen widgets are in the Android app.")
+  const item = catalogItem(canvas)
+  await CanvasWidget.pinWidget({
     canvasId: item.canvasId,
-    botId: profile.id,
+    botId: bot.id,
     title: item.title,
-    botRoot: pluginRoot(profile.baseUrl),
-    apiKey: profile.apiKey,
+    botRoot: pluginRoot(bot.baseUrl),
+    apiKey: bot.apiKey,
     size: options.size,
     sizes: item.sizes,
     refreshMinutes: item.refreshMinutes,
-    ...(options.previewPng ? { previewPng: options.previewPng } : {}),
-    ...(options.previewMode ? { previewMode: options.previewMode } : {}),
-  }
+  })
 }
 
-/** Throws when `canPinCanvasWidget()` is false. */
-export async function pinCanvasWidget(
-  profile: Pick<Profile, "id" | "baseUrl" | "apiKey">,
-  canvas: Pick<Canvas, "id" | "title" | "widget">,
-  options: {
-    size: CanvasWidgetSize
-    previewPng?: string
-    previewMode?: CanvasMode
-  },
-): Promise<void> {
-  if (!canPinCanvasWidget()) {
-    throw new Error("Home-screen widgets are only available in the Android app.")
-  }
-  await CanvasWidget.pinWidget(buildPinWidgetPayload(profile, canvas, options))
-}
-
-/** Mirrors a bot's updated host URL or API key to any pinned Android widgets belonging to it. */
-export async function syncCanvasWidgetBot(
-  profile: Pick<Profile, "id" | "baseUrl" | "apiKey">,
-): Promise<void> {
-  if (!canPinCanvasWidget()) return
-  await CanvasWidget.syncBotCredentials({
-    botId: profile.id,
-    botRoot: pluginRoot(profile.baseUrl),
-    apiKey: profile.apiKey,
-  }).catch(quietly("syncing a canvas widget"))
-}
-
-/** Mirrors a canvas rename or refresh-interval change to any pinned Android widgets for it. */
+/** Tells pinned widgets of a canvas its new title or refresh. */
 export async function syncCanvasWidgetConfig(
   canvasId: string,
-  changes: { title?: string; refreshMinutes?: number },
-): Promise<void> {
+  changes: { title?: string; refreshMinutes?: number; refreshNow?: boolean },
+) {
   if (!canPinCanvasWidget()) return
-  if (changes.title === undefined && changes.refreshMinutes === undefined) return
+  if (changes.title === undefined && changes.refreshMinutes === undefined && !changes.refreshNow)
+    return
   await CanvasWidget.syncCanvasWidget({
     canvasId,
+    ...(changes.refreshNow ? { refreshNow: true } : {}),
     ...(changes.title !== undefined ? { title: changes.title } : {}),
     ...(changes.refreshMinutes !== undefined
       ? { refreshMinutes: clampWidgetRefresh(changes.refreshMinutes) }
       : {}),
-  }).catch(quietly("syncing a canvas widget"))
+  }).catch(() => undefined)
 }
 
-/** Builds the catalog payload of active widget-capable canvases for Android's widget picker. */
-export function buildWidgetCatalogPayload(
-  profile: Pick<Profile, "id" | "name" | "baseUrl" | "apiKey">,
-  canvases: readonly Pick<Canvas, "id" | "title" | "archived" | "widget">[],
-): SyncCanvasWidgetCatalogOptions {
-  return {
-    botId: profile.id,
-    botName: profile.name.trim(),
-    botRoot: pluginRoot(profile.baseUrl),
-    apiKey: profile.apiKey,
-    canvases: canvases.filter((canvas) => !canvas.archived && canvas.widget).map(widgetItemOf),
-  }
-}
-
-/** Mirrors a bot's widget-capable canvases to Android so the launcher's widget picker can list them. */
+/** Hands the launcher's picker a bot's canvases that have a widget, so it can list them. */
 export async function syncCanvasWidgetCatalog(
-  profile: Pick<Profile, "id" | "name" | "baseUrl" | "apiKey">,
-  canvases: readonly Pick<Canvas, "id" | "title" | "archived" | "widget">[],
-): Promise<void> {
+  bot: WidgetBot,
+  canvases: readonly WidgetCanvas[],
+  knownWidgetIds?: string[],
+) {
   if (!canPinCanvasWidget()) return
-  await CanvasWidget.syncCatalog(buildWidgetCatalogPayload(profile, canvases)).catch(
-    quietly("syncing canvas widget catalog"),
-  )
+  await CanvasWidget.syncCatalog({
+    botId: bot.id,
+    botName: bot.name.trim(),
+    botRoot: pluginRoot(bot.baseUrl),
+    apiKey: bot.apiKey,
+    canvases: canvases.filter((c) => !c.archived && c.widget).map(catalogItem),
+    ...(knownWidgetIds ? { knownWidgetIds } : {}),
+  }).catch(() => undefined)
 }
 
-/** Removes a deleted bot's mirrored canvases from Android's launcher widget picker. */
-export async function removeCanvasWidgetCatalog(botId: string): Promise<void> {
+/** Tells a bot's pinned widgets where its host now is and its key, after the bot is changed. */
+export async function syncCanvasWidgetBot(bot: Pick<WidgetBot, "id" | "baseUrl" | "apiKey">) {
+  if (!canPinCanvasWidget()) return
+  await CanvasWidget.syncBotCredentials({
+    botId: bot.id,
+    botRoot: pluginRoot(bot.baseUrl),
+    apiKey: bot.apiKey,
+  }).catch(() => undefined)
+}
+
+/** Takes a removed bot's canvases out of the launcher's picker. */
+export async function removeCanvasWidgetBot(botId: string) {
   if (!canPinCanvasWidget() || !botId) return
-  await CanvasWidget.removeBotCatalog({ botId }).catch(quietly("clearing canvas widget catalog"))
+  await CanvasWidget.removeBotCatalog({ botId }).catch(() => undefined)
+}
+
+/** Hands the launcher the theme's tokens for both modes, so a widget's picture wears the app's theme. */
+export async function syncCanvasWidgetTheme() {
+  if (!canPinCanvasWidget()) return
+  await CanvasWidget.syncTheme({
+    light: widgetPalette("light"),
+    dark: widgetPalette("dark"),
+  }).catch(() => undefined)
+}
+
+/** Mirrors the theme now and on every change; the launcher redraws only when the palette moved. */
+export function watchCanvasWidgetTheme() {
+  if (!canPinCanvasWidget()) return
+  void syncCanvasWidgetTheme()
+  subscribeTheme(() => {
+    void syncCanvasWidgetTheme()
+  })
 }

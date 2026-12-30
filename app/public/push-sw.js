@@ -1,7 +1,7 @@
 // Imported by the generated service worker (vite.config.ts). A push names the chat (or routine, or
 // project) and says what happened in it, never what was asked; the page it opens reads the rest from
-// Hermes as usual. The kinds are the plugin's (plugin/push.py); src/lib/push-kinds.ts keeps where
-// each one leads, and netlify/lib/fcm.ts says the same words on Android.
+// Hermes as usual. The kinds are the plugin's (plugin/push.py); the app keeps where each one leads,
+// and app/netlify/lib/fcm.ts says the same words on Android.
 
 const WORDS = {
   approval: "Waiting for your approval",
@@ -22,14 +22,6 @@ const WORDS = {
 }
 
 // When the plugin is older or couldn't find a name.
-// Ids a host may still hold for the characters the posed ones replaced (`LEGACY_BOT_IDS` in
-// src/components/bots.tsx, which this repeats: a worker can't import the app's modules).
-const LEGACY_BOTS = {
-  bolt: "bubble", ember: "pixel", custard: "wink", nimbus: "pip", sprout: "nova", twinkle: "sunny",
-  bubbles: "byte", mochi: "lovey", cubby: "bubble", tri: "pixel", penny: "wink", hex: "byte",
-  stella: "sunny", orbi: "pip", gem: "nova", bloom: "lovey",
-}
-
 const UNTITLED = {
   routine_failed: "A routine",
   routine_message: "A routine",
@@ -47,8 +39,8 @@ const UNTITLED = {
 const SCREENS = { routine_failed: "/routines", clone_failed: "/projects" }
 
 // The kinds that mean a chat has something to read or answer — the three a dot stands for
-// (`src/lib/tray-reads.ts`, ADR 0220). One of these that lands while the app is closed is kept here,
-// so the page can turn it into the chat's dot even if the host has restarted since.
+// (`app/src/lib/tray-reads.ts`, ADR 0220). One of these that lands while the app is closed is
+// kept here, so the page can turn it into the chat's dot even if the host has restarted since.
 const NEWS = ["run_done", "run_failed", "approval", "question", "plan"]
 // Where the kept notices wait for the page: a cache of their own, one entry each.
 const ARRIVALS = "gots-arrivals"
@@ -72,9 +64,9 @@ async function keepArrival(data) {
 // that stopped has left everything it said in the transcript, so the page is read here, while the
 // phone is still in a tray, and the tap opens on it (ADR 0267).
 const STOPPED = ["run_done", "run_failed"]
-// Where that page waits for the page: the same name src/lib/push-prefetch.ts reads it under.
+// Where that page waits for the page: the same name `src/lib/push-prefetch.ts` reads it under.
 const PRELOAD = "gots-prefetch"
-// The screen's own page width (src/chat-next/pages.ts's PAGE): a page fetched narrower is short,
+// The screen's own page width (`src/chat-next/pages.ts`'s PAGE): a page fetched narrower is short,
 // and a short page is what ends the screen's walk through the transcript.
 const PRELOAD_LIMIT = 50
 // A page older than this is no news: a tap after it reads the host as it always did.
@@ -82,37 +74,60 @@ const PRELOAD_KEEP_MS = 10 * 60 * 1000
 // A chat id as the app mints one.
 const CHAT_ID = /^[A-Za-z0-9_-]{1,64}$/
 
-/** One record of the app's own store, read without its code: no Dexie, no schema, no write. */
+/**
+ * One record of the app's own store, read without its code: no Dexie, no schema, no write. The store
+ * is only ever made by the app: opening a name that doesn't exist yet would make an empty one at
+ * version 1, and the app's own open would wait on it, so an open that would create aborts instead.
+ * The connection is closed on every way out, so it never holds up the app's next upgrade.
+ */
 function readStore(store, key) {
   return new Promise((resolve) => {
+    let database
+    const done = (value) => {
+      try {
+        if (database) database.close()
+      } catch {
+        // Already closed.
+      }
+      resolve(value)
+    }
     let opening
     try {
-      opening = indexedDB.open("gots")
+      opening = indexedDB.open("gots-next")
     } catch {
-      resolve(undefined)
+      done(undefined)
       return
     }
-    opening.onerror = () => resolve(undefined)
+    // No store yet: abort the upgrade that would create it, which also fails the open.
+    opening.onupgradeneeded = () => opening.transaction.abort()
+    opening.onerror = () => done(undefined)
+    opening.onblocked = () => done(undefined)
     opening.onsuccess = () => {
-      const database = opening.result
+      database = opening.result
+      // The app asking for a newer version must not wait on this read.
+      database.onversionchange = () => database.close()
       try {
         if (!database.objectStoreNames.contains(store)) {
-          resolve(undefined)
+          done(undefined)
           return
         }
         const found = database.transaction(store).objectStore(store).get(key)
-        found.onsuccess = () => resolve(found.result)
-        found.onerror = () => resolve(undefined)
+        found.onsuccess = () => done(found.result)
+        found.onerror = () => done(undefined)
       } catch {
-        resolve(undefined)
+        done(undefined)
       }
     }
   })
 }
 
-/** A bot's server root, as src/lib/host-url.ts reads it: no query, no trailing slash, no `/v1`. */
+/** A bot's server root, as `src/lib/host-url.ts` reads it: no query, no trailing slash, no `/v1`. */
 const serverRoot = (base) =>
-  String(base).trim().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/\/v1$/, "")
+  String(base)
+    .trim()
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .replace(/\/v1$/, "")
 
 /**
  * Keeps the newest page of the chat a run's push is about, so a tap opens the chat final instead of
@@ -123,6 +138,18 @@ const serverRoot = (base) =>
  * of its own: a phone with no store, no cache or no network reads the host on the tap, as before.
  */
 async function prefetch(data) {
+  try {
+    await preload(data)
+  } catch {
+    // Offline, a slow host or a full cache: the tap reads the host, as it always did. A failure here
+    // must not fail the push's `waitUntil`, which also shows the notice.
+  }
+}
+
+// How long a page may take before the worker gives up on it, so a stalled host can't keep it alive.
+const PRELOAD_TIMEOUT_MS = 8000
+
+async function preload(data) {
   if (!STOPPED.includes(data.kind)) return
   const chatId = typeof data.chat === "string" && CHAT_ID.test(data.chat) ? data.chat : ""
   if (!chatId) return
@@ -137,7 +164,7 @@ async function prefetch(data) {
   if (typeof bot.apiKey === "string" && bot.apiKey) headers.Authorization = `Bearer ${bot.apiKey}`
   const query = `order=latest&limit=${PRELOAD_LIMIT}&offset=0&inline_images=false`
   const url = `${root}/api/sessions/${encodeURIComponent(session)}/messages?${query}`
-  const answer = await fetch(url, { headers })
+  const answer = await fetch(url, { headers, signal: AbortSignal.timeout(PRELOAD_TIMEOUT_MS) })
   if (!answer || !answer.ok) return
   const body = await answer.json()
   const rows = Array.isArray(body && body.data)
@@ -168,13 +195,12 @@ async function prune(cache) {
 }
 
 // Where a tap lands: a screen of its own, a room's row, or the screen the push's id names. The same
-// answer as `pushPath` in src/lib/push-kinds.ts, so the two move together.
+// answer as `pushPath` in `app/src/lib/push-kinds.ts`, so the two move together.
 function screenFor(kind, sessionId) {
   if (kind === "routine_message")
     return sessionId ? `/routines/run/${encodeURIComponent(sessionId)}` : "/routines"
   if (SCREENS[kind]) return SCREENS[kind]
-  if (kind === "room_input")
-    return sessionId ? `/c/${encodeURIComponent(sessionId)}` : "/"
+  if (kind === "room_input") return sessionId ? `/c/${encodeURIComponent(sessionId)}` : "/"
   const screen = String(kind).startsWith("research_")
     ? "research"
     : String(kind).startsWith("meeting_")
@@ -242,9 +268,6 @@ async function show(data) {
     (typeof data.title === "string" && data.title.trim()) || UNTITLED[data.kind] || "Gots"
   const body =
     (typeof data.body === "string" && data.body.trim()) || WORDS[data.kind] || "Waiting for you"
-  // The bot's own picture, badged with the Gots mark (`build-badges.mjs`), so it's plain which bot it
-  // is. A host that still holds a retired id draws the character that replaced it.
-  const bot = typeof data.bot === "string" && /^[a-z0-9-]{1,32}$/.test(data.bot) ? data.bot : ""
   // An approval's buttons, numbered by where they sit: a press names its number, and the worker
   // reads the link back out of the entry's own data. Chrome draws two, and a notice carries two.
   const actions = (Array.isArray(data.actions) ? data.actions : [])
@@ -253,7 +276,9 @@ async function show(data) {
   const options = {
     body,
     tag,
-    icon: bot ? `/bots/${LEGACY_BOTS[bot] || bot}/notify.png` : "/pwa-192x192.png",
+    // The Face mark for every bot until the tray draws each bot's own coin (the notifications
+    // milestone): the app ships no character pictures.
+    icon: "/pwa-192x192.png",
     // Safari revokes a subscription that gets pushes without notifications, so a visible app still
     // shows one, silently. It is closed as soon as it is shown: Chrome counts it as delivered, and
     // nothing is left in the tray.

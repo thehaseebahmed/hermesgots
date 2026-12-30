@@ -154,7 +154,7 @@ test("a reply whose request is in an older page is drawn alone, and whole once t
     700_000,
     "an answer read without its request is drawn at its own row's time",
   )
-  assert.deepEqual(alone[0].parts, [{ kind: "text", text: "the end of an answer" }])
+  assert.deepEqual(alone[0].parts, [{ kind: "text", text: "the end of an answer", at: 700_000 }])
   assert.equal(alone[0].done, true, "an earlier turn is finished by what follows it")
   assert.equal(foldTurns(newest).length, 1, "a whole transcript drops a reply before any request")
 
@@ -196,6 +196,9 @@ test("turns keep their place when older turns are added above, and when newer on
     1,
     "row 5 keeps the id 4 it had",
   )
+  // The host's archive can put a turn in the middle: the newest keep their places, and the marks on them.
+  const middle = { turns: [turn(1), turn(3), turn(7)], origin: 0 }
+  assert.equal(originOf(middle, [turn(1), turn(3), turn(5), turn(7)]), -1, "row 7 keeps place 2")
   // Nothing in common: the count goes on.
   assert.equal(originOf(first, [turn(11)]), 0)
 })

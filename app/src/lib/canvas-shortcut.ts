@@ -1,19 +1,18 @@
 /**
- * A canvas on the Android home screen (ADR 0233): the link a pinned shortcut opens, the path the app
- * reads it into, and the icon the shortcut wears — the canvas's chosen mark on the app's navy plate,
- * or the frame every unmarked canvas draws.
+ * A canvas on the Android home screen (ADR 0233): the link a pinned shortcut opens, the path the
+ * app reads it into, and the icon the shortcut wears — the canvas's chosen mark on the app's navy
+ * plate, or the frame every unmarked canvas draws.
  *
  * The rules stay here rather than in the menu or the link handler, so the mark a row draws, the mark
- * a picker offers and the mark a home-screen icon carries are read from one place. The plate is drawn
- * on the page because Android cannot read lucide's set: the PNG is the one thing the phone takes.
+ * a picker offers and the mark a home-screen icon carries are read from one place. The app routes a
+ * canvas under its bot, so the link carries the bot's id as well as the canvas's.
  *
  * Pure but for the drawing (`shortcutIcon` and the plugin call), so `scripts/test-canvas-shortcut.mjs`
  * runs the link and the mark as rules.
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-import type { Canvas } from "./canvases.ts"
-import { markName, readMark } from "./canvas-marks.ts"
+import type { HostCanvas } from "./canvas-host.ts"
 import { isNative } from "./platform.ts"
 
 /** The plugin's registration name, as `MainActivity` registers it. */
@@ -21,7 +20,7 @@ const PLUGIN = "HomeShortcut"
 
 interface HomeShortcutPlugin {
   /** Pins one shortcut, or refuses with the launcher's or this build's own words. */
-  pin(options: { id: string; label: string; icon?: string }): Promise<void>
+  pin(options: { id: string; bot: string; label: string; icon?: string }): Promise<void>
 }
 
 const HomeShortcut = registerPlugin<HomeShortcutPlugin>(PLUGIN)
@@ -34,7 +33,7 @@ export const DEFAULT_MARK = "frame"
 
 /**
  * Whether a canvas address stands as its own app: the one flag the shortcut writes, and the one rule
- * the canvas's screens and the shell's list read it by (ADR 0233).
+ * the canvas's screens and the shell's chrome read it by (ADR 0233).
  */
 export function standsAlone(params: URLSearchParams): boolean {
   return params.get(STANDALONE) === "1"
@@ -54,15 +53,35 @@ export function standinglessAddress(path: string, search: string): string | unde
   return rest ? `${path}?${rest}` : path
 }
 
+/** A mark, read: an icon of that name, or one emoji. */
+export type Mark = { kind: "icon"; name: string } | { kind: "emoji"; glyph: string }
+
 /** What a canvas's shortcut draws in its one slot: the record's emoji, or one lucide icon's name. */
-export type ShortcutMark =
-  | { kind: "emoji"; glyph: string }
-  | { kind: "icon"; name: string }
+export type ShortcutMark = Mark
+
+/** An icon's name, as lucide writes one: lower case, hyphenated, and nothing else. */
+const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /**
- * The path a link opens, or nothing when the address is no canvas's: the page at the canvas's own
- * address, carrying the one flag that says it stands as its own app. Exactly `gots://canvas?id=` —
- * another scheme or host is another module's link, and the first handler to take it ends it.
+ * What a stored mark draws, or nothing when the canvas has none. A word is no mark: the host refuses
+ * one, and a record holding one draws the frame rather than spelling it out in the icon.
+ */
+export function readMark(raw: string | undefined): Mark | undefined {
+  if (!raw) return undefined
+  if (ICON_NAME.test(raw)) return { kind: "icon", name: raw }
+  if (/[\p{L}\p{N}\s]/u.test(raw)) return undefined
+  return { kind: "emoji", glyph: raw }
+}
+
+/** Which mark a canvas's icon draws, with the frame for a canvas that never chose one. */
+export function shortcutMark(mark: string | undefined): ShortcutMark {
+  return readMark(mark) ?? { kind: "icon", name: DEFAULT_MARK }
+}
+
+/**
+ * The path a link opens, or nothing when the address is no canvas's: the bot's canvas page carrying
+ * the one flag that says it stands as its own app. Exactly `gots://canvas?id=…&bot=…` — another
+ * scheme or host is another module's link, and the first handler to take it ends it.
  */
 export function canvasShortcutPath(url: string | undefined | null): string | undefined {
   if (!url) return undefined
@@ -74,8 +93,9 @@ export function canvasShortcutPath(url: string | undefined | null): string | und
   }
   if (parsed.protocol !== "gots:" || parsed.host !== "canvas") return undefined
   const id = parsed.searchParams.get("id")
-  if (!id) return undefined
-  return `/canvas/${encodeURIComponent(id)}?${STANDALONE}=1`
+  const bot = parsed.searchParams.get("bot")
+  if (!id || !bot) return undefined
+  return `/bot/${encodeURIComponent(bot)}/canvas/${encodeURIComponent(id)}?${STANDALONE}=1`
 }
 
 /**
@@ -86,15 +106,20 @@ export function canPinCanvas(): boolean {
   return isNative() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable(PLUGIN)
 }
 
-/** Which mark a canvas's icon draws, with the frame for a canvas that never chose one. */
-export function shortcutMark(mark: string | undefined): ShortcutMark {
-  return readMark(mark) ?? { kind: "icon", name: DEFAULT_MARK }
-}
-
 /** One lucide icon's own geometry, as the core package keeps it. */
 type IconNode = readonly [tag: string, attrs: Record<string, string | number>][]
 
 let nodes: Map<string, IconNode> | undefined
+
+/** `AlarmClockMinus` as `alarm-clock-minus`: lucide names an icon as a component. */
+function markName(component: string): string {
+  return component
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+    .replace(/([a-zA-Z])([0-9])/g, "$1-$2")
+    .replace(/([0-9])([a-zA-Z])/g, "$1-$2")
+    .toLowerCase()
+}
 
 /**
  * Every lucide icon by the name a record stores. Asked for only when a shortcut is drawn, since the
@@ -218,15 +243,19 @@ export async function shortcutIcon(mark: string | undefined): Promise<string | u
 }
 
 /**
- * Pins the open canvas to the phone's home screen. The label is the canvas's own name, cut to what a
- * shortcut carries; the id is the canvas's, so pinning again updates the icon a rename or a re-mark
- * made stale. A refusal is the plugin's or the launcher's to word, and the caller says it.
+ * Pins a canvas to the phone's home screen. The label is the canvas's own name, the id and bot are
+ * the canvas's, so pinning again updates the icon a rename or a re-mark made stale. A refusal is the
+ * plugin's or the launcher's to word, and the caller says it.
  */
-export async function pinCanvasShortcut(canvas: Pick<Canvas, "id" | "title" | "mark">) {
+export async function pinCanvasShortcut(
+  canvas: Pick<HostCanvas, "id" | "title" | "mark">,
+  botId: string,
+) {
   if (!canPinCanvas()) throw new Error("This app can't add shortcuts to your home screen.")
   const icon = await shortcutIcon(canvas.mark)
   await HomeShortcut.pin({
     id: canvas.id,
+    bot: botId,
     label: canvas.title.trim() || "Canvas",
     ...(icon ? { icon } : {}),
   })

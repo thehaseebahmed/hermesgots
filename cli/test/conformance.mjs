@@ -7,8 +7,8 @@ import {
   readLiveWork,
   readRunState,
   readTranscript,
-} from "../../app-next/src/chat-next/api.ts"
-import { foldTurns } from "../../app-next/src/chat-next/fold.ts"
+} from "../../app/src/chat-next/api.ts"
+import { foldTurns } from "../../app/src/chat-next/fold.ts"
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -25,7 +25,7 @@ async function waitForRunStatus(connection, runId, predicate, timeoutMs = 5000) 
 
 /**
  * Shared agent conformance suite (C1–C4) driving the real HTTP server through
- * `app-next/src/chat-next/api.ts` and verifying transcripts via `foldTurns`.
+ * `app/src/chat-next/api.ts` and verifying transcripts via `foldTurns`.
  */
 export function registerAgentConformanceTests(name, createRuntime) {
   test(`C1 (${name}): message streams reasoning, tool, deltas, ending and matches transcript`, async () => {

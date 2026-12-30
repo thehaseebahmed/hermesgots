@@ -1,4 +1,5 @@
 import { App } from "@capacitor/app"
+
 import { isNative } from "@/lib/platform"
 
 /**
@@ -11,62 +12,45 @@ const AWAY_MS = 5_000
 /** One event, one announcement: Android's `resume` and the page's `visibilitychange` both say it. */
 const AGAIN_MS = 1_000
 
-function notifier() {
-  const listeners = new Set<() => void>()
-  let last = 0
-  return {
-    on(listener: () => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    announce() {
-      const now = Date.now()
-      if (now - last < AGAIN_MS) return
-      last = now
-      for (const listener of [...listeners]) listener()
-    },
-    /** A page that went away can come back inside the debounce; that is a return of its own. */
-    reopen() {
-      last = 0
-    },
-  }
+const listeners = new Set<() => void>()
+const leftListeners = new Set<() => void>()
+let last = 0
+let lastLeft = 0
+let hiddenAt: number | undefined
+
+function announce() {
+  const now = Date.now()
+  if (now - last < AGAIN_MS) return
+  last = now
+  for (const listener of [...listeners]) listener()
 }
 
-const wakeTurn = notifier()
-const returnToApp = notifier()
-const leftTheScreen = notifier()
-
-let hiddenAt: number | undefined
+function announceLeft() {
+  const now = Date.now()
+  if (now - lastLeft < AGAIN_MS) return
+  lastLeft = now
+  for (const listener of [...leftListeners]) listener()
+}
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     hiddenAt ??= Date.now()
-    returnToApp.reopen()
-    leftTheScreen.announce()
+    announceLeft()
     return
   }
   const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt
   hiddenAt = undefined
-  // Both edges are re-armed by the other one: an app that came back inside the debounce has left
-  // again by a leave of its own, exactly as `returnToApp` is re-armed by the leave.
-  leftTheScreen.reopen()
-  returnToApp.announce()
-  if (away >= AWAY_MS) wakeTurn.announce()
+  lastLeft = 0
+  if (away >= AWAY_MS) announce()
 })
-window.addEventListener("online", () => {
-  returnToApp.announce()
-  wakeTurn.announce()
-})
+window.addEventListener("online", () => announce())
 if (isNative()) {
-  // `resume` is the phone's own word for coming back, and `pause` for leaving: the webview does not
-  // always report its own visibility, so both edges are read from the phone as well as the page.
-  void App.addListener("resume", () => {
-    returnToApp.announce()
-    wakeTurn.announce()
-  })
-  void App.addListener("pause", () => leftTheScreen.announce())
+  // `resume` is the phone's own word for coming back, with no minimum absence: the webview does not
+  // always report its own visibility, and a phone that slept may not count the time towards a
+  // timeout that would end the stream. `pause` is its word for leaving. The debounce keeps the
+  // page's own edge and the phone's as one.
+  void App.addListener("resume", () => announce())
+  void App.addListener("pause", () => announceLeft())
 }
 
 /**
@@ -76,15 +60,8 @@ if (isNative()) {
  * it. Returns the cleanup.
  */
 export function onWake(listener: () => void) {
-  return wakeTurn.on(listener)
-}
-
-/**
- * Calls `listener` on every return to the foreground: the page visible again, the network back, or
- * Android's `resume`, with no minimum time away (unlike `onWake`). Returns the cleanup.
- */
-export function onReturn(listener: () => void) {
-  return returnToApp.on(listener)
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
 }
 
 /**
@@ -93,5 +70,6 @@ export function onReturn(listener: () => void) {
  * deserved is put down, rather than the moment the phone comes back to it. Returns the cleanup.
  */
 export function onHidden(listener: () => void) {
-  return leftTheScreen.on(listener)
+  leftListeners.add(listener)
+  return () => void leftListeners.delete(listener)
 }

@@ -1,6 +1,6 @@
 name: macOS
 
-# The Mac app: a Tauri shell around the new app's web build (app-next/src-tauri, ADR 0308). Tauri
+# The Mac app: a Tauri shell around the app's web build (app/src-tauri, ADR 0308). Tauri
 # cannot be cross-compiled for macOS, so this job is the only build of it there is — the repository
 # carries no Mac. It packages a universal bundle (Apple Silicon and Intel) and keeps the dmg as a run
 # artifact: a pull request's run is the gate that the shell still builds, and a merge's run is what
@@ -12,19 +12,19 @@ on:
   push:
     branches: [main]
     paths:
-      - "app-next/src-tauri/**"
-      - "app-next/src/**"
-      - "app-next/public/**"
-      - "app-next/index.html"
-      - "app-next/hold.html"
-      - "app-next/package.json"
-      - "app-next/pnpm-lock.yaml"
-      - "app-next/vite.config.ts"
-      - "app-next/scripts/**"
-      - "app-next/tsconfig*.json"
+      - "app/src-tauri/**"
+      - "app/src/**"
+      - "app/public/**"
+      - "app/index.html"
+      - "app/hold.html"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
+      - "app/vite.config.ts"
+      - "app/scripts/**"
+      - "app/tsconfig*.json"
       - "cli/**"
       - ".github/workflows/macos.yml"
-      - "app-next/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
+      - "app/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
       - "bench/smart_cleanup/pass_cases.txt"
   # A pull request waits on the Mac build only where it changes the Mac app's own code: the shell,
   # its dictation overlay, the bridge to it, and the scripts and dependencies it is built from. Any
@@ -33,22 +33,22 @@ on:
   # by hand.
   pull_request:
     paths:
-      - "app-next/src-tauri/**"
-      - "app-next/hold.html"
-      - "app-next/src/hold/**"
-      - "app-next/src/lib/desktop*.ts"
-      - "app-next/scripts/fetch-litert.mjs"
-      - "app-next/scripts/build-apple-speech.mjs"
-      - "app-next/scripts/mac-updates.mjs"
-      - "app-next/scripts/mac-signing.sh"
-      - "app-next/scripts/check-mac-bundle.sh"
-      - "app-next/scripts/stage-cli.mjs"
+      - "app/src-tauri/**"
+      - "app/hold.html"
+      - "app/src/hold/**"
+      - "app/src/lib/desktop*.ts"
+      - "app/scripts/fetch-litert.mjs"
+      - "app/scripts/build-apple-speech.mjs"
+      - "app/scripts/mac-updates.mjs"
+      - "app/scripts/mac-signing.sh"
+      - "app/scripts/check-mac-bundle.sh"
+      - "app/scripts/stage-cli.mjs"
       - "cli/package.json"
       - "cli/pnpm-lock.yaml"
-      - "app-next/package.json"
-      - "app-next/pnpm-lock.yaml"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
       - ".github/workflows/macos.yml"
-      - "app-next/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
+      - "app/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
       - "bench/smart_cleanup/pass_cases.txt"
   # Run by hand on any branch: that branch is packaged, and its dmg kept as an artifact.
   workflow_dispatch:
@@ -76,7 +76,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       # Both architectures, since a universal bundle is what the artifact ships: the runner is Apple
       # Silicon and the Intel target is one rustup call away.
@@ -91,36 +91,36 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            app-next/src-tauri/target
-          key: macos-rust-${{ hashFiles('app-next/src-tauri/Cargo.lock') }}
+            app/src-tauri/target
+          key: macos-rust-${{ hashFiles('app/src-tauri/Cargo.lock') }}
           restore-keys: macos-rust-
 
       - name: Install the app's dependencies
-        working-directory: app-next
+        working-directory: app
         run: pnpm install --frozen-lockfile
 
       # Hold to dictate's own crate: the catalogue, decoder, tokenizer, Smart pass and hold rules, run
       # on the Mac they ship to. Smart cleanup's llama.cpp is built by the package step below.
       - name: Test the dictation crate
-        run: cargo test --manifest-path app-next/src-tauri/dictation/Cargo.toml --no-default-features
+        run: cargo test --manifest-path app/src-tauri/dictation/Cargo.toml --no-default-features
 
       # This Mac as a host: its Node pin, CLI copy, service and Tailscale rules (ADR 0345).
       - name: Test the local host crate
-        run: cargo test --manifest-path app-next/src-tauri/local-host/Cargo.toml
+        run: cargo test --manifest-path app/src-tauri/local-host/Cargo.toml
 
       # The gots CLI the bundle carries, built and staged flat, which `bundle.resources` copies in.
       - name: Stage the gots CLI
-        working-directory: app-next
+        working-directory: app
         run: pnpm desktop:cli
 
       # LiteRT's prebuilt dylibs, pinned by hash, which the bundle's `macOS.frameworks` copies in.
       - name: Fetch the LiteRT runtime
-        working-directory: app-next
+        working-directory: app
         run: pnpm desktop:litert
 
       # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
       - name: Build Apple Speech's helper
-        working-directory: app-next
+        working-directory: app
         run: pnpm desktop:speech
 
       # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
@@ -129,7 +129,7 @@ jobs:
         env:
           MAC_SIGNING_CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
           MAC_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MAC_SIGNING_CERTIFICATE_PASSWORD }}
-        run: app-next/scripts/mac-signing.sh keychain
+        run: app/scripts/mac-signing.sh keychain
 
       # `tauri build` runs the config's own `beforeBuildCommand` (`pnpm build:native`), so the web
       # build inside the bundle is the one this commit makes, and the gate that would have built it
@@ -139,7 +139,7 @@ jobs:
       # signed update bundle, which the publish job below puts on the `latest` pre-release. A pull
       # request's build is neither, and gets no signing key.
       - name: Package the app
-        working-directory: app-next
+        working-directory: app
         env:
           # The site a server's sign-in comes back to, as in android.yml: the page there hands the
           # answer to the app (ADR 0324). The shell's own page is no address a browser can open.
@@ -159,20 +159,20 @@ jobs:
       # The packaged plist, the signature, LiteRT's dylibs and Apple Speech's helper: what no test on
       # Linux can see.
       - name: Check the bundle
-        run: app-next/scripts/check-mac-bundle.sh
+        run: app/scripts/check-mac-bundle.sh
 
       - name: Upload the dmg
         uses: actions/upload-artifact@v7
         with:
           name: gots-macos-dmg
-          path: app-next/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 14
 
       - name: Keep the update bundle
         id: update
         run: |
-          macos=app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos
+          macos=app/src-tauri/target/universal-apple-darwin/release/bundle/macos
           if [ -f "$macos/Gots.app.tar.gz.sig" ]; then
             echo "signed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -181,8 +181,8 @@ jobs:
         with:
           name: gots-macos-update
           path: |
-            app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz
-            app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz.sig
+            app/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz
+            app/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz.sig
           if-no-files-found: error
           retention-days: 14
 
@@ -219,7 +219,7 @@ jobs:
           RUN: ${{ github.run_number }}
           BUILT: ${{ runner.temp }}/built
         run: |
-          version=$(node -e 'import("./app-next/scripts/mac-updates.mjs").then((m) => console.log(m.mainVersion(require("./app-next/package.json").version, process.env.RUN)))')
+          version=$(node -e 'import("./app/scripts/mac-updates.mjs").then((m) => console.log(m.mainVersion(require("./app/package.json").version, process.env.RUN)))')
           out="$RUNNER_TEMP/out"
           mkdir -p "$out"
           update="Gots_${version}_universal.app.tar.gz"
@@ -227,9 +227,9 @@ jobs:
           cp "$BUILT/Gots.app.tar.gz.sig" "$out/$update.sig"
           # Named `gots_<version>_<commit>_<platform>`, as every install file is: the latest builds
           # share a version, so the commit is what tells them apart.
-          dmg="gots_$(node -p 'require("./app-next/package.json").version')_${GITHUB_SHA::6}_macos.dmg"
+          dmg="gots_$(node -p 'require("./app/package.json").version')_${GITHUB_SHA::6}_macos.dmg"
           cp "$BUILT"/*.dmg "$out/$dmg"
-          node app-next/scripts/mac-updates.mjs feed "$out/mac.json" \
+          node app/scripts/mac-updates.mjs feed "$out/mac.json" \
             --version "$version" --tag latest --bundle "$update" --signature "$out/$update.sig"
           cat "$out/mac.json"
           # The feed last; then the previous builds' bundles and dmgs, which nothing points at once the

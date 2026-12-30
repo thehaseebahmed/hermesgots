@@ -203,3 +203,26 @@ export function fresh<T extends CappedFile>(
   }
   return took
 }
+
+/**
+ * The files a paste carried: the clipboard's `files`, then each file `item`, in arrival order.
+ * Browsers put the same file in both lists, so one key keeps it once.
+ */
+export function pastedFiles<T extends CappedFile>(
+  data:
+    | {
+        files?: ArrayLike<T> | null
+        items?: ArrayLike<{ kind: string; getAsFile(): T | null }> | null
+      }
+    | null
+    | undefined,
+): T[] {
+  const taken: T[] = []
+  for (const file of Array.from(data?.files ?? [])) taken.push(file)
+  for (const item of Array.from(data?.items ?? [])) {
+    if (item.kind !== "file") continue
+    const file = item.getAsFile()
+    if (file) taken.push(file)
+  }
+  return fresh(taken, new Map(), 0)
+}

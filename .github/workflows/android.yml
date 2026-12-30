@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "app-next/**"
+      - "app/**"
       - ".github/workflows/android.yml"
   # A pull request runs Gradle only where it changes the Android app's own code: the native project,
   # Capacitor's config, or the package scripts and dependencies the build runs. The app's TypeScript
@@ -12,10 +12,10 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "app-next/android/**"
-      - "app-next/capacitor.config.ts"
-      - "app-next/package.json"
-      - "app-next/pnpm-lock.yaml"
+      - "app/android/**"
+      - "app/capacitor.config.ts"
+      - "app/package.json"
+      - "app/pnpm-lock.yaml"
       - ".github/workflows/android.yml"
   # Run by hand on any branch: the branch it is pointed at is packaged and its APK kept as an
   # artifact. A pull request's build is thrown away, so this is the only way one of them installs.
@@ -29,11 +29,10 @@ permissions:
   contents: read
 
 jobs:
-  # Whether to build the app (`app-next/`), and whether its native project itself moved. A pull
+  # Whether to build the app (`app/`), and whether its native project itself moved. A pull
   # request whose native project didn't move (a dependency bump) gets the static checks; packaging an
   # APK is what main pays for, since only a push distributes it. A run on demand asked for a branch rather than a
-  # diff, so it packages, main included. The deprecated `app/` is no longer built here or anywhere:
-  # its Android release is retired with it.
+  # diff, so it packages, main included.
   changes:
     name: What changed
     runs-on: ubuntu-latest
@@ -57,15 +56,15 @@ jobs:
           # demand has none, and a first push's base is forty zeros — so packaging what is here needs
           # no case of its own, and this job carries no second opinion on what "no diff" means.
           areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
-          next=false native=false
+          app=false native=false
           while IFS= read -r area; do
             case "$area" in
-              app-next) next=true ;;
-              native-next) next=true native=true ;;
+              app) app=true ;;
+              native) app=true native=true ;;
             esac
           done <<< "$areas"
-          if [ "$EVENT" = workflow_dispatch ]; then next=true native=true; fi
-          if [ "$next" = true ]; then projects='["app-next"]'; else projects='[]'; fi
+          if [ "$EVENT" = workflow_dispatch ]; then app=true native=true; fi
+          if [ "$app" = true ]; then projects='["app"]'; else projects='[]'; fi
           {
             echo "native=$native"
             echo "projects=$projects"
@@ -93,8 +92,7 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       # Name the build after the PR's head, not the merge commit Actions checks out.
       COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
-    # `dev.hermesgots`, the same id and key the deprecated app shipped, so a tester's phone updates
-    # over it in place.
+    # `dev.hermesgots`, one id and key for every build, so a tester's phone updates in place.
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -120,7 +118,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # `pnpm lint` is not repeated here: `tests.yml`'s New app gates job lints `app-next/` whenever
+      # `pnpm lint` is not repeated here: `tests.yml`'s App gates job lints `app/` whenever
       # the diff includes it.
 
       - name: Firebase config
@@ -142,9 +140,6 @@ jobs:
           # URL can be built from one. Unset, this falls back to production rather than building a
           # tester app with no sync at all.
           VITE_SITE_URL: ${{ vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
-          # Crash reports from a tester build land in the same project as the release; the release
-          # it came from tells them apart. Unset, the app reports nothing.
-          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           # The app makes research share links on the share site, as its web build does.
           VITE_SHARE_URL: ${{ vars.SHARE_URL }}
           VITE_SHARE_CANDIDATE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
@@ -203,7 +198,7 @@ jobs:
       - name: Keep the APK for the latest build
         id: latest
         if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.project == 'app-next' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.project == 'app' &&
           env.KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v7
         with:
@@ -216,7 +211,7 @@ jobs:
       # would refuse to install over the last.
       - name: Distribute to testers with Firebase App Distribution
         if: >-
-          github.event_name == 'push' && matrix.project == 'app-next' && env.KEYSTORE_BASE64 != '' &&
+          github.event_name == 'push' && matrix.project == 'app' && env.KEYSTORE_BASE64 != '' &&
           env.FIREBASE_SERVICE_ACCOUNT != ''
         env:
           FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
@@ -294,7 +289,7 @@ jobs:
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: app-next
+        working-directory: app
     env:
       # The emulator is x86_64; the shipped APK is arm64-v8a only (ANDROID_ABIS in build.gradle).
       ANDROID_ABIS: x86_64
@@ -309,7 +304,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       - uses: actions/setup-java@v6
         with:
@@ -336,7 +331,7 @@ jobs:
           # whatever app was using them, this one mid-drawing.
           target: default
           arch: x86_64
-          working-directory: app-next/android
+          working-directory: app/android
           script: bash "$GITHUB_WORKSPACE/.github/scripts/widget-drawing.sh"
 
       - name: Keep the pictures
@@ -344,6 +339,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: widget-pictures-${{ github.run_number }}
-          path: app-next/android/widget-pictures
+          path: app/android/widget-pictures
           if-no-files-found: ignore
           retention-days: 14

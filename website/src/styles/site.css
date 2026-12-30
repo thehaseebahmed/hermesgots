@@ -1,5 +1,5 @@
 /*
- * The site's look is the new app's (app-next/DESIGN.md): white and near-black surfaces, flat tiles,
+ * The site's look is the app's (app/DESIGN.md): white and near-black surfaces, flat tiles,
  * one green primary, and the bots' coins for colour. Product windows are drawn sharp on top.
  * Colours are tokens here, redefined for dark mode; the board's own tokens (--card, --border,
  * --primary, --usage-*) come from the app's index.css so the leaderboard keeps its colours.

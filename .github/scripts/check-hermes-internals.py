@@ -140,7 +140,7 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     (("session_rules/turns.py", "agent/session_persistence.py"), "_image_marker"),
     # The caps on what a plugin may add to the system prompt as a section, and on the host's own
     # context files. On the release a section past the first is dropped whole at render — the reason
-    # plugin/openui.py refuses to register one; main has no cap of its own for a section, only the
+    # plugin/canvas_guide.py refuses to register one; main has no cap of its own for a section, only the
     # limit they share, which is never under the release's 8,000 unless the user pins it lower.
     # SOUL.md past the third is truncated head and tail with a marker naming the file read_file
     # recovers it from. Gots injects neither: the host reads SOUL.md as the session's identity, for

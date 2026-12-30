@@ -8,7 +8,7 @@ import type { RunStore } from "./store.ts"
 
 /**
  * A chat's helpers: the subagents its turns set to work, listed the way the Gots plugin lists a
- * session's children (`GET sessions/{id}/agents`, `app-next/src/chat-next/agents.ts`), and each one's
+ * session's children (`GET sessions/{id}/agents`, `app/src/chat-next/agents.ts`), and each one's
  * own transcript, a session of its own (`<chat>.helper.<call>`) that the helper sheet reads like a chat.
  */
 

@@ -3,8 +3,9 @@
  * use, and what each can do — so a screen asks the transport rather than the platform.
  *
  * Three exist. A browser has Web Push and nothing else. The Android app has Firebase where the APK
- * was built with it, and ntfy always: the plugin publishes to a topic the user's ntfy app is
- * subscribed to, which needs nothing built into the APK, so a build without Firebase still notifies.
+ * was built with it and the account is signed in, and ntfy always: the plugin publishes to a topic
+ * the user's ntfy app is subscribed to, which needs nothing built into the APK, so a build without
+ * Firebase or a signed-out install still notifies.
  *
  * What differs between them is who holds a category's switch. Firebase's are Android channels, which
  * only the phone's own settings switch (`system`). Web Push and ntfy have no channel per category —
@@ -12,7 +13,7 @@
  * (`app`). Its one import is `host-url.ts`'s scheme rule, which is itself import-free, so
  * `scripts/test-push-transport.mjs` still runs it as a pure rule.
  */
-import { schemeOf } from "./host-url.ts"
+import { normalizeWebAddress } from "./host-url.ts"
 
 export type PushTransportId = "webpush" | "firebase" | "ntfy"
 
@@ -51,19 +52,24 @@ export const PUSH_TRANSPORTS: Record<PushTransportId, PushTransportInfo> = {
   },
 }
 
-/** What this build is: the Android app or a page, and what was built into it. */
+/** What this build is: the Android app or a page, what was built into it, and whether signed in. */
 export interface PushEnv {
   native: boolean
   /** Whether the APK carries a Firebase configuration. */
   firebase: boolean
   /** Whether the browser has the Push API. */
   web: boolean
+  /** Whether the account is signed in; Firebase's relay needs an account credential. */
+  signedIn: boolean
 }
 
-/** The transports this build offers, the default first: Firebase where the APK has it, else ntfy. */
+/**
+ * The transports this build offers, the default first: Firebase where the APK has it and the
+ * account is signed in, else ntfy, whose target each bot's ntfy page sets.
+ */
 export function transportsFor(env: PushEnv): PushTransportId[] {
   if (!env.native) return env.web ? ["webpush"] : []
-  return env.firebase ? ["firebase", "ntfy"] : ["ntfy"]
+  return env.firebase && env.signedIn ? ["firebase", "ntfy"] : ["ntfy"]
 }
 
 /**
@@ -74,6 +80,15 @@ export function transportsFor(env: PushEnv): PushTransportId[] {
 export function activeTransport(env: PushEnv, picked?: string): PushTransportId | undefined {
   const offered = transportsFor(env)
   return offered.find((id) => id === picked) ?? offered[0]
+}
+
+/**
+ * Whether Notifications shows the Delivery selector: only a signed-in Android APK that offers both
+ * Firebase and ntfy. Signed out, ntfy is in use with no selector to pick Firebase from.
+ */
+export function canChooseDelivery(env: PushEnv): boolean {
+  const offered = transportsFor(env)
+  return env.signedIn && offered.includes("firebase") && offered.includes("ntfy")
 }
 
 export const NTFY_DEFAULT_SERVER = "https://ntfy.sh"
@@ -101,16 +116,7 @@ export interface NtfyState {
  * bot's host can reach it is the host's own network's business, and its answer is what the screen says.
  */
 export function ntfyServer(value: string): string | undefined {
-  const typed = value.trim()
-  let url: URL
-  try {
-    url = new URL(schemeOf(typed) ? typed : `https://${typed}`)
-  } catch {
-    return undefined
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined
-  if (!url.hostname || url.search || url.hash || url.username || url.password) return undefined
-  return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`
+  return normalizeWebAddress(value)
 }
 
 /** ntfy's own rule for a topic: letters, digits, `-` and `_`, 64 at most. */

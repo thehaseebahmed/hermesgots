@@ -21,7 +21,7 @@ on:
         type: string
         default: ""
       areas:
-        description: "Comma-separated areas a calling deploy lets the suite run — `app-next,share` from deploy.yml, `website` from deploy-website.yml. Each named area's build always runs, because it is an artifact the deploy downloads; the others are skipped. Empty (a stand-alone run) keeps the diff's answer."
+        description: "Comma-separated areas a calling deploy lets the suite run — `app,share` from deploy.yml, `website` from deploy-website.yml. Each named area's build always runs, because it is an artifact the deploy downloads; the others are skipped. Empty (a stand-alone run) keeps the diff's answer."
         type: string
         default: ""
 
@@ -46,7 +46,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.filter.outputs.app }}
-      next: ${{ steps.filter.outputs.next }}
       share: ${{ steps.filter.outputs.share }}
       plugin: ${{ steps.filter.outputs.plugin }}
       website: ${{ steps.filter.outputs.website }}
@@ -72,11 +71,10 @@ jobs:
           AREAS: ${{ inputs.areas }}
         run: |
           areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
-          app=false next=false share=false plugin=false website=false ci=false
+          app=false share=false plugin=false website=false ci=false
           while IFS= read -r area; do
             case "$area" in
               app) app=true ;;
-              app-next) next=true ;;
               plugin) plugin=true ;;
               website) website=true ;;
               ci) ci=true ;;
@@ -87,14 +85,13 @@ jobs:
           # didn't touch it (a deploy-workflow-only change), and the deploy of unchanged bytes is
           # harmless.
           if [ -n "${AREAS:-}" ]; then
-            app=false next=false share=false plugin=false website=false ci=false
+            app=false share=false plugin=false website=false ci=false
             IFS=',' read -ra asked <<< "$AREAS"
             for area in "${asked[@]}"; do
               area="${area//[[:space:]]/}"
               case "$area" in
                 app) app=true ;;
-                app-next) next=true ;;
-                share) share=true ;;
+                  share) share=true ;;
                 plugin) plugin=true ;;
                 website) website=true ;;
                 ci) ci=true ;;
@@ -103,13 +100,12 @@ jobs:
           fi
           {
             echo "app=$app"
-            echo "next=$next"
             echo "share=$share"
             echo "plugin=$plugin"
             echo "website=$website"
             echo "ci=$ci"
           } >> "$GITHUB_OUTPUT"
-          echo "app=$app next=$next share=$share plugin=$plugin website=$website ci=$ci"
+          echo "app=$app share=$share plugin=$plugin website=$website ci=$ci"
 
   plugin:
     name: Plugin tests
@@ -130,6 +126,8 @@ jobs:
       - name: Run the plugin tests
         run: bash .github/scripts/checks.sh plugin
 
+  # The app. Deploy App (deploy.yml) publishes this exact build to the `candidate` alias with the
+  # app's functions.
   app:
     name: App gates
     needs: changes
@@ -147,13 +145,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
       # The gates live in `.github/scripts/checks.sh`, so a developer's machine runs the same list.
-      # The deprecated app is no longer deployed, but its gates still cover the legacy Netlify
-      # functions and the share page that live in app/.
       - name: App gates
         run: bash .github/scripts/checks.sh app
         env:
-          # Crash reports land in tha-org/gots-app. Unset, the app reports nothing.
-          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           # The share site's two addresses, which nothing in the code supplies: production's, which
           # the app links to and the share page names its pictures by, and the candidate's. Unset,
           # the share page doesn't build, and a deploy with no address of its own makes no links.
@@ -162,46 +156,18 @@ jobs:
           # The app site the tested share page proxies `/api/share` to: production's, since this is
           # the page a promotion publishes.
           SHARE_API_ORIGIN: ${{ vars.MEMENTO_SITE_URL }}
-          # Set, the build uploads the source maps a stack needs and drops them from dist. Unset,
-          # the build is what it was before Sentry.
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-
-  # The app (`app-next/`). Deploy App (deploy.yml) publishes this exact build to the `candidate`
-  # alias with the app's functions.
-  app-next:
-    name: New app gates
-    needs: changes
-    if: needs.changes.outputs.next == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: app-next/pnpm-lock.yaml
-      - name: New app gates
-        run: bash .github/scripts/checks.sh app-next
-        env:
-          # Research's share links go on the share site: production's for a published deploy, the
-          # candidate's otherwise (lib/share-site.ts).
-          VITE_SHARE_URL: ${{ vars.SHARE_URL }}
-          VITE_SHARE_CANDIDATE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
 
       - name: Upload the build for the deploy
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: app-next-dist
-          path: app-next/dist
+          name: app-dist
+          path: app/dist
           if-no-files-found: error
 
-  # The share page's production build, for Deploy's promotion. The share page still lives in app/;
-  # `checks.sh share` builds it with production's two addresses and holds it to the share build
-  # check, and Deploy uploads and publishes this exact `app/dist-share`.
+  # The share page's production build, for Deploy's promotion. `checks.sh share` builds it with
+  # production's two addresses and holds it to the share build check, and Deploy uploads and
+  # publishes this exact `app/dist-share`.
   share:
     name: Share page build
     needs: changes
@@ -278,7 +244,7 @@ jobs:
 
       # Deploy Website publishes this exact build, so it is uploaded for anything but a pull request:
       # a merge's candidate deploy and a hand-run candidate both download it. The upload is
-      # load-bearing for that deploy, the way the app's app-next-dist one is for deploy.yml.
+      # load-bearing for that deploy, the way the app's app-dist one is for deploy.yml.
       - name: Upload the build for the deploy
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7

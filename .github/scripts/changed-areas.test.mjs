@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const SCRIPT = fileURLToPath(new URL("./changed-areas.sh", import.meta.url))
 
-const ALL = ["app", "app-next", "plugin", "website", "native-next", "ci"]
+const ALL = ["app", "plugin", "website", "native", "ci"]
 
 /** The areas the classifier reports for a repository whose second commit touches `paths`. */
 function areasFor(paths) {
@@ -54,10 +54,11 @@ describe("what a diff touched", () => {
   })
 
   it("runs the app's gates for the app, its Android project included", () => {
-    assert.deepEqual(areasFor(["app-next/src/App.tsx"]), ["app-next"])
-    assert.deepEqual(areasFor(["app-next/android/app/build.gradle"]), ["app-next", "native-next"])
-    assert.deepEqual(areasFor(["app-next/capacitor.config.ts"]), ["app-next", "native-next"])
-    assert.deepEqual(areasFor(["netlify.toml"]), ["app-next"])
+    assert.deepEqual(areasFor(["app/src/App.tsx"]), ["app"])
+    assert.deepEqual(areasFor(["app/netlify/functions/share.mts"]), ["app"])
+    assert.deepEqual(areasFor(["app/android/app/build.gradle"]), ["app", "native"])
+    assert.deepEqual(areasFor(["app/capacitor.config.ts"]), ["app", "native"])
+    assert.deepEqual(areasFor(["netlify.toml"]), ["app"])
   })
 
   it("runs the website for the site and for the wiki it is built from", () => {
@@ -81,7 +82,7 @@ describe("what a diff touched", () => {
   const reads = new Set(
     [
       ...readFileSync(new URL("./release.mjs", import.meta.url), "utf8").matchAll(
-        /"(?:\.\.\/\.\.\/)?((?:app-next|app|plugin)\/[\w./-]+)"/g,
+        /"(?:\.\.\/\.\.\/)?((?:app|plugin)\/[\w./-]+)"/g,
       ),
     ].map((match) => match[1]),
   )
@@ -94,7 +95,7 @@ describe("what a diff touched", () => {
     it(`sends ${path}, which the release gate reads, to its own gates`, () => {
       const areas = areasFor([path])
       assert.ok(areas.includes("ci"), `${path} does not run the CI's tests (got ${areas.join(", ")})`)
-      const own = path.startsWith("app-next/") ? "app-next" : path.startsWith("app/") ? "app" : "plugin"
+      const own = path.startsWith("app/") ? "app" : "plugin"
       assert.ok(areas.includes(own), `${path} does not run its own area's gates (got ${areas.join(", ")})`)
     })
   }

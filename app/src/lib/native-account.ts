@@ -10,6 +10,7 @@ import {
   tradeOutcome,
   type Tokens,
 } from "@/lib/identity-session"
+import { readLocal, writeLocal } from "@/lib/local"
 import { onAppLink, SITE_URL } from "@/lib/native"
 
 /**
@@ -24,7 +25,7 @@ import { onAppLink, SITE_URL } from "@/lib/native"
  */
 
 const IDENTITY = `${SITE_URL}/.netlify/identity`
-const STORAGE_KEY = "gots-identity"
+const STORAGE_KEY = "identity"
 const PROVIDERS: readonly Provider[] = ["github", "google"]
 
 /** The providers this deploy has enabled, so a change announced later still knows what to offer. */
@@ -35,7 +36,7 @@ let listening = false
 
 function readTokens(): Tokens | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = readLocal(STORAGE_KEY)
     return raw ? (JSON.parse(raw) as Tokens) : null
   } catch {
     return null
@@ -43,8 +44,7 @@ function readTokens(): Tokens | null {
 }
 
 function writeTokens(tokens: Tokens | null) {
-  if (tokens) localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens))
-  else localStorage.removeItem(STORAGE_KEY)
+  writeLocal(STORAGE_KEY, tokens && JSON.stringify(tokens))
 }
 
 function parse(data: unknown) {
@@ -320,4 +320,14 @@ export async function nativeSyncCall(method: string, url: string, body?: unknown
     if (token) response = await send(token)
   }
   return response
+}
+
+/** Calls an account-feature function with a host-inherited device's token, no Identity session. */
+export async function nativeDeviceCall(method: string, url: string, body: unknown, token: string) {
+  const response = await http(method, url, { token, json: body })
+  const empty = response.status === 204 || response.data === "" || response.data == null
+  return new Response(empty ? null : JSON.stringify(response.data), {
+    status: response.status,
+    headers: { "Content-Type": "application/json" },
+  })
 }

@@ -9,9 +9,7 @@ const DEFINITION = /^ {0,3}\[[^\]]+\]:/m
  * item). Text with link or footnote definitions, or a `<details>`, stays whole, since those reach
  * across blocks.
  */
-export function markdownBlocks(text: string) {
-  // A `<details>` holds blocks of its own across blank lines, so cut inside it its body leaves the
-  // fold; like a definition, it keeps the text whole.
+export function markdownBlocks(text: string): string[] {
   if (DEFINITION.test(text) || /<details[\s>]/i.test(text)) return [text]
   const blocks: string[] = []
   let start = 0
@@ -21,7 +19,6 @@ export function markdownBlocks(text: string) {
   for (const line of text.split("\n")) {
     const mark = FENCE.exec(line)?.[1]
     if (fence) {
-      // A fence closes on a bare run of its own character, at least as long as the one that opened it.
       if (mark?.[0] === fence[0] && mark.length >= fence.length && CLOSE.test(line))
         fence = undefined
     } else if (!line.trim()) {

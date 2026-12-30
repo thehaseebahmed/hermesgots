@@ -23,17 +23,19 @@ import {
   grantWords,
   hostGrant,
   isHostGrant,
-  hostVerdict,
   mergeGrants,
   readCall,
   WIDGET_READY_MESSAGE,
-  WRITE_REFUSALS,
 } from "../src/lib/canvas-bridge.ts"
 
 /** A document of the canvas's data, as the host answers it. */
 const doc = (collection, id, value, at) => ({ collection, id, doc: value, at })
 
-const COPY = [doc("items", "a", { n: 1 }, 10), doc("items", "b", { n: 2 }, 20), doc("notes", "a", "hi", 30)]
+const COPY = [
+  doc("items", "a", { n: 1 }, 10),
+  doc("items", "b", { n: 2 }, 20),
+  doc("notes", "a", "hi", 30),
+]
 
 /**
  * A device's rows as a read is answered from: one collection's documents, one document by its key, one
@@ -43,8 +45,7 @@ const COPY = [doc("items", "a", { n: 1 }, 10), doc("items", "b", { n: 2 }, 20), 
  */
 const copyOf = (docs, { whole = true, count } = {}) => ({
   docs: async (collection) => docs.filter((row) => row.collection === collection),
-  get: async (collection, id) =>
-    docs.find((row) => row.collection === collection && row.id === id),
+  get: async (collection, id) => docs.find((row) => row.collection === collection && row.id === id),
   page: async (collection, after, limit) => {
     const rest = docs
       .filter((row) => row.collection === collection)
@@ -71,7 +72,8 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
  * The page's point half says it is ready on load, so a tap's call is counted among the bridge's
  * rather than everything the page says.
  */
-const bridgeCalls = (posted) => posted.filter((message) => message && message.type === BRIDGE_MESSAGE)
+const bridgeCalls = (posted) =>
+  posted.filter((message) => message && message.type === BRIDGE_MESSAGE)
 
 /**
  * The page's half in a realm of its own: every listener it adds (by type, since it listens for two
@@ -135,7 +137,14 @@ test("test_canvas_bridge_answers_reads_from_the_copy_and_posts_writes", async ()
   assert.deepEqual(writes, [], "no read is a write")
 
   // A write is the host's, and its answer is what the page is told.
-  message({ type: BRIDGE_MESSAGE, call: 4, method: "put", collection: "items", id: "a", doc: { n: 7 } })
+  message({
+    type: BRIDGE_MESSAGE,
+    call: 4,
+    method: "put",
+    collection: "items",
+    id: "a",
+    doc: { n: 7 },
+  })
   await settled()
   assert.equal(writes.length, 1)
   assert.deepEqual(frame.posted[3], {
@@ -165,7 +174,14 @@ test("test_canvas_bridge_answers_reads_from_the_copy_and_posts_writes", async ()
   })
   refusing({
     source: frame,
-    data: { type: BRIDGE_MESSAGE, call: 6, method: "put", collection: "items", id: "a", doc: { n: 8 } },
+    data: {
+      type: BRIDGE_MESSAGE,
+      call: 6,
+      method: "put",
+      collection: "items",
+      id: "a",
+      doc: { n: 8 },
+    },
   })
   await settled()
   assert.equal(frame.posted[5].reply, 6)
@@ -200,26 +216,42 @@ test("a message from another source is ignored", async () => {
 })
 
 test("readCall takes a call the page sent and answerRead answers it from the copy", async () => {
-  assert.deepEqual(readCall({ type: BRIDGE_MESSAGE, call: 1, method: "list", collection: "items" }), {
-    call: 1,
-    method: "list",
-    collection: "items",
-  })
+  assert.deepEqual(
+    readCall({ type: BRIDGE_MESSAGE, call: 1, method: "list", collection: "items" }),
+    {
+      call: 1,
+      method: "list",
+      collection: "items",
+    },
+  )
   assert.deepEqual(
     readCall({ type: BRIDGE_MESSAGE, call: 2, method: "get", collection: "items", id: "a" }),
     { call: 2, method: "get", collection: "items", id: "a" },
   )
   // A stored null is a value: the doc key is what decides, not what it holds.
   assert.deepEqual(
-    readCall({ type: BRIDGE_MESSAGE, call: 3, method: "put", collection: "items", id: "a", doc: null }),
+    readCall({
+      type: BRIDGE_MESSAGE,
+      call: 3,
+      method: "put",
+      collection: "items",
+      id: "a",
+      doc: null,
+    }),
     { call: 3, method: "put", collection: "items", id: "a", doc: null },
   )
   assert.equal(readCall({ type: "something:else", call: 1, method: "list", collection: "x" }), null)
   assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 1, method: "list" }), null)
   assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 1, method: "list", collection: "" }), null)
   assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 1, method: "get", collection: "x" }), null)
-  assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 1, method: "get", collection: "x", id: "" }), null)
-  assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 1, method: "put", collection: "x", id: "a" }), null)
+  assert.equal(
+    readCall({ type: BRIDGE_MESSAGE, call: 1, method: "get", collection: "x", id: "" }),
+    null,
+  )
+  assert.equal(
+    readCall({ type: BRIDGE_MESSAGE, call: 1, method: "put", collection: "x", id: "a" }),
+    null,
+  )
   assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 1.5, method: "list", collection: "x" }), null)
   assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 0, method: "list", collection: "x" }), null)
   assert.equal(readCall({ type: BRIDGE_MESSAGE, call: -1, method: "list", collection: "x" }), null)
@@ -227,33 +259,50 @@ test("readCall takes a call the page sent and answerRead answers it from the cop
   assert.equal(readCall("gots:canvas-data"), null)
 
   // A page, a count and a partial are a collection's, as a list is.
-  assert.deepEqual(readCall({ type: BRIDGE_MESSAGE, call: 4, method: "count", collection: "items" }), {
-    call: 4,
-    method: "count",
-    collection: "items",
-  })
-  assert.deepEqual(readCall({ type: BRIDGE_MESSAGE, call: 4, method: "partial", collection: "items" }), {
-    call: 4,
-    method: "partial",
-    collection: "items",
-  })
+  assert.deepEqual(
+    readCall({ type: BRIDGE_MESSAGE, call: 4, method: "count", collection: "items" }),
+    {
+      call: 4,
+      method: "count",
+      collection: "items",
+    },
+  )
+  assert.deepEqual(
+    readCall({ type: BRIDGE_MESSAGE, call: 4, method: "partial", collection: "items" }),
+    {
+      call: 4,
+      method: "partial",
+      collection: "items",
+    },
+  )
   assert.equal(readCall({ type: BRIDGE_MESSAGE, call: 4, method: "partial" }), null)
   assert.deepEqual(
-    readCall({ type: BRIDGE_MESSAGE, call: 4, method: "page", collection: "items", after: "b", limit: 50 }),
+    readCall({
+      type: BRIDGE_MESSAGE,
+      call: 4,
+      method: "page",
+      collection: "items",
+      after: "b",
+      limit: 50,
+    }),
     { call: 4, method: "page", collection: "items", after: "b", limit: 50 },
   )
   // A page that names no id starts at the first document, and one that names no limit asks for the
   // host's own page; asking for more than the host's cap is the cap, since a page of everything is the
   // call this one replaces.
-  assert.deepEqual(readCall({ type: BRIDGE_MESSAGE, call: 4, method: "page", collection: "items" }), {
-    call: 4,
-    method: "page",
-    collection: "items",
-    after: null,
-    limit: PAGE_ROWS,
-  })
+  assert.deepEqual(
+    readCall({ type: BRIDGE_MESSAGE, call: 4, method: "page", collection: "items" }),
+    {
+      call: 4,
+      method: "page",
+      collection: "items",
+      after: null,
+      limit: PAGE_ROWS,
+    },
+  )
   assert.equal(
-    readCall({ type: BRIDGE_MESSAGE, call: 4, method: "page", collection: "items", limit: 90_000 }).limit,
+    readCall({ type: BRIDGE_MESSAGE, call: 4, method: "page", collection: "items", limit: 90_000 })
+      .limit,
     PAGE_MAX,
   )
   for (const data of [
@@ -271,24 +320,39 @@ test("readCall takes a call the page sent and answerRead answers it from the cop
 
   // The device's rows alone answer a read: the collection's documents in the host's order, the one
   // document, or — only where a sweep has seen the canvas whole — nothing.
-  assert.deepEqual(await answerRead({ call: 9, method: "list", collection: "items" }, copyOf(COPY)), [
-    COPY[0],
-    COPY[1],
-  ])
-  assert.deepEqual(await answerRead({ call: 9, method: "get", collection: "notes", id: "a" }, copyOf(COPY)), COPY[2])
-  assert.equal(await answerRead({ call: 9, method: "get", collection: "items", id: "zzz" }, copyOf(COPY)), null)
+  assert.deepEqual(
+    await answerRead({ call: 9, method: "list", collection: "items" }, copyOf(COPY)),
+    [COPY[0], COPY[1]],
+  )
+  assert.deepEqual(
+    await answerRead({ call: 9, method: "get", collection: "notes", id: "a" }, copyOf(COPY)),
+    COPY[2],
+  )
+  assert.equal(
+    await answerRead({ call: 9, method: "get", collection: "items", id: "zzz" }, copyOf(COPY)),
+    null,
+  )
 
   // Before a sweep has finished, a document the rows don't hold is no evidence it is gone: the read
   // says it is partial rather than answering `null`, which a page would draw as deleted.
   await assert.rejects(
-    answerRead({ call: 9, method: "get", collection: "items", id: "zzz" }, copyOf(COPY, { whole: false })),
+    answerRead(
+      { call: 9, method: "get", collection: "items", id: "zzz" },
+      copyOf(COPY, { whole: false }),
+    ),
     (error) => error.code === CANVAS_PARTIAL && /partial on this phone/.test(error.message),
   )
   // A list says the same thing in its own verb, since a list of a part is a part and its array is
   // the array every canvas already reads.
-  assert.equal(await answerRead({ call: 9, method: "partial", collection: "items" }, copyOf(COPY)), false)
   assert.equal(
-    await answerRead({ call: 9, method: "partial", collection: "items" }, copyOf(COPY, { whole: false })),
+    await answerRead({ call: 9, method: "partial", collection: "items" }, copyOf(COPY)),
+    false,
+  )
+  assert.equal(
+    await answerRead(
+      { call: 9, method: "partial", collection: "items" },
+      copyOf(COPY, { whole: false }),
+    ),
     true,
   )
 })
@@ -297,7 +361,9 @@ test("a get reads one row and a page reads one page, never the collection", asyn
   // A collection of five thousand answers a get by carrying five thousand rows to find one, and a page
   // the same: both calls exist because a page need not hold a collection, so what they read is what
   // they answer. The copy counts what it is asked for, since that is the cost.
-  const rows = Array.from({ length: 5000 }, (_, n) => doc("items", `k${String(n).padStart(4, "0")}`, n, n))
+  const rows = Array.from({ length: 5000 }, (_, n) =>
+    doc("items", `k${String(n).padStart(4, "0")}`, n, n),
+  )
   const reads = { docs: 0, get: 0, page: 0, limits: [] }
   const copy = {
     docs: async (collection) => {
@@ -440,7 +506,11 @@ test("mergeGrants orders tools by code point, as the host does", () => {
 })
 
 test("applyWrite replaces, inserts and removes in the host's order", () => {
-  const replaced = applyWrite(COPY, { call: 1, method: "put", collection: "items", id: "a" }, doc("items", "a", { n: 9 }, 40))
+  const replaced = applyWrite(
+    COPY,
+    { call: 1, method: "put", collection: "items", id: "a" },
+    doc("items", "a", { n: 9 }, 40),
+  )
   assert.deepEqual(replaced, [
     doc("items", "a", { n: 9 }, 40),
     doc("items", "b", { n: 2 }, 20),
@@ -448,7 +518,11 @@ test("applyWrite replaces, inserts and removes in the host's order", () => {
   ])
 
   // A new document lands where the store's order puts it: by name, not by insertion.
-  const inserted = applyWrite(COPY, { call: 2, method: "put", collection: "items", id: "0" }, doc("items", "0", 0, 50))
+  const inserted = applyWrite(
+    COPY,
+    { call: 2, method: "put", collection: "items", id: "0" },
+    doc("items", "0", 0, 50),
+  )
   assert.deepEqual(
     inserted.map((row) => row.id),
     ["0", "a", "b", "a"],
@@ -458,8 +532,16 @@ test("applyWrite replaces, inserts and removes in the host's order", () => {
   // The host compares UTF-8 bytes, which is code-point order: an emoji sorts after a BMP name,
   // where JavaScript's own `<` would put it before one.
   const bmp = "\u{FF5E}"
-  const astral = applyWrite([], { call: 2, method: "put", collection: "items", id: "😀" }, doc("items", "😀", 1, 60))
-  const both = applyWrite(astral, { call: 3, method: "put", collection: "items", id: bmp }, doc("items", bmp, 2, 61))
+  const astral = applyWrite(
+    [],
+    { call: 2, method: "put", collection: "items", id: "😀" },
+    doc("items", "😀", 1, 60),
+  )
+  const both = applyWrite(
+    astral,
+    { call: 3, method: "put", collection: "items", id: bmp },
+    doc("items", bmp, 2, 61),
+  )
   assert.deepEqual(
     both.map((row) => row.id),
     [bmp, "😀"],
@@ -467,15 +549,27 @@ test("applyWrite replaces, inserts and removes in the host's order", () => {
 
   // Two writes to one document can answer out of order: the copy keeps the one the host stamped
   // later, whichever answer lands second.
-  const newer = applyWrite(COPY, { call: 4, method: "put", collection: "items", id: "a" }, doc("items", "a", { n: 9 }, 40))
-  const late = applyWrite(newer, { call: 5, method: "put", collection: "items", id: "a" }, doc("items", "a", { n: 8 }, 20))
+  const newer = applyWrite(
+    COPY,
+    { call: 4, method: "put", collection: "items", id: "a" },
+    doc("items", "a", { n: 9 }, 40),
+  )
+  const late = applyWrite(
+    newer,
+    { call: 5, method: "put", collection: "items", id: "a" },
+    doc("items", "a", { n: 8 }, 20),
+  )
   assert.deepEqual(late, newer)
 
-  const removed = applyWrite(COPY, { call: 3, method: "remove", collection: "items", id: "b" }, {
-    collection: "items",
-    id: "b",
-    removed: true,
-  })
+  const removed = applyWrite(
+    COPY,
+    { call: 3, method: "remove", collection: "items", id: "b" },
+    {
+      collection: "items",
+      id: "b",
+      removed: true,
+    },
+  )
   assert.deepEqual(removed, [doc("items", "a", { n: 1 }, 10), doc("notes", "a", "hi", 30)])
 
   // An answer that isn't the shape the host documents is no copy at all: the write applied nothing.
@@ -497,7 +591,13 @@ test("applyWrite replaces, inserts and removes in the host's order", () => {
 
 test("readCall takes a host read and a declared tool, and nothing malformed", () => {
   assert.deepEqual(
-    readCall({ type: BRIDGE_MESSAGE, call: 1, method: "read", shape: "usage", args: { month: "now" } }),
+    readCall({
+      type: BRIDGE_MESSAGE,
+      call: 1,
+      method: "read",
+      shape: "usage",
+      args: { month: "now" },
+    }),
     { call: 1, method: "read", shape: "usage", args: { month: "now" } },
   )
   // Arguments are the call's own; none at all is an empty object rather than a refusal.
@@ -508,7 +608,13 @@ test("readCall takes a host read and a declared tool, and nothing malformed", ()
     args: {},
   })
   assert.deepEqual(
-    readCall({ type: BRIDGE_MESSAGE, call: 3, method: "tool", tool: "files.search", args: { q: "x" } }),
+    readCall({
+      type: BRIDGE_MESSAGE,
+      call: 3,
+      method: "tool",
+      tool: "files.search",
+      args: { q: "x" },
+    }),
     { call: 3, method: "tool", tool: "files.search", args: { q: "x" } },
   )
   // A shape the app doesn't serve, and a tool that isn't `<server>.<tool>`.
@@ -550,7 +656,10 @@ test("a host read and a tool call reach the host, and a tool is asked about once
   })
 
   // A free read is the host's, and its answer settles the page's promise.
-  hear({ source: frame, data: { type: BRIDGE_MESSAGE, call: 1, method: "read", shape: "usage", args: {} } })
+  hear({
+    source: frame,
+    data: { type: BRIDGE_MESSAGE, call: 1, method: "read", shape: "usage", args: {} },
+  })
   await settled()
   assert.deepEqual(frame.posted[0], {
     type: BRIDGE_MESSAGE,
@@ -647,7 +756,9 @@ test("a refusal's code crosses the wire and reaches the error a page catches", a
     mayOpen: () => true,
     frame: () => frame,
     read: async () => {
-      throw new Error("This collection holds 5001 documents and canvas.data.list answers at most 5000.")
+      throw new Error(
+        "This collection holds 5001 documents and canvas.data.list answers at most 5000.",
+      )
     },
     write: async () => {
       throw new Error("a write this case never makes")
@@ -678,8 +789,17 @@ test("a refusal's code crosses the wire and reaches the error a page catches", a
   )
 
   const bare = context.window.canvas.data.list("items")
-  reply({ type: BRIDGE_MESSAGE, epoch: posted[2].epoch, reply: 2, ok: false, error: "Something else." })
-  await assert.rejects(bare, (error) => error.code === undefined && error.message === "Something else.")
+  reply({
+    type: BRIDGE_MESSAGE,
+    epoch: posted[2].epoch,
+    reply: 2,
+    ok: false,
+    error: "Something else.",
+  })
+  await assert.rejects(
+    bare,
+    (error) => error.code === undefined && error.message === "Something else.",
+  )
 })
 
 test("the page's half posts the call it was asked for and settles on the reply", async () => {
@@ -705,7 +825,13 @@ test("the page's half posts the call it was asked for and settles on the reply",
     method: "list",
     collection: "items",
   })
-  reply({ type: BRIDGE_MESSAGE, epoch: "the page drawn before", reply: 1, ok: true, value: "not ours" })
+  reply({
+    type: BRIDGE_MESSAGE,
+    epoch: "the page drawn before",
+    reply: 1,
+    ok: true,
+    value: "not ours",
+  })
   reply({ type: BRIDGE_MESSAGE, reply: 1, ok: true, value: "no epoch at all" })
   reply({ type: BRIDGE_MESSAGE, epoch, reply: 1, ok: true, value: COPY })
   assert.deepEqual(await listed, COPY)
@@ -733,7 +859,10 @@ test("the page's half posts the call it was asked for and settles on the reply",
   const silent = api.get("items", "a")
   reply({ type: BRIDGE_MESSAGE, epoch, reply: 4, ok: false })
   // The page's own Error is its realm's, so the message is what the test reads.
-  await assert.rejects(silent, (error) => typeof error.message === "string" && error.message.length > 0)
+  await assert.rejects(
+    silent,
+    (error) => typeof error.message === "string" && error.message.length > 0,
+  )
 
   // A host read and a tool call ride the same table: the tool's promise settles only on the answer
   // the app posts after the reader has allowed or refused it.
@@ -799,7 +928,13 @@ test("the page's half posts the call it was asked for and settles on the reply",
     collection: "items",
     after: null,
   })
-  reply({ type: BRIDGE_MESSAGE, epoch, reply: 8, ok: true, value: { rows: [], next: null, total: 0, partial: false } })
+  reply({
+    type: BRIDGE_MESSAGE,
+    epoch,
+    reply: 8,
+    ok: true,
+    value: { rows: [], next: null, total: 0, partial: false },
+  })
   assert.deepEqual(await first, { rows: [], next: null, total: 0, partial: false })
 
   const counted = api.count("items")
@@ -1055,7 +1190,10 @@ test("a call the app cannot read is answered rather than dropped", async () => {
   hear({ source: frame, data: { type: BRIDGE_MESSAGE, method: "list", collection: "items" } })
   assert.equal(frame.posted.length, 3)
   // A reply carries the epoch of the call it answers, so the page can tell whose it is.
-  hear({ source: frame, data: { type: BRIDGE_MESSAGE, call: 4, epoch: "p1", method: "list", collection: "items" } })
+  hear({
+    source: frame,
+    data: { type: BRIDGE_MESSAGE, call: 4, epoch: "p1", method: "list", collection: "items" },
+  })
   await settled()
   assert.equal(frame.posted[3].epoch, "p1")
   assert.equal(frame.posted[3].ok, true)
@@ -1102,7 +1240,9 @@ function pageRealm(document) {
   return {
     posted,
     fire: (type, event) =>
-      (listeners.get(type) ?? []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {}, ...event })),
+      (listeners.get(type) ?? []).forEach((fn) =>
+        fn({ preventDefault() {}, stopPropagation() {}, ...event }),
+      ),
   }
 }
 
@@ -1134,15 +1274,12 @@ test("a point is armed, answered with the tapped element, and let go", () => {
   assert.equal(value.has("data-gots-point"), true, "the element under the finger is marked")
   assert.match(value.style.outline, /2px solid/)
   page.fire("click", { target: value })
-  assert.deepEqual(
-    page.posted.slice(1).map(plain),
-    [
-      {
-        type: POINT_MESSAGE,
-        point: { label: "12", selector: "body > section.tip > span.value:nth-of-type(2)" },
-      },
-    ],
-  )
+  assert.deepEqual(page.posted.slice(1).map(plain), [
+    {
+      type: POINT_MESSAGE,
+      point: { label: "12", selector: "body > section.tip > span.value:nth-of-type(2)" },
+    },
+  ])
   assert.equal(value.has("data-gots-point"), false, "the mark goes once the element is answered")
   assert.equal(value.style.outline, undefined, "and the element's own style is put back")
 
@@ -1175,17 +1312,21 @@ test("a point is armed, answered with the tapped element, and let go", () => {
 })
 
 test("readPoint takes the element a page answered and nothing else", () => {
-  assert.deepEqual(readPoint({ type: POINT_MESSAGE, point: { label: "Total", selector: "#total" } }), {
-    label: "Total",
-    selector: "#total",
-  })
+  assert.deepEqual(
+    readPoint({ type: POINT_MESSAGE, point: { label: "Total", selector: "#total" } }),
+    {
+      label: "Total",
+      selector: "#total",
+    },
+  )
   // A page's words are one line and no longer than a chip: an element can say a paragraph.
   assert.deepEqual(
     readPoint({ type: POINT_MESSAGE, point: { label: " a\n b ", selector: " #a " } }),
     { label: "a b", selector: "#a" },
   )
   assert.equal(
-    readPoint({ type: POINT_MESSAGE, point: { label: "x".repeat(200), selector: "#a" } }).label.length,
+    readPoint({ type: POINT_MESSAGE, point: { label: "x".repeat(200), selector: "#a" } }).label
+      .length,
     POINT_LABEL_MAX,
   )
   // A selector longer than the page's own walk writes is a selector that finds nothing: no point.
@@ -1221,29 +1362,17 @@ test("a point from another window is not the canvas talking", () => {
     },
     point: (point) => points.push(point),
   })
-  hear({ source: other, data: { type: POINT_MESSAGE, point: { label: "Total", selector: "#total" } } })
+  hear({
+    source: other,
+    data: { type: POINT_MESSAGE, point: { label: "Total", selector: "#total" } },
+  })
   assert.deepEqual(points, [], "a point from elsewhere is heard by nobody")
-  hear({ source: frame, data: { type: POINT_MESSAGE, point: { label: "Total", selector: "#total" } } })
+  hear({
+    source: frame,
+    data: { type: POINT_MESSAGE, point: { label: "Total", selector: "#total" } },
+  })
   assert.deepEqual(points, [{ label: "Total", selector: "#total" }])
   assert.deepEqual(frame.posted, [], "a point is answered with nothing")
-})
-
-test("a host's failure is one away rule, read by every caller of that host", () => {
-  // ADR 0149: a status the host refuses a write by is its own answer — thrown to the page and never
-  // queued — while a 5xx or a 429 is the bot not being there yet, and a request that never landed has
-  // no status at all. Both of those are queued. The third answer, `answered`, is a status that is a
-  // read's answer and no refusal of a write, which is why a read still shows the host's own words.
-  // `withHost` in canvases.ts, a page's write there and canvas-outbox.ts's drain all ask this one
-  // predicate, so the three cannot disagree about what "away" means.
-  assert.deepEqual([...WRITE_REFUSALS], [400, 403, 404, 409], "the statuses a write is refused with")
-  for (const status of [400, 403, 404, 409])
-    assert.equal(hostVerdict({ status }), "refused", `a ${status} is the host's answer`)
-  for (const status of [429, 500, 502, 503])
-    assert.equal(hostVerdict({ status }), "answered", `a ${status} is not a refusal of a write`)
-  assert.equal(hostVerdict(new TypeError("Failed to fetch")), "away", "a request that never landed")
-  assert.equal(hostVerdict(new Error("a plain error")), "away")
-  assert.equal(hostVerdict(null), "away")
-  assert.equal(hostVerdict({ status: "500" }), "away", "a status that is not a number says nothing")
 })
 
 test("a foreign page's read of the bot's own is asked about under host.<shape>", async () => {
@@ -1271,10 +1400,18 @@ test("a foreign page's read of the bot's own is asked about under host.<shape>",
       return allowed
     },
   })
-  hear({ source: frame, data: { type: BRIDGE_MESSAGE, call: 1, method: "read", shape: "sessions", args: {} } })
+  hear({
+    source: frame,
+    data: { type: BRIDGE_MESSAGE, call: 1, method: "read", shape: "sessions", args: {} },
+  })
   await settled()
   assert.deepEqual(consents, ["host.sessions"])
-  assert.deepEqual(frame.posted[0], { type: BRIDGE_MESSAGE, reply: 1, ok: true, value: { sessions: [] } })
+  assert.deepEqual(frame.posted[0], {
+    type: BRIDGE_MESSAGE,
+    reply: 1,
+    ok: true,
+    value: { sessions: [] },
+  })
   assert.equal(hostGrant("sessions"), "host.sessions")
   assert.ok(isHostGrant("host.projects") && !isHostGrant("files.search"))
   // Only the four reads are the host's, as the plugin holds them: a server named `host` is a tool.
@@ -1298,7 +1435,10 @@ test("a foreign page's link opens only while the reader has just touched it", ()
     mayOpen: () => touched,
   })
   const ask = (call) =>
-    hear({ source: frame, data: { type: BRIDGE_MESSAGE, call, method: "open", url: "https://example.com/" } })
+    hear({
+      source: frame,
+      data: { type: BRIDGE_MESSAGE, call, method: "open", url: "https://example.com/" },
+    })
   ask(1)
   assert.deepEqual(opened, [])
   assert.equal(frame.posted[0].ok, false)
@@ -1311,7 +1451,10 @@ test("a foreign page's link opens only while the reader has just touched it", ()
   const active = { userActivation: { isActive: true } }
   assert.equal(foreignOpen(element, { activeElement: element }, active), true)
   assert.equal(foreignOpen(element, { activeElement: {} }, active), false)
-  assert.equal(foreignOpen(element, { activeElement: element }, { userActivation: { isActive: false } }), false)
+  assert.equal(
+    foreignOpen(element, { activeElement: element }, { userActivation: { isActive: false } }),
+    false,
+  )
   assert.equal(foreignOpen(element, { activeElement: element }, {}), false)
   assert.equal(foreignOpen(null, { activeElement: null }, active), false)
 })

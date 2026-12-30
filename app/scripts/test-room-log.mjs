@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  answeringLine,
+  glanceLine,
   askingMember,
   foldRoom,
   memberLabel,
@@ -9,9 +11,10 @@ import {
   newestSeq,
   queuedMembers,
   roomBlocks,
-  workingLine,
   workingMembers,
 } from "../src/lib/room-log.ts"
+
+const labels = (list) => list.map(memberLabel)
 
 const members = [
   { memberId: "m1", profile: "default", handle: "hermes", displayName: "Hermes" },
@@ -135,16 +138,20 @@ test("who is working is the member the host has answering now, not the one queue
     ["Hermes"],
   )
   assert.equal(
-    workingLine(workingMembers(members, activity), queuedMembers(members, activity)),
-    "Coder is working…",
+    answeringLine(
+      labels(workingMembers(members, activity)),
+      labels(queuedMembers(members, activity)),
+      false,
+    ),
+    "Coder is answering…",
   )
 })
 
 test("a member the roster does not seat is drawn by nothing, and a room at rest says nothing", () => {
   const activity = [{ memberId: "outsider", status: "running" }]
   assert.deepEqual(workingMembers(members, activity), [])
-  assert.equal(workingLine([], []), undefined)
-  assert.equal(workingLine(workingMembers(members, [])), undefined)
+  assert.equal(answeringLine([], [], false), undefined)
+  assert.equal(answeringLine(labels(workingMembers(members, [])), [], false), undefined)
 })
 
 test("two members at work are named as two", () => {
@@ -152,13 +159,20 @@ test("two members at work are named as two", () => {
     { memberId: "m1", status: "running" },
     { memberId: "m2", status: "stopping" },
   ]
-  assert.equal(workingLine(workingMembers(members, activity)), "Hermes and Coder are working…")
+  assert.equal(
+    answeringLine(labels(workingMembers(members, activity)), [], false),
+    "Hermes and Coder are answering…",
+  )
 })
 
 test("a room whose members are all queued says who is next instead", () => {
   const activity = [{ memberId: "m1", status: "queued" }]
   assert.equal(
-    workingLine(workingMembers(members, activity), queuedMembers(members, activity)),
+    answeringLine(
+      labels(workingMembers(members, activity)),
+      labels(queuedMembers(members, activity)),
+      false,
+    ),
     "Hermes is next…",
   )
 })
@@ -204,8 +218,8 @@ test("a bound with a reason the app doesn't know still says the room stopped", (
 })
 
 test("a room whose host reports work without naming a member still says it is answering", () => {
-  assert.equal(workingLine([], [], true), "The room is answering…")
-  assert.equal(workingLine([], [], false), undefined)
+  assert.equal(answeringLine([], [], true), "The room is answering…")
+  assert.equal(answeringLine([], [], false), undefined)
 })
 
 test("a member is named by its label: the seat's name, its handle, its profile, then its id", () => {
@@ -402,4 +416,29 @@ test("a run of notices reads as one block, and a notice between messages is its 
     [2, 3],
     "the block keeps the Host's order",
   )
+})
+
+test("the answering line names who works, then who is next, then the room", () => {
+  assert.equal(answeringLine(["Ada"], [], false), "Ada is answering…")
+  assert.equal(answeringLine(["Ada", "Bo", "Cy"], ["Di"], true), "Ada, Bo and Cy are answering…")
+  assert.equal(answeringLine([], ["Di"], false), "Di is next…")
+  assert.equal(answeringLine([], [], true), "The room is answering…")
+  assert.equal(answeringLine([], [], false), undefined)
+})
+
+test("a row's line says who is answering, else the last message and whose it was", () => {
+  const working = { working: true, activity: [{ memberId: "m2", status: "running" }] }
+  assert.equal(glanceLine(working, members), "Coder is answering…")
+  assert.equal(glanceLine({ working: true, activity: [] }, members), "The room is answering…")
+  const last = (said) => ({ working: false, activity: [], last: { ...said } })
+  assert.equal(glanceLine(last({ text: "Done.", memberId: "m1" }), members), "Hermes: Done.")
+  assert.equal(glanceLine(last({ text: "Thanks" }), members), "You: Thanks")
+  assert.equal(glanceLine(last({ files: 2, memberId: "m3" }), members), "writer: 2 files")
+  assert.equal(glanceLine(last({ files: 1 }), members), "You: A file")
+  assert.equal(glanceLine(last({ text: "Hi", memberId: "gone" }), members), "A member: Hi")
+})
+
+test("a row with no glance, or a glance with nothing in it, keeps the members' names", () => {
+  assert.equal(glanceLine(undefined, members), undefined)
+  assert.equal(glanceLine({ working: false, activity: [] }, members), undefined)
 })

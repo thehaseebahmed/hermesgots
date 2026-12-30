@@ -2,7 +2,7 @@
 
 How a bot is installed, linked and brought online.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+A path that starts with `app/`, `plugin/`, `cli/`, `bench/`, `website/`, `docs/` or `.github/` is from the repository root; any other is relative to `app/`. The root
 `AGENTS.md` is where a run starts; this file is read when its map names it.
 
 A host links itself instead of a code being typed in. On the host's default profile,
@@ -13,16 +13,16 @@ same sync group as a bot host. The old `<code> --site <url>` link is refused, an
 gets a registry link any more (ADR 0281).
 
 **Where it starts:** setup's link step on a device that holds nothing yet
-(`app-next/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
+(`app/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
 `setupDone`), the Hosts page's **Link a host** row
-(`app-next/src/screens/settings-place.tsx`), the New bot sheet's **Link a host** panel when it has
+(`app/src/screens/settings-place.tsx`), the New bot sheet's **Link a host** panel when it has
 no linked host or through its **Link another host** button
-(`app-next/src/screens/new-bot-sheet.tsx`), and a `gots://link` arrival. In the Mac app, first run's
+(`app/src/screens/new-bot-sheet.tsx`), and a `gots://link` arrival. In the Mac app, first run's
 **Use this Mac** step and the Hosts page's **This Mac** group install, link and start the gots CLI on
 that Mac and run the same link with the address and key it answers (ADR 0345, `docs/agents/desktop.md`). The link step shows
 `hermes gots link` and the inline **Host address** and **API key** fields (`LinkHostForm` in
-`app-next/src/components/link-host-form.tsx`), which run the same link flow as the QR deep link; no
-sheet stands in front of them. A `gots://link` arrival is handled in `app-next/src/App.tsx` beside
+`app/src/components/link-host-form.tsx`), which run the same link flow as the QR deep link; no
+sheet stands in front of them. A `gots://link` arrival is handled in `app/src/App.tsx` beside
 the canvas link, and Android's manifest declares the `gots`/`link` intent filter. Settings has a
 **Hosts** page listing every linked host and its bots, marking the host that matches the stored sync
 server with a **Sync server** badge, and holding **Forget this device**.
@@ -52,7 +52,7 @@ named profile with `Only the default profile links to Gots.` (exit 2), leaving i
 
 New bot rows from creation, discovery or later host links reserve an unused drawn coin type against all device profiles (including hidden and legacy fallback faces), inside the same database transaction. The face is synced with the row. Pulling a known face never reallocates it; the first link leaves the initial onboarding choice available. Concurrent creations across devices use each device's observed synced roster; a local reservation does not impose a new server-side global lock.
 
-**What the app does with a link.** `linkHost` (`app-next/src/lib/link-host.ts`) normalizes the
+**What the app does with a link.** `linkHost` (`app/src/lib/link-host.ts`) normalizes the
 address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`) and
 `parseHostLink` reads `gots://link?url=…&key=…`; `hostBotId` gives a host the stable id
 `host:<address>`. It calls `GET /info` with the host's Bearer key and refuses a host whose profile
@@ -77,8 +77,8 @@ is not `default` (`not_default_profile`) or that does not advertise `sync_host`
   document and restores every linked host from its rows.
 
 **The sync pass lists every profile the host serves.** After the `bots` document merges,
-`syncNow` (`app-next/src/lib/sync.ts`) runs `discoverProfiles`
-(`app-next/src/lib/profile-discovery.ts`). For each linked host whose default-profile row it holds,
+`syncNow` (`app/src/lib/sync.ts`) runs `discoverProfiles`
+(`app/src/lib/profile-discovery.ts`). For each linked host whose default-profile row it holds,
 it asks `GET /api/plugins/gots/profiles` where the host advertises `profiles_list`. The plugin
 answers every profile with its name, display name, address, key and previous names, and the gots CLI
 also with its `runtime` (`claude` or `codex`). The app keeps that runtime on the row; where a
@@ -90,22 +90,21 @@ address id, so its chats, face and settings stay with it. When discovery wrote a
 sends the `bots` document once more so every device receives the added or renamed bots.
 
 **A new bot is made on a linked host, not linked by hand.** New bot
-(`app-next/src/screens/new-bot-sheet.tsx`) picks a linked host and creates a profile through the
+(`app/src/screens/new-bot-sheet.tsx`) picks a linked host and creates a profile through the
 plugin's `POST /api/plugins/gots/profiles` where the host advertises `profiles_create`. The plugin
 answers the new profile's `base_url` and `api_key` — for a host linked by `hermes gots link`, at
 `<host>/p/<name>` — and the app saves its bot row locally (clearing any old `bot:<id>` tombstone)
 and runs `syncNow`, so the new bot appears in the `bots` document and the sheet closes on it. With
-no linked host — or for another computer — the sheet shows the link commands. Bots added by hand
-(address and key) remain only in the deprecated app.
+no linked host — or for another computer — the sheet shows the link commands.
 
 **Unlink a host, or forget this device.** Deleting a bot from its profile page takes the link when
-it is the host's linked bot (the app's `unlink` path, `deleteHostBots` in `app-next/src/lib/db.ts`):
+it is the host's linked bot (the app's `unlink` path, `deleteHostBots` in `app/src/lib/db.ts`):
 it removes every local bot that host linked and leaves a `bot:<id>` tombstone for the `bots`
 document, while its profiles and chats stay on the host. Where the host advertises
 `profiles_delete` and the bot is a named profile, deleting it removes that profile and its data on
 the Host instead (`deleteHostProfile`); a bot with no host removes its local row and leaves the
 same tombstone, and its sessions stay on the server. **Forget this device** in Settings
-(`forgetDevice` in `app-next/src/lib/sync.ts`) clears every local store and the sync server record,
+(`forgetDevice` in `app/src/lib/sync.ts`) clears every local store and the sync server record,
 and leaves the host's documents alone. A host whose bots are all gone can be linked back; adding the
 sync host back recovers every linked host from the `bots` document.
 
@@ -113,10 +112,7 @@ sync host back recovers every linked host from the `bots` document.
 link command. The plugin keeps no legacy host token, publishes no bot record, checks in nowhere and
 adopts no sibling profile; its only account credential is the account-minted host credential stored
 per profile for Android relay and Community reporting (ADR 0295), and a host's profiles arrive
-through `GET /profiles` and the sync pass above. The deprecated `app/` keeps its registry functions
-but can no longer link a host or hear that a bot changed (ADR 0281). Its code and the Netlify
-functions stay for that app, its documents and the new app's Account, Firebase and Community
-features (ADR 0295).
+through `GET /profiles` and the sync pass above. The Netlify registry function stays for the Account, Firebase and Community features (ADR 0295).
 
 `hermes gots status` prints the saved host address and the profiles the host serves.
 

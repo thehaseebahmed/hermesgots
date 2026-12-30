@@ -269,7 +269,7 @@ export function parseRunInput(body: Record<string, unknown>): string {
   return text
 }
 
-// What the app adds under a message's words for its files (`app-next/src/lib/attachment-text.ts`):
+// What the app adds under a message's words for its files (`app/src/lib/attachment-text.ts`):
 // a marker line per file, `[screenshot]` where a photo rode inline, and one sentence after them.
 const ATTACHMENT_LINE = /^<attachment((?:\s+[a-z]+="[^"]*")*)\s*\/>$/
 const SCREENSHOT_LINE = /^\[screenshot(?: detail=(?:low|high|auto))?\]$/

@@ -1,7 +1,7 @@
 /**
  * The bots' coins, drawn as SVG markup so a page can set them at build time and the hero film and the
- * leaderboard can set them in the browser. The drawing is the new app's `BotCoin`
- * (app-next/src/components/bot-coin.tsx) and its numbers are the app's (`coin.ts`, `lib/face.ts`);
+ * leaderboard can set them in the browser. The drawing is the app's `BotCoin`
+ * (app/src/components/bot-coin.tsx) and its numbers are the app's (`coin.ts`, `lib/face.ts`);
  * keep them in step when the app's coin changes. The motion is in site.css under `.bc`.
  *
  * The app picks light or dark colours from its theme. The site follows the system, so a coin drawn
@@ -22,7 +22,7 @@ interface Face {
   finish: Finish
 }
 
-/** The ten ready faces the new app's setup offers, in the app's order. */
+/** The ten ready faces the app's setup offers, in the app's order. */
 export const READY_FACES: readonly Face[] = [
   { name: "Ember", hue: 25, eyes: "square", finish: "chalk", lobes: 6, tone: "solid", turn: 0.1 },
   { name: "Copper", hue: 45, eyes: "pill", finish: "metal", lobes: 9, tone: "solid", turn: 0.4 },

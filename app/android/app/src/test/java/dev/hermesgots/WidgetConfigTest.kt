@@ -56,7 +56,6 @@ class WidgetConfigTest {
             sizeClass = "4x2",
             supportedSizes = listOf("2x2", "4x2"),
             refreshMinutes = 30,
-            lastEtag = "\"abc123\"",
             lastMode = "dark",
             removed = false,
         )

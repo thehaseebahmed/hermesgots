@@ -13,14 +13,13 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * A take's microphone, cut into Pieces on the same rule the page cuts on.
+ * A take's microphone, cut into Pieces where the speaker pauses.
  *
  * The cut is the accuracy story: a Piece ends where the speaker paused, so one thought is heard as
  * one Piece. The length cap is not a second opinion — it exists so a room that never falls quiet
  * still closes a Piece, and it stays under the host's own queue allowance because a Piece is also
- * the tail a Stop waits for. These numbers are the page's (`app/src/lib/dictation.ts`), and
- * `bench/dictation/cut.py`'s `app_rule_problems` reads this file as well as that one, so a number
- * that moves here and not there fails the bench.
+ * the tail a Stop waits for. `bench/dictation/cut.py`'s `app_rule_problems` reads this file, so a
+ * number that moves here and not there fails the bench.
  */
 class BubbleRecorder(
     private val onPiece: (wav: ByteArray, ms: Int) -> Unit,

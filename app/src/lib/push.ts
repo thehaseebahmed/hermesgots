@@ -1,44 +1,21 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { App } from "@capacitor/app"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 import type { Importance } from "@capacitor/push-notifications"
 import { liveQuery } from "dexie"
 import { useLiveQuery } from "dexie-react-hooks"
 
-import {
-  chatIdForSession,
-  db,
-  getSettings,
-  listEnabledProfiles,
-  listProfiles,
-  saveSettings,
-  updateConversation,
-  updateProfile,
-  type Profile,
-  type Settings,
-} from "@/lib/db"
-import {
-  getNtfy,
-  registerNtfy,
-  registerPush,
-  setPushMuted,
-  dismissPush,
-  registerNoticeKey,
-  unregisterNoticeKey,
-  unregisterNtfy,
-  unregisterPush,
-} from "@/lib/hermes"
-import { hasServer } from "@/lib/connection"
-import { connectionKey, reconnectLive } from "@/lib/live"
-import { onAppLink } from "@/lib/native"
-import { isNative } from "@/lib/platform"
-import { quietly } from "@/lib/report"
-import { noteArrivals } from "@/lib/chat-news"
-import { followHeldReads, takeTrayReads } from "@/lib/tray-marks"
-import { latestReads, newsArrivals } from "@/lib/tray-reads"
-import { keyMoves } from "@/lib/notice-keys"
-import { onReturn } from "@/lib/wake"
 import { callFunction, failure, functionUrl } from "@/lib/account"
+import { giveLinkedHostCredentials } from "@/lib/account-hosts"
+import { isSignedIn, subscribeAccount } from "@/lib/account-state"
+import { db, updateProfile, type Conversation, type Profile } from "@/lib/db"
+import { getSettings, saveSettings, type DeviceSettings } from "@/lib/device-settings"
+import { faceOf } from "@/lib/face"
+import { onAppLink } from "@/lib/native"
+import { keyMoves } from "@/lib/notice-keys"
+import { noteArrivals, readTrayPresses } from "@/lib/notice-news"
+import { isNative } from "@/lib/platform"
+import { pluginFeatures } from "@/lib/plugin-info"
 import {
   PUSH_CATEGORIES,
   PUSH_FEATURES,
@@ -57,11 +34,22 @@ import {
   wantedCategories,
   type PhoneChannel,
   type PushCategory,
-  type PushFeature,
 } from "@/lib/push-kinds"
+import {
+  dismissPush,
+  getNtfy,
+  registerNoticeKey,
+  registerNtfy,
+  registerPush,
+  setPushMuted,
+  unregisterNoticeKey,
+  unregisterNtfy,
+  unregisterPush,
+} from "@/lib/push-routes"
 import {
   PUSH_TRANSPORTS,
   activeTransport,
+  canChooseDelivery,
   ntfyPriorities,
   ntfyServer,
   ntfyTokenOk,
@@ -71,8 +59,67 @@ import {
   type PushEnv,
   type PushTransportId,
 } from "@/lib/push-transport"
-import { AppWords } from "@/lib/refusal"
+import { latestReads, newsArrivals } from "@/lib/tray-reads"
 import { fromBase64Url, toBase64Url } from "./base64url.ts"
+
+type Settings = DeviceSettings
+
+/** Words the reader sees as they are, where an error says why a switch didn't turn on. */
+export class AppWords extends Error {}
+
+/** A bot this device can reach: one with an address and a key. */
+const hasServer = (bot: Profile) => Boolean(bot.apiKey && bot.baseUrl.trim())
+
+/** One host connection, so two bots on one host with one key are told once. */
+const connectionKey = (bot: Profile) => `${bot.baseUrl.trim()}\n${bot.apiKey}`
+
+const listProfiles = () => db.profiles.toArray()
+const listEnabledProfiles = async () => (await listProfiles()).filter((bot) => !bot.disabled)
+
+/** The feature a host advertises when it can relay an Android push through the registry. */
+const REGISTRY_PUSH = "registry_push"
+
+/**
+ * Whether any linked bot's host can relay an Android push. A host linked by address has no registry
+ * host token, so Firebase would register a phone no bot can ever push to.
+ */
+async function relayAvailable(): Promise<boolean> {
+  for (const bot of await listEnabledProfiles()) {
+    if (!hasServer(bot)) continue
+    const features = await pluginFeatures({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }).catch(
+      () => undefined,
+    )
+    if (features?.includes(REGISTRY_PUSH)) return true
+  }
+  return false
+}
+
+async function chatIdForSession(session: string) {
+  return (await db.conversations.where("hermesSessionId").equals(session).first())?.id
+}
+
+/** A best-effort step's failure, kept to the console: the next pass asks again. */
+const quietly =
+  (what: string) =>
+  (error: unknown): undefined => {
+    console.debug(`[gots] ${what}`, error)
+    return undefined
+  }
+
+/** Calls back when the app comes back to the screen: a resume, or a tab shown again. */
+function onReturn(listener: () => void) {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") listener()
+  })
+  if (isNative()) void App.addListener("resume", listener)
+}
+
+/**
+ * The plugin holds a push back while an app's live stream says the reader is
+ * looking. The app has no such stream yet: a push may land while it is open, and the
+ * screen on display answers it at once (`useDismissPushes`).
+ */
+function reconnectLive() {}
 
 /**
  * Web Push, so a session that needs the user reaches an installed PWA while it's closed. The
@@ -85,8 +132,8 @@ import { fromBase64Url, toBase64Url } from "./base64url.ts"
 export type PushPermission = NotificationPermission | "unsupported"
 
 /** What this build is, as the transports are chosen from it (`push-transport.ts`). */
-function pushEnv(): PushEnv {
-  return { native: isNative(), firebase: nativeConfigured, web: webSupported() }
+function pushEnv(signedIn = isSignedIn()): PushEnv {
+  return { native: isNative(), firebase: nativeConfigured, web: webSupported(), signedIn }
 }
 
 /**
@@ -269,6 +316,17 @@ async function dismiss(subject: string) {
   void broadcast(subject).catch(quietly("Telling the account a dismissal"))
 }
 
+/**
+ * Dismisses delivered pushes about threads the reader settled, such as archiving or resolving them:
+ * this device's entries close and every other device is told (ADR 0169).
+ */
+export function dismissThreadPushes(chats: Pick<Conversation, "id" | "hermesSessionId">[]) {
+  for (const chat of chats) {
+    const subject = chatSubject(chat)
+    if (subject) void dismiss(subject)
+  }
+}
+
 /** What was told this session, and when, so a screen coming back doesn't re-tell the account. */
 const told = new Map<string, number>()
 /** How long one subject's dismissal is remembered before the account is told again. */
@@ -377,10 +435,13 @@ const nativeConfigured = import.meta.env.VITE_FIREBASE === "1"
 async function guarded<T>(device: string, run: () => Promise<T>): Promise<T> {
   await saveSettings({ fcm: { device, on: false, trying: true } })
   try {
-    return await run()
-  } finally {
-    // Only a native crash leaves the flag behind; an error in JS comes back here.
+    const result = await run()
     await saveSettings({ fcm: { device, on: true } })
+    return result
+  } catch (error) {
+    // Only a native crash leaves the flag behind; an error in JS comes back here, still off.
+    await saveSettings({ fcm: { device, on: false } })
+    throw error
   }
 }
 
@@ -583,6 +644,11 @@ function provisionChannels(push: Push, held: PhoneChannel[], meetings = false) {
 }
 
 async function enableNative(): Promise<PushPermission> {
+  if (!nativeConfigured) throw new Error("This build has no Firebase configuration")
+  if (!isSignedIn()) throw new AppWords("Sign in from Settings to use Firebase notifications")
+  await giveLinkedHostCredentials()
+  if (!(await relayAvailable()))
+    throw new AppWords("No linked host can relay Android notifications yet.")
   const { push } = await step("Loading notifications", plugin())
   let status = await step("Checking the permission", push.checkPermissions())
   if (status.receive === "prompt" || status.receive === "prompt-with-rationale") {
@@ -591,7 +657,6 @@ async function enableNative(): Promise<PushPermission> {
   if (status.receive !== "granted") return "denied"
   const settings = await getSettings()
   const device = settings.fcm?.device ?? crypto.randomUUID()
-  if (!nativeConfigured) throw new Error("This build has no Firebase configuration")
   try {
     await listen(push)
     // The switch's own pass: the channels first, then the token, so a push never names a channel the
@@ -623,25 +688,47 @@ async function enableNative(): Promise<PushPermission> {
   return "granted"
 }
 
-async function disableNative() {
+async function disableNative(removeRecord = true) {
   const { fcm } = await getSettings()
   if (!fcm) return
   await saveSettings({ fcm: { ...fcm, on: false } })
   registeredToken = undefined
   sentCategories = undefined
   // A phone notified no more is a phone whose presses no bot should take.
-  await Promise.all(
-    (await listProfiles())
-      .filter((bot) => bot.apiKey && bot.baseUrl.trim())
-      .map((bot) => unregisterNoticeKey(bot, fcm.device).catch(() => undefined)),
-  )
-  keyGiven.clear()
-  try {
-    await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
-    await (await plugin()).push.unregister()
-  } catch {
-    // Offline: the token is dropped when Firebase reports it gone.
+  if (isNative()) {
+    await Promise.all(
+      (await listProfiles())
+        .filter((bot) => bot.apiKey && bot.baseUrl.trim())
+        .map((bot) => unregisterNoticeKey(bot, fcm.device).catch(() => undefined)),
+    )
+    keyGiven.clear()
   }
+  if (isNative()) {
+    try {
+      await (await plugin()).push.unregister()
+    } catch {
+      // The phone's registration is dropped when Firebase reports it gone.
+    }
+  }
+  if (removeRecord) {
+    try {
+      await callFunction("DELETE", functionUrl("registry", { route: "devices", id: fcm.device }))
+    } catch {
+      // Offline: the record is removed by the site or the next sign-out; no bot can push to it.
+    }
+  }
+}
+
+/**
+ * Stops Firebase notifications when the account signs out: resets the delivery choice to ntfy,
+ * turns the switch off, unregisters this phone's notice keys and local Firebase registration, and
+ * (unless the sign-out call already removed it) removes the device's push record.
+ */
+export async function stopFirebaseOnSignOut(removeRecord = true): Promise<void> {
+  const { fcm, pushTransport } = await getSettings()
+  if (pushTransport !== "ntfy") await saveSettings({ pushTransport: "ntfy" })
+  if (!fcm) return
+  await disableNative(removeRecord)
 }
 
 /** The re-registration waiting on the pass, one per app: the newest pass's read replaces it. */
@@ -672,6 +759,10 @@ async function syncNative() {
     return
   }
   if (!fcm?.on || !nativeConfigured || (await currentTransport()) !== "firebase") return
+  if (!(await relayAvailable())) {
+    await saveSettings({ fcm: { device: fcm.device, on: false } })
+    return
+  }
   const { push } = await plugin()
   await listen(push)
   const read = await readPhone(push)
@@ -734,7 +825,7 @@ async function webArrivals(): Promise<unknown> {
 }
 
 /**
- * Turns the notices this phone received with the app closed into their chats' news (`chat-news.ts`):
+ * Turns the notices this phone received with the app closed into their chats' news (`notice-news.ts`):
  * the one source a host restart cannot take away, since the phone wrote it when the run ended.
  */
 async function drainArrivals(take: () => Promise<unknown>) {
@@ -762,9 +853,9 @@ export function latestDismisses(rows: unknown): string[] {
 
 /**
  * Dismisses on every other device the subjects this phone's tray was told with the app closed: a
- * Mark as read's chat, and a swipe's own. The mark a tray read writes stays on this device, while
- * the read status beside it travels with the account (`tray-marks.ts`, ADR 0188); the dismissal
- * crosses too (ADR 0169).
+ * Mark as read's chat, and a swipe's own. The read mark a tray press writes clears the chat here and
+ * travels to its host (`readTrayPresses`, `read-sync.ts`); the dismissal crosses the account (ADR
+ * 0169).
  */
 async function dismissTrayPresses() {
   const [reads, swipes] = await Promise.all([
@@ -773,8 +864,11 @@ async function dismissTrayPresses() {
   ])
   const tell = (subject: string) =>
     broadcast(subject).catch(quietly("Telling the account a dismissal"))
+  const pressed = latestReads(reads)
+  // A Mark as read reads its chat through the moment its notice covered, here as on the phone.
+  await readTrayPresses(pressed).catch(quietly("Reading a tray press's chat"))
   await Promise.all([
-    ...latestReads(reads).map(async (read) => {
+    ...pressed.map(async (read) => {
       const record = await db.conversations
         .get(read.chat)
         .catch(quietly("Reading a tray press's chat"))
@@ -834,14 +928,19 @@ function startNative() {
     void syncNoticeKeys().catch(() => {})
   }
   pass()
+  // The native account load runs after startPush on a cold launch: a pass that ran while the
+  // account was still loading saw the signed-out transport. Run again when signing in lands.
+  let signedIn = isSignedIn()
+  subscribeAccount(() => {
+    const next = isSignedIn()
+    if (next === signedIn) return
+    signedIn = next
+    pass()
+  })
   void App.addListener("resume", pass)
-  // A Mark as read pressed with the app closed moves its chat's read mark here, at start and on
-  // every return, and the chats it holds read are followed while their rows catch up.
-  followHeldReads()
   // Both presses a tray can queue with the app closed — a Mark as read, and a swipe — leave the
   // phone's tray already, and the subject is dismissed on every other device too (ADR 0169).
   const drained = () => {
-    void takeTrayReads(trayReads)
     void dismissTrayPresses()
     // The notices the service took while the app was closed: the dot a run's end wears, kept on this
     // phone and never asked of the host again (ADR 0220).
@@ -912,14 +1011,6 @@ export function setPushCategory(category: PushCategory, on: boolean) {
   return setCategories([category], on)
 }
 
-/** A whole feature at once: every category of Chats, of Code or of Routines. */
-export function setPushFeature(feature: PushFeature, on: boolean) {
-  return setCategories(
-    PUSH_CATEGORIES.filter((category) => category.feature === feature).map((c) => c.id),
-    on,
-  )
-}
-
 /** Each feature's categories with their switch state on this device. */
 export function usePushFeatures() {
   const settings = useLiveQuery(async () => {
@@ -985,11 +1076,11 @@ export async function disablePush() {
 }
 
 /**
- * ntfy, for the Android app: each bot's own target — a server, a topic and an access token — held by
- * that bot's host, which publishes there itself (`plugin/ntfy.py`). The target follows the bot to
- * every phone, so this device keeps only whether it is one of the phones to publish to. The ntfy app
- * shows the notification, so there is no token of the phone's to collect and no permission of this
- * app's to ask for.
+ * ntfy, for the Android app: each bot's own target — a topic, with Hermes's server and token where
+ * set — held by that bot's host, which publishes there itself (`plugin/ntfy.py`). The target follows
+ * the bot to every phone, so this device keeps only whether it is one of the phones to publish to.
+ * The ntfy app shows the notification, so there is no token of the phone's to collect and no
+ * permission of this app's to ask for.
  */
 
 /** This phone's id, the one its stream carries: Firebase's where it has one, else minted here. */
@@ -1015,11 +1106,14 @@ const ntfyChanged = () => ntfyListeners.forEach((listen) => listen())
  * all three.
  */
 async function syncNtfy() {
-  const { ntfyOn, pushCategories, meetings } = await getSettings()
+  const { ntfyOn, pushCategories, meetings, ntfyLeaving } = await getSettings()
   let taken = 0
   let configured = 0
   let refused: unknown
-  if (!ntfyOn || (await currentTransport()) !== "ntfy") return { taken, configured, refused }
+  if (!ntfyOn || (await currentTransport()) !== "ntfy") {
+    if (ntfyLeaving?.length) await leaveNtfy(ntfyLeaving)
+    return { taken, configured, refused }
+  }
   const device = await nativeDevice()
   const categories = wantedCategories(pushCategories).filter((id) =>
     reachableCategories(meetings).some((category) => category.id === id),
@@ -1072,9 +1166,11 @@ async function enableNtfy(): Promise<PushPermission> {
     throw new AppWords(
       configured
         ? "No bot's host took this phone"
-        : "Set up ntfy for a bot first: add its server, topic and token",
+        : "Set up ntfy for a bot first: add its topic on its ntfy page",
     )
   }
+  // Only once a host took this phone: a failed switch leaves the missed leaves to be asked again.
+  await saveSettings({ ntfyLeaving: undefined })
   ntfyChanged()
   // The plugin holds a publish back while the app is open, which it learns from the stream.
   reconnectLive()
@@ -1082,16 +1178,31 @@ async function enableNtfy(): Promise<PushPermission> {
 }
 
 async function disableNtfy() {
-  const { fcm } = await getSettings()
   await saveSettings({ ntfyOn: false })
   toldNtfy.clear()
-  if (fcm?.device)
-    await Promise.all(
-      (await listEnabledProfiles())
-        .filter(hasServer)
-        .map((bot) => unregisterNtfy(bot, fcm.device).catch(() => undefined)),
-    )
+  await leaveNtfy()
   ntfyChanged()
+}
+
+/**
+ * Takes this phone off each bot's topic — every enabled bot's, or the ones a leave missed. A host
+ * that is away keeps the phone among its ntfy devices, which tells the registry to skip it, so a
+ * phone moved to Firebase would hear only ntfy: the bots it missed are kept and asked again on the
+ * next sync until each has answered.
+ */
+async function leaveNtfy(only?: string[]) {
+  const { fcm } = await getSettings()
+  if (!fcm?.device) return
+  const bots = (await listEnabledProfiles())
+    .filter(hasServer)
+    .filter((bot) => !only || only.includes(connectionKey(bot)))
+  const missed: string[] = []
+  await Promise.all(
+    bots.map((bot) =>
+      unregisterNtfy(bot, fcm.device).catch(() => void missed.push(connectionKey(bot))),
+    ),
+  )
+  await saveSettings({ ntfyLeaving: missed.length ? missed : undefined })
 }
 
 /** The three values a bot's ntfy target holds, each written on its own. */
@@ -1101,7 +1212,7 @@ export type NtfyField = "server" | "topic" | "token"
  * Writes one value of a bot's ntfy target to its host, so every phone reads it from there. The topic
  * is Gots's own; the server URL and the token are Hermes's `NTFY_SERVER_URL` and `NTFY_TOKEN`, which
  * the host writes into the profile's environment — Hermes's own ntfy platform reads the same two. A
- * target is whole once it has a topic and Hermes holds a token, and a phone that is on joins it then.
+ * target is whole once it has a topic, and a phone that is on joins it then.
  */
 export async function saveNtfyField(bot: Profile, field: NtfyField, value: string) {
   const typed = value.trim()
@@ -1142,12 +1253,15 @@ export async function setPushTransport(id: PushTransportId) {
 /** The transports this build offers and the one in use. */
 export function usePushTransport() {
   const settings = useLiveQuery(async () => (await getSettings()).pushTransport, [], null)
-  const env = pushEnv()
+  const signedIn = useSyncExternalStore(subscribeAccount, isSignedIn, isSignedIn)
+  const env = pushEnv(signedIn)
+  const offered = transportsFor(env)
   const id = activeTransport(env, settings ?? undefined)
   return {
     id,
     info: id ? PUSH_TRANSPORTS[id] : undefined,
-    offered: transportsFor(env).map((offered) => PUSH_TRANSPORTS[offered]),
+    offered: offered.map((one) => PUSH_TRANSPORTS[one]),
+    canChoose: canChooseDelivery(env),
     /** False until this device's settings have been read: the screen draws nothing it would undo. */
     ready: settings !== null,
   }
@@ -1217,8 +1331,8 @@ export function useNtfyTargets() {
 
 /**
  * Muting a bot or a chat is for every device, so the plugin that sends the pushes holds it: a chat's
- * `muted` travels with its chat list, a bot's is told to its plugin here, with the bot's character so
- * its pushes show its picture.
+ * `muted` travels with its chat list, and a bot's is told to its plugin here. The write also clears
+ * any bot character an older build stored and sends the bot's coin face, so notifications wear it.
  */
 
 /** What each server was last told, by its address and key. */
@@ -1229,10 +1343,11 @@ async function syncMutes() {
     if (!bot.apiKey || !bot.baseUrl.trim()) continue
     const id = connectionKey(bot)
     const muted = Boolean(bot.muted)
-    const told = `${muted}:${bot.botId}`
+    const face = faceOf(bot.face, bot.id)
+    const told = `${muted}:${JSON.stringify(face)}`
     if (toldMuted.get(id) === told) continue
     try {
-      await setPushMuted(bot, muted, bot.botId)
+      await setPushMuted(bot, muted, face)
       toldMuted.set(id, told)
     } catch {
       // No plugin, or the server is away: asked again on the next change.
@@ -1247,7 +1362,9 @@ function startMutes() {
     timer = window.setTimeout(() => void syncMutes(), 1000)
   }
   liveQuery(async () =>
-    (await listProfiles()).map((bot) => `${bot.id}:${bot.muted}:${bot.botId}`).join(),
+    (await listProfiles())
+      .map((bot) => `${bot.id}:${bot.muted}:${JSON.stringify(faceOf(bot.face, bot.id))}`)
+      .join(),
   ).subscribe(soon)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") soon()
@@ -1256,10 +1373,6 @@ function startMutes() {
 
 export function setBotMuted(profileId: string, muted: boolean) {
   return updateProfile(profileId, { muted: muted || undefined })
-}
-
-export function setThreadMuted(conversationId: string, muted: boolean) {
-  return updateConversation(conversationId, { muted: muted || undefined })
 }
 
 export function startPush() {

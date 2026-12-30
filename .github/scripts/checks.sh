@@ -2,7 +2,7 @@
 # The check set, in one place: the app's gates, the plugin's tests, the website's build and the CI's
 # own tests.
 #
-#   usage: checks.sh app|app-next|share|share-candidate|plugin|website|ci|all   (from the repository root)
+#   usage: checks.sh app|share|share-candidate|plugin|website|ci|all   (from the repository root)
 #
 # `tests.yml` runs one area per job, and `all` runs every area on a developer's machine. Each
 # environment supplies its own toolchain — the runner through `actions/setup-node` and
@@ -17,15 +17,15 @@ exec 3>&1
 # news a step has. Under the shortest silence a runner tolerates.
 BEAT_SECONDS=${BEAT_SECONDS:-60}
 
-for dir in app app-next plugin website; do
+for dir in app plugin website; do
   if [ ! -d "$dir" ]; then
     echo "checks.sh: run from the repository root (no $dir/ here)" >&2
     exit 1
   fi
 done
 
-# One gate per line of the log: a collapsible group on Actions, a plain header anywhere else (the
-# image's output has no annotations to read).
+# One gate per line of the log: a collapsible group on Actions, a plain header anywhere else (whose
+# output has no annotations to read).
 group() {
   if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::group::$*"; else echo "== $*"; fi
 }
@@ -152,6 +152,8 @@ await_gates() {
   return $failed
 }
 
+# The app: lint, typecheck, unit and component tests and its two builds, the app's and the share
+# page's. Its Storybook build is `storybook.yml`'s gate, and its Android project is `android.yml`'s.
 app() {
   cd app
   # The install runs alone: it owns the package store every later gate links from, so nothing else can
@@ -165,13 +167,12 @@ app() {
 
   # Then the gates that share nothing run together. They are independent by construction — lint reads
   # the source, `tsc -b` writes only its own build info, neither test tier writes anything, and the
-  # build writes `dist/` — and one after another they were the job's whole wall clock. The two test
-  # tiers leave a core free (`--test-concurrency` in the app's scripts): this is the work that uses it.
+  # builds write `dist/` and `dist-share/` — and one after another they were the job's whole wall
+  # clock. The two test tiers leave a core free (`--test-concurrency` in the app's scripts): this is
+  # the work that uses it.
   #
   # Every `scripts/test-*.mjs` is a unit test and every `scripts/test-*.tsx` a component test, found by
-  # name rather than listed here, so a new file is gated the day it lands. What a connection's plugin
-  # answered is remembered for the page, so component files run in processes of their own and a test of
-  # a host that answers differently takes a connection of its own (`connection` in the kit).
+  # name rather than listed here, so a new file is gated the day it lands.
   # ADR 0019 keeps geometry out of these: no layout, so nothing here measures.
   start_gate lint -- pnpm lint
   start_gate typecheck -- pnpm typecheck
@@ -184,47 +185,17 @@ app() {
   # `pnpm build` is `pnpm typecheck && vite build`, and `typecheck` has run above: the tsconfigs emit
   # nothing, so a second pass would only check the same code again.
   #
-  # Recharts belongs in the chart's own lazy chunk and never in the chat route's entry chunk, so this
-  # assertion runs over the build above — unwired it could not have failed. It waits for the build,
-  # because it reads what the build wrote.
-  gate node scripts/check-openui-chunks.mjs
-
   # Mermaid's own tier: every chunk carrying it under its own path, none of them precached, one
   # route answering that path, and the entry carrying none of it. Reads the build above.
   gate node scripts/check-mermaid-chunks.mjs
 
   # The same tier for the canvas's libraries: each one a chunk of its own, reached only by a
-  # dynamic import from the canvas route's chunk, which carries none of them. This is the build's
-  # half of the claim `pnpm e2e canvas` counts on the other side — what a visit actually fetches.
+  # dynamic import from the canvas route's chunk, which carries none of them.
   gate node scripts/check-canvas-library-chunks.mjs
 
   # The share page's build: its own entry, its policy and proxy written into it, and none of the
   # app's storage or sign-in in any of its chunks. Reads the share build above.
   gate node --experimental-strip-types scripts/check-share-build.mjs
-}
-
-# The app (`app-next/`): lint, typecheck, unit and component tests and its build. Its Storybook
-# build is `storybook.yml`'s gate, and its Android project is `android.yml`'s; it has no share page,
-# so none of the app's share gates.
-app_next() {
-  cd app-next
-  gate pnpm install --frozen-lockfile
-  gate pnpm build:canvas-libraries
-  start_gate lint -- pnpm lint
-  start_gate typecheck -- pnpm typecheck
-  start_gate unit -- pnpm test:unit
-  start_gate component -- pnpm test:component
-  start_gate build -- pnpm exec vite build
-  await_gates
-
-  # Mermaid's own tier: every chunk carrying it under its own path, none of them precached, one
-  # route answering that path, and the entry carrying none of it — the same rule the deprecated
-  # app was held to, asked of this build. Reads the build above.
-  gate node scripts/check-mermaid-chunks.mjs
-
-  # The same tier for the canvas's libraries: each one a chunk of its own, reached only by a
-  # dynamic import from the canvas route's chunk, which carries none of them.
-  gate node scripts/check-canvas-library-chunks.mjs
 }
 
 # The share page's gates: `share` builds production's page for Deploy's promotion and the app's deploy
@@ -239,7 +210,7 @@ share() {
 }
 
 plugin() {
-  # `cryptography` is the environment's to install: the workflow adds it, the image carries it.
+  # `cryptography` is the environment's to install: the workflow adds it.
   # `-t .` imports each test as `plugin.tests.*`, so the package's network guard loads first
   # whichever files run.
   gate python3 -m unittest discover -s plugin/tests -t .
@@ -273,7 +244,6 @@ area() {
 # app's directory.
 case "${1:-}" in
   app) (AREA=app; area app) ;;
-  app-next) (AREA=app-next; area app_next) ;;
   share) (AREA=share; area share) ;;
   share-candidate) (AREA=share-candidate; area share) ;;
   plugin) (AREA=plugin; area plugin) ;;
@@ -281,13 +251,12 @@ case "${1:-}" in
   ci) (AREA=ci; area ci) ;;
   all)
     (AREA=app; area app)
-    (AREA=app-next; area app_next)
     (AREA=plugin; area plugin)
     (AREA=website; area website)
     (AREA=ci; area ci)
     ;;
   *)
-    echo "usage: checks.sh app|app-next|share|share-candidate|plugin|website|ci|all" >&2
+    echo "usage: checks.sh app|share|share-candidate|plugin|website|ci|all" >&2
     exit 2
     ;;
 esac

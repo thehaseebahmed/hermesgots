@@ -1,9 +1,0 @@
-{
-  "object": "gots.runs",
-  "sessions": {},
-  "run_ids": {},
-  "waiting": {},
-  "subagents": {
-    "gots-fixture-delegate-compaction": 4
-  }
-}
