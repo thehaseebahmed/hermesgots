@@ -166,6 +166,105 @@ test("a refused read aloud returns the button to its resting state", async () =>
   )
 })
 
+const HOST_LIMIT = 4000
+
+/** A host that speaks as both real ones do: it refuses more than 4,000 characters at once. */
+function limitedVoice() {
+  const asked: string[] = []
+  return {
+    asked,
+    speak: async (text: string) => {
+      if (Array.from(text).length > HOST_LIMIT)
+        throw { status: 413, body: { error: { code: "too_much", message: "host words" } } }
+      asked.push(text)
+      return new Blob([text], { type: "audio/mpeg" })
+    },
+  }
+}
+
+const longReply = Array.from(
+  { length: 150 },
+  (_, i) => `Sentence ${i} of a long reply that goes on for a good while before it stops at last.`,
+).join(" ")
+
+async function pieceEnds() {
+  await act(async () => FakeAudio.made.at(-1)?.onended?.())
+  await settle()
+}
+
+test("a long block is spoken to its end", async () => {
+  FakeAudio.made = []
+  ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
+  const voice = limitedVoice()
+  await mount(
+    <VoiceProvider host={voice}>
+      <BotText text={longReply} />
+    </VoiceProvider>,
+    async () => {
+      await click(button("Read it aloud"))
+      await settle()
+      assert.ok(button("Stop speaking"), "the first piece plays")
+      const first = FakeAudio.made.at(-1)?.src
+      await pieceEnds()
+      assert.ok(button("Stop speaking"), "the next piece plays when the first one ends")
+      assert.notEqual(FakeAudio.made.at(-1)?.src, first, "it is another sound")
+      for (let ends = 0; button("Stop speaking") && ends < 10; ends++) await pieceEnds()
+      assert.ok(button("Read it aloud"), "the last piece ends the press")
+      assert.equal(voice.asked.join(" "), longReply, "every word was asked for once, in order")
+      assert.equal(
+        FakeAudio.made.length,
+        1,
+        "one element, since a phone only trusts the pressed one",
+      )
+    },
+  )
+})
+
+test("a later piece the host refuses ends the press", async () => {
+  FakeAudio.made = []
+  ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
+  let asks = 0
+  const voice = {
+    speak: async () => {
+      if (++asks > 1) throw { status: 503, body: { error: { code: "no_voice" } } }
+      return new Blob(["sound"], { type: "audio/mpeg" })
+    },
+  }
+  await mount(
+    <VoiceProvider host={voice}>
+      <BotText text={longReply} />
+    </VoiceProvider>,
+    async () => {
+      await click(button("Read it aloud"))
+      await settle()
+      assert.ok(button("Stop speaking"), "the first piece still plays")
+      await pieceEnds()
+      assert.equal(button("Read it aloud")?.getAttribute("aria-pressed"), "false")
+      assert.equal(asks, 2, "no piece is asked for past the refused one")
+    },
+  )
+})
+
+test("a stop ends the remaining pieces", async () => {
+  FakeAudio.made = []
+  ;(globalThis as { Audio?: unknown }).Audio = FakeAudio
+  const voice = limitedVoice()
+  await mount(
+    <VoiceProvider host={voice}>
+      <BotText text={longReply} />
+    </VoiceProvider>,
+    async () => {
+      await click(button("Read it aloud"))
+      await settle()
+      await click(button("Stop speaking"))
+      await pieceEnds()
+      assert.ok(button("Read it aloud"), "the press is over")
+      assert.equal(FakeAudio.made.at(-1)?.paused, true, "nothing plays")
+      assert.equal(voice.asked.length, 2, "the playing piece and the one fetched ahead, no more")
+    },
+  )
+})
+
 test("every age on screen is read off one clock, not a timer a message", async () => {
   const real = globalThis.setInterval
   let armed = 0

@@ -138,7 +138,7 @@ Rotating keys replaces all profile API keys immediately; linked devices must lin
 
 ## Read aloud
 
-The app's **Read it aloud** on a reply block asks this host's `POST /api/plugins/gots/speak` (and the `/p/<profile>/speak` twin) to speak the words in this machine's voice: `say` on macOS, or `espeak-ng`/`espeak` on Linux. The answer is a WAV file the app plays; nothing is cached. A host with no engine refuses with `no_voice`, and `gots doctor` reports the voice tool it found or that PATH has none. `GOTS_TTS_VOICE` picks a voice name for the engine, and `/info` advertises the `speak` feature so the app offers the control on a Gots CLI host.
+The app's **Read it aloud** on a reply block asks this host's `POST /api/plugins/gots/speak` (and the `/p/<profile>/speak` twin) to speak the words in this machine's voice: `say` on macOS, or `espeak-ng`/`espeak` on Linux. The answer is an MP3 where `ffmpeg` is on PATH and a WAV about seven times its size where it isn't; nothing is cached. One request speaks up to 4,000 characters, and the app asks for a longer block in pieces. A host with no engine refuses with `no_voice` and one whose engine fails with `voice_failed`, and `gots doctor` reports the voice tool it found or that PATH has none. `GOTS_TTS_VOICE` picks a voice name for the engine, and `/info` advertises the `speak` feature so the app offers the control on a Gots CLI host.
 
 ## Routines behavior
 
@@ -228,7 +228,7 @@ The CLI serves the part of the Hermes contract a local Claude Code needs (ADR 03
 - `gots link` creates a Codex profile when `codex` is installed, but only the Claude adapter exists, so its runs fail with "Agent codex is not available". The `codex app-server` adapter is next.
 - Canvas, Research, Meetings and Shelf say to update the Gots plugin, and Rooms and Marketplace stay empty: none of their features are advertised.
 - `/v1/capabilities` reports `model_options: false`, so the composer has no thinking chip (the model picker works).
-- No GitHub to-dos, PR status or Merge on Projects, no read aloud, calls or host dictation, and no Windows.
+- No GitHub to-dos, PR status or Merge on Projects, no calls or host dictation, and no Windows.
 - The host page compares the CLI's version with the plugin's and always says an update is available.
 
 The user guide is [docs/wiki/gots-cli.md](../docs/wiki/gots-cli.md).

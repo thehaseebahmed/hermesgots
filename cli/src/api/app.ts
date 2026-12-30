@@ -414,7 +414,7 @@ export function createApp(options: CreateAppOptions): Hono {
   app.get(`${PLUGIN_PREFIX}/info`, (c) => handleInfo(c, "default"))
   app.get(`${PLUGIN_PREFIX}/p/:profile/info`, (c) => handleInfo(c, c.req.param("profile")))
 
-  // Read-aloud: one reply block's words as `text/plain`, answered with the local voice's WAV bytes.
+  // Read-aloud: one reply block's words as `text/plain`, answered with the local voice's sound.
   const handleSpeak = async (c: Context, profileName: string) => {
     const auth = await requireProfileKey(c, profileName)
     if (!auth.ok) return auth.response
