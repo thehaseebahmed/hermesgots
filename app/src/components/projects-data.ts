@@ -228,7 +228,7 @@ const PR = {
     title: "Roster on tablet",
     state: "open",
     checks: "success",
-    url: "https://github.com/gotsfather/hermesgots/pull/212",
+    url: "https://github.com/thehaseebahmed/hermesgots/pull/212",
   },
   failed: {
     repo: "gotsfather/hermesgots",
@@ -236,7 +236,7 @@ const PR = {
     title: "Fix the sync test",
     state: "open",
     checks: "failure",
-    url: "https://github.com/gotsfather/hermesgots/pull/214",
+    url: "https://github.com/thehaseebahmed/hermesgots/pull/214",
   },
   merged: {
     repo: "gotsfather/hermesgots",
@@ -244,7 +244,7 @@ const PR = {
     title: "Smoother drawer, part 1",
     state: "merged",
     checks: "success",
-    url: "https://github.com/gotsfather/hermesgots/pull/209",
+    url: "https://github.com/thehaseebahmed/hermesgots/pull/209",
     mergedAt: 1_767_225_600_000,
   },
 } satisfies Record<string, PullRequest>

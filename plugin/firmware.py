@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 REGISTRY = "https://ghcr.io"
 # The package holding the firmware image (``owner/repo/firmware``): a fork or a second deployment
 # names its own rather than reading the one this repository publishes.
-DEFAULT_IMAGE = "gotsfather/hermesgots-charm/firmware"
+DEFAULT_IMAGE = "thehaseebahmed/hermesgots-charm/firmware"
 IMAGE_ENV = "GOTS_CHARM_FIRMWARE_IMAGE"
 TAG = "latest"
 MANIFEST_MEDIA_TYPE = "application/vnd.oci.image.manifest.v1+json"

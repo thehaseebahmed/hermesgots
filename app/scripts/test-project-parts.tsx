@@ -21,7 +21,7 @@ const PR: PullRequest = {
   title: "Roster on tablet",
   state: "open",
   checks: "success",
-  url: "https://github.com/gotsfather/hermesgots/pull/212",
+  url: "https://github.com/thehaseebahmed/hermesgots/pull/212",
 }
 
 const card: LaneCardData = {
@@ -238,7 +238,7 @@ test("PRs are grouped in the sheet as Checks Failing, Ready, Draft, Done", async
     title,
     state: "open",
     checks: "success",
-    url: `https://github.com/gotsfather/hermesgots/pull/${number}`,
+    url: `https://github.com/thehaseebahmed/hermesgots/pull/${number}`,
     ...over,
   })
   const grouped: LaneCardData = {

@@ -16,7 +16,7 @@ const pr = (number: number, state: PullRequest["state"], over: Partial<PullReque
   title: `Pull ${number}`,
   state,
   checks: null,
-  url: `https://github.com/gotsfather/hermesgots/pull/${number}`,
+  url: `https://github.com/thehaseebahmed/hermesgots/pull/${number}`,
   ...over,
 })
 

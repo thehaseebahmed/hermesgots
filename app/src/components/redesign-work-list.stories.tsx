@@ -26,7 +26,7 @@ const pr = (
   title: "Smoother drawer",
   state,
   checks: null,
-  url: `https://github.com/gotsfather/hermesgots/pull/${number}`,
+  url: `https://github.com/thehaseebahmed/hermesgots/pull/${number}`,
   ...over,
 })
 

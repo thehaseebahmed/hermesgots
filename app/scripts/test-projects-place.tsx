@@ -93,7 +93,7 @@ function host(
                 title: "Roster on tablet",
                 state: "open",
                 checks: "success",
-                url: "https://github.com/gotsfather/hermesgots/pull/212",
+                url: "https://github.com/thehaseebahmed/hermesgots/pull/212",
               },
             ],
           },

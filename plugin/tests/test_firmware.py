@@ -292,15 +292,15 @@ class LatestTest(unittest.TestCase):
     def test_the_path_it_reads_is_the_firmware_repositorys_package(self):
         self.assertEqual(
             firmware.token_url(),
-            "https://ghcr.io/token?scope=repository%3Agotsfather%2Fhermesgots-charm%2Ffirmware%3Apull"
+            "https://ghcr.io/token?scope=repository%3Athehaseebahmed%2Fhermesgots-charm%2Ffirmware%3Apull"
             "&service=ghcr.io",
         )
         self.assertEqual(
-            firmware.manifest_url(), "https://ghcr.io/v2/gotsfather/hermesgots-charm/firmware/manifests/latest"
+            firmware.manifest_url(), "https://ghcr.io/v2/thehaseebahmed/hermesgots-charm/firmware/manifests/latest"
         )
         self.assertEqual(
             firmware.blob_url(f"sha256:{SHA}"),
-            f"https://ghcr.io/v2/gotsfather/hermesgots-charm/firmware/blobs/sha256:{SHA}",
+            f"https://ghcr.io/v2/thehaseebahmed/hermesgots-charm/firmware/blobs/sha256:{SHA}",
         )
 
     def test_the_package_name_is_configurable(self):

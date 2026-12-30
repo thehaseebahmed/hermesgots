@@ -744,7 +744,7 @@ export function WorkPanel({
           title: s.title,
           state: "open",
           checks: s.pr.passed ? "success" : "failure",
-          url: `https://github.com/gotsfather/hermesgots/pull/${s.pr.n}`,
+          url: `https://github.com/thehaseebahmed/hermesgots/pull/${s.pr.n}`,
         },
       ]
     : []

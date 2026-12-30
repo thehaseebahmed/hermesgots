@@ -36,7 +36,7 @@ const pr = (number, state, checks = null) => ({
   title: `PR ${number}`,
   state,
   checks,
-  url: `https://github.com/gotsfather/hermesgots/pull/${number}`,
+  url: `https://github.com/thehaseebahmed/hermesgots/pull/${number}`,
 })
 
 const when = (at) => ({ on: `on ${at}`, since: `since ${at}` })

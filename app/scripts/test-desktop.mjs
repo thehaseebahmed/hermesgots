@@ -52,13 +52,13 @@ test("a browser tab or the Android app is not the desktop", () => {
 test("a link is opened by the shell's opener plugin, named as its own API names it", async () => {
   const shell = fakeShell()
   const taken = await withShell(shell, () =>
-    openInBrowser("https://github.com/gotsfather/hermesgots/pull/1", shell),
+    openInBrowser("https://github.com/thehaseebahmed/hermesgots/pull/1", shell),
   )
   assert.equal(taken, true)
   assert.deepEqual(shell.calls, [
     {
       command: "plugin:opener|open_url",
-      args: { url: "https://github.com/gotsfather/hermesgots/pull/1" },
+      args: { url: "https://github.com/thehaseebahmed/hermesgots/pull/1" },
     },
   ])
 })
@@ -112,7 +112,7 @@ test("a press on a drawn link leaves through the browser, and nothing else is ta
     assert.equal(listeners[0].capture, true, "capture phase, so the page's own handler runs after")
 
     // A markdown link: another app's address, taken before the page draws a tab it cannot draw.
-    anchorOf = anchor("https://github.com/gotsfather/hermesgots", "_blank")
+    anchorOf = anchor("https://github.com/thehaseebahmed/hermesgots", "_blank")
     let prevented = 0
     let stopped = 0
     const preventDefault = () => (prevented += 1)
@@ -124,7 +124,7 @@ test("a press on a drawn link leaves through the browser, and nothing else is ta
     assert.equal(stopped, 1)
     assert.deepEqual(
       shell.calls.map((call) => call.args.url),
-      ["https://github.com/gotsfather/hermesgots"],
+      ["https://github.com/thehaseebahmed/hermesgots"],
     )
 
     // A route the page pushes itself, and a press on nothing: neither is the shell's.

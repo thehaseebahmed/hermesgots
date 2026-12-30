@@ -83,7 +83,7 @@
           "type": "function",
           "function": {
             "name": "terminal",
-            "arguments": "{\"command\": \"curl -s -H \\\"Authorization: Bearer $GITHUB_TOKEN\\\" https://api.github.com/repos/gotsfather/hermesgots/actions/jobs/127235220817 | jq -r '.steps[] | \\\"\\\\(.number) \\\\(.name): \\\\(.conclusion)\\\"'\", \"timeout\": 120}"
+            "arguments": "{\"command\": \"curl -s -H \\\"Authorization: Bearer $GITHUB_TOKEN\\\" https://api.github.com/repos/thehaseebahmed/hermesgots/actions/jobs/127235220817 | jq -r '.steps[] | \\\"\\\\(.number) \\\\(.name): \\\\(.conclusion)\\\"'\", \"timeout\": 120}"
           }
         }
       ],

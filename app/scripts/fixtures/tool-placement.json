@@ -194,7 +194,7 @@
               "workdir": "/opt/data/profiles/coder/projects/memento-x-hermes/gots/.worktrees/peppy-quokka-9edb"
             },
             "result": {
-              "output": "You are not logged into any GitHub hosts. To log in, run: gh auth login\n---\norigin\thttps://github.com/gotsfather/hermesgots.git (fetch)\norigin\thttps://github.com/gotsfather/hermesgots.git (push)\n---",
+              "output": "You are not logged into any GitHub hosts. To log in, run: gh auth login\n---\norigin\thttps://github.com/thehaseebahmed/hermesgots.git (fetch)\norigin\thttps://github.com/thehaseebahmed/hermesgots.git (push)\n---",
               "exit_code": 2,
               "error": null
             }
@@ -248,7 +248,7 @@
               "workdir": "/opt/data/profiles/coder/projects/memento-x-hermes/gots/.worktrees/peppy-quokka-9edb"
             },
             "result": {
-              "output": "From https://github.com/gotsfather/hermesgots\n * branch            main       -> FETCH_HEAD\n   e8333d6..27f71bb  main       -> origin/main\n27f71bb docs: note the code session prompt's pr and todo emphasis\n2e14d48 feat(plugin): emphasise pr silence and final todo states in session prompts\n518327b fix(hermes): preserve partial success in ship errors, add token tests, clarify env rule\n947b2aa fix(hermes): ship error reporting and profile-scoped token resolution\n32b1db8 fix(hermes): report per-repo ship errors and use hermes env helper",
+              "output": "From https://github.com/thehaseebahmed/hermesgots\n * branch            main       -> FETCH_HEAD\n   e8333d6..27f71bb  main       -> origin/main\n27f71bb docs: note the code session prompt's pr and todo emphasis\n2e14d48 feat(plugin): emphasise pr silence and final todo states in session prompts\n518327b fix(hermes): preserve partial success in ship errors, add token tests, clarify env rule\n947b2aa fix(hermes): ship error reporting and profile-scoped token resolution\n32b1db8 fix(hermes): report per-repo ship errors and use hermes env helper",
               "exit_code": 0,
               "error": null
             }
@@ -1038,7 +1038,7 @@
                     "repo": "gotsfather/hermesgots",
                     "number": 134,
                     "title": "feat(chat): show images the agent returns in chats and code sessions",
-                    "url": "https://github.com/gotsfather/hermesgots/pull/134",
+                    "url": "https://github.com/thehaseebahmed/hermesgots/pull/134",
                     "state": "open",
                     "checks": null
                   },
@@ -1060,7 +1060,7 @@
               "workdir": "/opt/data/profiles/coder/projects/memento-x-hermes/gots/.worktrees/peppy-quokka-9edb"
             },
             "result": {
-              "output": "To https://github.com/gotsfather/hermesgots.git\n + c019a2e...b8f9269 hermes/peppy-quokka-9edb -> hermes/peppy-quokka-9edb (forced update)",
+              "output": "To https://github.com/thehaseebahmed/hermesgots.git\n + c019a2e...b8f9269 hermes/peppy-quokka-9edb -> hermes/peppy-quokka-9edb (forced update)",
               "exit_code": 0,
               "error": null
             }
