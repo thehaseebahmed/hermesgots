@@ -10,6 +10,7 @@ import {
   USAGE_PROVIDERS,
   usageAccountIn,
   usageProviderName,
+  type Fallbacks,
   type UsageAccount,
 } from "@/lib/provider-usage"
 
@@ -65,6 +66,103 @@ export async function readBotUsage(
   // later refresh must leave the numbers already on screen where they are.
   if (failed === USAGE_PROVIDERS.length) throw new Error("Could not read usage from the host.")
   return answers.filter((account): account is UsageAccount => account !== undefined)
+}
+
+/** One bot and the host connection that holds its usage. */
+export interface UsageBotHost {
+  bot: string
+  host: HostConnection
+}
+
+interface BotsUsageRead {
+  accounts: UsageAccount[]
+  fallbacks: Fallbacks
+}
+
+/**
+ * One account per login: bots whose hosts report the same provider and identity share a tank.
+ * Accounts without an identity stay apart, one for each bot, and every account gets an id that
+ * names its login or bot so two bots never collide in a list.
+ */
+function mergeUsageAccounts(
+  reads: readonly { bot: string; accounts: UsageAccount[] }[],
+): UsageAccount[] {
+  const merged: UsageAccount[] = []
+  const byLogin = new Map<string, UsageAccount>()
+  for (const { accounts } of reads) {
+    for (const account of accounts) {
+      const login = account.identity ? `${account.provider}\n${account.identity}` : undefined
+      const held = login ? byLogin.get(login) : undefined
+      if (held) {
+        for (const bot of account.bots) if (!held.bots.includes(bot)) held.bots.push(bot)
+        if (
+          !held.windows.length &&
+          !held.facts.length &&
+          (account.windows.length || account.facts.length)
+        ) {
+          held.windows = account.windows
+          held.facts = account.facts
+          held.plan = account.plan
+          held.deciding = account.deciding
+          held.login = account.login
+        }
+        continue
+      }
+      const copy = { ...account, bots: [...account.bots] }
+      if (login) byLogin.set(login, copy)
+      merged.push(copy)
+    }
+  }
+  return merged.map((account) => ({
+    ...account,
+    id: `${account.provider}:${account.identity ?? account.bots[0] ?? "account"}`,
+  }))
+}
+
+/**
+ * Every bot's accounts and fallback chain. One bot whose host fails leaves the others' answers
+ * standing. Every host failing is the hosts being unreachable, so the read fails instead of
+ * answering no accounts.
+ */
+export async function readBotsUsage(
+  sources: readonly UsageBotHost[],
+  options: HostUsageOptions = {},
+): Promise<BotsUsageRead> {
+  if (!sources.length) return { accounts: [], fallbacks: {} }
+  let failed = 0
+  const answered = await Promise.all(
+    sources.map(async ({ bot, host }) => {
+      try {
+        const [accounts, picks] = await Promise.all([
+          readBotUsage(host, bot, options),
+          readBotFallbacks(host, options),
+        ])
+        return { bot, accounts, picks }
+      } catch {
+        failed += 1
+        return undefined
+      }
+    }),
+  )
+  if (failed === sources.length) throw new Error("Could not read usage from the host.")
+  const live = answered.filter(
+    (one): one is { bot: string; accounts: UsageAccount[]; picks: FallbackPick[] } =>
+      one !== undefined,
+  )
+  const accounts = mergeUsageAccounts(live)
+  const fallbacks: Fallbacks = {}
+  for (const { bot, picks } of live) {
+    const ids = picks.flatMap((pick) => {
+      const own =
+        accounts.find(
+          (account) => account.provider === pick.provider && account.bots.includes(bot),
+        ) ?? accounts.find((account) => account.provider === pick.provider)
+      return own ? [own.id] : []
+    })
+    const unique = [...new Set(ids)]
+    if (unique.length) fallbacks[bot] = unique
+  }
+  return { accounts, fallbacks }
 }
 
 export interface SessionContext {

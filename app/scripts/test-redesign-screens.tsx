@@ -356,6 +356,7 @@ const SAYS = new Map<string, Record<string, string>>([
       ahead: "at this pace",
       logins: "work",
       menu: "Needs you",
+      few: "Set up",
       spent: "is on its fallback, Claude",
       unread: "Couldn’t read this account.",
       empty: "Add a provider",

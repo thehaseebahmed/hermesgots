@@ -1,57 +1,52 @@
 /**
- * A bot's usage accounts from its host: the first read shows the known provider names in empty
- * tanks until the host answers, and a refresh keeps the numbers already on screen until the new
- * ones land. The same read gives the bots' fallback chain for the week-ahead plan rows.
+ * The page's usage accounts from their hosts: the first read shows the known provider names in
+ * empty tanks until the hosts answer, and a refresh keeps the numbers already on screen until the
+ * new ones land. Accounts on one login share a tank, and each bot's fallback chain comes along for
+ * the week-ahead plan rows.
  */
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
-import type { HostConnection } from "@/lib/plugin-info"
 import {
   USAGE_PROVIDERS,
   usageProviderName,
   type Fallbacks,
   type UsageAccount,
 } from "@/lib/provider-usage"
-import { readBotFallbacks, readBotUsage, type FallbackPick } from "@/lib/usage-host"
+import { readBotsUsage, type UsageBotHost } from "@/lib/usage-host"
 
 interface Held {
   accounts?: UsageAccount[]
+  fallbacks?: Fallbacks
   reads?: number
   readAt?: number
 }
 
-const waitingAccounts = (botId: string): UsageAccount[] =>
+const waitingAccounts = (bots: string[]): UsageAccount[] =>
   USAGE_PROVIDERS.map((provider) => ({
     id: provider,
     provider,
     name: usageProviderName(provider),
-    bots: [botId],
+    bots: [...bots],
     windows: [],
     facts: [],
   }))
 
-export function useBotUsage(host: HostConnection | undefined, botId: string, enabled = true) {
-  const base = host?.baseUrl
-  const apiKey = host?.apiKey
-  const key = `${base ?? ""}\n${apiKey ?? ""}\n${botId}`
+export function useBotUsage(sources: readonly UsageBotHost[], enabled = true) {
+  const key = sources
+    .map(({ bot, host }) => `${bot}\n${host.baseUrl}\n${host.apiKey}`)
+    .join("\n--\n")
   const [held, setHeld] = useState<{ key: string; held: Held }>()
-  const [picks, setPicks] = useState<{ key: string; picks: FallbackPick[] }>()
-  const connection = useMemo<HostConnection | undefined>(
-    () => (base !== undefined && apiKey !== undefined ? { baseUrl: base, apiKey } : undefined),
-    [base, apiKey],
-  )
 
   useEffect(() => {
-    if (!connection || !enabled) return
+    if (!sources.length || !enabled) return
     let gone = false
     const read = async () => {
-      let accounts: UsageAccount[] | undefined
+      let next: { accounts: UsageAccount[]; fallbacks: Fallbacks } | undefined
       try {
-        accounts = await readBotUsage(connection, botId)
+        next = await readBotsUsage(sources)
       } catch {
-        accounts = undefined
+        next = undefined
       }
-      const picks = await readBotFallbacks(connection)
       if (gone) return
       setHeld((was) => {
         const old = was?.key === key ? was.held : undefined
@@ -59,9 +54,10 @@ export function useBotUsage(host: HostConnection | undefined, botId: string, ena
           key,
           held: {
             // A failed refresh keeps what the screen already shows.
-            accounts: accounts ?? old?.accounts ?? [],
-            reads: (old?.reads ?? 0) + (accounts !== undefined ? 1 : 0),
-            ...(accounts !== undefined
+            accounts: next?.accounts ?? old?.accounts ?? [],
+            fallbacks: next?.fallbacks ?? old?.fallbacks ?? {},
+            reads: (old?.reads ?? 0) + (next !== undefined ? 1 : 0),
+            ...(next !== undefined
               ? { readAt: Date.now() }
               : old?.readAt
                 ? { readAt: old.readAt }
@@ -69,53 +65,41 @@ export function useBotUsage(host: HostConnection | undefined, botId: string, ena
           },
         }
       })
-      setPicks({ key, picks })
     }
     void read()
     return () => {
       gone = true
     }
-  }, [connection, botId, enabled, key])
+  }, [sources, key, enabled])
 
   const mine = held?.key === key ? held.held : undefined
   const accounts = mine?.accounts
   const readAt = mine?.readAt
-  const waiting = Boolean(connection && enabled && mine?.reads === undefined)
-  const shown = waiting ? waitingAccounts(botId) : (accounts ?? [])
-  const botPicks = useMemo(() => (picks?.key === key ? picks.picks : []), [picks, key])
+  const waiting = Boolean(enabled && sources.length > 0 && mine?.reads === undefined)
+  const shown = waiting ? waitingAccounts(sources.map(({ bot }) => bot)) : (accounts ?? [])
+  const fallbacks: Fallbacks = mine?.fallbacks ?? {}
 
   const refresh = useCallback(async () => {
-    if (!connection) return false
+    if (!sources.length) return false
     try {
-      const [next, chain] = await Promise.all([
-        readBotUsage(connection, botId),
-        readBotFallbacks(connection),
-      ])
+      const next = await readBotsUsage(sources)
       setHeld((was) => {
         const old = was?.key === key ? was.held : undefined
         return {
           key,
           held: {
-            accounts: next,
+            accounts: next.accounts,
+            fallbacks: next.fallbacks,
             reads: (old?.reads ?? 0) + 1,
             readAt: Date.now(),
           },
         }
       })
-      setPicks({ key, picks: chain })
       return true
     } catch {
       return false
     }
-  }, [connection, botId, key])
-
-  const fallbacks: Fallbacks = useMemo(() => {
-    if (!accounts?.length || !botPicks.length) return {}
-    const ids = botPicks
-      .map((pick) => accounts.find((account) => account.provider === pick.provider)?.id)
-      .filter((id): id is string => Boolean(id))
-    return ids.length ? { [botId]: ids } : {}
-  }, [accounts, botPicks, botId])
+  }, [sources, key])
 
   return { accounts: shown, waiting, readAt, fallbacks, refresh }
 }

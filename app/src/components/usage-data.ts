@@ -148,6 +148,9 @@ const asSent = ({ windows, ...account }: UsageAccount): UsageAccount => ({
 
 export const TODAY = [CLAUDE, CODEX, OPENCODE, OPENROUTER].map(asSent)
 
+/** Two providers set up; the other two Hermes reads are left to set up. */
+export const PARTIAL: UsageAccount[] = [CLAUDE, OPENROUTER].map(asSent)
+
 /** Coder is the one bot with a fallback model set. The rest wait for their account to come back. */
 export const FALLBACKS: Fallbacks = { coder: ["claude"] }
 
