@@ -449,6 +449,106 @@ class TestFetch(unittest.TestCase):
         self.assertEqual("Weekly", result["windows"][0]["label"])
         self.assertEqual([("ollama-cloud", {})], module.calls)
 
+    def _names_login(self, answer: object):
+        """Add core's account-usage cache to ``sys.modules``, naming the login it answers.
+
+        ``answer`` is a string (the login id), ``None`` where core names none, or an exception the
+        lookup raises.
+        """
+        cache = ModuleType("agent.account_usage_cache")
+
+        if isinstance(answer, Exception):
+
+            def _login_id(provider):
+                raise answer
+
+        else:
+
+            def _login_id(provider):
+                return answer
+
+        cache._login_id = _login_id  # type: ignore[attr-defined]
+        return mock.patch.dict("sys.modules", {"agent.account_usage_cache": cache})
+
+    def _snapshot_without_identity(self, provider: str = "opencode-go") -> FakeSnapshot:
+        return FakeSnapshot(
+            provider=provider,
+            windows=(
+                FakeWindow(
+                    label="Monthly",
+                    used_percent=30.0,
+                    reset_at=datetime(2030, 1, 1, tzinfo=timezone.utc),
+                ),
+            ),
+        )
+
+    def test_identity_falls_back_to_the_login_core_names(self) -> None:
+        """A provider answered through a hook carries no identity; its login id is the account."""
+        module = self._core_module(self._snapshot_without_identity())
+        with self._patched_core(module), self._names_login("fp:opencode-account"):
+            result = usage.fetch("opencode-go")
+        assert result is not None
+        self.assertEqual(
+            usage._identity_hash("fp:opencode-account"),
+            result["identity"],
+            "the snapshot had no identity, so the account comes from the login core reads",
+        )
+        self.assertRegex(result["identity"], r"^[0-9a-f]{16}$")
+
+    def test_a_snapshot_identity_wins_over_the_login_lookup(self) -> None:
+        """Codex decodes a real account id; the login lookup never replaces it."""
+        snap = FakeSnapshot(
+            provider="openai-codex",
+            identity="codex:account:user",
+            windows=(
+                FakeWindow(
+                    label="Weekly",
+                    used_percent=10.0,
+                    reset_at=datetime(2030, 1, 1, tzinfo=timezone.utc),
+                ),
+            ),
+        )
+        module = self._core_module(snap)
+        with self._patched_core(module), self._names_login("fp:other"):
+            result = usage.fetch("openai-codex")
+        assert result is not None
+        self.assertEqual(usage._identity_hash("codex:account:user"), result["identity"])
+
+    def test_a_login_core_cannot_name_leaves_the_identity_empty(self) -> None:
+        """No login, two logins, an unreadable store or an older core all mean no account id."""
+        for answer in (None, "", "ambiguous", RuntimeError("cache unreadable")):
+            with self.subTest(answer=answer):
+                module = self._core_module(self._snapshot_without_identity())
+                with self._patched_core(module), self._names_login(answer):
+                    result = usage.fetch("opencode-go")
+                assert result is not None
+                self.assertIsNone(result["identity"])
+
+    def test_an_older_core_without_the_cache_module_leaves_the_identity_empty(self) -> None:
+        module = self._core_module(self._snapshot_without_identity())
+        with self._patched_core(module):
+            with mock.patch.dict("sys.modules", {"agent.account_usage_cache": None}):
+                result = usage.fetch("opencode-go")
+        assert result is not None
+        self.assertIsNone(result["identity"])
+
+    def test_the_ollama_balance_also_gets_the_login_core_names(self) -> None:
+        snapshot = usage_ollama.Snapshot(
+            provider="ollama-cloud",
+            windows=(
+                usage_ollama.Window(
+                    label="Monthly",
+                    used_percent=20.0,
+                    reset_at=datetime(2030, 1, 1, tzinfo=timezone.utc),
+                ),
+            ),
+        )
+        with self._patched_core(self._core_module(None)), self._names_login("fp:ollama-account"):
+            with mock.patch.object(usage_ollama, "fetch_windows", return_value=snapshot):
+                result = usage.fetch("ollama-cloud")
+        assert result is not None
+        self.assertEqual(usage._identity_hash("fp:ollama-account"), result["identity"])
+
     def test_a_core_without_core_s_own_probe_is_read_by_this_one(self) -> None:
         """A core from before ``interrupt_compat``: the plugin's own probe decides, and a core
         that names the kwarg still gets it."""
