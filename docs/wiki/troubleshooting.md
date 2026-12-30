@@ -52,6 +52,8 @@ Its face turns grey. Your messages aren't lost, but nothing runs until the host 
 
 It usually needs a newer plugin. Run `hermes plugins update gots`, then `hermes gateway restart`. [Updating](updating.md) lists what needs which version.
 
+If the update fails, or **Marketplace › Canvases** is empty, your plugin may come from Gots's old home. [Install it once from the new one](updating.md#is-your-plugin-older-than-0181).
+
 ## Something else
 
 - **Notifications:** see [Nothing arrives?](notifications.md#nothing-arrives)

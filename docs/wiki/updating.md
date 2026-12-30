@@ -15,6 +15,17 @@ You can see the plugin's version in **Settings › Hosts**, on the host's page. 
 > [!NOTE]
 > `hermes gateway restart` pauses your bots for a moment. If one is busy, Hermes asks before it interrupts.
 
+## Is your plugin older than 0.181?
+
+Then it came from Gots's old home on GitHub, which is closed. `hermes plugins update gots` can't work there, and the Marketplace shows no canvases. Install it from the new one, once:
+
+```bash
+hermes plugins install thehaseebahmed/hermesgots/plugin --force --enable
+hermes gateway restart
+```
+
+`--force` replaces the old plugin. Without it, Hermes stops because `gots` already exists. Your bots, chats and canvases stay. After this, the usual update works again.
+
 ## Which plugin version does a feature need?
 
 Most features just need a recent plugin. These are the newer ones:
