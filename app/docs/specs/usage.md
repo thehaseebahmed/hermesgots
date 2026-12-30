@@ -25,7 +25,7 @@ line here fails the tests.
 - **Two accounts, one provider** · `logins` · Needs plugin work
   Coder and Critic each on a Codex login of their own, Hermes and Scout each on a Claude one. Every login is a tank, named by its email where Hermes has one and by its bots where it doesn’t.
 - **From the sidebar** · `menu` · New in the app
-  The phone’s menu with Usage beside Settings, its mark a bot afloat.
+  The phone’s menu with Usage beside Settings, its mark a gauge.
 - **With today’s plugin** · `today` · New in the app
   One bot’s accounts from the `usage` route as it is: levels, resets and plan. No pace, so no week ahead; no money, and no Nous.
 - **Two run out** · `spent` · Needs plugin work
@@ -118,7 +118,7 @@ line here fails the tests.
 
 ### In the sidebar and in chats
 
-- The sidebar’s button is a bot afloat, in the cog’s weight, and bobs under a pointer. It never shows a
+- The sidebar’s button is a gauge, in the cog’s weight, its needle stirring under a pointer. It never shows a
   level or a dot. How an account stands is said in the chats that
   run on it, and here.
 - A chat’s own ring, note and card are in [chat.md](chat.md), under Usage in a chat. They read the
