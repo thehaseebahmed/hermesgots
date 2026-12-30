@@ -12,6 +12,7 @@ import { forgetPluginInfo } from "@/lib/plugin-info"
 import { forgetModelMenus } from "@/lib/use-model-menu"
 import { setLayout } from "@/lib/layout-choice"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { LineupScreen } from "@/screens/lineup-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
 const HOST = "https://live-usage.invalid"
@@ -159,6 +160,41 @@ const atRoute = (path: string) => (
     </Routes>
   </MemoryRouter>
 )
+
+const atLineup = (path: string) => (
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route
+        path="/all/*"
+        element={
+          <>
+            <LineupScreen />
+            <Where />
+          </>
+        }
+      />
+      <Route path="*" element={<Where />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+async function onDesktop(body: () => Promise<void>) {
+  const real = Element.prototype.getBoundingClientRect
+  const realWidth = window.innerWidth
+  window.innerWidth = 1440
+  Element.prototype.getBoundingClientRect = function () {
+    return { ...real.call(this), width: 1440, height: 900 }
+  }
+  try {
+    await body()
+  } finally {
+    Element.prototype.getBoundingClientRect = real
+    window.innerWidth = realWidth
+  }
+}
+
+const thePath = () => find('[data-slot="where"]')?.textContent ?? ""
+const usageButton = () => find('button[aria-label="Usage"]')
 
 test("the usage screen reads the bot's host accounts, refreshes them and lists a fallback out", async () => {
   await db.profiles.put(profile)
@@ -332,6 +368,36 @@ test("the phone menu opens Usage beside Settings", async () => {
     )
     await settle()
     await until(() => says("Usage") && says("Claude"), "the usage screen reads the host")
+  })
+})
+
+test("Lineup opens Usage from its sidebar and menu", async () => {
+  setLayout("lineup")
+  await db.profiles.bulkPut([profile, ben])
+  await db.conversations.bulkPut([
+    mainChat,
+    { ...mainChat, id: "c-ben", profileId: "p2", hermesSessionId: "s-ben", title: "Ben main" },
+  ])
+  twoBotsHost()
+  await onDesktop(() =>
+    mount(atLineup("/all/chat"), async () => {
+      await settle()
+      await until(() => says("Ada") && says("Ben"), "Lineup draws both bots")
+      assert.ok(usageButton(), "the sidebar offers Usage")
+      await click(usageButton())
+      await until(() => thePath() === "/all/usage", "Usage opens the Lineup Usage page")
+      await until(() => says("Claude") && says("Codex"), "the Lineup Usage page reads every bot")
+    }),
+  )
+  twoBotsHost()
+  await mount(atLineup("/all/chat"), async () => {
+    await settle()
+    await until(() => says("Ada") && says("Ben"), "Lineup phone draws both bots")
+    await click(find('button[aria-label^="Open the menu"]'))
+    await until(() => usageButton() !== null, "the phone menu offers Usage")
+    await click(usageButton())
+    await until(() => thePath() === "/all/usage", "the phone menu opens the Lineup Usage page")
+    await until(() => says("Claude") && says("Codex"), "the phone Usage page reads every bot")
   })
 })
 

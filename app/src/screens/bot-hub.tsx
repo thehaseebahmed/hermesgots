@@ -251,7 +251,7 @@ function BotHub() {
   )
     return <Redirect to={botPath(bot.id)} replace />
   // In Lineup a place's list holds every bot's work, so a bot has only what is opened from one.
-  if (lineup && page !== "chat" && page !== "profile" && page !== "usage" && (!sub || page === "settings" || page === "market"))
+  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings" || page === "market"))
     return (
       <Redirect
         to={`${lineupPath(route.split("/").map(encodeURIComponent).join("/"))}${page === "market" ? search : ""}`}
@@ -1029,10 +1029,7 @@ function BotHubFor({
   }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
-  const openUsage = () => {
-    if (lineup) enter(botPath(bot.id, "usage"))
-    else goRoot("usage")
-  }
+  const openUsage = () => goRoot("usage")
   const openProviders = () =>
     turnPage(
       () => navigate(`${botPath(bot.id, "profile")}/${subpageSegment("providers")}`),
