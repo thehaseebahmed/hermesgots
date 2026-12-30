@@ -195,7 +195,7 @@ function Group({
   )
 }
 
-export function NewsDot({ className }: { className?: string }) {
+function NewsDot({ className }: { className?: string }) {
   return (
     <span
       role="img"
@@ -206,7 +206,7 @@ export function NewsDot({ className }: { className?: string }) {
 }
 
 /** How long a prompt still waits, moved on when its words change. */
-export function TimeLeft({ endsAt }: { endsAt: number }) {
+function TimeLeft({ endsAt }: { endsAt: number }) {
   const [now, setNow] = useState(() => Date.now())
   const { words, next } = timeLeft(endsAt - now)
   useEffect(() => {
@@ -340,7 +340,7 @@ function ThreadLine(props: RowProps) {
 const SWIPE = 72
 
 /** An idle row on a phone: a swipe right uncovers Done, and a tap on a swiped row closes it. */
-export function SwipeLine({
+function SwipeLine({
   row,
   current,
   onOpen,
@@ -349,14 +349,7 @@ export function SwipeLine({
   onSwipe,
   body,
   page,
-  className,
-}: Omit<RowProps, "row"> & {
-  row: Pick<Thread, "title">
-  onDone: () => void
-  body: ReactNode
-  page?: "page"
-  className?: string
-}) {
+}: RowProps & { onDone: () => void; body: ReactNode; page?: "page" }) {
   const [drag, setDrag] = useState<number>()
   const start = useRef<{ x: number; y: number }>(undefined)
   // A mouse sends a click after its drag; a finger does not.
@@ -419,7 +412,6 @@ export function SwipeLine({
         style={{ transform: `translateX(${offset}px)` }}
         className={cn(
           LINE,
-          className,
           "relative touch-pan-y",
           current ? "bg-accent" : "bg-sidebar",
           drag === undefined &&
@@ -455,7 +447,7 @@ function LaterLine({ row, onOpen }: { row: LaterRow; onOpen: () => void }) {
 const UNDO_MS = 5_000
 
 /** What Done did, with Undo, at the list's foot for five seconds. */
-export function UndoBar({ onUndo, onGone }: { onUndo: () => void; onGone: () => void }) {
+function UndoBar({ onUndo, onGone }: { onUndo: () => void; onGone: () => void }) {
   const gone = useRef(onGone)
   useEffect(() => {
     gone.current = onGone

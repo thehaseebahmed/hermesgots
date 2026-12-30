@@ -61,8 +61,8 @@ import { AutomationsScreen } from "@/components/automations-screen"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
 import { MarketScreen } from "@/components/market-screen"
+import { QuietSideScreen } from "@/components/quiet-side-screen"
 import { SearchScreen } from "@/components/search-screen"
-import { SideDayScreen } from "@/components/side-day-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { UsageScreen } from "@/components/usage-screen"
@@ -129,7 +129,7 @@ const BOARDS: Board[] = [
   board("threads", (start) => <ThreadsScreen start={start} />, threadsStories),
   board("profile", (start) => <ProfileScreen start={start} />, profileStories),
   board("menu", (start) => <MenuScreen start={start} />, menuStories),
-  board("sidebar", (start) => <SideDayScreen start={start} />, sidebarStories),
+  board("sidebar", (start) => <QuietSideScreen start={start} />, sidebarStories),
   board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
   board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
@@ -356,16 +356,13 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "sidebar",
     {
-      day: "Which installer visits first?",
-      approve: "Allow once",
-      quiet: "done earlier",
-      earlier: "Freed 4 GB",
+      busy: "Tax return for 2025",
       lineup: "Weekend in Porto",
-      find: "New thread",
+      threads: "Heat pump quotes",
+      find: "New thread “ro”",
       places: "Marketplace",
-      edit: "Reset",
-      offline: "Answer when Hermes is back",
-      peek: "Klimahaus, Friday 14:00",
+      edit: "Done",
+      offline: "Offline",
     },
   ],
   [

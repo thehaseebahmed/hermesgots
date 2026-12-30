@@ -50,7 +50,7 @@ function urgentSummary(ids: readonly PlaceId[], lines: Lines) {
   return { urgent, dot, label, tone } as const
 }
 
-export function PlaceIcon({ id, line, size = 20 }: { id: PlaceId; line?: PlaceLine; size?: number }) {
+function PlaceIcon({ id, line, size = 20 }: { id: PlaceId; line?: PlaceLine; size?: number }) {
   const dot = dotTone(line)
   return (
     <span className="relative shrink-0">
