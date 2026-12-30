@@ -21,6 +21,36 @@ export function blockWords(text: string) {
   return text.trim()
 }
 
+/** The most characters a host speaks in one request: the CLI's and the plugin's `SPEAK_MAX_CHARS`. */
+const PIECE_CHARS = 4000
+
+/** Where a reader pauses, longest pause first: a paragraph's end, a sentence's, a word's. */
+const PAUSES = [/\n\s*\n/g, /[.!?…]["'”’)\]*_]*\s|[。！？]/g, /\s/g]
+
+/** Where to end a piece: the last pause in its second half, so no piece is a needless scrap. */
+function lastPause(words: string) {
+  for (const pause of PAUSES) {
+    const end = Array.from(words.matchAll(pause), (at) => at.index + at[0].length).at(-1)
+    if (end !== undefined && end > words.length / 2) return end
+  }
+  return words.length
+}
+
+/** A block's words as the requests that speak it, in order, each short enough for a host. */
+export function spokenPieces(text: string): string[] {
+  const pieces: string[] = []
+  let rest = text.trim()
+  for (;;) {
+    const fits = Array.from(rest).slice(0, PIECE_CHARS).join("")
+    if (fits === rest) break
+    const piece = fits.slice(0, lastPause(fits))
+    pieces.push(piece.trimEnd())
+    rest = rest.slice(piece.length).trimStart()
+  }
+  if (rest) pieces.push(rest)
+  return pieces
+}
+
 /**
  * A message's own words, as its blocks hold them: joined in order, with a file's tag and the blank
  * space the tag left taken out, and a block of nothing but space dropped rather than quoted as an
