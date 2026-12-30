@@ -25,17 +25,18 @@ import {
   Trash2Icon,
   ZapIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { CoinFace } from "@/components/coin-face"
 import { FloatButton } from "@/components/float-button"
+import { MoreButton, OptionsMenu } from "@/components/options-menu"
 import { BackButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { ProviderMark } from "@/components/provider-marks"
 import { useDevice } from "@/components/responsive"
 import { Segmented } from "@/components/segmented"
-import { AskOnce } from "@/components/sheets"
+import { AskOnce, SheetRow } from "@/components/sheets"
 import type { HostRuntime } from "@/lib/plugin-info"
 import { updateAvailable } from "@/lib/plugin-release"
 import {
@@ -244,6 +245,7 @@ export function HostDetailView({
   peersSupported = true,
   agentsSupported = true,
   onBack,
+  onDeleteHost,
   onToggleBot,
   onTogglePeer,
   onAddPeer,
@@ -269,6 +271,7 @@ export function HostDetailView({
   /** Hidden when the host's plugin `/info` does not advertise `external_agents` or `mcp_bridge`. */
   agentsSupported?: boolean
   onBack?: () => void
+  onDeleteHost?: () => void | Promise<void>
   onToggleBot?: (botId: string, shown: boolean) => void
   onTogglePeer?: (name: string, enabled: boolean) => void
   onAddPeer?: () => void
@@ -278,6 +281,9 @@ export function HostDetailView({
 }) {
   const wide = useDevice() !== "phone"
   const shownAgents = agents.filter((agent) => agentKindAllowed(agent.kind, apiAgentsShown))
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const menuFrom = useRef<HTMLElement | null>(null)
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
@@ -293,6 +299,13 @@ export function HostDetailView({
             {hostName}
           </h1>
         </div>
+        <MoreButton
+          label="Host options"
+          onOpen={(button) => {
+            menuFrom.current = button
+            setMenuOpen(true)
+          }}
+        />
       </div>
 
       {plugin?.version && (
@@ -388,6 +401,41 @@ export function HostDetailView({
           <SettingsRow icon={PlusIcon} title="Add external agent" onClick={onAddAgent} />
         </SettingsSection>
       )}
+      <Presence>
+        {menuOpen && (
+          <OptionsMenu
+            label="Host options"
+            title={hostName}
+            anchor={menuFrom}
+            onClose={() => setMenuOpen(false)}
+          >
+            <SheetRow
+              icon={Trash2Icon}
+              title="Delete host"
+              danger
+              onClick={() => {
+                setMenuOpen(false)
+                setConfirmDelete(true)
+              }}
+            />
+          </OptionsMenu>
+        )}
+      </Presence>
+      <Presence>
+        {confirmDelete && (
+          <AskOnce
+            title={`Delete ${hostName}?`}
+            body="Its bots leave this device. Their chats stay on your server."
+            yes="Delete"
+            no="Keep it"
+            onYes={() => {
+              setConfirmDelete(false)
+              void onDeleteHost?.()
+            }}
+            onNo={() => setConfirmDelete(false)}
+          />
+        )}
+      </Presence>
     </div>
   )
 }

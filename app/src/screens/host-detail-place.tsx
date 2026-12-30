@@ -13,9 +13,11 @@ import {
   type HostPeerItem,
 } from "@/components/host-agents-parts"
 import { hostLabel } from "@/lib/bots"
-import { updateProfile } from "@/lib/db"
+import { deleteHostBots, deleteProfile, updateProfile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
 import { isDefaultProfile } from "@/lib/hermes"
+import { removeHost } from "@/lib/host-rules"
+import { readSyncServer, writeSyncServer } from "@/lib/link-host"
 import {
   deleteExternalAgent,
   EXTERNAL_AGENTS_FEATURE,
@@ -253,6 +255,20 @@ export function HostDetailPlace({
       peersSupported={peersSupported}
       agentsSupported={agentsSupported}
       onBack={onBack}
+      onDeleteHost={async () => {
+        try {
+          await removeHost(host, {
+            deleteHostBots,
+            deleteProfile,
+            syncNow,
+            readSyncServer,
+            writeSyncServer,
+          })
+          onBack()
+        } catch (err) {
+          said(err, "Couldn’t delete host")
+        }
+      }}
       onToggleBot={async (botId, shown) => {
         try {
           await updateProfile(botId, { disabled: !shown })
