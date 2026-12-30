@@ -270,6 +270,10 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     (("hermes_cli/gateway_client.py",), "async def connect_gateway"),
     (("hermes_cli/gateway_runtime.py",), "def discover_gateway_endpoint"),
     (("hermes_cli/gateway_runtime.py",), "def attachable"),
+    # Core's login id for one profile's login of a provider. `plugin/usage.py` hashes it when a
+    # provider's snapshot carries no identity (OpenCode Go, Ollama Cloud). A move makes the route
+    # answer null, and two bots on one account split into two tanks without any error.
+    (("agent/account_usage_cache.py",), "def _login_id("),
 )
 
 # Hermes's own constants, read out of the checkout as they are: they are what the plugin's copies are
