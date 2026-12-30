@@ -1,6 +1,6 @@
 # A release is a dated tag on main, and the tag publishes what moved
 
-**Superseded by [ADR 0356](0356-a-release-is-named-after-the-app-version.md)** on the release's name and on publishing only what moved: a release is named after the app's version, and always publishes the app. The checks before the tag, the dispatched publishes and the tag that never moves stand.
+**Superseded by [ADR 0359](0359-a-release-is-named-after-the-app-version.md)** on the release's name and on publishing only what moved: a release is named after the app's version, and always publishes the app. The checks before the tag, the dispatched publishes and the tag that never moves stand.
 
 **Amended by [ADR 0297](0297-app-next-is-the-app-and-old-app-publishing-is-retired.md):** the app artifact a release tracks and publishes is `app-next/` (`app-next/package.json` and its plugin floor), and `android-release.yml` builds `app-next/` too; the old `app/` is no longer released. The rest stands.
 

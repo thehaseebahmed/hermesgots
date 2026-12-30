@@ -5,7 +5,7 @@ name: Release
 # exist without them. The checks are the decision in `.github/scripts/release.mjs` — the app's version
 # is newer than the last release's, the plugin's is too if its code moved, and the app doesn't demand a
 # newer plugin than the release carries — and
-# `docs/adr/0356-a-release-is-named-after-the-app-version.md` is the decision itself.
+# `docs/adr/0359-a-release-is-named-after-the-app-version.md` is the decision itself.
 #
 # The tag publishes the app: to production (15 credits, and 15 for the share page), and as the signed
 # APK, the Mac's files and the Windows installer. Nobody deploys the plugin: hosts install it from

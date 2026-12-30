@@ -4,7 +4,7 @@ status: accepted
 
 # The Mac app updates itself from GitHub releases
 
-**Amended by [ADR 0356](0356-a-release-is-named-after-the-app-version.md):** a release is named after the app's version and always builds the Mac app, so no release carries an earlier one's feed forward.
+**Amended by [ADR 0359](0359-a-release-is-named-after-the-app-version.md):** a release is named after the app's version and always builds the Mac app, so no release carries an earlier one's feed forward.
 
 The Mac app (ADR 0308) is not in the App Store, and until now a new build was a dmg downloaded from a
 workflow run by hand. It now updates itself with Tauri's updater plugin, reading a feed on the

@@ -2,7 +2,7 @@
 #   .github/scripts/distribute.sh --apk <file> --groups <groups> [--notes <file>]
 #
 # `--groups` is required, and a group named empty is a channel with nobody to reach: exit 0, not a
-# failed step. docs/adr/0356-a-release-is-named-after-the-app-version.md
+# failed step. docs/adr/0359-a-release-is-named-after-the-app-version.md
 set -euo pipefail
 
 usage="usage: distribute.sh --apk <file> --groups <groups> [--notes <file>]"
