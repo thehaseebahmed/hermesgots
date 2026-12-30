@@ -35,7 +35,9 @@ export function JobView({
       const next = await readJobOutput({ server, key }, session, job.id, controller.signal)
       if (controller.signal.aborted) return
       setRead(next ?? "failed")
-      if (next) timer = setTimeout(() => void once(), AGAIN_MS)
+      // The job is still listed, so keep asking: a transient miss or an older host that cannot read
+      // it must not freeze the view, and the view unmounts once the job leaves the list.
+      timer = setTimeout(() => void once(), AGAIN_MS)
     }
     void once()
     return () => {
