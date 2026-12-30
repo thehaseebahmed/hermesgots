@@ -89,6 +89,33 @@ test("a blank new key changes no row", () => {
   assert.deepEqual(modifyHostKey(keyGroup, "   ", "shared-key"), [])
 })
 
+test("a blank-key row keeps its empty key when another row holds the shared key", () => {
+  const withBlank = {
+    url: oldHost,
+    bots: [
+      { id: "default", apiKey: "shared-key" },
+      { id: "named", apiKey: "chef-key" },
+      { id: "blank", apiKey: "" },
+    ],
+  }
+  assert.deepEqual(
+    modifyHostKey(withBlank, "rotated-key", "shared-key"),
+    [{ id: "default", apiKey: "rotated-key" }],
+    "only the row holding the host's current key takes the new key",
+  )
+})
+
+test("an unchanged address keeps the sync-server record object and rows as they are", () => {
+  const server = { url: oldHost, key: "sync-key", group: "group-1" }
+  const rewritten = rewriteHostAddress(group, oldHost, server)
+  assert.equal(rewritten?.server, server, "an unchanged address does not replace the sync record")
+  assert.deepEqual(
+    rewritten?.rows.map((row) => row.baseUrl),
+    group.bots.map((row) => row.baseUrl),
+    "an unchanged address keeps every row's base URL",
+  )
+})
+
 test("orphan addresses exclude one a remaining row still uses", () => {
   assert.deepEqual(
     orphanHostAddresses(

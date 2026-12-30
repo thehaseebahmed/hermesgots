@@ -154,13 +154,20 @@ export function HostDetailPlace({
           }
           try {
             const oldBaseUrls = host.bots.map((bot) => bot.baseUrl)
+            const currentBase = new Map(host.bots.map((bot) => [bot.id, bot.baseUrl]))
+            const currentKey = new Map(host.bots.map((bot) => [bot.id, bot.apiKey]))
+            let changed = false
             for (const row of rewrite.rows) {
+              if (row.baseUrl === currentBase.get(row.id)) continue
               await updateProfile(row.id, { baseUrl: row.baseUrl })
+              changed = true
             }
             const newKey = apiKey.trim()
             const keyChanges = newKey ? modifyHostKey(host, newKey, rep?.apiKey ?? "") : []
             for (const change of keyChanges) {
+              if (change.apiKey === currentKey.get(change.id)) continue
               await updateProfile(change.id, { apiKey: change.apiKey })
+              changed = true
             }
             let server = rewrite.server ?? stored
             const syncKeyMoves =
@@ -168,10 +175,13 @@ export function HostDetailPlace({
               stored !== null &&
               normalizeHostAddress(stored.url) === normalizeHostAddress(host.url)
             if (syncKeyMoves && server) server = { ...server, key: newKey }
-            if (server && server !== stored) writeSyncServer(server)
+            if (server && server !== stored) {
+              writeSyncServer(server)
+              changed = true
+            }
             const remaining = (await db.profiles.toArray()).map((row) => row.baseUrl)
             await forgetHostCaches(orphanHostAddresses(oldBaseUrls, remaining))
-            void syncNow()
+            if (changed) void syncNow()
             setEditingAddress(false)
           } catch (err) {
             said(err, "Couldn’t update host connection")

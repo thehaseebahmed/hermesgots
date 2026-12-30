@@ -92,7 +92,10 @@ export function rewriteHostAddress(
     const path = base.slice(hostOriginUrl(base).length)
     return { id: bot.id, baseUrl: `${url}${path}` }
   })
-  const moved = server && sameHost(server.url, group.url) ? { ...server, url } : server
+  const moved =
+    server && sameHost(server.url, group.url) && url !== normalizeWebAddress(server.url)
+      ? { ...server, url }
+      : server
   return { url, rows, server: moved }
 }
 
@@ -110,7 +113,7 @@ export function modifyHostKey(
   if (!next) return []
   const representative = representativeKey.trim()
   return group.bots
-    .filter((bot) => !representative || !bot.apiKey.trim() || bot.apiKey.trim() === representative)
+    .filter((bot) => !representative || bot.apiKey.trim() === representative)
     .map((bot) => ({ id: bot.id, apiKey: next }))
 }
 

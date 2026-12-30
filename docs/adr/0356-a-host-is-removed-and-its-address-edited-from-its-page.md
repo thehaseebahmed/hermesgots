@@ -49,8 +49,7 @@ host address editor.**
 
 ## Consequences
 
-- A host whose rows carry no `hostId` is removed on this device only, and a device with no sync
-  server likewise, because no bots document carries the tombstone either way.
+- A host whose rows carry no `hostId` is removed with tombstones that still sync through the bots document when a sync server is stored. Only a device with no sync server leaves those rows local.
 - Removing the host that is this device's sync server leaves the device with no sync server, though
   the sync pass writes the tombstones first so other devices pull the removals from its bots
   document.
