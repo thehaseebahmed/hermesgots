@@ -30,7 +30,7 @@ import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
 import { BottomSheet, PlusSheet, ProjectSheet, RepoSheet } from "./sheets"
 import { DraftStartBox, StartBox, StartSend } from "./start-box"
-import { ThinkingPicker } from "./thinking-chip"
+import { EffortPicker, ThinkingCard } from "./thinking-meter"
 import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
 import { play } from "@/lib/sounds"
 import type { SoundName } from "tonette"
@@ -159,6 +159,8 @@ export function useThreadStart({
   /** The model this box starts its chat on; `used` separates a pick from the bot's own. */
   const [modelPick, setModelPick] = useState<{ used: boolean; pick?: ModelChoice }>()
   const [modelOpen, setModelOpen] = useState(false)
+  const [thinkingOpen, setThinkingOpen] = useState(false)
+  const thinkingAnchor = useRef<HTMLButtonElement>(null)
   const threadChoices = [
     { id: "thread", label: "Thread", icon: MessageCircleIcon },
     ...(code ? [{ id: "code", label: "Code session", icon: CodeXmlIcon, target: true }] : []),
@@ -172,6 +174,7 @@ export function useThreadStart({
     if (shown) {
       setPlus(false)
       setModelOpen(false)
+      setThinkingOpen(false)
       setMode(DEFAULT_MODE)
       setThinkingPick(undefined)
     }
@@ -399,7 +402,11 @@ export function useThreadStart({
         provider={currentProvider}
         providerName={currentProviderName}
         open={modelOpen}
-        onClick={() => setModelOpen((open) => !open)}
+        onClick={() => {
+          setThinkingOpen(false)
+          setPlus(false)
+          setModelOpen((open) => !open)
+        }}
       />
     ) : null
   const pickExtra = (): ThreadsSend | undefined => {
@@ -511,8 +518,13 @@ export function useThreadStart({
           : "Add a photo, file or skill"
       }
       aria-haspopup="dialog"
+      data-popup-swap=""
       aria-expanded={plus}
-      onClick={() => setPlus((open) => !open)}
+      onClick={() => {
+        setThinkingOpen(false)
+        setModelOpen(false)
+        setPlus((open) => !open)
+      }}
       className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
     >
       <PlusIcon className="size-5" />
@@ -628,9 +640,22 @@ export function useThreadStart({
         <>
           {plusButton}
           {connection && !modelPicker && thinking.offered && (
-            // A two-control row pulls the chip in against +, as the chat composer does.
+            // A two-control row pulls the meter in against +, as the chat composer does.
             <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
-              <ThinkingPicker level={thinking.level} onPick={thinking.pick} />
+              <EffortPicker
+                level={thinking.level}
+                own={thinking.own}
+                onPick={thinking.pick}
+                open={thinkingOpen}
+                onOpen={() => {
+                  setPlus(false)
+                  setModelOpen(false)
+                  setThinkingOpen(true)
+                }}
+                onClose={() => setThinkingOpen(false)}
+                card={false}
+                buttonRef={thinkingAnchor}
+              />
             </span>
           )}
           {modelPill && (
@@ -703,6 +728,17 @@ export function useThreadStart({
   const dock = faces ? sendFace.wrap(box) : box
   const over = (
     <>
+      <Presence>
+        {thinkingOpen && thinking.offered && (
+          <ThinkingCard
+            level={thinking.level}
+            own={thinking.own}
+            anchor={thinkingAnchor}
+            onPick={thinking.pick}
+            onClose={() => setThinkingOpen(false)}
+          />
+        )}
+      </Presence>
       <Presence>
         {modelOpen && (
           <BottomSheet

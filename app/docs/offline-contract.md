@@ -94,6 +94,7 @@ with no row fails the gates.
 | `src/lib/stt-host.ts` | cached | A provider's masked key and address keep their last answer; writing one is refused (step 5). |
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |
+| `src/lib/usage-host.ts` | online-only | Account usage, session context and fallback chains are read live from the host; with it away no copy is drawn, so the ring and note stay off and Usage has no numbers. |
 | `src/lib/browse-host.ts` | online-only | The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host. |
 | `src/lib/phone-host.ts` | online-only | A bot's phone and a picture of its screen: both are only true now, and pairing or driving the phone needs the host. |
 | `src/lib/mcp-access.ts` | online-only | Signing a bot in to a tool server is an exchange between the host, the server's own page and this app; there is nothing to keep. |

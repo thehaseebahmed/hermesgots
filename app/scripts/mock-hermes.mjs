@@ -5211,6 +5211,8 @@ http
           "batch",
           "draft_text",
           "context",
+          // Per-provider account usage, read by the composer's ring and the Usage screen.
+          "usage",
           "todos",
           "projects",
           "projects_async",
