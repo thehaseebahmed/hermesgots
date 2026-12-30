@@ -593,17 +593,26 @@ export function PeerEditor({
 
 export function HostConnectionEditor({
   hostUrl,
+  title = "Host connection",
+  backTo = "Host",
+  validateOnSave = false,
   onBack,
   onSave,
 }: {
   hostUrl: string
+  /** The page's heading; a bot's own connection names itself Connection. */
+  title?: string
+  /** Where the back control says it goes. */
+  backTo?: string
+  /** Lets the caller refuse an empty address with its own error toast. */
+  validateOnSave?: boolean
   onBack?: () => void
   onSave?: (draft: { address: string; apiKey: string }) => void | Promise<void>
 }) {
   const wide = useDevice() !== "phone"
   const [address, setAddress] = useState(hostUrl)
   const [apiKey, setApiKey] = useState("")
-  const canSave = Boolean(address.trim())
+  const canSave = Boolean(address.trim()) || validateOnSave
 
   return (
     <form
@@ -616,14 +625,14 @@ export function HostConnectionEditor({
     >
       <div className="flex min-h-14 items-center gap-2">
         {wide ? (
-          <BackButton to="Host" onClick={onBack} />
+          <BackButton to={backTo} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
           </FloatButton>
         )}
         <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
-          Host connection
+          {title}
         </h1>
       </div>
 
