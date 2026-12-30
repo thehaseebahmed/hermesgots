@@ -48,16 +48,10 @@ import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { AIDictationSetupPreview } from "@/components/ai-dictation-setup-preview"
-import {
-  FIXES,
-  insertStep,
-  looseOf,
-  placesOf,
-  pointed,
-  removeStep,
-  stepById,
-} from "@/components/automation-data"
 import { AutomationsScreen } from "@/components/automations-screen"
+import { AutomationView, type AutomationActions } from "@/components/automation-view"
+import { ToolPicker } from "@/components/automation-tools"
+import { CATALOGUE, RUNS, TRIAGE } from "@/components/automation-data"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
 import { MarketScreen } from "@/components/market-screen"
@@ -101,6 +95,17 @@ import { absent, click, leave as playedOut, missing, mount, pressDown } from "./
 import { screenSpecs, type Moment, type ScreenSpec } from "./screen-specs.ts"
 
 const DEVICES: Device[] = ["phone", "tablet", "desktop"]
+
+const IDLE: AutomationActions = {
+  change: () => {},
+  turn: () => {},
+  tryIt: () => {},
+  stop: () => {},
+  openRun: () => {},
+  copy: () => {},
+  remove: () => {},
+  back: () => {},
+}
 
 interface Board {
   spec: ScreenSpec
@@ -238,18 +243,29 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "automations",
     {
-      start: "Start from one of these",
-      blank: "Only when I say so",
-      way: "then Build it",
-      add: "After Review the change: Looks good",
-      step: "Times before it stops",
-      unfinished: "Needs a command",
-      waits: "What should this issue do when it’s done?",
-      failed: "Failed 4 times. Coder couldn’t fix it.",
-      done: "Finished in 38 min",
-      said: "Nothing to change.",
-      runs: "Yesterday, 11:30",
-      delete: "Delete “Fix small issues”?",
+      start: "Start with nothing",
+      blank: "Manual trigger",
+      way: "then back to For each issue",
+      add: "Repeat until",
+      tools: "Connection refused",
+      step: "The repository, as owner/name",
+      input: "Field, such as a.b.0",
+      ask: "What to ask",
+      code: "Add an input",
+      nocode: "This host can’t run code",
+      if: "is not empty",
+      each: "100 at most",
+      repeat: "Times at most",
+      unfinished: "Needs title",
+      when: "by the host’s clock",
+      allow: "With nobody asked",
+      going: "Round 2",
+      failed: "HTTP 404: Not Found",
+      done: "Finished in 4 min",
+      said: "Cut short",
+      loop: "Item 2",
+      runs: "Run by the timer",
+      delete: "Delete “Triage new issues”?",
     },
   ],
   [
@@ -1615,111 +1631,154 @@ test("a call has exactly two width-appropriate presentations", async () => {
   }
 })
 
+const type = async (field: Element | null | undefined, value: string) => {
+  assert.ok(field, "the field is there")
+  const proto = field.tagName === "TEXTAREA" ? HTMLTextAreaElement : HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto.prototype, "value")!.set!.call(field, value)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+const choose = async (label: string, value: string) => {
+  const select = document.querySelector<HTMLSelectElement>(`[aria-label="${label}"]`)
+  assert.ok(select, label)
+  await act(async () => {
+    select.value = value
+    select.dispatchEvent(new Event("change", { bubbles: true }))
+  })
+}
+const starting = (words: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith(words))!
+const turnedOn = () => document.querySelector('[aria-label="Turned on"]') as HTMLElement
+
 test("Automations: a new step goes where its + stands, says what it needs, and holds Try it back", async () => {
   await mount(at("desktop", <AutomationsScreen start="blank" />), async () => {
     const tryIt = () => button("Try it") as HTMLButtonElement
     assert.ok(tryIt().disabled, "nothing to try yet")
     await click(button("Add a step after this"))
-    await click(
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Ask me"))!,
-    )
+    await click(starting("Run code"))
     await click(button("Close"))
-    assert.ok(says("Needs a question"))
+    assert.ok(says("Needs code"))
     assert.ok(says("1 step isn’t finished"))
     assert.ok(tryIt().disabled, "a step that needs something holds it back")
   })
 })
 
-test("Automations: a side path takes a step after its last one, not before its first", () => {
-  const { automation, id } = insertStep(FIXES, "ask", "said", {
-    kind: "script",
-    title: "Log it",
-    words: "true",
-  })
-  assert.deepEqual(stepById(automation, "ask")?.paths[0].to, id)
-  assert.equal(stepById(automation, id)?.paths[0].to, "build")
-  const twice = insertStep(removeStep(automation, "tell"), "ask", "said", {
-    kind: "script",
-    title: "Again",
-    words: "true",
-  })
-  assert.equal(new Set(twice.automation.steps.map((s) => s.id)).size, twice.automation.steps.length)
-})
-
-test("Automations: pointing a step at an earlier one makes a way back, and a step left out is still shown", async () => {
-  const build = stepById(FIXES, "build")!
-  assert.equal(pointed(FIXES, "build", build.paths[0], "read").times, 3)
-  assert.equal(pointed(FIXES, "build", build.paths[0], "tell").times, undefined)
-  await mount(at("phone", <AutomationsScreen start="step" />), async () => {
-    const select = document.querySelector<HTMLSelectElement>('[aria-label="After Passed, go to"]')
-    assert.ok(select)
-    await act(async () => {
-      select.value = "tell"
-      select.dispatchEvent(new Event("change", { bubbles: true }))
-    })
-    assert.ok(says("Nothing leads here yet"), "Review the change is cut off, and says so")
+test("Automations: a tool is found by name, and its form names what is missing", async () => {
+  await mount(at("desktop", <AutomationsScreen start="blank" />), async () => {
+    await click(button("Add a step after this"))
+    await click(starting("Use a tool"))
+    await type(document.querySelector('[aria-label="Search tools"]'), "create")
+    assert.ok(!says("list_issues"), "the search leaves only what matches")
+    await click(starting("create_issue"))
+    assert.ok(says("Needs repo"))
+    await type(document.querySelector('[aria-label="repo"]'), "gotsfather/hermesgots")
+    assert.ok(says("Needs title"))
+    await type(document.querySelector('[aria-label="title"]'), "Flaky test")
+    assert.ok(!says("Needs title"))
+    assert.ok(!says("1 step isn’t finished"))
   })
 })
 
-test("Automations: an answer moves the run on to the next step", async () => {
-  await mount(at("phone", <AutomationsScreen start="waits" />), async () => {
-    const box = document.querySelector<HTMLInputElement>('[aria-label="Your answer"]')
-    assert.ok(box)
-    assert.ok((button("Answer") as HTMLButtonElement).disabled, "nothing to send yet")
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-        box,
-        "Search inside chats",
-      )
-      box.dispatchEvent(new Event("input", { bubbles: true }))
-    })
-    await click(button("Answer"))
+test("Automations: an input takes an earlier step's result, with a field of it", async () => {
+  await mount(at("desktop", <AutomationsScreen start="step" />), async () => {
+    assert.ok(!document.querySelector('[aria-label="repo, field"]'))
+    await click(button("Close"))
+    await click(starting("Count the answers"))
+    await choose("answers, from", "step:list")
+    assert.ok(document.querySelector('[aria-label="answers, field"]'))
+  })
+})
+
+test("Automations: turning on says what it allows, and Try it on one that is off asks first", async () => {
+  await mount(at("phone", <AutomationsScreen start="allow" />), async () => {
+    await click(button("Keep off"))
+    await click(starting("Try it"))
+    assert.ok(says("With nobody asked"))
+    assert.ok(says("Every tool on github"))
+    assert.ok(says("terminal"))
+    await click(button("Turn on and try"))
     assert.ok(says("Running"))
-    assert.ok(says("Just started"), "Build it has begun")
-    assert.ok(says("Search inside chats"), "the answer stays on its step")
+    assert.ok(button("Stop"))
+  })
+  await mount(at("desktop", <AutomationsScreen start="allow" />), async () => {
+    await click(button("Keep off"))
+    await click(turnedOn())
+    assert.equal(turnedOn().getAttribute("aria-checked"), "false", "not before it is said")
+    await click(button("Turn on"))
+    assert.equal(turnedOn().getAttribute("aria-checked"), "true")
   })
 })
 
-test("Automations: what starts it copies its web address", async () => {
-  const held = Object.getOwnPropertyDescriptor(navigator, "clipboard")
-  let copied = ""
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText: async (text: string) => void (copied = text) },
+test("Automations: a server that isn't read loads its tools when asked", async () => {
+  await mount(at("phone", <AutomationsScreen start="tools" />), async () => {
+    assert.ok(says("Tools not read yet"))
+    await click(button("Load tools from linear"))
+    assert.ok(says("create_ticket"))
+    assert.ok(!says("Tools not read yet"))
   })
-  try {
-    await mount(at("phone", <AutomationsScreen start="when" />), async () => {
-      await click(button("Copy the web address"))
-      assert.equal(copied, `home-server/webhooks/${FIXES.id}`)
-      assert.ok(button("Copied"))
-    })
-  } finally {
-    if (held) Object.defineProperty(navigator, "clipboard", held)
-    else Reflect.deleteProperty(navigator, "clipboard")
+})
+
+test("Automations: a server's tools show as loading until they are read", async () => {
+  let answer = () => {}
+  const asked: string[] = []
+  const load = (bot: string, server: string) => {
+    asked.push(`${bot}/${server}`)
+    return new Promise<void>((done) => (answer = done))
   }
+  await mount(
+    at(
+      "phone",
+      <ToolPicker tools={CATALOGUE} onPick={() => {}} onLoadTools={load} onClose={() => {}} />,
+    ),
+    async () => {
+      const read = () => button("Load tools from linear") as HTMLButtonElement
+      await click(read())
+      assert.deepEqual(asked, ["coder/linear"])
+      assert.ok(read().disabled)
+      assert.ok(says("Loading tools…"))
+      await act(async () => answer())
+      assert.ok(!says("Loading tools…"))
+    },
+  )
 })
 
-test("Automations: Try again starts the stopped step, and Back leaves the run for the steps", async () => {
+test("Automations: a step's result is shown as text, never as markup", async () => {
+  const words = '<img src="x" onerror="alert(1)">'
+  const run = { ...RUNS.done, steps: [{ ...RUNS.done.steps[0], result: words }] }
+  await mount(
+    at(
+      "phone",
+      <AutomationView
+        automation={TRIAGE}
+        bot={BOTS[0]}
+        bots={BOTS}
+        tools={CATALOGUE}
+        run={run}
+        runs={[]}
+        actions={IDLE}
+        onLoadTools={async () => {}}
+        opens={{ picked: "list" }}
+      />,
+    ),
+    async () => {
+      assert.ok(says(words))
+      assert.ok(!document.querySelector("img[src='x']"))
+    },
+  )
+})
+
+test("Automations: a failed run stops at its step, and Back leaves the run for the steps", async () => {
   await mount(at("phone", <AutomationsScreen start="failed" />), async () => {
-    await click(button("Try again"))
-    assert.ok(says("Trying once more"))
-    await click(button("Back to Fix small issues"))
+    assert.ok(says("HTTP 404: Not Found"))
+    await click(button("Back to Triage new issues"))
     assert.ok(button("Try it"))
   })
 })
 
-test("Automations: a step nothing leads to has a place of its own at the map's foot", () => {
-  const cut = {
-    ...FIXES,
-    steps: FIXES.steps.map((s) =>
-      s.id === "build" ? { ...s, paths: [pointed(FIXES, "build", s.paths[0], "tell")] } : s,
-    ),
-  }
-  const places = placesOf(cut)
-  assert.deepEqual(
-    looseOf(cut).map((s) => s.id),
-    ["test", "review"],
-  )
-  assert.ok(places.test.row > places.tell.row && places.review.row > places.test.row)
-  assert.equal(new Set(Object.values(places).map((p) => `${p.row}:${p.col}`)).size, 6)
+test("Automations: a way out points at another step, and one left out is still shown", async () => {
+  await mount(at("phone", <AutomationsScreen start="if" />), async () => {
+    await choose("After Yes, go to", "")
+    assert.ok(says("Nothing leads here yet"))
+  })
 })
