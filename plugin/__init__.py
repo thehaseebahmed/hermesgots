@@ -656,6 +656,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     shelf.wire(adapter)
     takes.wire(adapter)
 
+    def automation_bots() -> Dict[str, Path]:
+        """The bots an automation's steps may run as: every profile this host serves, by name."""
+        return {link.profile_name(served): served for served in link.served_homes(adapter)}
+
     async def daily_cleanup(_app: Any):
         from hermes_constants import get_hermes_home
 
@@ -730,6 +734,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # The community leaderboard's counts are reported from each served profile while its
             # account is joined; see community.py and ADR 0295.
             *[asyncio.ensure_future(community.run(served)) for served in served_homes],
+            # A host's automations are its main profile's; see automations.py.
+            *([asyncio.ensure_future(automations.run(adapter, home, automation_bots))] if link.profile_name(home) == "default" else []),
             # Projects left to work their own tasks are swept for work while the host runs; see
             # afk.py. A sweep is woken when one is turned on and when a session finishes.
             asyncio.ensure_future(afk.run(adapter)),
@@ -1835,10 +1841,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return web.json_response(answer, status=status)
 
         return handler
-
-    def automation_bots() -> Dict[str, Path]:
-        """The bots an automation's steps may run as: every profile this host serves, by name."""
-        return {link.profile_name(served): served for served in link.served_homes(adapter)}
 
     def automation_route(work: Callable[..., Any], key: Optional[str], status: int = 200, takes: bool = False):
         """One of the automations' routes. An automation can use any bot's tools, so only the host's

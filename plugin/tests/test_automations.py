@@ -7,14 +7,16 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Dict, List, Optional
 from unittest import mock
 
 import plugin
-from plugin import automation_calls, automation_code, automations
+from plugin import automation_ask, automation_calls, automation_code, automations
 from plugin.store import db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
@@ -364,6 +366,162 @@ class NoEngineTest(AutomationCase):
         with mock.patch.object(automation_code, "engine", return_value=Path("/engine")):
             held = self.made(by_hand(code_step(" ")), on=False)
             self.assertEqual(automations.one(self.path, self.bots, held["id"])["needs"], {"s1": "Write the code"})
+
+
+class AskTest(AutomationCase):
+    """An Ask a bot step, over an API server that answers in process."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.adapter = mock.Mock(_run_statuses={})
+        self.posted: List[Any] = []
+        self.forgotten: List[str] = []
+        self.status: Dict[str, Any] = {"status": "completed", "output": "All tidy."}
+        for target, name, stand_in in (
+            (automation_ask.outbox, "post", self.post),
+            (automation_ask.host_runs, "forget_session", self.forget),
+            (automation_ask.link, "authorization", lambda home: f"key of {home.name}"),
+            (automation_ask, "POLL_S", 0.01),
+        ):
+            patched = mock.patch.object(target, name, stand_in)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    async def post(self, adapter: Any, profile: str, path: str, body: Any, authorization: Any = None) -> Dict[str, Any]:
+        self.posted.append((profile, path, body, authorization))
+        adapter._run_statuses["r1"] = self.status
+        return {"run_id": "r1"}
+
+    async def forget(self, adapter: Any, profile: str, session_id: str, authorization: Any) -> None:
+        self.forgotten.append(session_id)
+
+    def ask(self, **inputs: Any) -> Dict[str, Any]:
+        step = {"id": "s1", "kind": "ask", "title": "Sum up", "bot": "coder", "words": "Sum this up.", "inputs": inputs,
+                "paths": [{"id": "on", "name": "", "to": None}]}
+
+        async def served() -> Dict[str, Any]:
+            automation_ask.serve(self.adapter)
+            return await asyncio.to_thread(self.ran, self.made(by_hand(step)))
+
+        return asyncio.run(served())
+
+    def test_a_bots_answer_is_the_steps_result(self) -> None:
+        run = self.ask(notes=value({"a": 1}))
+        self.assertEqual((run["state"], run["steps"][0]["result"]), ("done", "All tidy."))
+        profile, path, body, authorization = self.posted[0]
+        self.assertEqual((profile, path, authorization), ("coder", "/v1/runs", "key of coder"))
+        said = body["input"][0]["content"]
+        self.assertTrue(said.startswith("Sum this up."))
+        self.assertIn(automation_ask.MATERIAL, said)
+        self.assertIn('{"a": 1}', said)
+        self.assertEqual(self.forgotten, [body["session_id"]])
+
+    def test_a_bot_that_stops_to_ask_or_fails_fails_the_step(self) -> None:
+        for status in ("waiting_for_approval", "failed"):
+            self.posted.clear()
+            self.status = {"status": status, "error": "Out of credit"}
+            self.assertEqual(self.ask()["state"], "failed", status)
+        self.assertEqual(self.ask()["error"], "Out of credit")
+
+    def test_a_question_with_no_words_is_unfinished(self) -> None:
+        step = {"id": "s1", "kind": "ask", "title": "", "bot": "coder", "words": " ", "inputs": {}, "paths": []}
+        held = self.made(by_hand(step), on=False)
+        self.assertEqual(automations.one(self.path, self.bots, held["id"])["needs"], {"s1": "Say what to ask"})
+
+
+NOON = datetime(2026, 12, 30, 12, tzinfo=timezone.utc)
+
+
+class TimerTest(AutomationCase):
+    """A timer over a cron that knows one shape: every so many minutes from now."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.now = NOON
+        jobs = ModuleType("cron.jobs")
+
+        def parse_schedule(text: str) -> Dict[str, Any]:
+            if text.startswith("in "):
+                return {"kind": "once", "minutes": int(text[3:-1])}
+            if not text.endswith("m"):
+                raise ValueError(f"Invalid schedule '{text}'.")
+            return {"kind": "interval", "minutes": int(text[:-1])}
+
+        jobs.parse_schedule = parse_schedule
+        jobs.compute_next_run = lambda schedule: (self.now + timedelta(minutes=schedule["minutes"])).isoformat()
+        planted = mock.patch.dict(sys.modules, {"cron": ModuleType("cron"), "cron.jobs": jobs})
+        clock = mock.patch.object(automations.store, "now_ms", lambda: int(self.now.timestamp() * 1000))
+        spawned = mock.patch.object(automations, "spawn", automations.work)
+        for one in (planted, clock, spawned):
+            one.start()
+            self.addCleanup(one.stop)
+
+    def timed(self, *steps: Dict[str, Any], schedule: str = "30m") -> Dict[str, Any]:
+        return {**by_hand(*(steps or (tool_step(),))), "when": {"kind": "clock", "schedule": schedule}}
+
+    def after(self, minutes: float) -> None:
+        self.now += timedelta(minutes=minutes)
+        automations.tick(self.path, self.bots)
+
+    def test_a_due_timer_runs_once(self) -> None:
+        held = self.made(self.timed())
+        self.after(29)
+        self.assertEqual(self.calls, [])
+        self.after(1)
+        automations.tick(self.path, self.bots)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual([run["set_off"] for run in automations.runs(self.path, held["id"])], ["clock"])
+        self.after(30)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_timer_set_for_once_goes_off_once(self) -> None:
+        held = self.made(self.timed(schedule="in 30m"))
+        for _ in range(3):
+            self.after(30)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIsNone(automations.one(self.path, self.bots, held["id"])["next_at"])
+
+    def test_a_time_missed_while_the_host_was_away_is_not_caught_up(self) -> None:
+        held = self.made(self.timed())
+        self.after(300)
+        self.assertEqual(self.calls, [])
+        due = automations.one(self.path, self.bots, held["id"])["next_at"]
+        self.assertEqual(due, int((self.now + timedelta(minutes=30)).timestamp() * 1000))
+
+    def test_a_timer_due_while_its_last_run_is_going_is_let_pass(self) -> None:
+        held = self.made(self.timed())
+        automations.begin(self.path, held["id"], "hand")
+        self.after(30)
+        self.assertEqual(self.calls, [])
+        self.assertGreater(automations.one(self.path, self.bots, held["id"])["next_at"], automations.store.now_ms())
+
+    def test_one_that_is_off_has_no_next_time(self) -> None:
+        held = self.made(self.timed())
+        self.assertIsNotNone(held["next_at"])
+        self.assertIsNone(automations.set_on(self.path, self.bots, held["id"], False)["next_at"])
+        self.after(30)
+        self.assertEqual(self.calls, [])
+
+    def test_an_edit_moves_the_next_time_only_when_the_schedule_changed(self) -> None:
+        held = self.made(self.timed())
+        self.now += timedelta(minutes=10)
+        same = automations.update(self.path, self.bots, held["id"], self.timed(tool_step(title="Again")))
+        self.assertEqual(same["next_at"], held["next_at"])
+        sooner = automations.update(self.path, self.bots, held["id"], self.timed(schedule="5m"))
+        self.assertEqual(sooner["next_at"], int((self.now + timedelta(minutes=5)).timestamp() * 1000))
+
+    def test_a_schedule_the_host_cannot_read_is_refused_in_its_words(self) -> None:
+        with self.assertRaisesRegex(automations.Refused, "Invalid schedule"):
+            automations.create(self.path, self.timed(schedule="whenever"))
+
+    def test_a_run_a_restart_cut_short_is_ended_and_does_not_block_the_next(self) -> None:
+        held = self.made(self.timed())
+        run_id = automations.begin(self.path, held["id"], "hand")
+        automations.recover(self.path)
+        run = automations.read_run(self.path, run_id)
+        self.assertEqual(run["state"], "failed")
+        self.after(30)
+        self.assertEqual(len(self.calls), 1)
 
 
 class RouteTest(AutomationCase):

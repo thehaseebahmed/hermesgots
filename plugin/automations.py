@@ -11,15 +11,18 @@ leaves whatever the user allowed by hand.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import threading
 import uuid
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
-from . import automation_calls, automation_code, store
+from . import automation_ask, automation_calls, automation_code, store
 from .automation_calls import StepFailed
+from .profile_scope import scoped
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +30,8 @@ FEATURE = "automations"
 OBJECT = "gots.automation"
 
 HAND, CLOCK = "hand", "clock"
-TOOL, CODE, IF, EACH, REPEAT = "tool", "code", "if", "each", "repeat"
-KINDS = (TOOL, CODE, IF, EACH, REPEAT)
+TOOL, ASK, CODE, IF, EACH, REPEAT = "tool", "ask", "code", "if", "each", "repeat"
+KINDS = (TOOL, ASK, CODE, IF, EACH, REPEAT)
 # The way out a loop's body begins at. The body goes back by a way out to the loop itself.
 BODY = {EACH: "each", REPEAT: "again"}
 LONE = ("empty", "not_empty")
@@ -44,6 +47,9 @@ MAX_ITEMS = 100
 MAX_TIMES = 50
 # Loops hold loops, so their own bounds multiply.
 MAX_STEP_RUNS = 2_000
+TICK_S = 15
+# A timer this late was missed while the host was away: a step that writes shouldn't run at a time nobody chose.
+MISSED_MS = 5 * 60_000
 
 Bots = Mapping[str, Path]
 Need = Tuple[str, str, str]
@@ -92,7 +98,33 @@ def _checked(body: Any) -> Dict[str, Any]:
 def _when(when: Any) -> Dict[str, Any]:
     if isinstance(when, dict) and when.get("kind") == HAND:
         return {"kind": HAND}
+    if isinstance(when, dict) and when.get("kind") == CLOCK and isinstance(when.get("schedule"), str):
+        schedule = when["schedule"].strip()
+        try:
+            _next({"kind": CLOCK, "schedule": schedule})
+        except ValueError as error:
+            raise Refused(str(error)) from error
+        except ImportError as error:
+            raise Refused("This host can't run a timer.", 501) from error
+        return {"kind": CLOCK, "schedule": schedule}
     raise Refused("Say what starts it.")
+
+
+def _next(when: Dict[str, Any], fired: bool = False) -> Optional[int]:
+    """When a timer goes off next, by the main profile's own clock, or None for one that never does again.
+
+    ``fired`` is a timer that just went off: "in 30m" is read from now every time, so one set for once
+    would otherwise start over.
+    """
+    if when["kind"] != CLOCK:
+        return None
+    from cron.jobs import compute_next_run, parse_schedule
+
+    schedule = parse_schedule(when["schedule"])
+    if fired and schedule.get("kind") == "once":
+        return None
+    at = compute_next_run(schedule)
+    return int(datetime.fromisoformat(at).timestamp() * 1000) if at else None
 
 
 def _step(step: Dict[str, Any], ids: List[Any]) -> Dict[str, Any]:
@@ -113,6 +145,8 @@ def _step(step: Dict[str, Any], ids: List[Any]) -> Dict[str, Any]:
         raise Refused("A For each goes through a value, or what an earlier step returned.")
     if step["kind"] == REPEAT and not (type(step.get("times")) is int and 1 <= step["times"] <= MAX_TIMES):
         raise Refused(f"A Repeat goes round 1 to {MAX_TIMES} times.")
+    if step["kind"] == ASK and not isinstance(step.get("words", ""), str):
+        raise Refused("What a bot is asked must be text.")
     if step["kind"] == CODE and not isinstance(step.get("code", ""), str):
         raise Refused("A step's code must be text.")
     if step["kind"] == TOOL and step.get("source") not in SOURCES:
@@ -193,6 +227,8 @@ def _own_need(step: Dict[str, Any], bots: Bots, ids: Set[str]) -> Optional[str]:
         return None if step.get("code", "").strip() else "Write the code"
     if step.get("bot") not in bots:
         return "Pick a bot"
+    if step["kind"] == ASK:
+        return None if step.get("words", "").strip() else "Say what to ask"
     if not step.get("tool") or (step["source"] == "mcp" and not step.get("server")):
         return "Pick a tool"
     return None
@@ -210,12 +246,15 @@ def _known(one: Dict[str, Any], ids: Set[str]) -> bool:
 
 
 def _reaches(body: Dict[str, Any]) -> Set[Need]:
-    """Everything turning this on allows: a bot's server, or one of its built-in tools."""
-    return {
-        (step.get("bot") or "", step["source"], (step.get("server") if step["source"] == "mcp" else step.get("tool")) or "")
-        for step in body["steps"]
-        if step["kind"] == TOOL
-    }
+    """Everything turning this on allows: a bot's server, one of its built-in tools, or a turn of the bot."""
+    reached: Set[Need] = set()
+    for step in body["steps"]:
+        bot = step.get("bot") or ""
+        if step["kind"] == ASK:
+            reached.add((bot, ASK, ""))
+        elif step["kind"] == TOOL:
+            reached.add((bot, step["source"], step.get("server" if step["source"] == "mcp" else "tool") or ""))
+    return reached
 
 
 # --- keeping them ------------------------------------------------------------------------------
@@ -291,9 +330,15 @@ def update(path: Path, bots: Bots, automation_id: str, body: Any) -> Dict[str, A
                 and not _needs(checked, bots)
                 and bool(checked["first"])
             )
+            if not stays:
+                next_at = None
+            elif checked["when"] == json.loads(held["body"])["when"]:
+                next_at = held["next_at"]
+            else:
+                next_at = _next(checked["when"])
             conn.execute(
-                "UPDATE automations SET body = ?, is_on = ?, updated_at = ? WHERE id = ?",
-                (json.dumps(checked), int(stays), store.now_ms(), automation_id),
+                "UPDATE automations SET body = ?, is_on = ?, next_at = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(checked), int(stays), next_at, store.now_ms(), automation_id),
             )
             if not stays:
                 _halt(conn, automation_id)
@@ -313,8 +358,8 @@ def set_on(path: Path, bots: Bots, automation_id: str, on: bool) -> Dict[str, An
             if on and _needs(body, bots):
                 raise Refused("Finish its steps first.", 409)
             conn.execute(
-                "UPDATE automations SET is_on = ?, updated_at = ? WHERE id = ?",
-                (int(on), store.now_ms(), automation_id),
+                "UPDATE automations SET is_on = ?, next_at = ?, updated_at = ? WHERE id = ?",
+                (int(on), _next(body["when"]) if on else None, store.now_ms(), automation_id),
             )
             if not on:
                 _halt(conn, automation_id)
@@ -322,7 +367,7 @@ def set_on(path: Path, bots: Bots, automation_id: str, on: bool) -> Dict[str, An
                 _settle_servers(conn, bots)
             except Exception:
                 if on:
-                    conn.execute("UPDATE automations SET is_on = 0 WHERE id = ?", (automation_id,))
+                    conn.execute("UPDATE automations SET is_on = 0, next_at = NULL WHERE id = ?", (automation_id,))
                 raise
             return _view(_row(conn, automation_id), bots, _last(conn, automation_id))
         finally:
@@ -421,7 +466,7 @@ def work(path: Path, bots: Bots, run_id: str) -> None:
         if run is None:
             return
         try:
-            _Walk(conn, bots, run_id, json.loads(run["body"])).go()
+            _Walk(path, conn, bots, run_id, json.loads(run["body"])).go()
         except StepFailed as failed:
             _end(conn, run_id, "failed", str(failed))
         except Exception:
@@ -452,7 +497,8 @@ class _Loop:
 class _Walk:
     """One run on its way through the steps, with what each returned last."""
 
-    def __init__(self, conn: Any, bots: Bots, run_id: str, body: Dict[str, Any]) -> None:
+    def __init__(self, path: Path, conn: Any, bots: Bots, run_id: str, body: Dict[str, Any]) -> None:
+        self.path = path
         self.conn = conn
         self.bots = bots
         self.run_id = run_id
@@ -556,7 +602,17 @@ class _Walk:
         home = self.bots.get(step["bot"])
         if home is None:
             raise StepFailed("This bot isn't on the host any more.")
+        if step["kind"] == ASK:
+            return automation_ask.ask(home, step["words"], self._inputs(step), self._stopped)
         return automation_calls.call(home, step, self._inputs(step), call_id)
+
+    def _stopped(self) -> bool:
+        # Asked from the server's loop's own threads, which this walk's connection doesn't belong to.
+        conn = store.open_rows(self.path)
+        try:
+            return _stopped(conn, self.run_id)
+        finally:
+            conn.close()
 
     def _inputs(self, step: Dict[str, Any]) -> Dict[str, Any]:
         return {name: self._value(one) for name, one in step["inputs"].items()}
@@ -676,6 +732,61 @@ def _halt(conn: Any, automation_id: str) -> None:
 def spawn(path: Path, bots: Bots, run_id: str) -> None:
     """``work`` on a thread of its own: a tool can take minutes, and the server's pool answers routes."""
     threading.Thread(target=work, args=(path, bots, run_id), name=f"gots-{run_id}", daemon=True).start()
+
+
+def tick(path: Path, bots: Bots) -> None:
+    """Starts every automation whose timer is due. The next time is written before the run starts, so a
+    host that stops in between skips a run rather than doing it twice."""
+    now = store.now_ms()
+    conn = store.open_rows(path)
+    try:
+        due = conn.execute(
+            "SELECT id, body, next_at FROM automations WHERE is_on = 1 AND next_at IS NOT NULL AND next_at <= ?", (now,)
+        ).fetchall()
+        for row in due:
+            claimed = conn.execute(
+                "UPDATE automations SET next_at = ? WHERE id = ? AND next_at = ? AND is_on = 1",
+                (_next(json.loads(row["body"])["when"], fired=True), row["id"], row["next_at"]),
+            ).rowcount
+            if not claimed or now - row["next_at"] > MISSED_MS:
+                continue
+            try:
+                run_id = begin(path, row["id"], CLOCK)
+            except Refused:
+                logger.info("gots: a timer passed over an automation that was still running or just turned off")
+                continue
+            spawn(path, bots, run_id)
+    finally:
+        conn.close()
+
+
+def recover(path: Path) -> None:
+    """Ends the runs a restart cut short. They aren't picked up: the step at work may have done its part."""
+    conn = store.open_rows(path)
+    try:
+        now = store.now_ms()
+        conn.execute(
+            "UPDATE automation_steps SET state = 'failed', ended_at = ? WHERE state = 'running'", (now,)
+        )
+        conn.execute(
+            "UPDATE automation_runs SET state = 'failed', error = ?, ended_at = ? WHERE state = 'running'",
+            ("The host restarted while it was running.", now),
+        )
+    finally:
+        conn.close()
+
+
+async def run(adapter: Any, home: Path, bots: Callable[[], Bots]) -> None:
+    """The timers of the host's main profile, for as long as the server runs."""
+    automation_ask.serve(adapter)
+    path = store.db_path(home)
+    await asyncio.to_thread(recover, path)
+    while True:
+        try:
+            await asyncio.to_thread(scoped, home, tick, path, bots())
+        except Exception:
+            logger.warning("gots: couldn't look for automations that are due", exc_info=True)
+        await asyncio.sleep(TICK_S)
 
 
 def stop(path: Path, run_id: str) -> Dict[str, Any]:
