@@ -7,12 +7,15 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 
 import type { Thinking } from "@/lib/thinking-level"
-import { WEATHERS, type Weather } from "@/lib/weather-scenes"
+import { morphBox } from "@/lib/motion"
+import { WEATHERS, type Weather } from "@/lib/weather-hours"
 import { BOTS } from "./bots"
 import { BotText, MyBubble } from "./chat-parts"
 import { WeatherComposer } from "./composer-weather"
 import { HubScope } from "./hub-scope"
+import { PlaceHome } from "./place-weather"
 import { Responsive } from "./responsive"
+import { StartBox, StartSend } from "./start-box"
 import { EffortPicker } from "./thinking-meter"
 
 const NAMES: Record<Weather, string> = {
@@ -43,6 +46,16 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** What the app shows on a place's home screen from 8 to 10 in the morning. Tap it to type. */
+export const Morning: Story = {
+  name: "Home screen, morning",
+  render: () => <HomeDemo weather="sunny" />,
+}
+/** And from 8 to 10 in the evening. */
+export const Evening: Story = {
+  name: "Home screen, evening",
+  render: () => <HomeDemo weather="night" />,
+}
 /** All eight side by side, one column on a phone. */
 export const Every: Story = {
   name: "Every weather",
@@ -140,6 +153,40 @@ function ChatDemo() {
         <BotText text="Yes. All 214 tests pass, and the two slow queries from Monday are gone. Shipping takes about four minutes." />
       </div>
       <Box weather={weather} />
+    </div>
+  )
+}
+
+/** A place's home screen and its start page: the row's weather leaves as the full box opens. */
+function HomeDemo({ weather }: { weather: Weather }) {
+  const [typing, setTyping] = useState(false)
+  const [text, setText] = useState("")
+  return (
+    <div className="mx-auto flex w-full max-w-[704px] flex-1 flex-col justify-end pt-28 pb-4">
+      {typing && (
+        <button
+          type="button"
+          onClick={() => morphBox(() => setTyping(false))}
+          className="mb-auto h-11 self-start rounded-full px-4 text-sm font-medium"
+        >
+          Back
+        </button>
+      )}
+      <PlaceHome key={String(typing)} place={typing ? undefined : "research"} weather={weather}>
+        <StartBox
+          value="learn"
+          text={text}
+          onText={setText}
+          autoFocus={typing}
+          placeholder="What should Hermes look into?"
+          launcher={
+            typing
+              ? undefined
+              : { label: "Open Research composer", onOpen: () => morphBox(() => setTyping(true)) }
+          }
+          after={(typed) => <StartSend label="Start research" typed={typed} />}
+        />
+      </PlaceHome>
     </div>
   )
 }

@@ -50,6 +50,8 @@ export interface Frame {
   pointer: { x: number; y: number; vx: number; on: boolean }
   /** 0 to 1: how far the weather inside the box has stood back for the words. */
   calm: number
+  /** 0 to 1: how far the weather has come up, from away to all there. */
+  rise: number
   /** 1 the moment a message is sent, then dying away. */
   gust: number
   ink: InkOf
@@ -59,6 +61,8 @@ export type Scene = (frame: Frame) => void
 export type SceneMaker = (room: { w: number; h: number; ink: InkOf; dpr: number }) => Scene
 
 export interface Stage {
+  /** Brings the weather up, or sends it away; `onGone` is told once nothing of it is left. */
+  setOn: (on: boolean) => void
   /** Words are in the box, so what is drawn behind them fades. */
   setCalm: (calm: boolean) => void
   /** A message left: the weather answers once. */
@@ -73,17 +77,6 @@ export function edgeAt(x: number, w: number) {
   if (in_ >= r) return 0
   const away = r - Math.max(0, in_)
   return r - Math.sqrt(r * r - away * away)
-}
-
-/** The same numbers on every load, so a scene is composed once rather than rolled each time. */
-export function seeded(seed: number) {
-  let a = seed
-  return () => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
 }
 
 /** Reads the inks as the browser resolves them, so they follow the theme and take an opacity. */
@@ -124,16 +117,36 @@ function feather(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.restore()
 }
 
+/** How long the weather takes to come up and to leave, in seconds; a still one only fades. */
+const RISE = 0.9
+const SET = 0.3
+const FADE_MS = 100
+
 /** How long a still frame's weather has been falling, for a reader who asked for no motion. */
 const STILL_STEPS = 80
 const STILL_DT = 1 / 20
 
-/** Runs a scene on a canvas until it is destroyed. It rests out of sight and under reduced motion. */
-export function mountWeather(canvas: HTMLCanvasElement, make: SceneMaker): Stage {
+export interface StageOptions {
+  /** Where another box's weather left off, so this one goes on from there. */
+  from?: { rise: number; t: number }
+  onGone?: () => void
+  /** Told each frame how far up the weather is, for the box that may take it over. */
+  onRise?: (rise: number, t: number) => void
+}
+
+/**
+ * Runs a scene on a canvas until it is destroyed. It starts away and comes up with `setOn`. It rests
+ * out of sight and under reduced motion.
+ */
+export function mountWeather(
+  canvas: HTMLCanvasElement,
+  make: SceneMaker,
+  { from, onGone, onRise }: StageOptions = {},
+): Stage {
   const ctx = canvas.getContext("2d")
   // The component tests' DOM can neither size nor see a canvas, so there the box is simply plain.
   if (!ctx || typeof ResizeObserver === "undefined" || typeof IntersectionObserver === "undefined")
-    return { setCalm() {}, stir() {}, destroy() {} }
+    return { setOn: (on) => void (on || onGone?.()), setCalm() {}, stir() {}, destroy() {} }
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const pointer = { x: 0, y: 0, vx: 0, on: false }
   let w = 0
@@ -141,7 +154,10 @@ export function mountWeather(canvas: HTMLCanvasElement, make: SceneMaker): Stage
   let dpr = 1
   let ink = readInks(canvas)
   let scene: Scene | undefined
-  let t = 0
+  let t = from?.t ?? 0
+  let rise = from?.rise ?? 0
+  let on = rise > 0
+  let fading = 0
   let calm = 0
   let calmTo = 0
   let gust = 0
@@ -154,12 +170,25 @@ export function mountWeather(canvas: HTMLCanvasElement, make: SceneMaker): Stage
     t += dt
     ctx.setTransform(dpr, 0, 0, dpr, BLEED * dpr, SKY * dpr)
     ctx.clearRect(-BLEED, -SKY, w + BLEED * 2, h + SKY)
-    scene({ ctx, t, dt, w, h, pointer, calm, gust, ink })
+    const up = 1 - (1 - rise) ** 3
+    scene({ ctx, t, dt, w, h, pointer, calm, rise: up, gust, ink })
     feather(ctx, w, h)
+    if (up === 1) return
+    ctx.save()
+    ctx.globalCompositeOperation = "destination-in"
+    ctx.fillStyle = `rgb(0 0 0 / ${up})`
+    ctx.fillRect(-BLEED, -SKY, w + BLEED * 2, h + SKY)
+    ctx.restore()
   }
   const still = () => {
     calm = calmTo
-    if (!t) for (let i = 0; i < STILL_STEPS; i++) draw(STILL_DT)
+    rise = 1
+    onRise?.(on ? 1 : 0, t)
+    canvas.style.transition = `opacity ${FADE_MS}ms`
+    canvas.style.opacity = on ? "1" : "0"
+    clearTimeout(fading)
+    if (!on) fading = window.setTimeout(() => onGone?.(), FADE_MS)
+    if (t < STILL_STEPS * STILL_DT) for (let i = 0; i < STILL_STEPS; i++) draw(STILL_DT)
     else draw(0)
   }
   const frame = (now: number) => {
@@ -170,11 +199,20 @@ export function mountWeather(canvas: HTMLCanvasElement, make: SceneMaker): Stage
     calm += (calmTo - calm) * Math.min(1, dt * 5)
     gust *= Math.exp(-dt * 1.9)
     pointer.vx *= Math.exp(-dt * 6)
+    rise = Math.min(1, Math.max(0, rise + dt / (on ? RISE : -SET)))
+    onRise?.(rise, t)
     draw(dt)
+    if (!on && rise === 0) {
+      cancelAnimationFrame(raf)
+      raf = 0
+      onGone?.()
+    }
   }
   const run = () => {
     cancelAnimationFrame(raf)
     raf = 0
+    // Out of sight there is nothing to watch leave.
+    if (!seen && !on) return onGone?.()
     if (!seen || !scene) return
     if (reduced.matches) return still()
     last = performance.now()
@@ -182,7 +220,6 @@ export function mountWeather(canvas: HTMLCanvasElement, make: SceneMaker): Stage
   }
   const build = () => {
     if (!w) return
-    t = 0
     scene = make({ w, h, ink, dpr })
     run()
   }
@@ -235,8 +272,13 @@ export function mountWeather(canvas: HTMLCanvasElement, make: SceneMaker): Stage
   reduced.addEventListener("change", run)
 
   return {
-    setCalm(on) {
-      calmTo = on ? 1 : 0
+    setOn(next) {
+      if (next === on) return
+      on = next
+      run()
+    },
+    setCalm(quiet) {
+      calmTo = quiet ? 1 : 0
       if (reduced.matches && t) still()
     },
     stir() {
@@ -244,6 +286,7 @@ export function mountWeather(canvas: HTMLCanvasElement, make: SceneMaker): Stage
     },
     destroy() {
       cancelAnimationFrame(raf)
+      clearTimeout(fading)
       sized.disconnect()
       watched.disconnect()
       themed.disconnect()

@@ -8,24 +8,13 @@ import {
   CORNER,
   SKY,
   edgeAt,
-  seeded,
   type Frame,
   type InkOf,
   type Scene,
   type SceneMaker,
 } from "./weather-stage"
-
-export const WEATHERS = [
-  "sunny",
-  "night",
-  "cloudy",
-  "fog",
-  "rain",
-  "storm",
-  "snow",
-  "windy",
-] as const
-export type Weather = (typeof WEATHERS)[number]
+import type { Weather } from "./weather-hours"
+import { seeded } from "./seeded"
 
 const TAU = Math.PI * 2
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
@@ -108,10 +97,11 @@ const sunny: SceneMaker = ({ w }) => {
     beat: rand() * TAU,
   }))
   return (f) => {
-    const { ctx, t, dt, h, ink, pointer, calm, gust } = f
+    const { ctx, t, dt, h, ink, pointer, calm, gust, rise } = f
     const lean = pointer.on ? clamp(pointer.x - home, -70, 70) : 0
     x += (home + lean - x) * Math.min(1, dt * 1.8)
-    const y = -3
+    // It comes up from behind the box, and sets there.
+    const y = -3 + (1 - rise) * 46
     behind(f, () => {
       glow(ctx, x, y, 108, [
         [0, ink("sun", 0.55 + gust * 0.25)],
@@ -137,7 +127,8 @@ const sunny: SceneMaker = ({ w }) => {
       dot(ctx, x, y, 23)
     })
     inside(f, () => {
-      const soft = 1 - calm * 0.45
+      // One row's words run right under the sun, so its light falls softer there.
+      const soft = (1 - calm * 0.45) * (h < 60 ? 0.5 : 1)
       glow(ctx, x, 0, 200, [
         [0, ink("sun", 0.3 * soft)],
         [0.4, ink("sun", 0.11 * soft)],
@@ -199,7 +190,8 @@ const night: SceneMaker = ({ w }) => {
   let fall: { x: number; y: number; age: number } | undefined
   let sent = 0
   return (f) => {
-    const { ctx, t, dt, h, ink, pointer, calm, gust } = f
+    const { ctx, t, dt, h, ink, pointer, calm, gust, rise } = f
+    const moonY = moon.y + (1 - rise) * 80
     behind(f, () => {
       // A dome rather than a band, so the dusk runs out before the box's corners do.
       ctx.save()
@@ -211,7 +203,7 @@ const night: SceneMaker = ({ w }) => {
         [1, ink("night", 0)],
       ])
       ctx.restore()
-      glow(ctx, moon.x, moon.y, 46, [
+      glow(ctx, moon.x, moonY, 46, [
         [0, ink("moon", 0.26)],
         [1, ink("moon", 0)],
       ])
@@ -260,15 +252,15 @@ const night: SceneMaker = ({ w }) => {
       ctx.fill()
     }
 
-    ctx.save()
-    ctx.translate(moon.x, moon.y)
-    ctx.rotate(2.6)
-    ctx.fillStyle = ink("moon")
-    ctx.beginPath()
-    ctx.arc(0, 0, 13, -Math.PI / 2, Math.PI / 2, true)
-    ctx.ellipse(0, 0, 6, 13, 0, Math.PI / 2, (Math.PI * 3) / 2)
-    ctx.fill()
-    ctx.restore()
+    behind(f, () => {
+      ctx.translate(moon.x, moonY)
+      ctx.rotate(2.6)
+      ctx.fillStyle = ink("moon")
+      ctx.beginPath()
+      ctx.arc(0, 0, 13, -Math.PI / 2, Math.PI / 2, true)
+      ctx.ellipse(0, 0, 6, 13, 0, Math.PI / 2, (Math.PI * 3) / 2)
+      ctx.fill()
+    })
 
     if ((t > next || gust > sent + 0.5) && !fall) {
       fall = { x: w * (0.08 + rand() * 0.35), y: -SKY + 26 + rand() * 14, age: 0 }

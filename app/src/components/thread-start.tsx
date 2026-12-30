@@ -25,6 +25,7 @@ import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
 import { ModelChooser, ModelPill } from "./model-picker"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
+import { PlaceHome } from "./place-weather"
 import { usePlaceWriter } from "./place-writer"
 import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
@@ -822,7 +823,10 @@ export function useThreadStart({
       </Presence>
     </>
   )
-  return faces ? lineupWriter.present(dock, over) : { dock, over }
+  if (faces) return lineupWriter.present(dock, over)
+  // A list's box opens its start page; the box on that page has nothing to open.
+  const home = onActivate && shown ? `${fixedCode ? "code" : "threads"}:${botId}` : undefined
+  return { dock: dock && <PlaceHome place={home}>{dock}</PlaceHome>, over }
 }
 
 /**

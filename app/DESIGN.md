@@ -474,7 +474,8 @@ Three rules carry most of it.
   `{colors.primary}` everywhere else.
 - **Motion answers "is something happening".** A bot's coin moves with what the bot is doing and
   keeps still when it is idle. A sheet, the menu, Roster or a page moves as it comes and goes, so
-  you see where it came from. Nothing else animates for show.
+  you see where it came from. Nothing else animates for show, but for the weather a place's home
+  screen has now and then (**Weather**, under Chat).
 - **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
   interface.
 
@@ -1039,6 +1040,15 @@ plain weight, exit code when it failed; one tap opens it whole in the Previewer'
 any other call one line, what it did in bold and what it did it on; additions on
 `{colors.success}` and removals on `{colors.destructive}` at a tenth of their strength. The step at work pulses. Approvals and questions dock in the composer's
 place. See [`docs/specs/chat.md`](docs/specs/chat.md).
+
+### Weather
+
+On three days of each week the box on a place's home screen has weather: a sun rising behind it from
+8 to 10 in the morning and a night sky from 8 to 10 in the evening, by the reader's own clock (ADR
+0358). It comes up in 900ms and leaves in 300ms the moment the reader taps the box to type, on a
+phone while the row glides into the full box. It never takes a tap, keeps the box's words above
+4.5:1, and is a still picture under reduced motion. No other box has it. Its colours are the `--wx-*`
+tokens in `src/components/composer-weather.css`. Six more weathers wait in Storybook.
 
 ### Rows, cards, sheets and fields
 

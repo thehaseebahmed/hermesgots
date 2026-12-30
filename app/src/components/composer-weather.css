@@ -55,6 +55,11 @@
 
 /* Catppuccin's quiet ink clears 4.5:1 on its flat plate with nothing to spare, so over weather the
    box's quiet words take the full ink. */
-[data-theme="catppuccin"] .composer-weathered {
+[data-theme="catppuccin"] [data-slot="composer-box"]:has(> .composer-weather) {
   --muted-foreground: var(--foreground);
+}
+
+/* A start's chips stand in the sky, in front of it. */
+[data-start-box]:has(.composer-weather) [data-start-row] {
+  z-index: 1;
 }

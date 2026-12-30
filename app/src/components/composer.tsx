@@ -28,6 +28,7 @@ import { afterPageMoves } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
+import { PlaceWeather } from "./place-weather"
 import { Layer, Presence } from "./presence"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { play } from "@/lib/sounds"
@@ -95,7 +96,7 @@ interface ComposerProps {
    * taking the sign out never moves the page.
    */
   menu?: ReactNode
-  /** Decoration drawn over the box's plate and behind everything in it, such as the weather. */
+  /** A canvas over the box's plate and behind everything in it, such as a story's weather. */
   backdrop?: ReactNode
   /** Something other than words can be sent: files picked for the message. */
   ready?: boolean
@@ -134,7 +135,7 @@ export function ComposerBox({
   children,
 }: {
   files?: ReactNode
-  /** Drawn over the plate and behind the words; it places itself with a negative `z-index`. */
+  /** A canvas over the plate and behind the words, in place of the home screen's own weather. */
   backdrop?: ReactNode
   className?: string
   guideAnchor?: string
@@ -149,11 +150,11 @@ export function ComposerBox({
         // A box holding files pads its top so the chips sit on its own edge, not on its rim.
         files && "pt-2",
         // Its own stacking context, so a negative `z-index` lands on the plate, not under it.
-        backdrop && "relative isolate",
+        "has-[>canvas]:relative has-[>canvas]:isolate",
         className,
       )}
     >
-      {backdrop}
+      {backdrop ?? <PlaceWeather />}
       {files && (
         <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3">
           {files}
