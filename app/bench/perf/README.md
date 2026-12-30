@@ -7,7 +7,7 @@ anything a visit leaves behind fails the run.
 
 ## Run it
 
-From `app-next/`:
+From `app/`:
 
 ```bash
 pnpm bench:perf                    # measure, print beside the baseline, fail on a leak

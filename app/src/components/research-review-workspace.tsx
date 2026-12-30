@@ -9,6 +9,7 @@ import type {
   ReviewDetails,
   Seg,
 } from "@/lib/research-plan"
+import { dateWords } from "@/lib/format"
 import { copyText, useCopied } from "@/lib/copied"
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
@@ -448,6 +449,18 @@ function ReviewMethodView({
                 <>
                   <dt className="text-muted-foreground">Index</dt>
                   <dd className="font-medium wrap-anywhere">{m.index}</dd>
+                </>
+              )}
+              {f?.searchedAt && (
+                <>
+                  <dt className="text-muted-foreground">Searched</dt>
+                  <dd className="font-medium">
+                    {dateWords(new Date(f.searchedAt), undefined, {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </dd>
                 </>
               )}
               {m.field && (

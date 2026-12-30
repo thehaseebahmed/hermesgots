@@ -216,6 +216,11 @@ export function LearnWorkspace({
                       <p className="text-sm text-muted-foreground">
                         Section {chapter + 1} of {sample.secs.length}
                       </p>
+                      {sample.guide?.[chapter]?.[2] && (
+                        <p className="font-medium wrap-anywhere text-muted-foreground">
+                          {sample.guide[chapter][2]}
+                        </p>
+                      )}
                       <h2 className="text-2xl font-semibold tracking-tight">{current[0]}</h2>
                       {(sample.guide?.[chapter]?.[1] ?? [current[1]]).map((paragraph, i) => (
                         <p key={i} className="text-[17px] leading-relaxed">

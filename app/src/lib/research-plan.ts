@@ -138,6 +138,8 @@ export interface ReviewFunnel {
   unsure?: number
   unscreened?: number
   excluded?: [reason: string, count: number][]
+  /** When the index was searched. */
+  searchedAt?: number
 }
 export interface ReviewMethod {
   index?: string
@@ -278,7 +280,7 @@ export interface Content {
   cl: Record<string, [text: string, source: string, quote?: string, unchecked?: boolean]>
   secs: [title: string, segs: Seg[]][]
   /** Learn's original paragraphs and cited extract, kept separate from the library card preview. */
-  guide?: [title: string, paragraphs: Seg[][]][]
+  guide?: [title: string, paragraphs: Seg[][], question?: string][]
   learnSummary?: Seg[]
   quiz?: [q: string, opts: string[], answer: number, cite?: string][]
   gloss?: [term: string, says: string, claim: string][]
@@ -325,6 +327,8 @@ export interface Span {
 
 export interface HostSection {
   title: string
+  /** The follow-up this section answers, on guides an earlier plugin wrote. */
+  question?: string
   paragraphs: Span[][]
 }
 
@@ -568,7 +572,11 @@ const spansOf = (v: unknown): Span[][] =>
         })),
   )
 const sectionsOf = (v: unknown): HostSection[] =>
-  rows(v).map((s) => ({ title: text(s.title), paragraphs: spansOf(s.paragraphs) }))
+  rows(v).map((s) => ({
+    title: text(s.title),
+    ...(text(s.question) ? { question: text(s.question) } : {}),
+    paragraphs: spansOf(s.paragraphs),
+  }))
 const choiceOf = (v: unknown): Choice | undefined => {
   const c = obj(v)
   return c && typeof c.model === "string"
@@ -748,6 +756,7 @@ function reviewFunnelOf(v: unknown): ReviewFunnel | undefined {
   const f = obj(v)
   if (!f) return undefined
   const excluded = obj(f.excluded)
+  const searchedAt = num(f.searched_at)
   return {
     found: count(f.found),
     duplicates: count(f.duplicates),
@@ -761,6 +770,7 @@ function reviewFunnelOf(v: unknown): ReviewFunnel | undefined {
         const n = count(value)
         return n === undefined ? [] : [[reason, n] as [string, number]]
       }),
+    searchedAt: searchedAt > 0 && searchedAt <= 8.64e15 ? searchedAt : undefined,
   }
 }
 
@@ -1536,7 +1546,7 @@ export function contentOf(m: HostMission, now: number): Content {
     ...base,
     sum: guide[0] ? firstSentence(plain(guide[0].paragraphs.slice(0, 1))) : "",
     secs: guide.map((s): [string, Seg[]] => [s.title, segsOf(s.paragraphs)]),
-    guide: guide.map((s): [string, Seg[][]] => [s.title, parasOf(s.paragraphs)]),
+    guide: guide.map((s) => [s.title, parasOf(s.paragraphs), s.question]),
     // Older hosts do not write a separate abstract. Take short, checked excerpts from the
     // opening sections; do not generate or attribute a new claim on the device.
     learnSummary: guide

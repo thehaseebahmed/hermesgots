@@ -85,6 +85,22 @@ test("a shared guide offers only the formats it holds, and nothing a reader can'
   })
 })
 
+test("a shared review says when its papers were searched for", async () => {
+  await mount(<SharedView shared={readShare(fixture("literature"))} />, async () => {
+    await click(findText('[role="tab"]', "Method"))
+    const searched = findText("dt", "Searched")?.nextElementSibling?.textContent ?? ""
+    assert.match(searched, /2026/)
+  })
+})
+
+test("a guide's section keeps the follow-up question it answers", async () => {
+  const asked = structuredClone(fixture("learn")) as { mission: Record<string, any> }
+  asked.mission.outputs.guide.sections[0].question = "Why two tides a day?"
+  await mount(<SharedView shared={readShare(asked)} />, async () => {
+    assert.ok(text().includes("Why two tides a day?"))
+  })
+})
+
 test("a shared visit offers no map, whose tiles the page's policy refuses", async () => {
   await mount(<SharedView shared={readShare(fixture("visit"))} />, async () => {
     for (const tab of ["See", "Eat", "Stay"]) {

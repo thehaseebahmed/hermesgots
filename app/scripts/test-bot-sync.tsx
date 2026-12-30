@@ -66,10 +66,6 @@ function fakeHost(
     const url = String(input)
     const method = init?.method ?? "GET"
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
-    if (url.includes("/.netlify/functions/sync")) {
-      calls.push({ method, url, body })
-      return json({ error: "Sign in first" }, 401)
-    }
     if (url.endsWith("/info")) {
       const named = /\/p\/[^/]+\/info$/.test(url)
       const authorization = new Headers(init?.headers).get("authorization")

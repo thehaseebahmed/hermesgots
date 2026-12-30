@@ -6,7 +6,7 @@ turn a whole-list slide into a stutter or leave a pane mounted after it lands.
 
 ## Run it
 
-From `app-next/`:
+From `app/`:
 
 ```bash
 pnpm bench:motion
