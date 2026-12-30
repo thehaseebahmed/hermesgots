@@ -125,7 +125,7 @@ function releaseNotes(state) {
   lines.push(
     "| | Version | In this release |",
     "| --- | --- | --- |",
-    `| App | \`${appVersion}\` | published: a production deploy, at 15 of the team's credits |`,
+    `| App | \`${appVersion}\` | published with the share page: two production deploys, at 15 of the team's credits each |`,
     `| Android | \`${appVersion}\` | the signed release APK, attached below, which installs over ` +
       `any older build |`,
     `| Mac | \`${appVersion}\` | the dmg and the signed update every installed Mac app on Stable ` +

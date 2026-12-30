@@ -36,6 +36,6 @@ hermes plugins install thehaseebahmed/hermesgots/plugin --ref v0.1.0-beta --enab
 ```
 
 > [!NOTE]
-> Publishing a site to production uses Netlify credits, 15 each time. Test versions are free. That's why merges to the app don't publish it.
+> Publishing a site to production uses Netlify credits, 15 each time. A release publishes two, the app and its share page. Test versions are free. That's why merges to the app don't publish it.
 
 The full details are in [the CI notes](../agents/ci.md).

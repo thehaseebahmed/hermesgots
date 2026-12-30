@@ -14,7 +14,7 @@ release now takes that version as its name.
    name can't disagree with the app inside it.
 2. **Every release needs a new app version,** newer than the last release's, even when only the plugin
    changed. The plugin keeps its own number, which has to be newer too if its code changed.
-3. **Every release publishes the app:** the production deploy, the APK, the Mac's files and the Windows
+3. **Every release publishes the app:** the production deploys of the app and its share page, the APK, the Mac's files and the Windows
    installer. A new app version is a new app, so there is no release that leaves it alone.
 4. **A release is always a full GitHub release,** `-beta` or not. The Mac's Stable channel reads
    GitHub's newest full release ([ADR 0311](0311-the-mac-app-updates-itself-from-github-releases.md)),
@@ -30,6 +30,6 @@ release now takes that version as its name.
 
 ## Consequences
 
-- A release for a plugin fix costs a production deploy, 15 credits. People on `main` get the fix from
+- A release for a plugin fix costs two production deploys, the app's and the share page's, at 15 credits each. People on `main` get the fix from
   `hermes plugins update` without one.
 - GitHub shows a beta as the latest release, with no pre-release label.
