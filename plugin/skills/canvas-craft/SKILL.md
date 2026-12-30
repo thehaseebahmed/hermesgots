@@ -38,13 +38,14 @@ Only markup classes compile: a class built in a script, or a `<style>` rule, is 
 A page that needs a sheet over its foot, or destinations along it, copies one rather than inventing it:
 each is a block of markup, `<style>` and `<script>` that carries its own state and reads only the
 tokens above. `references/controls.md` is the contract they share; `references/controls-demo.html` is
-both of them drawn.
+both drawn.
 
 | The page needs | Copy |
 | --- | --- |
 | a surface over the page, opened from a control | `references/bottom-sheet.md` |
 | three to five destinations along the foot | `references/bottom-tab-bar.md` |
 | an optional home-screen widget view (`canvas_widget_*`) | `widget.md` |
+| something new on a schedule | `routine.md` |
 
 ## Phone first
 
@@ -76,8 +77,7 @@ per tool. Everything else stays on the page.
 
 ## Before you call it done
 
-Open it as the reader will: 390px and 768px, light and dark, empty and full. Check the empty,
-loading and error states say what to do, that nothing scrolls sideways, and that every token
-follows the mode. `plugin/canvas/DESIGN.md` is the design system; `gots:impeccable`,
-`gots:web-design-guidelines` and `gots:transitions-dev` carry the design craft, the review rules
-and the motion.
+Open it as the reader will: 390px and 768px, light and dark, empty and full. Check that
+empty, loading and error states say what to do, nothing scrolls sideways and tokens follow the mode.
+`plugin/canvas/DESIGN.md` is the design system; craft, review and motion are `gots:impeccable`,
+`gots:web-design-guidelines` and `gots:transitions-dev`.

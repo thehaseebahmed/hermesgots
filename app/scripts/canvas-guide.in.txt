@@ -34,7 +34,8 @@ change works in that order:
 ## Craft
 
 Load `gots:canvas-craft` before writing: one complete file under 256 KB, no secrets, `libraries.md`,
-tokens, classes, measures, sandbox refusals, `data.md`, host calls.
+tokens, classes, measures, sandbox refusals, `data.md`, host calls, and `routine.md` where the page
+needs something new on a schedule: it can't search or start a run, so its bot's routine does.
 
 ## Points
 
