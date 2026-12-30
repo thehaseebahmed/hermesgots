@@ -315,7 +315,8 @@ test("Spotlight's Usage reads only its bot's accounts", async () => {
   await mount(atRoute("/bot/p1/usage"), async () => {
     await settle()
     await until(() => says("Claude") && says("10%"), "the current bot's account draws")
-    assert.equal(says("Codex"), false, "another bot's account is absent")
+    assert.equal(find('button[aria-label^="Show Codex"]'), null, "another bot's account is absent")
+    assert.equal(says("50%"), false, "another bot's numbers are absent")
     assert.equal(says("Ben"), false, "another bot is absent")
     assert.equal(
       fake.asked.filter((url) => url.includes("/usage?provider=")).length,
@@ -374,6 +375,29 @@ test("two bots on one login share a tank", async () => {
       asked.some((url) => url.startsWith("laptop-usage.invalid") && url.includes("/usage")),
       "both hosts are read",
     )
+  })
+})
+
+test("Usage greys the providers still to set up and opens Providers on a tap", async () => {
+  setLayout("spotlight")
+  await db.profiles.put(profile)
+  host()
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(() => says("Claude"), "usage draws")
+    const tiles = [
+      ...document.querySelectorAll<HTMLElement>(
+        'button[aria-label^="Show "], button[aria-label^="Set up "]',
+      ),
+    ].map((one) => one.getAttribute("aria-label"))
+    assert.deepEqual(
+      tiles.filter((label) => label?.startsWith("Set up ")),
+      ["Set up Codex", "Set up OpenCode Go"],
+      "only the providers not set up are offered, in provider order",
+    )
+    assert.ok(tiles[0]?.startsWith("Show "), "accounts come before the providers to set up")
+    await click(find('button[aria-label="Set up Codex"]'))
+    await until(() => thePath() === "/bot/p1/profile/providers", "Providers opens on the bot")
   })
 })
 

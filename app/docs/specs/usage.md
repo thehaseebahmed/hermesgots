@@ -28,6 +28,8 @@ line here fails the tests.
   The phone’s menu with Usage beside Settings, its mark a gauge.
 - **With today’s plugin** · `today` · New in the app
   In Lineup, every bot’s accounts from the `usage` route as it is; in Spotlight, the open bot’s alone. Levels, resets and plan, with one tank per shared login. No pace, so no week ahead; no money, and no Nous.
+- **Fewer providers** · `few` · New in the app
+  Claude and OpenRouter are set up; Codex and OpenCode Go sit greyed out after them, and a tap opens Providers to set one up.
 - **Two run out** · `spent` · Needs plugin work
   Codex and OpenCode Go are both spent, and their tanks say when they are back. Coder has a fallback model set, so it has hopped into Claude’s tank. Tutor has none, so it sleeps where it is.
 - **When one can’t be read** · `unread` · Needs plugin work
@@ -62,6 +64,12 @@ line here fails the tests.
 - The empty tank is grey and says when it is back. The number under it carries the red.
 - The estimate doesn’t add a bot’s spending to the account it moves to, since a token on one plan
   isn’t a token on another. That account will drain faster than drawn.
+
+### Providers not set up
+
+- The providers Hermes reads usage for that have no account follow the accounts, greyed out in a
+  dashed tank with Set up and their name.
+- A tap opens Providers settings for the bot; in Lineup it opens the first bot’s Providers settings.
 
 ### More than five accounts
 

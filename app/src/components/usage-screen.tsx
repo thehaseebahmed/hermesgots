@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeftIcon, RefreshCwIcon } from "lucide-react"
 
 import {
+  USAGE_PROVIDERS,
   accountAt,
   accountStanding,
   backWords,
@@ -21,6 +22,7 @@ import {
   seatsOf,
   silentLine,
   tankWindow,
+  usageProviderName,
   withTags,
   type Fallbacks,
   type UsageAccount,
@@ -44,6 +46,7 @@ import {
   NOW,
   SILENT,
   SPENT,
+  PARTIAL,
   TODAY,
   UNREAD,
 } from "./usage-data"
@@ -58,6 +61,7 @@ export type UsageStart =
   | "logins"
   | "menu"
   | "today"
+  | "few"
   | "spent"
   | "unread"
   | "loading"
@@ -71,6 +75,7 @@ const SEEDS: Record<UsageStart, UsageAccount[]> = {
   logins: LOGINS,
   menu: HOME,
   today: TODAY,
+  few: PARTIAL,
   spent: SPENT,
   unread: UNREAD,
   loading: TODAY,
@@ -95,6 +100,10 @@ export interface UsageBoardProps {
   waiting?: boolean
   /** Providers set up on the host that reported nothing, named at the foot. */
   silent?: string
+  /** Providers Hermes reads usage for, drawn greyed out when they have no account. */
+  offered?: readonly string[]
+  /** Opens the bot's Providers settings for a provider that is not set up. */
+  onSetUpProvider?: (provider: string) => void
   /** The bots' fallback accounts, by bot id. */
   fallbacks?: Fallbacks
   /** Resolves a bot's id to the face its tank draws; the sample bots where left out. */
@@ -124,6 +133,8 @@ export function UsageBoard({
   now,
   waiting = false,
   silent = "",
+  offered = [],
+  onSetUpProvider,
   fallbacks = {},
   botOf = botById,
   emptyBot = "hermes",
@@ -145,6 +156,9 @@ export function UsageBoard({
     [listed, now, botOf],
   )
   const many = accounts.length > FEW
+  const missing = waiting
+    ? []
+    : offered.filter((provider) => !accounts.some((account) => account.provider === provider))
   const [all, setAll] = useState(false)
   const shown = all ? accounts : accounts.slice(0, SHOWN)
   const [picked, setPicked] = useState<string>()
@@ -278,6 +292,15 @@ export function UsageBoard({
                 />
               </button>
             ))}
+            {missing.map((provider) => (
+              <SetUpTank
+                key={`set-up:${provider}`}
+                provider={provider}
+                phone={phone}
+                many={many}
+                onSetUp={onSetUpProvider}
+              />
+            ))}
           </div>
           {shown.length < accounts.length && (
             <PillButton size={44} onClick={() => setAll(true)} className="self-center">
@@ -359,10 +382,62 @@ export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
         fallbacks={FALLBACKS}
         initialAt={start === "ahead" ? NOW + AHEAD_START : undefined}
         updatedAt={NOW}
+        offered={start === "few" ? USAGE_PROVIDERS : undefined}
         onRefresh={refresh}
         phone={phone}
       />
     </PageFrame>
+  )
+}
+
+/** A provider Hermes reads usage for that has no account yet: a greyed-out tank to set up. */
+function SetUpTank({
+  provider,
+  phone,
+  many,
+  onSetUp,
+}: {
+  provider: string
+  phone: boolean
+  many: boolean
+  onSetUp?: (provider: string) => void
+}) {
+  const name = usageProviderName(provider)
+  return (
+    <button
+      type="button"
+      aria-label={`Set up ${name}`}
+      onClick={() => onSetUp?.(provider)}
+      className="group self-start rounded-3xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
+    >
+      <span className="flex flex-col items-center gap-2 text-muted-foreground opacity-55 transition-opacity group-hover:opacity-80">
+        <ProviderMark slug={provider} name={name} className="size-5 shrink-0" />
+        <UsageTank
+          standing="unread"
+          bots={[]}
+          height={phone ? (many ? 108 : 176) : 188}
+          coin={phone ? (many ? 30 : 38) : many ? 42 : 50}
+        />
+        <span className="flex w-full flex-col items-center text-center">
+          <span
+            className={cn(
+              phone || many ? "text-xl" : "text-2xl",
+              "leading-tight font-semibold tracking-tight",
+            )}
+          >
+            Set up
+          </span>
+          <span
+            className={cn(
+              "line-clamp-2 leading-tight font-medium",
+              phone || many ? "text-[11px]" : "text-[13px]",
+            )}
+          >
+            {name}
+          </span>
+        </span>
+      </span>
+    </button>
   )
 }
 
