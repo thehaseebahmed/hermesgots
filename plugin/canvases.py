@@ -1822,12 +1822,15 @@ def take_update(
     expected: GallerySource,
     widget_html: Optional[str] = None,
     widget_meta: Optional[Dict[str, Any]] = None,
+    recordings: Optional[List[tuple]] = None,
 ) -> Dict[str, Any]:
     """A newer Gallery page written as the canvas's next version, and the canvas as it now is.
 
     The page is scanned inside this seam's own lock, as ``write`` scans one, so its promise doesn't
     rest on the caller having read the package first. The canvas is foreign again, since the code it
     now runs is code nobody here has read; its title, picture, data and memory stay the user's.
+    ``recordings`` are the package's own documents (``recordings.read``), stored in the same
+    transaction, so a page never lands without the sound it plays.
     Refused while a build is open, as a restore is, and where the record's source moved since the
     caller read it (``expected``), so two updates can't both land.
     """
@@ -1878,7 +1881,11 @@ def take_update(
         # The answer is the record as the write left it, read here rather than patched by hand: the
         # app suppresses its notice from `source.version`, so the answer and the record must be one.
         answer = _written(conn, _record(conn, canvas_id) or found, stored, html, carried, now)
+        _put_docs(conn, canvas_id, recordings or [], now)
     events.note("canvas", found["session_id"], path, True)
+    if recordings:
+        _moved()
+        _noted(path, found["session_id"])
     return answer
 
 
@@ -2613,6 +2620,36 @@ def put_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any, doc: Any) 
     return canvas_docs.stored(collection, doc_id, value, now)
 
 
+def _put_docs(conn: sqlite3.Connection, canvas_id: str, docs: List[tuple], now: int) -> None:
+    """``put_docs``'s writes and its two caps, inside a transaction the caller holds."""
+    if not docs:
+        return
+    for collection, doc_id, value in docs:
+        weighed = canvas_docs.weight(conn, collection, doc_id, value)
+        if weighed > DOC_MAX_BYTES:
+            raise CanvasError(
+                f"A document is capped at {_cap(DOC_MAX_BYTES)}; {collection}/{doc_id} would be "
+                f"{-(-weighed // 1024)} KB."
+            )
+        conn.execute(
+            """INSERT INTO canvas_docs (canvas_id, collection, id, value, at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(canvas_id, collection, id)
+               DO UPDATE SET value = excluded.value, at = excluded.at""",
+            (canvas_id, collection, doc_id, value, now),
+        )
+    size = conn.execute(
+        f"SELECT COALESCE(SUM({canvas_docs.WEIGHT}), 0) FROM canvas_docs WHERE canvas_id = ?",
+        (canvas_docs.DOC_BYTES, canvas_id),
+    ).fetchone()[0]
+    if size > DATA_BYTES:
+        raise CanvasError(
+            f"A canvas's data is capped at {_cap(DATA_BYTES)}; these documents would make it "
+            f"{-(-size // 1024)} KB."
+        )
+    note_widget_moved(conn, canvas_id)
+
+
 def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
     """Stores many documents in one transaction — ``(collection, id, stored JSON)`` each, already
     checked by ``_name`` and ``_json`` — and answers how many landed.
@@ -2625,32 +2662,7 @@ def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
         session_id = _session_of(conn, canvas_id)
         if session_id is None:
             raise CanvasError("There is no such canvas.", 404)
-        now = int(time.time() * 1000)
-        for collection, doc_id, value in docs:
-            weighed = canvas_docs.weight(conn, collection, doc_id, value)
-            if weighed > DOC_MAX_BYTES:
-                raise CanvasError(
-                    f"A document is capped at {_cap(DOC_MAX_BYTES)}; {collection}/{doc_id} would be "
-                    f"{-(-weighed // 1024)} KB."
-                )
-            conn.execute(
-                """INSERT INTO canvas_docs (canvas_id, collection, id, value, at)
-                   VALUES (?, ?, ?, ?, ?)
-                   ON CONFLICT(canvas_id, collection, id)
-                   DO UPDATE SET value = excluded.value, at = excluded.at""",
-                (canvas_id, collection, doc_id, value, now),
-            )
-        size = conn.execute(
-            f"SELECT COALESCE(SUM({canvas_docs.WEIGHT}), 0) FROM canvas_docs WHERE canvas_id = ?",
-            (canvas_docs.DOC_BYTES, canvas_id),
-        ).fetchone()[0]
-        if size > DATA_BYTES:
-            raise CanvasError(
-                f"A canvas's data is capped at {_cap(DATA_BYTES)}; these documents would make it "
-                f"{-(-size // 1024)} KB."
-            )
-        if docs:
-            note_widget_moved(conn, canvas_id)
+        _put_docs(conn, canvas_id, docs, int(time.time() * 1000))
     if docs:
         _moved()
         _noted(path, session_id)

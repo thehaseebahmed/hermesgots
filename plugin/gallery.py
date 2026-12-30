@@ -10,7 +10,8 @@ file takes (``canvas_transfer.import_``). So a Gallery canvas is a foreign canva
 imported one, and nothing the index says can make a page the hash didn't vouch for.
 
 The store's own rules ride on top of an import's: a published canvas carries no data and
-declares no MCP tool, since the Gallery is read by people with none of its author's servers.
+declares no MCP tool, since the Gallery is read by people with none of its author's servers. It may
+carry recordings (``recordings.py``, ADR 0355), which are sound and nothing else.
 
 An entry may also name phone screenshots, light and dark, each pinned by its own SHA-256 at the same
 commit, and the index names the order its categories are shelved in (ADR 0335). The host fetches a
@@ -459,9 +460,9 @@ def update(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
     """Writes the store's newer page as this canvas's next version, from its pinned bytes.
 
     The new page goes through the import's own reader and the store's rules, as an install does.
-    Nothing else of the canvas moves: its title, picture, data, memory and tests stay as they are,
-    and Undo takes the page back with the record's source, so the update can be offered again
-    (ADR 0181). A build working on the canvas refuses the press before any bytes are fetched.
+    The package's recordings go in with it, each group over the one of its name. Nothing else of the
+    canvas moves: its title, picture, data, memory and tests stay as they are, and Undo takes the page
+    back with the record's source, so the update can be offered again (ADR 0181). A build working on the canvas refuses the press before any bytes are fetched.
     """
     source = _installed(path, canvas_id)
     if source.get("store") != root():
@@ -495,6 +496,7 @@ def update(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
         expected=source,
         widget_html=parts["widget_html"],
         widget_meta=parts["widget_meta"],
+        recordings=parts["recordings"],
     )
 
 

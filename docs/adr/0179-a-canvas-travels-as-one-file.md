@@ -1,5 +1,8 @@
 # A canvas travels as one file
 
+**Amended by [ADR 0355](0355-a-gallery-canvas-may-carry-recordings.md)** (2026-12-30): a package may
+also name `recordings`, the sound it ships with. An export never writes that key.
+
 A user wants to hand a canvas to another bot or another person, and the Gallery will install canvases
 someone else wrote. Both are the same act — a page arriving from outside this bot — so they share one
 format rather than growing two: `<slug>.gots-canvas.json`, format 1, kind `gots-canvas`.

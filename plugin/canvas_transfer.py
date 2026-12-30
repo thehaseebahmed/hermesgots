@@ -3,7 +3,8 @@
 One format serves the export a user saves, the import that reads it back and the Gallery's packages
 later, so a canvas installed from the store is the same thing as one a friend sent. A package is
 the page the canvas shows, the tools that version declares, the canvas's memory and tests, and its
-data only when the user asked for it. It never carries the canvas's history, its grants, its chat
+data only when the user asked for it. A Gallery package may add ``recordings`` (``recordings.py``);
+an export never writes them, since what a canvas keeps is its reader's data. It never carries the canvas's history, its grants, its chat
 or its build sessions, the draft, its place in a list, or anything that names this bot or its host:
 those are this host's, and a file is something the user hands to somebody else.
 
@@ -19,7 +20,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import attachments, canvases, events
+from . import attachments, canvases, events, recordings
 from .canvases import CanvasError
 
 FEATURE = "canvas_transfer"
@@ -222,6 +223,7 @@ def read(package: Any, plugin_version: str) -> Dict[str, Any]:
                 canvases._json(one["doc"]),
             )
         )
+    sound = recordings.read(package.get("recordings"))
     widget_html: Optional[str] = None
     widget_meta: Optional[Dict[str, Any]] = None
     raw_widget = package.get("widget")
@@ -246,6 +248,7 @@ def read(package: Any, plugin_version: str) -> Dict[str, Any]:
         "memory": memory,
         "tests": tests,
         "data": stored,
+        "recordings": sound,
     }
 
 
@@ -295,7 +298,7 @@ def import_(
             canvases.keep(path, canvas_id, canvases.MEMORY, parts["memory"])
         if parts["tests"]:
             canvases.keep(path, canvas_id, canvases.TESTS, json.dumps(parts["tests"]))
-        canvases.put_docs(path, canvas_id, parts["data"])
+        canvases.put_docs(path, canvas_id, parts["recordings"] + parts["data"])
     except CanvasError as error:
         canvases.discard(path, canvas_id, chat)
         raise CanvasError(f"This canvas can't be imported: {error}", error.status) from None
@@ -303,7 +306,7 @@ def import_(
         canvases.discard(path, canvas_id, chat)
         raise
     events.note("canvas", found["session_id"], path, True)
-    return {**written, "documents": len(parts["data"])}
+    return {**written, "documents": len(parts["recordings"]) + len(parts["data"])}
 
 
 def unmet_tools(tools: List[str], servers: List[str]) -> List[str]:
