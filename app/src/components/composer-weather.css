@@ -1,0 +1,60 @@
+/* The weather's own inks, light then dark. `weather-stage.ts` reads each one off the canvas, so a
+   scene never holds a colour of its own. In the light, snow, mist and stars are drawn a step darker
+   than the page they fall on, or a white page would hide them. */
+.composer-weather {
+  --wx-sun: oklch(0.8 0.165 78);
+  --wx-sun-core: oklch(0.88 0.155 92);
+  --wx-ray: oklch(0.84 0.15 82);
+  --wx-night: oklch(0.52 0.13 280);
+  --wx-star: oklch(0.5 0.15 280);
+  --wx-moon: oklch(0.72 0.1 285);
+  --wx-cloud: oklch(0.955 0.012 250);
+  --wx-cloud-shade: oklch(0.79 0.032 255);
+  --wx-storm: oklch(0.64 0.035 268);
+  --wx-storm-shade: oklch(0.5 0.045 272);
+  --wx-bolt: oklch(0.6 0.22 288);
+  --wx-bolt-core: oklch(0.74 0.17 292);
+  --wx-mist: oklch(0.78 0.02 245);
+  --wx-rain: oklch(0.6 0.085 240);
+  --wx-rain-light: oklch(0.99 0.01 240);
+  --wx-snow: oklch(0.96 0.014 245);
+  --wx-snow-shade: oklch(0.75 0.06 250);
+  --wx-flake: oklch(0.77 0.055 250);
+  --wx-frost: oklch(0.68 0.075 245);
+  --wx-grass: oklch(0.67 0.145 135);
+  --wx-grass-deep: oklch(0.52 0.115 145);
+  --wx-grass-tip: oklch(0.79 0.14 118);
+  --wx-gust: oklch(0.7 0.035 220);
+}
+
+.dark .composer-weather {
+  --wx-sun: oklch(0.8 0.15 72);
+  --wx-sun-core: oklch(0.93 0.1 92);
+  --wx-ray: oklch(0.82 0.12 78);
+  --wx-night: oklch(0.45 0.13 275);
+  --wx-star: oklch(0.95 0.03 275);
+  --wx-moon: oklch(0.94 0.035 95);
+  --wx-cloud: oklch(0.72 0.02 258);
+  --wx-cloud-shade: oklch(0.4 0.028 262);
+  --wx-storm: oklch(0.47 0.035 272);
+  --wx-storm-shade: oklch(0.27 0.03 275);
+  --wx-bolt: oklch(0.72 0.16 285);
+  --wx-bolt-core: oklch(0.97 0.03 285);
+  --wx-mist: oklch(0.64 0.014 245);
+  --wx-rain: oklch(0.78 0.065 235);
+  --wx-rain-light: oklch(0.97 0.02 235);
+  --wx-snow: oklch(0.985 0.006 245);
+  --wx-snow-shade: oklch(0.8 0.045 255);
+  --wx-flake: oklch(0.97 0.01 245);
+  --wx-frost: oklch(0.82 0.05 235);
+  --wx-grass: oklch(0.63 0.13 135);
+  --wx-grass-deep: oklch(0.42 0.09 148);
+  --wx-grass-tip: oklch(0.8 0.13 115);
+  --wx-gust: oklch(0.86 0.025 220);
+}
+
+/* Catppuccin's quiet ink clears 4.5:1 on its flat plate with nothing to spare, so over weather the
+   box's quiet words take the full ink. */
+[data-theme="catppuccin"] .composer-weathered {
+  --muted-foreground: var(--foreground);
+}
