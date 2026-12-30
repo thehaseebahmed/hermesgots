@@ -316,6 +316,16 @@ export const Spent: Story = {
   ),
 }
 
+export const Silent: Story = {
+  name: "A provider with no usage",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="silent" />
+    </Screen>
+  ),
+}
+
 export const Thinking: Story = {
   name: "Effort",
   tags: ["new-in-the-app"],

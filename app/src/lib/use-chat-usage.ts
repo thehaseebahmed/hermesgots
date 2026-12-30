@@ -1,8 +1,10 @@
 /**
  * What a chat runs on, for the usage ring, card and edge note. Every figure is read from the bot's
  * host while the chat is on screen: the provider account behind the model the chat runs on, the
- * session's latest context use, and the bot's fallback chain for the card's Fallback line. A host
- * that reports no usage leaves the ring off, as a provider with no limits does.
+ * session's latest context use, and the bot's fallback chain for the card's Fallback line.
+ *
+ * The ring is always drawn, so what was last read stands until something newer replaces it: while a
+ * read is out, when one fails, and on the next visit to the chat.
  */
 import { useEffect, useRef, useState } from "react"
 
@@ -24,6 +26,25 @@ interface Held<T> {
   value?: T
 }
 
+/**
+ * What this session last read, by the same keys the hook holds, so a return draws it at once. An
+ * account held as undefined was asked for and reported no usage.
+ */
+const accounts = new Map<string, UsageAccount | undefined>()
+const contexts = new Map<string, SessionContext>()
+
+/** Drops the kept readings, for a test that would otherwise run beside the last one. */
+export function forgetChatUsage() {
+  accounts.clear()
+  contexts.clear()
+}
+
+/** An earlier reading without the windows that have filled again since, whose numbers are over. */
+const stillTrue = (account: UsageAccount): UsageAccount => ({
+  ...account,
+  windows: account.windows.filter(({ resetsAt }) => !resetsAt || resetsAt > Date.now()),
+})
+
 export interface ChatUsageInput {
   host?: HostConnection
   botId: string
@@ -33,14 +54,18 @@ export interface ChatUsageInput {
   model?: string
   session?: string
   offered: boolean
+  contextOffered: boolean
   fallbacksOffered?: boolean
   onScreen: boolean
   working: boolean
 }
 
 export interface ChatUsage {
+  /** The account the chat runs on; none until it is read, or where its provider reports no usage. */
   run?: ChatRun
   context?: ChatContext
+  /** Whether the account's first read is still out, so whether it reports usage isn't known. */
+  reading: boolean
 }
 
 export function useChatUsage({
@@ -50,6 +75,7 @@ export function useChatUsage({
   model,
   session,
   offered,
+  contextOffered,
   fallbacksOffered = false,
   onScreen,
   working,
@@ -76,18 +102,16 @@ export function useChatUsage({
   const base = host?.baseUrl ?? ""
   const contextKey = `${base}\n${session ?? ""}`
   useEffect(() => {
-    if (!host || !session || !onScreen || !offered) return
+    if (!host || !session || !onScreen || !contextOffered) return
     let gone = false
     void readSessionContext(host, session).then((value) => {
-      if (gone) return
-      setContext((was) =>
-        was?.key === contextKey && value === undefined ? was : { key: contextKey, value },
-      )
+      if (value) contexts.set(contextKey, value)
+      if (!gone) setContext({ key: contextKey, value: contexts.get(contextKey) })
     })
     return () => {
       gone = true
     }
-  }, [host, session, onScreen, offered, contextKey, round])
+  }, [host, session, onScreen, contextOffered, contextKey, round])
 
   const fallbackKey = `${base}\n${botId}`
   useEffect(() => {
@@ -101,28 +125,30 @@ export function useChatUsage({
     }
   }, [host, botId, onScreen, offered, fallbacksOffered, fallbackKey])
 
-  const askedProvider =
-    provider || (context?.key === contextKey ? context.value?.provider : undefined)
+  const said = context?.key === contextKey ? context.value : contexts.get(contextKey)
+  const askedProvider = provider || said?.provider
   const accountKey = `${base}\n${botId}\n${askedProvider ?? ""}`
   useEffect(() => {
     if (!host || !askedProvider || !onScreen || !offered) return
     let gone = false
-    void readAccountUsage(host, askedProvider, botId).then(
-      (value) => {
+    void readAccountUsage(host, askedProvider, botId)
+      .catch(() => undefined)
+      .then((read) => {
+        // The host answers a read that failed as it does a provider with no limits, so an account
+        // that has reported usage keeps its last reading through either.
+        const kept = accounts.get(accountKey)
+        const value = read ?? (kept && stillTrue(kept))
+        accounts.set(accountKey, value)
         if (!gone) setAccount({ key: accountKey, value })
-      },
-      () => {
-        // A failed refresh keeps the numbers already on screen for this account.
-        if (!gone) setAccount((was) => (was?.key === accountKey ? was : { key: accountKey }))
-      },
-    )
+      })
     return () => {
       gone = true
     }
   }, [host, botId, askedProvider, onScreen, offered, accountKey, round])
 
-  const own = account?.key === accountKey ? account.value : undefined
-  const said = context?.key === contextKey ? context.value : undefined
+  const answered = account?.key === accountKey
+  const own = answered ? account.value : accounts.get(accountKey)
+  const reading = offered && !!askedProvider && !answered && !accounts.has(accountKey)
   const pick = fallback?.key === fallbackKey ? fallback.value : undefined
   const run: ChatRun | undefined = own
     ? { own, on: own, ...(pick ? { fallback: fallbackAccount(pick) } : {}) }
@@ -131,5 +157,5 @@ export function useChatUsage({
     said && said.size > 0
       ? { model: said.model ?? model ?? "", used: said.used, size: said.size }
       : undefined
-  return { run, context: card }
+  return { run, context: card, reading }
 }

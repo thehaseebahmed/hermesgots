@@ -50,7 +50,7 @@ import { Presence } from "./presence"
 const noop = () => {}
 
 /** The accounts behind each state a chat's usage can be in. */
-const ACCOUNTS = { room: HOME, low: CLAUDE_LOW, out: CLAUDE_OUT, moved: CLAUDE_OUT }
+const ACCOUNTS = { room: HOME, low: CLAUDE_LOW, out: CLAUDE_OUT, moved: CLAUDE_OUT, silent: [] }
 
 /** The prototype's voice: a press shows the waiting state and makes no network call. */
 const STORY_VOICE = { speak: () => new Promise<Blob>(() => {}) }
@@ -354,14 +354,13 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         edge={edge}
         tools={
           <>
-            {run && (
-              <UsageRing
-                ref={usageAnchor}
-                run={run}
-                open={sheet === "usage"}
-                onOpen={() => setSheet(sheet === "usage" ? undefined : "usage")}
-              />
-            )}
+            <UsageRing
+              ref={usageAnchor}
+              run={run}
+              context={CONTEXT}
+              open={sheet === "usage"}
+              onOpen={() => setSheet(sheet === "usage" ? undefined : "usage")}
+            />
             <ThinkingMeter
               ref={thinkingAnchor}
               level={thinking}
@@ -395,7 +394,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
             <PlusSheet botName={name} anchor={plusAnchor} onClose={() => setSheet(undefined)} />
           )}
           <Presence>
-            {sheet === "usage" && run && (
+            {sheet === "usage" && (
               <ChatUsageCard
                 run={run}
                 context={CONTEXT}
