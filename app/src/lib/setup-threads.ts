@@ -58,6 +58,8 @@ const LINES = { narrow: 52, wide: 96 } as const
 const EACH = 3
 /** How long a change of shape takes, in seconds, before each line's own small delay. */
 const TURN = { iris: 0.6, cable: 0.62, rings: 0.8 } as const
+/** How long the elements take to settle in a step, the last coin of a long row included, in ms. */
+const SETTLE = 2000
 /** The app mark's outline, which the welcome's lines run into. */
 const SWIRL = 1.15
 
@@ -123,9 +125,11 @@ function reader() {
   const dab = document.createElement("canvas")
   dab.width = dab.height = 1
   const ctx = dab.getContext("2d", { willReadFrequently: true })
-  return (colour: string): Rgb => {
+  /** A colour with an alpha of its own is read as it looks over `under`. */
+  return (colour: string, under = "black"): Rgb => {
     if (!ctx) return [0, 0, 0]
-    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = under
+    ctx.fillRect(0, 0, 1, 1)
     ctx.fillStyle = colour
     ctx.fillRect(0, 0, 1, 1)
     const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
@@ -176,8 +180,12 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
 
   const readInks = () => {
     const styles = getComputedStyle(canvas)
+    const page = styles.getPropertyValue(TOKENS.page)
     inks = Object.fromEntries(
-      Object.entries(TOKENS).map(([name, token]) => [name, read(styles.getPropertyValue(token))]),
+      Object.entries(TOKENS).map(([name, token]) => [
+        name,
+        read(styles.getPropertyValue(token), page),
+      ]),
     ) as Inks
     dark = document.documentElement.classList.contains("dark")
     colours.clear()
@@ -385,7 +393,10 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
       ctx.strokeStyle = paint(ink, alpha)
       ctx.lineWidth = width
       ctx.beginPath()
-      ctx.moveTo(line[0], line[1])
+      // A ring that has arrived joins its own start in a curve; anything else has two ends.
+      const loop = shape === "rings" && (!old || late >= 2)
+      if (loop) ctx.moveTo((line[0] + line[2]) / 2, (line[1] + line[3]) / 2)
+      else ctx.moveTo(line[0], line[1])
       for (let m = 1; m < POINTS - 1; m++)
         ctx.quadraticCurveTo(
           line[m * 2],
@@ -393,7 +404,9 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
           (line[m * 2] + line[m * 2 + 2]) / 2,
           (line[m * 2 + 1] + line[m * 2 + 3]) / 2,
         )
-      ctx.lineTo(line[POINTS * 2 - 2], line[POINTS * 2 - 1])
+      if (loop)
+        ctx.quadraticCurveTo(line[0], line[1], (line[0] + line[2]) / 2, (line[1] + line[3]) / 2)
+      else ctx.lineTo(line[POINTS * 2 - 2], line[POINTS * 2 - 1])
       ctx.stroke()
 
       // Light runs down the cable while the host is asked, and now and then into the mark.
@@ -468,7 +481,7 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
     raf = requestAnimationFrame(frame)
   }
   const look = () => {
-    looking = 900
+    looking = SETTLE
     if (reduced.matches) run()
   }
 

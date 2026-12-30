@@ -12,7 +12,8 @@ import type { LinkState } from "@/lib/setup-threads"
 import { play } from "@/lib/sounds"
 import { cn } from "@/lib/utils"
 
-const ROW = "flex h-[52px] items-center pl-4 focus-within:ring-[3px] focus-within:ring-ring/60"
+const ROW =
+  "flex h-[52px] items-center pl-4 focus-within:ring-[3px] focus-within:ring-ring/60 focus-within:ring-inset"
 const FIELD =
   "h-full flex-1 rounded-none border-0 bg-transparent px-0 pr-4 text-base focus-visible:ring-0 md:text-base dark:bg-transparent"
 
