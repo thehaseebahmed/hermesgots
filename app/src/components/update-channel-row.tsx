@@ -1,12 +1,13 @@
 /**
- * Settings › This device › Updates, in the Mac app only: which builds it updates itself to — Stable,
- * the releases, or Latest, every merge to main (ADR 0311). A `SettingsRow` with the channel in
- * a ghost-pill dropdown at its end rather than a value that drills into a picker sheet: the owner's
- * choice for two options.
- * Beside it, a button checks the picked channel at once and installs what it finds, after which the
- * shell asks to restart. Nothing shows where there is no channel to pick: a browser, Android, or a
- * Mac build made without the updater's key.
+ * Settings › This device › Updates, in the Mac and Android apps: which builds the app updates itself
+ * to — Stable, the releases, or Latest, every merge to main (ADR 0311, ADR 0360). A `SettingsRow`
+ * with the channel in a ghost-pill dropdown at its end rather than a value that drills into a picker
+ * sheet: the owner's choice for two options.
+ * Beside it, a button checks the picked channel at once and downloads what it finds, after which the
+ * app asks to restart on a Mac or opens the phone's installer on Android. Nothing shows where there
+ * is no channel to pick: a browser, or a Mac build made without the updater's key.
  */
+import { Capacitor } from "@capacitor/core"
 import { ChevronDownIcon, DownloadIcon, RefreshCwIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
@@ -18,7 +19,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/desktop"
+import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/updates"
 import { tell } from "@/lib/tell"
 
 const CHANNELS: { id: UpdateChannel; title: string; sub: string }[] = [
@@ -33,10 +34,12 @@ export function UpdateChannelRow({
   read = updateChannel,
   write = setUpdateChannel,
   check = checkForUpdate,
+  phone = Capacitor.isNativePlatform(),
 }: {
   read?: () => Promise<UpdateChannel | undefined>
   write?: (channel: UpdateChannel) => Promise<void>
   check?: () => Promise<string | undefined>
+  phone?: boolean
 }) {
   const [channel, setChannel] = useState<UpdateChannel>()
   const [checking, setChecking] = useState(false)
@@ -70,7 +73,7 @@ export function UpdateChannelRow({
     <SettingsRow
       icon={DownloadIcon}
       title="Updates"
-      sub="Which builds this Mac installs"
+      sub={phone ? "Which builds this phone installs" : "Which builds this Mac installs"}
       end={
         <span className="flex shrink-0 items-center">
           <DropdownMenu>

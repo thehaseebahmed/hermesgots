@@ -1,14 +1,14 @@
 /**
- * Settings › Updates (ADR 0311): the Mac app's choice between Stable, the releases, and
- * Latest, every merge. The row is the shell's answer — none where there's no channel to pick — and
- * a pick goes to the shell before the row says it.
+ * Settings › Updates (ADR 0311, ADR 0360): the app's choice between Stable, the releases, and
+ * Latest, every merge. The row is the shell's or bridge's answer — none where there's no channel to
+ * pick — and a pick goes to the native side before the row says it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { Toaster, toast } from "sonner"
 
 import { UpdateChannelRow } from "@/components/update-channel-row"
-import type { UpdateChannel } from "@/lib/desktop"
+import type { UpdateChannel } from "@/lib/updates"
 import { click, find, mount, settle, until } from "./component-kit"
 
 const trigger = () => find('[aria-label^="Update channel"]')
@@ -23,6 +23,18 @@ test("no channel, no row: a browser or a Mac build that doesn't update itself", 
     async () => {
       await settle()
       assert.equal(trigger(), null)
+    },
+  )
+})
+
+test("on a phone the row says which builds this phone installs", async () => {
+  await mount(
+    <UpdateChannelRow read={async () => "stable"} write={async () => undefined} phone />,
+    async () => {
+      await until(() => trigger() !== null, "the channel dropdown")
+      const text = document.body.textContent ?? ""
+      assert.ok(text.includes("Which builds this phone installs"))
+      assert.ok(!text.includes("Which builds this Mac installs"))
     },
   )
 })

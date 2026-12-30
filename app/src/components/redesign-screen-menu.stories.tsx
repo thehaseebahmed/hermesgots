@@ -77,6 +77,16 @@ export const SettingsOnAMac: Story = {
   ),
 }
 
+export const SettingsOnAndroid: Story = {
+  name: "Settings on Android",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="settings-android" />
+    </Screen>
+  ),
+}
+
 export const SettingsSignedOut: Story = {
   name: "Settings signed out",
   tags: ["works-today"],

@@ -12,8 +12,11 @@ import { join } from "node:path"
 import test from "node:test"
 
 import { FEED, FEED_NAME, LATEST_FEED, buildFeed } from "./android-updates.mjs"
+import { checkForUpdate, setUpdateChannel, updateChannel } from "../src/lib/updates.ts"
 
 const WORKFLOWS = new URL("../../.github/workflows/", import.meta.url)
+const ANDROID = new URL("../android/app/src/main/", import.meta.url)
+const NATIVE = new URL("java/dev/hermesgots/", ANDROID)
 const SCRIPT = new URL("./android-updates.mjs", import.meta.url).pathname
 
 const feedArgs = (out, overrides = {}) => {
@@ -143,4 +146,118 @@ test("android-release.yml writes the feed after naming the APK and attaches it l
   const feedUpload = workflow.indexOf('gh release upload "$TAG" "$FEED" --clobber')
   assert.ok(apkUpload > 0, "the APK is uploaded")
   assert.ok(feedUpload > apkUpload, "the feed is attached after the APK")
+})
+
+function fakeBridge(overrides = {}) {
+  const calls = []
+  return {
+    calls,
+    channel: async () => ({ channel: "latest" }),
+    setChannel: async (options) => {
+      calls.push(options)
+    },
+    checkForUpdate: async () => ({ version: "0.2.0" }),
+    ...overrides,
+  }
+}
+
+test("the Android bridge's channel is read, parsed and refused where it names nothing", async () => {
+  assert.equal(await updateChannel(fakeBridge()), "latest")
+  assert.equal(
+    await updateChannel(fakeBridge({ channel: async () => ({ channel: "stable" }) })),
+    "stable",
+  )
+  assert.equal(
+    await updateChannel(fakeBridge({ channel: async () => ({ channel: "beta" }) })),
+    undefined,
+  )
+  assert.equal(await updateChannel(fakeBridge({ channel: async () => ({}) })), undefined)
+  assert.equal(
+    await updateChannel(
+      fakeBridge({
+        channel: async () => {
+          throw new Error("refused")
+        },
+      }),
+    ),
+    undefined,
+  )
+})
+
+test("setting and checking go to the Android bridge", async () => {
+  const bridge = fakeBridge()
+  await setUpdateChannel("latest", bridge)
+  assert.deepEqual(bridge.calls, [{ channel: "latest" }])
+  assert.equal(await checkForUpdate(bridge), "0.2.0")
+  assert.equal(await checkForUpdate(fakeBridge({ checkForUpdate: async () => ({}) })), undefined)
+})
+
+test("the Android bridge's refusals reach the caller, and no bridge refuses", async () => {
+  const refusing = fakeBridge({
+    setChannel: async () => {
+      throw new Error("no such channel")
+    },
+  })
+  await assert.rejects(() => setUpdateChannel("latest", refusing), /no such channel/)
+  const failing = fakeBridge({
+    checkForUpdate: async () => {
+      throw new Error("the update feed is unreadable")
+    },
+  })
+  await assert.rejects(() => checkForUpdate(failing), /unreadable/)
+  assert.equal(await updateChannel(undefined), undefined)
+  await assert.rejects(() => setUpdateChannel("stable", undefined), /Updates are the app's/)
+  await assert.rejects(() => checkForUpdate(undefined), /Updates are the app's/)
+})
+
+test("the Mac shell's answer comes first when both runtimes are present", async () => {
+  const before = globalThis.__TAURI_INTERNALS__
+  globalThis.__TAURI_INTERNALS__ = {
+    invoke: async (command) =>
+      command === "update_channel" ? "stable" : command === "check_for_update" ? null : null,
+  }
+  try {
+    const bridge = fakeBridge()
+    assert.equal(await updateChannel(bridge), "stable")
+    assert.equal(await checkForUpdate(bridge), undefined)
+    assert.deepEqual(bridge.calls, [], "the Android bridge was not asked")
+  } finally {
+    if (before === undefined) delete globalThis.__TAURI_INTERNALS__
+    else globalThis.__TAURI_INTERNALS__ = before
+  }
+})
+
+test("the Android plugin, activity, manifest and updater hold their contract", () => {
+  const plugin = readFileSync(new URL("UpdatePlugin.kt", NATIVE), "utf8")
+  assert.match(plugin, /@CapacitorPlugin\(name = "Updates"\)/)
+  for (const method of ["channel", "setChannel", "checkForUpdate"]) {
+    assert.match(plugin, new RegExp(`fun ${method}\\(call: PluginCall\\)`), method)
+  }
+  assert.match(plugin, /call\.reject\("no such channel"\)/)
+  const activity = readFileSync(new URL("MainActivity.java", NATIVE), "utf8")
+  assert.match(activity, /registerPlugin\(UpdatePlugin\.class\)/)
+  assert.match(activity, /UpdateManager\.start\(this\)/)
+  assert.match(activity, /UpdateManager\.attach\(this\)/)
+  assert.match(activity, /UpdateManager\.detach\(this\)/)
+  assert.match(activity, /UpdateManager\.promptIfReady\(this\)/)
+  const manifest = readFileSync(new URL("AndroidManifest.xml", ANDROID), "utf8")
+  assert.match(manifest, /android\.permission\.REQUEST_INSTALL_PACKAGES/)
+  const paths = readFileSync(new URL("res/xml/file_paths.xml", ANDROID), "utf8")
+  assert.match(paths, /<files-path name="updates" path="updates\/" \/>/)
+  const manager = readFileSync(new URL("UpdateManager.kt", NATIVE), "utf8")
+  assert.match(manager, /application\/vnd\.android\.package-archive/)
+  assert.match(manager, /Settings\.ACTION_MANAGE_UNKNOWN_APP_SOURCES/)
+  const rules = readFileSync(new URL("UpdateRules.kt", NATIVE), "utf8")
+  assert.ok(rules.includes(`"${FEED}"`), "Stable reads the feed the release publishes")
+  assert.ok(rules.includes(`"${LATEST_FEED}"`), "Latest reads the feed the merge publishes")
+})
+
+test("the Settings row asks the shared updates module, not a Mac-only one", () => {
+  const row = readFileSync(
+    new URL("../src/components/update-channel-row.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.match(row, /from "@\/lib\/updates"/)
+  assert.ok(row.includes("Which builds this phone installs"))
+  assert.ok(row.includes("Which builds this Mac installs"))
 })
