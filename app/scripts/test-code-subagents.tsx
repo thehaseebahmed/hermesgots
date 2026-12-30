@@ -157,7 +157,7 @@ function host(agents: ReturnType<typeof agent>[], jobs: { id: string; descriptio
             status: "running",
             output: "server ready on :3000\n",
             total_bytes: 22,
-            truncated: false,
+            truncated: true,
           })
         : json({ error: { message: "Job not found.", code: "job_not_found" } }, 404)
     }
@@ -489,6 +489,10 @@ test("a background job row opens its output tail in the work pane", async () => 
           const dialog = dialogWith("server ready on :3000")!
           assert.ok(dialog.textContent?.includes("Run the dev server"))
           assert.ok(dialog.textContent?.includes("Running"))
+          assert.ok(
+            dialog.querySelector('[role="separator"][aria-label="Earlier output is cut"]'),
+            "the cut output is marked between separator lines",
+          )
           assert.ok(
             dialog.closest('aside[aria-label="The work"]') !== null,
             "the job view swaps into the work pane",

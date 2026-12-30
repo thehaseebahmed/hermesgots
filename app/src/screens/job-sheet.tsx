@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import { XIcon } from "lucide-react"
 
 import type { Connection } from "@/chat-next/api"
+import { DayLine } from "@/components/chat-parts"
 import { PanelFrame, RoundButton } from "@/components/previewer"
 import { readJobOutput, type JobOutput } from "@/lib/job-output"
 import type { BackgroundJob } from "@/lib/live-runs"
@@ -56,7 +57,7 @@ export function JobView({
     return <p className="text-sm text-muted-foreground">Couldn’t read this job.</p>
   return (
     <div role="log" className="m-loaded flex min-h-0 flex-1 flex-col gap-2">
-      {read.truncated && <p className="text-xs text-muted-foreground">Earlier output is cut.</p>}
+      {read.truncated && <DayLine label="Earlier output is cut" />}
       {read.output.trim() ? (
         <pre className="font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
           {read.output}
