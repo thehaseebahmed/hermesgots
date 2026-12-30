@@ -19,6 +19,7 @@ import { faceOf } from "@/lib/face"
 import { isDefaultProfile } from "@/lib/hermes"
 import { removeHost, rewriteHostAddress } from "@/lib/host-rules"
 import { normalizeHostAddress, readSyncServer, writeSyncServer } from "@/lib/link-host"
+import { useSyncServer } from "@/lib/link-host-runtime"
 import {
   deleteExternalAgent,
   EXTERNAL_AGENTS_FEATURE,
@@ -81,6 +82,10 @@ export function HostDetailPlace({
   const [editingPeer, setEditingPeer] = useState<"new" | HostPeerItem | null>(null)
   const [editingAgent, setEditingAgent] = useState<"new" | ExternalAgentItem | null>(null)
   const [editingAddress, setEditingAddress] = useState(false)
+  const server = useSyncServer()
+  const deleteBody = server && host.bots.some((bot) => bot.hostId?.trim())
+    ? "Its bots leave every device in your sync group. Their chats stay on your server."
+    : "Its bots leave this device. Their chats stay on your server."
 
   const loadAll = useCallback(
     (signal?: AbortSignal) => {
@@ -287,6 +292,7 @@ export function HostDetailPlace({
       peersSupported={peersSupported}
       agentsSupported={agentsSupported}
       onBack={onBack}
+      deleteBody={deleteBody}
       onDeleteHost={async () => {
         try {
           await removeHost(host, {

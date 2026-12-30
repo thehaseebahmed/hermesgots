@@ -29,8 +29,8 @@ line here fails the tests.
   Full-page screen with an Address field holding the host's current address and the neutral
   Cancel | Save bar on the page floor.
 - **Delete host question** · `host-delete` · New in the app
-  The host page with the … menu's AskOnce asking Delete Home Server? and saying its bots leave this
-  device while their chats stay on the server.
+  The host page with the … menu's AskOnce asking Delete Home Server? and saying its bots leave every
+  device in the sync group while their chats stay on the server.
 - **With OpenAI and Anthropic agents** · `host-api` · New in the app
   The host page with Developer's OpenAI & Anthropic agents switch on: Claude and ChatGPT return
   beside Antigravity.

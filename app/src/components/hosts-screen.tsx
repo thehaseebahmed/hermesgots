@@ -231,6 +231,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
             peers={peers}
             agents={agents}
             initialAskDelete={start === "host-delete"}
+            deleteBody="Its bots leave every device in your sync group. Their chats stay on your server."
             plugin={
               start === "plugin-update"
                 ? { version: "0.161.0", latest: "0.162.0" }

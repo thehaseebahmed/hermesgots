@@ -245,6 +245,7 @@ export function HostDetailView({
   peersSupported = true,
   agentsSupported = true,
   initialAskDelete = false,
+  deleteBody = "Its bots leave this device. Their chats stay on your server.",
   onBack,
   onDeleteHost,
   onToggleBot,
@@ -274,6 +275,8 @@ export function HostDetailView({
   agentsSupported?: boolean
   /** Seeds the delete confirmation open for Storybook review. */
   initialAskDelete?: boolean
+  /** The delete question's body, which says whether the removal reaches other devices. */
+  deleteBody?: string
   onBack?: () => void
   onDeleteHost?: () => void | Promise<void>
   onToggleBot?: (botId: string, shown: boolean) => void
@@ -439,7 +442,7 @@ export function HostDetailView({
         {confirmDelete && (
           <AskOnce
             title={`Delete ${hostName}?`}
-            body="Its bots leave this device. Their chats stay on your server."
+            body={deleteBody}
             yes="Delete"
             no="Keep it"
             onYes={() => {
