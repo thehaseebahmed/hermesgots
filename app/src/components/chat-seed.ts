@@ -83,6 +83,7 @@ export type ChatStart =
   | "low"
   | "switched"
   | "spent"
+  | "silent"
   | "offline"
   | "media"
   | "copy"
@@ -105,7 +106,7 @@ export interface ChatSeed {
   text?: string
   sheet?: "plus" | "usage" | "thinking"
   /** How its account stands, where that isn't with room to spare. */
-  usage?: "low" | "out" | "moved"
+  usage?: "low" | "out" | "moved" | "silent"
   offline?: boolean
   superAgent?: boolean
   made?: string
@@ -777,6 +778,8 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         usage: "out",
       }
+    case "silent":
+      return { items: past, sheet: "usage", usage: "silent" }
     case "offline":
       return {
         items: [...past, { k: "me", t: "Did the backup run?", st: "failed" }],

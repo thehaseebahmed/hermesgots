@@ -5,10 +5,13 @@
  */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { forgetPluginInfo } from "@/lib/plugin-info"
+import { forgetReach, noteDevice } from "@/lib/reach"
+import { forgetChatUsage } from "@/lib/use-chat-usage"
 import { forgetModelMenus } from "@/lib/use-model-menu"
 import { setLayout } from "@/lib/layout-choice"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -25,6 +28,8 @@ afterEach(async () => {
   await db.conversations.clear()
   forgetModelMenus()
   forgetPluginInfo()
+  forgetReach()
+  forgetChatUsage()
 })
 
 const profile: Profile = {
@@ -64,12 +69,12 @@ const mainChat: Conversation = {
 const says = (text: string) => (document.body.textContent ?? "").includes(text)
 
 function host({
-  features = ["usage", "fallbacks", "llm_providers"],
+  features = ["usage", "context", "fallbacks", "llm_providers"],
   claudeUsed = 90,
   chain = [] as { provider: string; model: string }[],
   empty = false,
 } = {}) {
-  const state = { claudeUsed, chain, empty }
+  const state = { claudeUsed, chain, empty, usageReads: 0, held: Promise.resolve() }
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -89,6 +94,8 @@ function host({
         ],
       })
     if (url.includes("/api/plugins/gots/usage?")) {
+      state.usageReads += 1
+      await state.held
       const provider = new URL(url).searchParams.get("provider") ?? ""
       const reset = new Date(Date.now() + 3_600_000).toISOString()
       if (state.empty) return json({ object: "gots.usage", provider, plan: null, windows: [] })
@@ -514,6 +521,75 @@ test("a chat shows the live ring, note and card for its account", async () => {
   })
 })
 
+const composerRing = () => find('form [aria-label^="Usage:"]')
+const ringSays = () => composerRing()?.getAttribute("aria-label")
+
+/** The device's network goes and comes back, which has a chat read its account again. */
+const reconnect = () =>
+  act(async () => {
+    noteDevice(false)
+    noteDevice(true)
+  })
+
+test("a refresh the host could not read leaves the chat's ring standing", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put(mainChat)
+  const fake = host({ claudeUsed: 60 })
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await until(() => ringSays() === "Usage: Claude, 40% left", "the ring draws")
+    const reads = fake.usageReads
+    fake.empty = true
+    await reconnect()
+    await until(() => fake.usageReads > reads, "the account is read again")
+    await settle()
+    assert.equal(ringSays(), "Usage: Claude, 40% left", "the last reading stands")
+  })
+})
+
+test("the ring stands while its account is read, and keeps the reading for the next visit", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put(mainChat)
+  const fake = host({ claudeUsed: 60 })
+  let answer = () => {}
+  fake.held = new Promise<void>((done) => (answer = done))
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await until(() => fake.usageReads > 0, "the account is asked for")
+    await settle()
+    const ring = composerRing()
+    assert.equal(ringSays(), "Usage: this chat", "the ring waits for the account")
+    answer()
+    await until(() => ringSays() === "Usage: Claude, 40% left", "the account fills it")
+    assert.equal(composerRing(), ring, "in the same button")
+  })
+  fake.held = new Promise<void>(() => {})
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await until(() => ringSays() === "Usage: Claude, 40% left", "a return draws the last reading")
+  })
+})
+
+test("a provider that reports no usage gets a blank ring of the chat's context", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put(mainChat)
+  const fake = host({ empty: true })
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await until(
+      () => ringSays() === "Usage: this chat’s context, 30% used",
+      "the ring draws the context",
+    )
+    assert.equal(composerRing()?.querySelector("[data-provider-mark]"), null, "with no mark in it")
+    await click(composerRing())
+    const card = find('[role="dialog"][aria-label="Usage"]')
+    assert.ok(card?.textContent?.includes("70k of 100k tokens left"), "its card says what is left")
+    assert.equal(card?.querySelector("[data-account]"), null, "and names no account")
+  })
+  fake.held = new Promise<void>(() => {})
+  const reads = fake.usageReads
+  await mount(atRoute("/bot/p1/chat"), async () => {
+    await until(() => fake.usageReads > reads, "a return asks again")
+    assert.equal(ringSays(), "Usage: this chat’s context, 30% used", "with the ring still filled")
+  })
+})
+
 test("a chat card carries the fallback only where the bot has one set", async () => {
   await db.profiles.put(profile)
   await db.conversations.put(mainChat)
@@ -529,15 +605,15 @@ test("a chat card carries the fallback only where the bot has one set", async ()
   })
 })
 
-test("a bare host with no usage feature draws no ring or note", async () => {
+test("a bare host with no usage feature draws the ring blank, and no note", async () => {
   await db.profiles.put(profile)
   await db.conversations.put(mainChat)
-  host({ features: [] })
+  const fake = host({ features: [] })
   await mount(atRoute("/bot/p1/chat"), async () => {
-    await settle()
-    await until(() => find("form textarea") !== null, "the chat draws")
-    await new Promise((done) => setTimeout(done, 120))
-    assert.equal(find('[aria-label^="Usage:"]'), null, "no ring without the feature")
-    assert.equal(document.body.textContent?.includes("Claude has"), false, "nor a note")
+    await until(() => ringSays() === "Usage: this chat", "the ring draws")
+    await click(composerRing())
+    assert.ok(find('[role="dialog"][aria-label="Usage"]'), "its card opens")
+    assert.equal(fake.usageReads, 0, "a route the host doesn't have is never asked")
+    assert.equal(says("Claude has"), false, "nor a note")
   })
 })
