@@ -1,12 +1,13 @@
 # Updating
 
-There are three things to keep current. Update the plugin and the app at about the same time, since new features often need both.
+There are three things to keep current: the app, the plugin and Hermes. Update the plugin and the app at about the same time, since new features often need both.
 
 | What | How |
 | --- | --- |
 | **The web app** | Close and open it again. It fetches the new version by itself. |
 | **The Mac app** | It updates itself. **Settings › Updates** picks **Stable** (each release) or **Latest** (every change). |
 | **The Android app** | It updates itself. **Settings › Updates** picks **Stable** (each release) or **Latest** (every change). Android's installer asks before replacing it and may ask you to allow installs once. |
+| **The Windows app** | Download [the newest release](https://github.com/thehaseebahmed/hermesgots/releases/latest) and run the installer again. |
 | **The Gots plugin** | On the host: `hermes plugins update gots`, then `hermes gateway restart`. |
 | **Hermes** | On the host: `hermes update`. |
 

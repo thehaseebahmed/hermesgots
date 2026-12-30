@@ -225,8 +225,8 @@ merge's `macos.yml` run replaces. The Android app shares the same row and two ch
 `src/lib/updates.ts` and its own `android.json` feeds (ADR 0360).
 
 `macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches
-it; `app/scripts/mac-updates.mjs` writes the build's updater config and
-the feed. The updater needs its own key pair, which has nothing to do with Apple. Make it once:
+it, or for an earlier release when it is run with `-f tag=v0.1.0-beta`; `app/scripts/mac-updates.mjs`
+writes the build's updater config and the feed. The updater needs its own key pair, which has nothing to do with Apple. Make it once:
 
 ```bash
 cd app

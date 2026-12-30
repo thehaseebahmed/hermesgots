@@ -1,28 +1,26 @@
 # Get the app
 
-Gots runs in a web browser, on Android and on a Mac. They all show the same bots.
+Gots runs in a web browser, on Android, on a Mac and on Windows. They all show the same bots.
 
 ## What's available today
 
-Gots hasn't had its first numbered release yet. Until it does, you get test versions, and they change often.
-
-| Where | How to get it today |
+| Where | How to get it |
 | --- | --- |
-| **Web** | [Open the test site](https://candidate--hermesgots.netlify.app). Its address is `candidate--hermesgots.netlify.app`, with two dashes. |
-| **Mac** | Download [the latest test build](https://github.com/thehaseebahmed/hermesgots/releases/tag/latest), the file that ends in `macos.dmg`. |
-| **Android** | Download [the latest test build](https://github.com/thehaseebahmed/hermesgots/releases/tag/latest), the file that ends in `android.apk`. |
+| **Web** | Open [app.hermesgots.dev](https://app.hermesgots.dev). |
+| **Mac** | On [the newest release](https://github.com/thehaseebahmed/hermesgots/releases/latest), download the file that ends in `macos.dmg`. |
+| **Windows** | On [the newest release](https://github.com/thehaseebahmed/hermesgots/releases/latest), download the file that ends in `setup.exe`. |
+| **Android** | On [the newest release](https://github.com/thehaseebahmed/hermesgots/releases/latest), download the file that ends in `android.apk`. |
 | **iPhone and iPad** | There's no app yet. Use the web version. |
 
-> [!IMPORTANT]
-> The test site needs one extra setting when you link, the `--origin` part. Run this in step 4 of the [Quick start](quick-start.md), with your own address:
->
-> ```bash
-> hermes gots link --url https://my-computer.tail1234.ts.net --origin https://candidate--hermesgots.netlify.app
-> ```
->
-> Without it, your host refuses the site, and linking fails.
+Gots is in beta, so expect it to change often.
 
-[app.hermesgots.dev](https://app.hermesgots.dev) still opens an earlier version of Gots, which asks you to sign in with GitHub. This wiki doesn't cover that version. The app described here moves there with the first release.
+### Test versions
+
+To try changes before they're released, use [the latest build](https://github.com/thehaseebahmed/hermesgots/releases/tag/latest) for Android and Mac, or [the test site](https://candidate--hermesgots.netlify.app). The test site needs one extra setting when you link, the `--origin` part. Without it, your host refuses the site, and linking fails. Use your own address:
+
+```bash
+hermes gots link --url https://my-computer.tail1234.ts.net --origin https://candidate--hermesgots.netlify.app
+```
 
 ## Web
 
@@ -42,18 +40,25 @@ Needs Android 7 or newer. The Android app can do a few things a browser can't:
 - Put a [canvas](canvas.md) on your home screen.
 - Receive links and files you share from other apps.
 
-To install it, open the page above on your phone and tap the file that ends in `android.apk`. Your phone may block an app from outside the Play Store. It then offers a setting to allow it for the browser you used.
+To install it, open the release page on your phone and tap the file that ends in `android.apk`. Your phone may block an app from outside the Play Store. It then offers a setting to allow it for the browser you used.
 
 After that, it updates itself. **Settings › Updates** picks **Stable** (each release) or **Latest** (every change). Android's installer asks before replacing it and may ask you to allow installs from Gots once. Testers invited to Firebase App Tester get the same build there.
 
 ## Mac
 
-1. Download the file that ends in `macos.dmg` from the test build page. It works on both Apple and Intel Macs.
+1. Download the file that ends in `macos.dmg` from the release page. It works on both Apple and Intel Macs.
 2. Open it, and drag Gots to **Applications**.
 3. The first time, right-click Gots and choose **Open**, then **Open** again. macOS asks because Apple hasn't checked this app. On newer versions, you may need **System Settings › Privacy & Security › Open Anyway**.
 
 After that, it updates itself. Choose between tested and newest builds in **Settings › Updates**.
 
 The Mac app adds [hold a key to dictate](dictation.md) in any app. It can't receive push notifications or sign in to an account.
+
+## Windows
+
+1. Download the file that ends in `setup.exe` from the release page.
+2. Open it and follow the steps. Windows may warn you, because the app isn't signed. Choose **More info**, then **Run anyway**.
+
+To update, download the newest one and open it.
 
 **Next:** open Gots and [link your host](quick-start.md#5-open-gots).
