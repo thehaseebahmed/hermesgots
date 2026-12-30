@@ -426,7 +426,7 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
   const size = () => {
     w = canvas.clientWidth
     h = canvas.clientHeight
-    scale = Math.min(w >= 1024 ? 1.5 : 2, devicePixelRatio || 1) * quality
+    scale = Math.min(w >= 1024 ? 1.5 : 2, window.devicePixelRatio || 1) * quality
     canvas.width = Math.max(1, Math.round(w * scale))
     canvas.height = Math.max(1, Math.round(h * scale))
   }

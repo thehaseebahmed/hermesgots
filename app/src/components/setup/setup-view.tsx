@@ -6,7 +6,7 @@
  * Each thing is said once. The threads show where the link stands, a bot's name is written only
  * under its coin, where it is also typed, and the coin itself is the picker's preview.
  */
-import { useId, useRef, useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { ChevronLeftIcon, PencilIcon } from "lucide-react"
 
 import { BotCoin } from "@/components/bot-coin"
@@ -78,14 +78,12 @@ const thread = (bot: SetupBot): ThreadFace => ({
 
 export function SetupView(props: SetupViewProps) {
   const { step, link, bots, selected, copies } = props
-  const page = useRef<HTMLDivElement>(null)
   const bot = bots.at(selected) ?? bots[0]
   const others = bots.filter((one) => one !== bot)
   const linking = step === "link" || step === "mac"
   const shape = step === "welcome" ? "iris" : linking ? "cable" : "rings"
   return (
     <div
-      ref={page}
       data-setup={step}
       className={cn(
         "relative isolate flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground",
@@ -93,7 +91,6 @@ export function SetupView(props: SetupViewProps) {
       )}
     >
       <ThreadsCanvas
-        page={page}
         pulse={copies}
         state={{
           shape,

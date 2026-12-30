@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 
 import { mountThreads, type Threads, type ThreadsState } from "@/lib/setup-threads"
 
@@ -6,16 +6,14 @@ import { mountThreads, type Threads, type ThreadsState } from "@/lib/setup-threa
 const GAZE = 2.2
 
 /**
- * First run's threads, drawn behind everything in `page`. The elements the lines run to say so
+ * First run's threads, drawn behind everything in the element that holds it. The elements the lines run to say so
  * themselves: `data-threads="card"` is what the cable plugs into, `"coin"` the mark or the large
  * coin, and `"beside"` each other bot's coin, in their order.
  */
 export function ThreadsCanvas({
-  page,
   state,
   pulse,
 }: {
-  page: RefObject<HTMLElement | null>
   state: ThreadsState
   /** Counts up each time light should run down the cable, as when the command is copied. */
   pulse: number
@@ -25,7 +23,8 @@ export function ThreadsCanvas({
 
   useLayoutEffect(() => {
     const el = canvas.current
-    const root = page.current
+    // The page around it, by the DOM: a parent's own ref isn't set yet when a child's effect runs.
+    const root = el?.parentElement
     if (!el || !root) return
     const made = mountThreads(el, () => {
       const origin = el.getBoundingClientRect()
@@ -72,7 +71,7 @@ export function ThreadsCanvas({
       made.destroy()
       threads.current = null
     }
-  }, [page])
+  }, [])
 
   const key = JSON.stringify(state)
   useLayoutEffect(() => threads.current?.set(JSON.parse(key) as ThreadsState), [key])
