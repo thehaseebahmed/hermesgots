@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 
-import { blockWords, REFUSED, refusalOf } from "@/lib/speak"
+import { REFUSED, refusalOf, spokenPieces } from "@/lib/speak"
 import { tell } from "@/lib/tell"
 
 /** The bot's host as a press needs it: one call that speaks words and answers the sound. */
@@ -69,39 +69,13 @@ export function useSpeaking(id: string) {
   )
 }
 
-/**
- * Speaks one block of a reply in the bot's own voice, or stops it where it is already speaking.
- *
- * The element is made here, inside the press, before the host is asked: a phone only lets a sound
- * start from a press it saw, and a press that awaited a request first is one it did not. The host's
- * answer fills in the source, and a refusal — a host with nothing to speak with, one that took too
- * long, one that isn't there — is said in a toast rather than a symbol that silently returned.
- */
-export async function speakBlock(id: string, host: Speaker, text: string) {
-  if (press?.id === id) {
-    settle()
-    return
-  }
-  settle()
-  const words = blockWords(text)
-  if (!words) return
-  const audio = typeof Audio === "function" ? new Audio() : undefined
-  const mine: Press = { id, state: "waiting", audio }
-  press = mine
-  announce()
-  try {
-    const sound = await host.speak(words)
-    // Another block took the press, or this one was stopped, while the host was speaking.
-    if (press !== mine) return
-    if (!audio) {
-      settle()
-      return
-    }
+/** Plays one piece on the press's element, answering false where the press ended before it did. */
+function playPiece(mine: Press, audio: HTMLAudioElement, sound: Blob) {
+  return new Promise<boolean>((resolve, reject) => {
+    if (mine.url) URL.revokeObjectURL(mine.url)
     mine.url = URL.createObjectURL(sound)
-    audio.src = mine.url
-    audio.onended = () => {
-      if (press === mine) settle()
-    }
+    mine.finish = resolve
+    audio.onended = () => resolve(true)
     // A file that won't decode, or a type this browser can't play, never ends: it fails, and a press
     // that only listened for the end would stay a spinner with its blob URL held for the session.
     audio.onerror = () => {
@@ -109,9 +83,54 @@ export async function speakBlock(id: string, host: Speaker, text: string) {
       settle()
       tell.error(REFUSED.sound)
     }
+    audio.src = mine.url
     mine.state = "playing"
     announce()
-    await audio.play()
+    audio.play().catch(reject)
+  })
+}
+
+/**
+ * Speaks one block of a reply in the bot's own voice, or stops it where it is already speaking.
+ *
+ * The element is made here, inside the press, before the host is asked: a phone only lets a sound
+ * start from a press it saw, and a press that awaited a request first is one it did not. The host's
+ * answer fills in the source, and a refusal — a host with nothing to speak with, one that took too
+ * long, one that isn't there — is said in a toast rather than a symbol that silently returned.
+ *
+ * A block longer than a host speaks at once is asked for in pieces, played in turn on that one
+ * element. The next piece is fetched while one plays, so the voice goes on without waiting.
+ */
+export async function speakBlock(id: string, host: Speaker, text: string) {
+  if (press?.id === id) {
+    settle()
+    return
+  }
+  settle()
+  const pieces = spokenPieces(text)
+  if (!pieces.length) return
+  const audio = typeof Audio === "function" ? new Audio() : undefined
+  const mine: Press = { id, state: "waiting", audio }
+  press = mine
+  announce()
+  try {
+    let coming = host.speak(pieces[0])
+    for (let at = 0; at < pieces.length; at++) {
+      const sound = await coming
+      // Another block took the press, or this one was stopped, while the host was speaking.
+      if (press !== mine) return
+      if (!audio) break
+      if (at + 1 < pieces.length) {
+        coming = host.speak(pieces[at + 1])
+        // Its refusal is said when its turn comes, or never where the press ends first.
+        coming.catch(() => undefined)
+      }
+      const played = await playPiece(mine, audio, sound)
+      if (!played || press !== mine) return
+      mine.state = "waiting"
+      announce()
+    }
+    settle()
   } catch (error) {
     if (press !== mine) return
     settle()
