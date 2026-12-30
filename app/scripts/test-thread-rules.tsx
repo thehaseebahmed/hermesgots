@@ -68,7 +68,7 @@ test("a chat with a background job works and says so", () => {
   const two = runs({ jobs: { s1: [job("a"), job("b")] } })
   assert.equal(threadOf(chat(), two, NOW).state, "working")
   assert.equal(threadOf(chat(), two, NOW).line, "2 jobs running")
-  assert.equal(threadOf(chat(), { ...two, running: new Set(["s1"]) }, NOW).line, "Working")
+  assert.equal(threadOf(chat(), { ...two, running: new Set(["s1"]) }, NOW).line, "2 jobs running")
   assert.equal(threadOf(chat({ archived: true, lastLine: "Done" }), NO_RUNS, NOW).line, "Done")
 })
 

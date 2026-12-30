@@ -104,7 +104,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     state === "working"
       ? helpers > 0
         ? `${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"} at work`
-        : jobs > 0 && !runs.running.has(session) && waking === 0
+        : jobs > 0
           ? jobWords(jobs)
           : "Working"
       : (chat.lastLine as string | undefined) || ""
