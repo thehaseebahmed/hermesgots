@@ -83,7 +83,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       latest: ${{ steps.latest.outputs.artifact-id }}
-      version: ${{ steps.version.outputs.version }}
+      name: ${{ steps.version.outputs.name }}
+      code: ${{ steps.version.outputs.code }}
     env:
       # Debug builds are signed with the release key when there is one, so each tester build
       # updates over the last. Fork PRs get no secrets and use the runner's own debug key.
@@ -149,9 +150,10 @@ jobs:
         run: |
           sha="${COMMIT_REF::7}"
           version=$(node -p 'require("./package.json").version')
-          node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs"
+          code=$(node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs")
           echo "ANDROID_VERSION_NAME=$version-$sha" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "name=$version-$sha" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
       # One Gradle invocation for all of it: a daemon-less run pays its startup and configuration cost
       # each time, so the unit tests, the static check and the packaging build share one.
@@ -263,7 +265,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILT: ${{ runner.temp }}/built
-          VERSION: ${{ needs.apk.outputs.version }}
+          VERSION_NAME: ${{ needs.apk.outputs.name }}
+          VERSION_CODE: ${{ needs.apk.outputs.code }}
         run: |
           shopt -s nullglob
           apks=("$BUILT"/*.apk)
@@ -273,11 +276,14 @@ jobs:
           fi
           # `gots_<version>_<commit>_<platform>`, as every install file is named: the latest builds
           # share a version, so the commit is what tells them apart.
-          apk="gots_${VERSION}_${GITHUB_SHA::6}_android.apk"
+          apk="gots_${VERSION_NAME}_${GITHUB_SHA::6}_android.apk"
           out="$RUNNER_TEMP/$apk"
           cp "${apks[0]}" "$out"
-          # The previous build's APK goes, so the page holds one per platform.
-          bash .github/scripts/publish-latest.sh --prune '^gots_.*_android\.apk$' "$out"
+          feed="$RUNNER_TEMP/android.json"
+          node app/scripts/android-updates.mjs feed "$feed" --version "$VERSION_NAME" --code "$VERSION_CODE" --tag latest --apk "$out"
+          # The previous build's APK and feed are replaced, the feed last so it never points at an
+          # APK that isn't there yet.
+          bash .github/scripts/publish-latest.sh --prune '^gots_.*_android\.apk$' "$out" "$feed"
 
   # Whether the phone draws a widget with the app closed is a fact about a WebView and a display, which
   # no JVM test holds (ADR 0317). It runs beside the installable build someone asked for, never as a
