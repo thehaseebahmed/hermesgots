@@ -1,10 +1,19 @@
 /**
  * Settings › Sign in (signed out) and Settings › Account (signed in). Signed out, the Sign in card
  * explains what an account enables and carries the provider buttons and short FAQ; there is no
- * separate Account page to open. Signed in, the Account page holds the profile, sign-out and the
- * orphaned-documents prompt. Setup never asks for an account.
+ * separate Account page to open. Signed in, the Account page holds the profile, sign-out, the
+ * Revoke hosts row for an Identity session and the orphaned-documents prompt. Setup never asks for
+ * an account.
  */
-import { BellIcon, ChevronDownIcon, LinkIcon, LogOutIcon, TrophyIcon, UserIcon } from "lucide-react"
+import {
+  BellIcon,
+  ChevronDownIcon,
+  LinkIcon,
+  LogOutIcon,
+  TrophyIcon,
+  UnplugIcon,
+  UserIcon,
+} from "lucide-react"
 import { useState } from "react"
 
 import { GitHubMark, GoogleMark } from "@/components/brand-marks"
@@ -12,6 +21,7 @@ import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { AskOnce } from "@/components/sheets"
 import type { Provider } from "@/lib/account"
+import { revokeAccountHosts } from "@/lib/account-hosts"
 import { LEADERBOARD_URL } from "@/lib/community"
 import {
   beginSignIn,
@@ -20,6 +30,7 @@ import {
   useAccountSession,
 } from "@/lib/account-session"
 import { dateWords } from "@/lib/format"
+import { tell } from "@/lib/tell"
 
 const LABELS: Record<Provider, string> = {
   github: "Sign in with GitHub",
@@ -148,6 +159,7 @@ export function AccountSettings() {
   const [refusal, setRefusal] = useState<string>()
   const [forgetting, setForgetting] = useState(false)
   const [forgotten, setForgotten] = useState(false)
+  const [revoking, setRevoking] = useState(false)
 
   if (account.status !== "signed-in") return null
 
@@ -196,6 +208,17 @@ export function AccountSettings() {
           onClick={() => void run(signOutAccount)}
         />
       </SettingsSection>
+      {account.session !== "device" && (
+        <SettingsSection title="Hosts">
+          <SettingsRow
+            icon={UnplugIcon}
+            title="Revoke hosts"
+            danger
+            disabled={busy}
+            onClick={() => setRevoking(true)}
+          />
+        </SettingsSection>
+      )}
       {account.orphanedAt && !forgotten && (
         <section className="flex flex-col gap-2 rounded-[20px] bg-muted p-4 ring-1 ring-border">
           <p className="text-sm font-semibold">Documents from another sign-in</p>
@@ -225,6 +248,22 @@ export function AccountSettings() {
         </p>
       )}
       <Presence>
+        {revoking && (
+          <AskOnce
+            title="Revoke all hosts?"
+            body="Disconnects every host from this account. Your bots and chats stay as they are."
+            yes="Revoke"
+            no="Cancel"
+            onYes={() => {
+              setRevoking(false)
+              void run(async () => {
+                await revokeAccountHosts()
+                tell("Hosts revoked", "success")
+              })
+            }}
+            onNo={() => setRevoking(false)}
+          />
+        )}
         {forgetting && (
           <AskOnce
             title="Forget those documents?"

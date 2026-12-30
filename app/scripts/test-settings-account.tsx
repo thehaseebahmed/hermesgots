@@ -1,7 +1,8 @@
 /**
  * Settings › Account: sign-in hands linked bots their host credentials, the signed-in profile and
- * its orphaned-documents prompt draw, sign-out removes only this device while the last device
- * disconnects the account's hosts, and a refused sign-out leaves the account signed in.
+ * its orphaned-documents prompt draw, an Identity session revokes every account host and clears
+ * each linked bot's stored credential, sign-out removes only this device while the last device
+ * disconnects the account's hosts, and a refused answer leaves the account signed in.
  */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
@@ -69,11 +70,12 @@ interface Server {
   calls: Call[]
   orphan: boolean
   refuseRevoke: boolean
+  inherited: boolean
   owner?: string
 }
 
-function server(state: Omit<Server, "calls" | "orphan" | "refuseRevoke">): Server {
-  return { calls: [], orphan: false, refuseRevoke: false, ...state }
+function server(state: Omit<Server, "calls" | "orphan" | "refuseRevoke" | "inherited">): Server {
+  return { calls: [], orphan: false, refuseRevoke: false, inherited: false, ...state }
 }
 
 function install(state: Server) {
@@ -139,7 +141,23 @@ function install(state: Server) {
     if (url.includes("/.netlify/functions/registry") && new URL(url, "http://localhost").searchParams.get("route") === "devices")
       return new Response(null, { status: 204 })
     if (url.includes("/api/plugins/gots/account/device"))
-      return json({ object: "gots.account", linked: false })
+      return state.inherited
+        ? json({
+            object: "gots.account",
+            linked: true,
+            token: `md_${"d".repeat(48)}`,
+            site: "http://localhost:3000",
+            deviceId: "device-1",
+            accountId: "acc-1",
+            profile: {
+              accountId: "acc-1",
+              name: USER.name,
+              email: USER.email,
+              pictureUrl: USER.picture,
+              provider: "github",
+            },
+          })
+        : json({ object: "gots.account", linked: false })
     if (url.includes("/api/plugins/gots/account")) {
       if (method === "DELETE") return json({ object: "gots.account", linked: false })
       if (method === "POST")
@@ -405,4 +423,105 @@ test("a refused sign-out leaves the account signed in", async () => {
     "no host is cleared while the account stays signed in",
   )
   assert.ok(document.cookie.includes("nf_jwt="), "the Identity session is untouched")
+})
+
+test("the Account page revokes the account's hosts", async () => {
+  await clearDevice()
+  await db.profiles.bulkPut([
+    profile("p1", "Hermes", "one.example"),
+    profile("p2", "Scout", "two.example"),
+  ])
+  signedInCookie()
+  const state = server({})
+  install(state)
+  await settleAccount()
+
+  const button = (label: string) =>
+    [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === label) ?? null
+
+  await mount(
+    <SettingsPage section="account" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => button("Revoke hosts") !== null, "the Revoke hosts row draws")
+      await click(button("Revoke hosts"))
+      await until(() => Boolean(find('[role="alertdialog"]')), "revoking hosts asks once")
+      assert.equal(
+        document.querySelectorAll('[role="alertdialog"]').length,
+        1,
+        "one confirmation asks once",
+      )
+      assert.match(document.body.textContent ?? "", /Revoke all hosts\?/)
+      await click(button("Revoke"))
+      await until(() => !find('[role="alertdialog"]'), "the prompt closes after revoking")
+      await until(
+        () =>
+          state.calls.some(
+            (one) => one.method === "POST" && one.url.includes("route=hosts%2Frevoke"),
+          ),
+        "revoking calls the registry",
+      )
+      await until(
+        () =>
+          state.calls.filter(
+            (one) => one.method === "DELETE" && one.url.includes("/api/plugins/gots/account"),
+          ).length === 2,
+        "both linked hosts clear their stored credential",
+      )
+      const again = button("Revoke hosts")
+      assert.ok(again, "the Revoke hosts row stays on the page")
+      assert.equal(
+        (again as HTMLButtonElement).disabled,
+        false,
+        "the row stays usable after revoking",
+      )
+      await click(again)
+      await until(() => Boolean(find('[role="alertdialog"]')), "the row is usable for another press")
+      await click(button("Cancel"))
+      await until(() => !find('[role="alertdialog"]'), "Cancel closes the prompt")
+    },
+  )
+
+  const revokes = state.calls.filter(
+    (one) => one.method === "POST" && one.url.includes("route=hosts%2Frevoke"),
+  )
+  assert.equal(revokes.length, 1, "one confirmation sends one revocation")
+  assert.deepEqual(revokes[0].body, {}, "the registry is asked to revoke every account host")
+  const cleared = state.calls.filter(
+    (one) => one.method === "DELETE" && one.url.includes("/api/plugins/gots/account"),
+  )
+  assert.equal(cleared.length, 2, "both linked bots have their stored credential cleared")
+})
+
+test("a host-inherited device session does not draw the Revoke hosts row", async () => {
+  await clearDevice()
+  await db.profiles.put(profile("p1", "Hermes", "one.example"))
+  const state = server({ inherited: true })
+  install(state)
+  await settleAccount()
+
+  await mount(
+    <SettingsPage section="account" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(
+        () =>
+          Boolean(
+            [...document.querySelectorAll("button")].find((one) =>
+              one.textContent?.includes("Sign out"),
+            ),
+          ),
+        "the inherited account page draws",
+      )
+      assert.equal(
+        [...document.querySelectorAll("button")].some((one) =>
+          one.textContent?.includes("Revoke hosts"),
+        ),
+        false,
+        "a host-inherited device session cannot revoke hosts",
+      )
+    },
+  )
+  assert.ok(
+    state.calls.some((one) => one.url.includes("/api/plugins/gots/account/device")),
+    "the device inherited the account from its host",
+  )
 })
