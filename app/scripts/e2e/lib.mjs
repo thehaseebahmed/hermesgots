@@ -219,12 +219,12 @@ export async function hideDevtools(page) {
   await page.addInitScript(() => {
     globalThis[Symbol.for("openui.devtools.autoMount")] = true
   })
-  // The dev image adds Reticle's presenter, whose button sits over the app's bottom-right corner —
-  // where a sheet's Send and a canvas's Edit pill are. It is a devtools widget of the image rather
-  // than anything a user has, and its own panel is driven by hand, so a flow hides it and drives the
-  // app the reader gets.
+  // The dev server mounts Reticle's presenter, whose button sits over the app's bottom-right corner —
+  // where a sheet's Send and a canvas's Edit pill are. It is a devtools widget rather than anything a
+  // user has, and its own panel is driven by hand, so a flow hides it and drives the app the reader
+  // gets.
   await page.addInitScript(() => {
-    // `[data-reticle-overlay]` is the root the `@reticlehq/browser` presenter mounts in this image
+    // `[data-reticle-overlay]` is the root the `@reticlehq/browser` presenter mounts
     // (`presenter/shell`), and hiding it is what keeps its button off the app's bottom-right corner.
     // A frame has no devtools of its own, and a canvas's page is the document under test.
     if (window.top !== window) return

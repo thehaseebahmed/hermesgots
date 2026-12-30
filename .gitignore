@@ -37,7 +37,7 @@ app-next/src/lib/generated/
 __pycache__
 .astro
 
-# Reticle (see the Dockerfile): the daemon writes session state here, and `reticle init` writes the
+# Reticle (see `.agents/skills/reticle/`): the daemon writes session state here, and `reticle init` writes the
 # pairing token beside it. Both are local, both change on every run.
 .reticle
 reticle.local.js

@@ -126,7 +126,7 @@ class ProfileFiles(unittest.TestCase):
             (self.home / "SOUL.md").chmod(0o600)
 
     def test_a_folder_where_the_soul_belongs_is_refused_rather_than_answered_empty(self) -> None:
-        # Root reads through a file's permissions, so the development image cannot build the case
+        # Root reads through a file's permissions, so a run as root cannot build the case
         # above; a folder at the file's place fails to read for every user, and answers the same way.
         (self.home / "SOUL.md").mkdir()
         with self.assertRaises(Refused):

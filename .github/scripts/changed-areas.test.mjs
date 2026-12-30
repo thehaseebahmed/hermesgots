@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const SCRIPT = fileURLToPath(new URL("./changed-areas.sh", import.meta.url))
 
-const ALL = ["app", "app-next", "plugin", "website", "native-next", "image", "ci"]
+const ALL = ["app", "app-next", "plugin", "website", "native-next", "ci"]
 
 /** The areas the classifier reports for a repository whose second commit touches `paths`. */
 function areasFor(paths) {

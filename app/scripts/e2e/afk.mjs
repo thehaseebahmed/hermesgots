@@ -30,7 +30,7 @@ const run = async ({ page, profileId, shot, until }) => {
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
   page.on("console", (message) => {
-    // The dev image's Reticle presenter dials a debugger no flow runs; the harness names it.
+    // Reticle's presenter dials a debugger no flow runs; the harness names it.
     if (message.type() === "error" && !environmentNoise(message.text())) errors.push(message.text())
   })
   const screen = `${app}/projects/${profileId}/${await makeProject(until)}`

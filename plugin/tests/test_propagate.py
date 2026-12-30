@@ -222,7 +222,7 @@ class PropagateTest(unittest.TestCase):
     def test_an_env_that_refuses_the_channel_is_reported_not_called_armed(self) -> None:
         coder = self.profile("coder", enabled=["gots"])
         # A directory at `.env` refuses the write for every user; a read-only file only refuses it
-        # for someone who is not root, and the dev image verifies as root.
+        # for someone who is not root.
         env = coder / ".env"
         env.mkdir()
         try:

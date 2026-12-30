@@ -34,7 +34,6 @@ const TEXT = new Set([
   ".sh",
   ".html",
 ])
-const NAMED = new Set(["Dockerfile"])
 const SKIP = new Set([".git", "node_modules", "dist", "build", ".venv", "__pycache__"])
 
 const ALLOWED = [
@@ -51,7 +50,7 @@ function* files(dir) {
     }
     const name = entry.name
     const ext = name.slice(name.lastIndexOf("."))
-    if (!TEXT.has(ext) && !NAMED.has(name)) continue
+    if (!TEXT.has(ext)) continue
     yield join(dir, name)
   }
 }

@@ -84,24 +84,6 @@ Write the cheapest one that would catch the mistake:
 2. **Component:** one screen, with a pretend host.
 3. **End to end:** a real browser. Only when the first two can't show the problem. These still run against the previous app: `cd app && pnpm e2e list`.
 
-## Use the ready-made toolbox
-
-If you have Docker, one image has everything installed, a browser included:
-
-```bash
-docker run --rm -it -p 5173:5173 -v "$PWD:/workspace" -w /workspace \
-  ghcr.io/thehaseebahmed/gots-dev:latest
-```
-
-Inside it, start the app with `cd app-next && pnpm install && pnpm dev --host 0.0.0.0`.
-
-To run every check in it:
-
-```bash
-docker run --rm -v "$PWD:/workspace" -w /workspace \
-  ghcr.io/thehaseebahmed/gots-dev:latest bash .github/scripts/checks.sh all
-```
-
 ## Send your change
 
 1. Fork the repository, and make a branch.

@@ -6,10 +6,15 @@ category: testing
 
 # Reticle in Gots
 
-The development image carries the Reticle CLI (`@reticlehq/server@3.9.0`, on `PATH` as `reticle`), and
-the app is already wired: `app/package.json` holds `@reticlehq/react` and `@reticlehq/vite-plugin`, and
-`app/vite.config.ts` puts `reticle()` first in `plugins`. Nothing needs installing, and `reticle init`
-must not be run here — it would rewrite a config that is already correct.
+The app is already wired: `app/package.json` holds `@reticlehq/react` and `@reticlehq/vite-plugin`, and
+`app/vite.config.ts` puts `reticle()` first in `plugins`. `reticle init` must not be run here — it would
+rewrite a config that is already correct. The CLI is the one thing to install, once per machine, with the
+Playwright release it bundles, so both use one Chromium:
+
+```bash
+npm install -g @reticlehq/server@3.9.0 playwright@1.66.1
+playwright install chromium
+```
 
 The first goal is one verdict about the page that is running, from the commands that need no MCP
 registration:
@@ -31,10 +36,10 @@ sections below describe that surface, and it is the one built for driving a jour
 
 What differs here from a machine with Reticle installed the usual way:
 
-- **Do not `npx @reticlehq/server@<version>` or `reticle update`.** The image pins the CLI, and the CLI's
-  browser is the Chromium the image installs; a newer CLI wants a newer browser and would try to fetch
+- **Do not `npx @reticlehq/server@<version>` or `reticle update`.** The CLI is pinned to the app's SDK, and its
+  browser is the Chromium installed above; a newer CLI wants a newer browser and would try to fetch
   one mid-session.
-- The browser is whatever `reticle doctor` reports, under `/opt/ms-playwright`. Nothing to `playwright install`.
+- The browser is whatever `reticle doctor` reports.
 - Session state lands in `.reticle/`, which is gitignored: keep it out of a commit.
 - This is a check, not a gate. `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` still decide
   whether a change ships, and `pnpm e2e <flow>` stays the contract for browser flows
@@ -44,8 +49,8 @@ What differs here from a machine with Reticle installed the usual way:
 The rest of this file is Reticle's own skill, from `reticlehq/reticle` at 3.9.0
 (`skills/reticle/SKILL.md`, Apache-2.0). Two changes are deliberate: its steps 1 and 2 — the
 zero-install check and `init` — are already done in this repository, and every `npx @reticlehq/server`
-reads `reticle`, because the CLI is installed and `npx` would resolve a version the image was not
-built for.
+reads `reticle`, because the CLI is installed and `npx` would resolve a version the app is not
+pinned to.
 
 ---
 
@@ -213,11 +218,11 @@ A journey in one call: `reticle_act { steps: [{ target, action, args?, expect? }
 | ref no longer resolves | the DOM re-rendered: target by `testid` or `role`+`name` |
 | predicate did not parse | it names the field: fix the shape against the table above |
 | destructive action blocked | `args.confirmDangerous: true`, only if the user wants that press |
-| version skew | raise the `@reticlehq/server` and `playwright` pins in `Dockerfile` and the SDK pins in `app/package.json` together, then rebuild the image — `reticle update` is not the fix here |
+| version skew | raise the `@reticlehq/server` and `playwright` pins at the top of this file and the SDK pins in `app/package.json` together, then reinstall the CLI — `reticle update` is not the fix here |
 | port held by a non-Reticle process | stop that process, or run Reticle on another `--port` |
 | tab served from another worktree | start the dev server in your own worktree; keep the port |
 
-The CLI is `reticle` in the image — the bin of `@reticlehq/server@3.9.0` — so `reticle <command>` (`init`, `status`, `doctor`, `verify`, `gate`, `connect`, `serve`, `stop`). Do not `npx` a version of the package here: the pin and its browser belong together (see the top of this file).
+The CLI is `reticle` — the bin of `@reticlehq/server@3.9.0` — so `reticle <command>` (`init`, `status`, `doctor`, `verify`, `gate`, `connect`, `serve`, `stop`). Do not `npx` a version of the package here: the pin and its browser belong together (see the top of this file).
 
 ## When the verdict lands
 

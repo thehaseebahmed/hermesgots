@@ -146,8 +146,7 @@ jobs:
           # The pnpm store, so an install is a link rather than a fresh download every run.
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
-      # The gates live in `.github/scripts/checks.sh`, which the development image's verification
-      # runs too: one list, so a gate added for the runner reaches the image as well.
+      # The gates live in `.github/scripts/checks.sh`, so a developer's machine runs the same list.
       # The deprecated app is no longer deployed, but its gates still cover the legacy Netlify
       # functions and the share page that live in app/.
       - name: App gates

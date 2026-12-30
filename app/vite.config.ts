@@ -107,7 +107,7 @@ export default defineConfig(({ mode }) => {
           sourcemaps: { filesToDeleteAfterUpload: ["./dist/**/*.map"] },
           telemetry: false,
         }),
-      // Dev-only: the Reticle verification SDK's build plugin (see the Dockerfile). It stamps source
+      // Dev-only: the Reticle verification SDK's build plugin (`.agents/skills/reticle/`). It stamps source
       // locations and injects the connect call while the dev server runs, and is inert in a build.
       reticle(),
       react(),

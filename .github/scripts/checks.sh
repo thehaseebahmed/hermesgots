@@ -4,11 +4,9 @@
 #
 #   usage: checks.sh app|app-next|share|share-candidate|plugin|website|ci|all   (from the repository root)
 #
-# `tests.yml` runs one area per job and the development image runs `all`, to prove the image can run
-# what CI runs. A gate added here reaches both callers; the list used to exist in two places, and had
-# already drifted by the time the image was written. Each environment supplies its own toolchain —
-# the runner through `actions/setup-node` and `actions/setup-python`, the image through its own
-# layers — so this script calls the tools and never installs them.
+# `tests.yml` runs one area per job, and `all` runs every area on a developer's machine. Each
+# environment supplies its own toolchain — the runner through `actions/setup-node` and
+# `actions/setup-python` — so this script calls the tools and never installs them.
 set -euo pipefail
 
 # Every gate reports its start and finish here (see `start_gate`), so a killed step leaves a trail.

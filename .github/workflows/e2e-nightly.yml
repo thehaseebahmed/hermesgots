@@ -49,9 +49,7 @@ jobs:
         working-directory: app
         run: pnpm install --frozen-lockfile
 
-      # The same Playwright the development image carries (`Dockerfile`), found by the CLI in the
-      # global root. One version across the image and this job, so a flow that passes here passes
-      # against the browser build the image holds.
+      # Installed globally, since the e2e CLI finds Playwright in the global root.
       - name: Install Playwright and Chromium
         if: steps.moved.outputs.run == 'true'
         run: |
