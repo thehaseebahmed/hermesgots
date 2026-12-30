@@ -11,9 +11,9 @@ import contextvars
 import json
 import logging
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, TypeVar
+from typing import Any, Callable, Dict, List, Mapping, Optional, TypeVar
 
-from . import config_keys, mcp
+from . import config_keys, link, mcp
 from .profile_scope import current_home_key, home_key, profile_scope
 
 logger = logging.getLogger(__name__)
@@ -33,8 +33,10 @@ _BUILT_IN = {
     "toolsets": ("tools.toolsets", "_get_platform_tools"),
     "config": ("hermes_cli.config", "load_config"),
 }
-# Hermes answers these four from a live chat's own loop, so a step has nothing to call.
-CHAT_ONLY = frozenset({"todo_list", "memory", "session_search", "delegate_task"})
+# These need a live chat: Hermes answers the first four from its loop, and the rest wait for its user.
+CHAT_ONLY = frozenset(
+    {"todo_list", "memory", "session_search", "delegate_task", "clarify", "manage_connections"}
+)
 
 _contexts: Dict[str, Any] = {}
 
@@ -104,12 +106,74 @@ def _call_server(home: Path, server: str, tool: str, arguments: Dict[str, Any]) 
     ctx = _contexts.get(home_key(home))
     if ctx is None or not callable(getattr(ctx, "call_mcp", None)):
         raise StepFailed("Gots isn't running on this bot, so its MCP servers can't be reached.")
-    # A call never connects a server, and a bot nobody has talked to since the host started has none up.
-    mcp._load(_DISCOVER)["discover"]([server])
+    _connect(server)
+    # Hermes checks the server against the allow list but not the tool against the ones the user left out.
+    if tool not in [one["name"] for one in mcp.tool_schemas(None, server) or []]:
+        raise StepFailed(f"{server} doesn't offer {tool} to this bot.")
     answer = ctx.call_mcp(server, tool, arguments, timeout=MCP_TIMEOUT_S)
     if not answer.get("ok"):
         raise StepFailed(_words(answer.get("error")))
-    return answer.get("structuredContent", answer.get("result"))
+    structured = answer.get("structuredContent")
+    # The MCP SDK wraps anything but an object as {"result": …}, which no step should have to unwrap.
+    if isinstance(structured, dict):
+        return structured["result"] if set(structured) == {"result"} else structured
+    return _read(answer.get("result"))
+
+
+def _connect(server: str) -> None:
+    """Brings the scoped bot's server up: a call never does, and a bot nobody has talked to has none up."""
+    mcp._load(_DISCOVER)["discover"]([server])
+
+
+def catalogue(bots: Mapping[str, Path]) -> List[Dict[str, Any]]:
+    """Every tool a step can use, by bot: its switched-on MCP servers', then its built-in ones.
+    Connects nothing, so a server Hermes never read says so. Blocking."""
+    return [{"bot": bot, "name": link.display_name_of(home) or bot, "groups": _groups(home)} for bot, home in bots.items()]
+
+
+def read_tools(bots: Mapping[str, Path], bot: str, server: str) -> Dict[str, Any]:
+    """Connects one server and answers its group as it then stands. Blocking, for as long as that takes."""
+    with profile_scope(bots[bot]):
+        row = next((one for one in mcp.read(None) if one["name"] == server and one["enabled"]), None)
+        if row is None:
+            raise mcp.McpError("This bot doesn't have that server switched on.", 404)
+        _connect(server)
+        group = _server_group(server)
+    if group["state"] == "not_read":
+        return {**group, "state": "failed", "reason": "It didn't answer."}
+    return group
+
+
+def _groups(home: Path) -> List[Dict[str, Any]]:
+    groups: List[Dict[str, Any]] = []
+    with profile_scope(home):
+        try:
+            for row in mcp.read(None):
+                if row["enabled"]:
+                    groups.append(_server_group(row["name"], row.get("reason") if row["state"] == "failed" else None))
+        except mcp.McpError:
+            logger.info("gots: couldn't list a bot's MCP servers for its automations", exc_info=True)
+        try:
+            tools = [_tool(one["name"], one.get("description"), one.get("parameters")) for one in built_in_tools()]
+            groups.append({"source": "builtin", "label": "Built in", "state": "ready", "tools": tools})
+        except Exception:
+            logger.warning("gots: couldn't list a bot's built-in tools", exc_info=True)
+    return groups
+
+
+def _server_group(server: str, reason: Optional[str] = None) -> Dict[str, Any]:
+    found = mcp.tool_schemas(None, server)
+    state = "ready" if found is not None else "failed" if reason else "not_read"
+    group = {"source": "mcp", "server": server, "label": server, "state": state, "tools": found or []}
+    return {**group, "reason": reason} if state == "failed" else group
+
+
+def _tool(name: str, description: Any, schema: Any) -> Dict[str, Any]:
+    return {
+        "name": name,
+        "description": description if isinstance(description, str) else "",
+        "schema": schema if isinstance(schema, dict) else {},
+    }
 
 
 def built_in_tools() -> List[Dict[str, Any]]:

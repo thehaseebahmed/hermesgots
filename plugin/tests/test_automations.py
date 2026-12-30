@@ -196,5 +196,68 @@ class UnattendedTest(unittest.TestCase):
         work.assert_not_called()
 
 
+class CatalogueTest(unittest.TestCase):
+    """The tools a step can be made from, over a Hermes whose servers and tools the case plants."""
+
+    SCHEMA = {"type": "object", "properties": {"word": {"type": "string"}}, "required": ["word"]}
+
+    def setUp(self) -> None:
+        self.home = temp_hermes_home(self)
+        self.bots = {"default": self.home, "coder": self.home / "profiles" / "coder"}
+        self.servers = [
+            {"name": "files", "enabled": True, "state": "on"},
+            {"name": "mail", "enabled": True, "state": "failed", "reason": "No such command"},
+            {"name": "new", "enabled": True, "state": "on"},
+            {"name": "old", "enabled": False, "state": "off"},
+        ]
+        self.cached = {"files": [{"name": "look", "description": "Looks", "schema": self.SCHEMA}]}
+        self.ctx = mock.Mock()
+        self.ctx.call_mcp.return_value = {"ok": True, "result": "ok"}
+        for target, name, stand_in in (
+            (automation_calls, "built_in_tools", lambda: [{"name": "terminal", "description": "Runs", "parameters": self.SCHEMA}]),
+            (automation_calls.mcp, "read", lambda profile: self.servers),
+            (automation_calls.mcp, "tool_schemas", lambda profile, server: self.cached.get(server)),
+            (automation_calls, "_connect", self.connect),
+            (automation_calls, "_contexts", {automation_calls.home_key(self.home): self.ctx}),
+        ):
+            patched = mock.patch.object(target, name, stand_in)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def connect(self, server: str) -> None:
+        if server == "new":
+            self.cached["new"] = [{"name": "fresh", "description": "", "schema": self.SCHEMA}]
+
+    def test_the_tools_list_has_every_switched_on_tool_of_every_bot(self) -> None:
+        bots = automation_calls.catalogue(self.bots)
+        self.assertEqual([bot["bot"] for bot in bots], ["default", "coder"])
+        for bot in bots:
+            groups = {group.get("server") or group["source"]: group for group in bot["groups"]}
+            self.assertEqual(
+                {name: group["state"] for name, group in groups.items()},
+                {"files": "ready", "mail": "failed", "new": "not_read", "builtin": "ready"},
+            )
+            self.assertEqual(groups["files"]["tools"][0]["schema"], self.SCHEMA)
+            self.assertEqual(groups["builtin"]["tools"][0], {"name": "terminal", "description": "Runs", "schema": self.SCHEMA})
+            self.assertEqual(groups["mail"]["reason"], "No such command")
+
+    def test_reading_a_servers_tools_connects_it_and_answers_its_group(self) -> None:
+        group = automation_calls.read_tools(self.bots, "coder", "new")
+        self.assertEqual((group["state"], [tool["name"] for tool in group["tools"]]), ("ready", ["fresh"]))
+
+    def test_a_tool_the_user_left_out_of_a_server_is_not_called(self) -> None:
+        with self.assertRaises(automation_calls.StepFailed):
+            automation_calls._call_server(self.home, "files", "delete", {})
+        self.ctx.call_mcp.assert_not_called()
+        self.assertEqual(automation_calls._call_server(self.home, "files", "look", {"word": "a"}), "ok")
+
+    def test_one_bot_that_cannot_be_read_does_not_hide_the_others(self) -> None:
+        read = mock.Mock(side_effect=[automation_calls.mcp.McpError("No", 501), self.servers])
+        with mock.patch.object(automation_calls.mcp, "read", read):
+            first, second = automation_calls.catalogue(self.bots)
+        self.assertEqual([group["source"] for group in first["groups"]], ["builtin"])
+        self.assertEqual(len(second["groups"]), 4)
+
+
 if __name__ == "__main__":
     unittest.main()

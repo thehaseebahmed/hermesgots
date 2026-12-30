@@ -1860,7 +1860,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 args.append(body)
             try:
                 answer = await asyncio.to_thread(work, *args)
-            except automations.Refused as refused:
+            except (automations.Refused, mcp.McpError) as refused:
                 return _error(web, str(refused), refused.status)
             except Exception:
                 logger.warning("gots: an automations route failed", exc_info=True)
@@ -1874,6 +1874,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         run_id = automations.begin(path, automation_id, automations.HAND)
         automations.spawn(path, bots, run_id)
         return automations.read_run(path, run_id)
+
+    def read_automation_tools(path: Path, bots: Dict[str, Path], body: Dict[str, Any]) -> Dict[str, Any]:
+        if body.get("bot") not in bots or not isinstance(body.get("server"), str):
+            raise automations.Refused("Name a bot on this host and one of its servers.")
+        return automation_calls.read_tools(bots, body["bot"], body["server"])
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -4550,6 +4555,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # The fixed paths come first: the router takes the first that fits, and an id would fit them too.
     app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}", automation_route(lambda path, bots, run: automations.read_run(path, run), "run"))
     app.router.add_post(f"{PREFIX}/automations/runs/{{run_id}}/stop", automation_route(lambda path, bots, run: automations.stop(path, run), "run"))
+    app.router.add_get(f"{PREFIX}/automations/tools", automation_route(lambda path, bots: automation_calls.catalogue(bots), "bots"))
+    app.router.add_post(f"{PREFIX}/automations/tools/read", automation_route(read_automation_tools, "group", takes=True))
     app.router.add_get(f"{PREFIX}/automations", automation_route(automations.every, "automations"))
     app.router.add_post(f"{PREFIX}/automations", automation_route(lambda path, bots, body: automations.create(path, body, bots), "automation", 201, takes=True))
     app.router.add_get(f"{PREFIX}/automations/{{automation_id}}", automation_route(automations.one, "automation"))
