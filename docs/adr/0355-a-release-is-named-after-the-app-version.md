@@ -1,0 +1,35 @@
+---
+status: accepted
+---
+
+# A release is named after the app's version
+
+A release was a dated tag, `v2026.09.17` ([ADR 0004](0004-a-release-is-a-dated-tag-on-main.md)). People
+know the app by the version it shows, and the first release is to be called `v0.1.0-beta`, so a
+release now takes that version as its name.
+
+## Decision
+
+1. **The tag is `v` and `app/package.json`'s version.** The Release workflow takes no input, so the
+   name can't disagree with the app inside it.
+2. **Every release needs a new app version,** newer than the last release's, even when only the plugin
+   changed. The plugin keeps its own number, which has to be newer too if its code changed.
+3. **Every release publishes the app:** the production deploy, the APK, the Mac's files and the Windows
+   installer. A new app version is a new app, so there is no release that leaves it alone.
+4. **A release is always a full GitHub release,** `-beta` or not. The Mac's Stable channel reads
+   GitHub's newest full release ([ADR 0311](0311-the-mac-app-updates-itself-from-github-releases.md)),
+   and a pre-release would leave it with no feed.
+5. **Only `release.mjs` knows what a release tag looks like.** The workflows that build a tag ask it,
+   and it refuses a tag that isn't its own app's version.
+
+## Considered options
+
+- **Type the version when running the workflow.** Rejected: it could differ from the app's.
+- **Keep dated tags, and put the version in the title.** Rejected: installs name the tag (`--ref`), so
+  the date would still be the name people use.
+
+## Consequences
+
+- A release for a plugin fix costs a production deploy, 15 credits. People on `main` get the fix from
+  `hermes plugins update` without one.
+- GitHub shows a beta as the latest release, with no pre-release label.

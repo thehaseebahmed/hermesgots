@@ -191,7 +191,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # A dated release carries the installer beside the Mac's files and the APK (ADR 0347). The build job
+  # A release carries the installer beside the Mac's files and the APK (ADR 0347). The build job
   # keeps read-only contents; the upload is this one job's, at a tag, where `release.yml` has already
   # created the page.
   attach:

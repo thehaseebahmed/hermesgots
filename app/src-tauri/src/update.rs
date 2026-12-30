@@ -3,7 +3,7 @@
 // The shell asks its channel's feed a little after launch and then every few hours. A different build
 // is downloaded and put in place of the bundle on disk while the window stays open, and only then is
 // the user asked: restart now, or later, which is the next launch. There are two channels — Stable,
-// the dated releases, and Latest, every merge to main — and the page switches between them, or
+// the releases, and Latest, every merge to main — and the page switches between them, or
 // checks the picked one at once, through the commands below.
 //
 // A build made without the updater's public key (a local `tauri build`, a run before the repository
@@ -27,8 +27,7 @@ const FIRST_CHECK: Duration = Duration::from_secs(30);
 /// A Mac that stays open for days still hears of a build the same day.
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// The dated releases: the newest release's feed, which a release that didn't move the app carries
-/// forward (release.yml).
+/// The releases: the newest one's feed.
 const RELEASES: &str =
     "https://github.com/thehaseebahmed/hermesgots/releases/latest/download/latest.json";
 /// Every merge to main: `mac.json` on the rolling `latest` pre-release, which macos.yml rewrites

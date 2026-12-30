@@ -126,7 +126,7 @@ export function handleDesktop() {
   openLinksOutside()
 }
 
-/** Which builds the Mac app updates to: Stable, the dated releases, or Latest, every merge (ADR 0311). */
+/** Which builds the Mac app updates to: Stable, the releases, or Latest, every merge (ADR 0311). */
 export type UpdateChannel = "stable" | "latest"
 
 /**
