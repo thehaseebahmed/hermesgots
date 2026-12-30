@@ -74,7 +74,7 @@ export interface UsageBotHost {
   host: HostConnection
 }
 
-export interface BotsUsageRead {
+interface BotsUsageRead {
   accounts: UsageAccount[]
   fallbacks: Fallbacks
 }
@@ -84,7 +84,7 @@ export interface BotsUsageRead {
  * Accounts without an identity stay apart, one for each bot, and every account gets an id that
  * names its login or bot so two bots never collide in a list.
  */
-export function mergeUsageAccounts(
+function mergeUsageAccounts(
   reads: readonly { bot: string; accounts: UsageAccount[] }[],
 ): UsageAccount[] {
   const merged: UsageAccount[] = []

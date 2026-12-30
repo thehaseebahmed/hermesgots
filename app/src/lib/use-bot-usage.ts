@@ -70,9 +70,7 @@ export function useBotUsage(sources: readonly UsageBotHost[], enabled = true) {
     return () => {
       gone = true
     }
-    // The key carries every bot, address and key; the sources array is read from this render.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [key, enabled])
+  }, [sources, key, enabled])
 
   const mine = held?.key === key ? held.held : undefined
   const accounts = mine?.accounts
@@ -101,9 +99,7 @@ export function useBotUsage(sources: readonly UsageBotHost[], enabled = true) {
     } catch {
       return false
     }
-    // The key names the connections; refresh reads the same sources as this render.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [key])
+  }, [sources, key])
 
   return { accounts: shown, waiting, readAt, fallbacks, refresh }
 }
