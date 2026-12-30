@@ -205,6 +205,15 @@ test("a step may use only the results every way to it has made", () => {
   )
 })
 
+test("what a repeat last returned is usable after it, an If's choice never", () => {
+  const a = flow()
+  a.steps.at(-3).paths[1].to = "after"
+  a.steps.push(code("after", null))
+  const results = (id) => usableBy(a, id).results.map((s) => s.id)
+  assert.deepEqual(results("after"), ["list", "repeat", "probe"])
+  assert.deepEqual(results("probe"), ["list"], "not inside its own body")
+})
+
 test("a step that reads a result it can't have says so", () => {
   const a = flow()
   assert.equal(

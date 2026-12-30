@@ -339,10 +339,10 @@ export function usableBy(a: Automation, id: string): { results: Step[]; items: S
   const results = a.steps.filter(
     (s) =>
       s.id !== id &&
-      made?.has(s.id) &&
-      // An If and a repeat choose a way; neither has a result of its own.
+      // A repeat has its result once it is through: its last body step's.
+      made?.has(s.kind === "repeat" ? `${s.id}#` : s.id) &&
+      // An If chooses a way and has no result of its own.
       s.kind !== "if" &&
-      s.kind !== "repeat" &&
       !items.some((item) => item.id === s.id),
   )
   return { results, items }
