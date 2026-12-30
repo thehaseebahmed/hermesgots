@@ -34,8 +34,9 @@ import {
 import { memoryInstructions } from "../profile/files.ts"
 import { existingAttachmentsDir } from "../media/attachments.ts"
 import { ProjectError, type ProjectStore } from "../projects/store.ts"
+import { turnInstructions } from "../prompts/gots.ts"
 import { approvalBody, flatten, paragraphOf, questionBody } from "../push/notice.ts"
-import { readProcessStartId } from "../store/fs.ts"
+import { ensurePrivateDir, readProcessStartId } from "../store/fs.ts"
 import { HostStore } from "../store/host-store.ts"
 import { HelperStore, type HelperRow } from "./helpers.ts"
 import { JobStore, lostJobsText, type JobDetail, type JobRow } from "./jobs.ts"
@@ -705,9 +706,7 @@ export class RunSupervisor {
           ...(workspace?.additionalDirectories ?? []),
           ...(attached ? [attached] : []),
         ]
-        const instructions = [memory, workspace?.instructions, MEDIA_INSTRUCTIONS]
-          .filter(Boolean)
-          .join("\n\n")
+        const instructions = await this.#instructionsFor(workspace, memory)
         const sessionMeta = await this.#runStore.ensureSessionMeta(
           profile,
           sessionId,
@@ -740,7 +739,7 @@ export class RunSupervisor {
               ...(additionalDirectories.length ? { additionalDirectories } : {}),
               ...(workspace ? { mode: workspace.mode } : {}),
               // The body's own `instructions` carry Hermes's tool hints and stay unused; the
-              // workspace's branch sentence and how to show a file are what the agent needs.
+              // host builds the prompt in its own words, for Claude Code.
               instructions,
             },
             run.callbacks,
@@ -763,6 +762,18 @@ export class RunSupervisor {
       this.#startingByIdempotency.set(idemKey, task)
     }
     return task
+  }
+
+  /**
+   * The prompt a turn is told: the base prompt and plan shape, the bot's memory, then the
+   * workspace's facts last. A chat outside a project keeps only its memory and how to show a file.
+   */
+  async #instructionsFor(workspace: TurnWorkspace, memory: string): Promise<string> {
+    if (!workspace) {
+      return [memory, MEDIA_INSTRUCTIONS].filter(Boolean).join("\n\n")
+    }
+    await ensurePrivateDir(workspace.prompt.filesDir)
+    return turnInstructions(workspace.prompt, memory)
   }
 
   /**

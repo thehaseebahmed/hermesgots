@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import test from "node:test"
@@ -146,6 +146,17 @@ test("W1: local project lists through projectsIn, first turn creates worktree, m
       `expected cwd under worktrees/, got ${rt.fake.lastRequest.cwd}`,
     )
     assert.equal(rt.fake.lastRequest.mode, "accept_edits")
+    assert.ok(rt.fake.lastRequest.instructions.startsWith("# You are Gots!"))
+    assert.ok(
+      rt.fake.lastRequest.instructions.includes(`(branch ${ws.branch})`),
+      "the session facts name the worktree branch",
+    )
+    const filesDir = path.join(rt.home, "profiles", "default", "files", "gots-w1")
+    assert.ok(
+      rt.fake.lastRequest.instructions.includes(filesDir),
+      "the session facts name its files folder",
+    )
+    assert.equal((await stat(filesDir)).isDirectory(), true)
     assert.equal(await git(rt.fake.lastRequest.cwd, ["branch", "--show-current"]), ws.branch)
 
     // Main checkout HEAD and status remain untouched.
