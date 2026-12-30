@@ -13,7 +13,7 @@ The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file hol
 particular to this screen.
 
 
-Below 768px the Canvas home rests its box as one roomy row: +, the field and Send, with Page or Widget left to the full box. The field opens Canvas's start page at `canvas/new`: Back over the bot's coin and greeting, with the full box (Page or Widget, staged files) at its foot; + opens it with its + menu open, and Send (muted until there are words) sends nothing until pressed there. The canvas a start makes opens in the start page's place, the coin flying to the bot's coin beside its mark in the header.
+Below 768px the Canvas home rests its box as one roomy row: +, the field and Send, with Page or Widget left to the full box. The field opens Canvas's start page at `canvas/new`: Back over the bot's coin and greeting, with the full box (Page or Widget, staged files) at its foot; + opens it with its + menu open, and Send (muted until there are words) sends nothing until pressed there. The canvas a start makes opens in the start page's place, the coin flying to the bot's coin with the canvas mark at its corner in the header.
 
 ## Moments
 
