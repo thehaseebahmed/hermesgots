@@ -38,7 +38,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PredictiveBackPlugin.class);
         registerPlugin(SaveFilePlugin.class);
         registerPlugin(EarScreenPlugin.class);
+        registerPlugin(UpdatePlugin.class);
         super.onCreate(savedInstanceState);
+        UpdateManager.start(this);
         // A WebView is white until its page paints; the splash's colour keeps a dark phone dark.
         getBridge().getWebView().setBackgroundColor(ContextCompat.getColor(this, R.color.splash_background));
         getBridge()
@@ -50,5 +52,18 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             );
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        UpdateManager.attach(this);
+        UpdateManager.promptIfReady(this);
+    }
+
+    @Override
+    public void onPause() {
+        UpdateManager.detach(this);
+        super.onPause();
     }
 }
