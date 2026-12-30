@@ -14,10 +14,10 @@ import type { HostRuntime } from "./plugin-info.ts"
 import { compareVersions } from "./version-compare.ts"
 
 export const PLUGIN_MANIFEST_URL =
-  "https://raw.githubusercontent.com/gotsfather/hermesgots/main/plugin/plugin.yaml"
+  "https://raw.githubusercontent.com/thehaseebahmed/hermesgots/main/plugin/plugin.yaml"
 
 export const CLI_MANIFEST_URL =
-  "https://raw.githubusercontent.com/gotsfather/hermesgots/main/cli/package.json"
+  "https://raw.githubusercontent.com/thehaseebahmed/hermesgots/main/cli/package.json"
 
 const KEPT_MS = 60 * 60_000
 

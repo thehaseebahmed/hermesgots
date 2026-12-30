@@ -8,7 +8,7 @@ the index also names its categories' order and pins each canvas's phone screensh
 SHA-256, which the host fetches at the same commit.
 
 The Gallery is the store's canvases, offered in the app and installed on a bot. The store is a
-public repository, `gotsfather/gots-canvas-gallery`, whose merges are its owner's alone and
+public repository, `thehaseebahmed/gots-canvas-gallery`, whose merges are its owner's alone and
 whose CI writes `index.json` at its root: one entry a canvas, naming the package's path
 (`canvases/<slug>/package.gots-canvas.json`), its version, size, SHA-256, the oldest plugin it needs,
 and the commit those bytes were checked at.

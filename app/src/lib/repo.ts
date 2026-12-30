@@ -1,4 +1,4 @@
-export const REPO = "gotsfather/hermesgots"
+export const REPO = "thehaseebahmed/hermesgots"
 
 /** The plugin's directory in that repository, which is what `hermes plugins install` clones. */
 export const PLUGIN_REPO = `${REPO}/plugin`

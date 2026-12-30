@@ -7,7 +7,7 @@ This plugin connects [Hermes Agent](https://hermesagent.com) to the [Gots](../RE
 You need Hermes 0.22.5 or newer.
 
 ```bash
-hermes plugins install gotsfather/hermesgots/plugin --enable
+hermes plugins install thehaseebahmed/hermesgots/plugin --enable
 hermes gots link
 hermes gateway restart
 ```

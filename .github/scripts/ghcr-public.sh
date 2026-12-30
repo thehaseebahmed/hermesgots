@@ -2,7 +2,7 @@
 # Whether an image in the GitHub Container Registry can be pulled by someone who is not logged in.
 #
 #   usage: ghcr-public.sh <image>[:<tag>] [<tag>]
-#   e.g.:  ghcr-public.sh ghcr.io/gotsfather/gots-dev:latest
+#   e.g.:  ghcr-public.sh ghcr.io/thehaseebahmed/gots-dev:latest
 #
 # The sandbox that runs Gots carries no registry credentials: a package left private is an image
 # only its owner's machine can refresh, and the stale copy keeps answering instead.

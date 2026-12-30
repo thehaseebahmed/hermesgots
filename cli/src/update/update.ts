@@ -12,8 +12,8 @@ import { installKind, readBuildInfo, versionLabel } from "../version/version.ts"
 export { installKind }
 
 export const PACKAGE_NAME = "@hermesgots/cli"
-export const GITHUB_SOURCE = "github:gotsfather/hermesgots"
-const GITHUB_URL = "https://github.com/gotsfather/hermesgots.git"
+export const GITHUB_SOURCE = "github:thehaseebahmed/hermesgots"
+const GITHUB_URL = "https://github.com/thehaseebahmed/hermesgots.git"
 
 export type UpdateExec = (
   command: string,

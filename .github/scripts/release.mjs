@@ -15,7 +15,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { compareVersions, versionParts } from "../../app-next/src/lib/version-compare.ts"
 
-const PLUGIN_INSTALL = "gotsfather/hermesgots/plugin"
+const PLUGIN_INSTALL = "thehaseebahmed/hermesgots/plugin"
 
 /** The file that carries each artifact's version, and the only place a bump is looked for. */
 const VERSION_FILE = { app: "app-next/package.json", plugin: "plugin/plugin.yaml" }

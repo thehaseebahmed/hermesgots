@@ -22,7 +22,7 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
-export const REPOSITORY = "gotsfather/hermesgots"
+export const REPOSITORY = "thehaseebahmed/hermesgots"
 export const FEED = `https://github.com/${REPOSITORY}/releases/latest/download/latest.json`
 /** The rolling pre-release every merge to main is published to. */
 export const LATEST_TAG = "latest"

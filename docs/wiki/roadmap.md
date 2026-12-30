@@ -8,4 +8,4 @@ What we'd like to build next. There are no dates, and plans change.
 - **Your phone's own data:** calendar, contacts and health, read only when you allow it.
 - **A Raycast extension,** to ask your bots from a Mac's command bar.
 
-Want something else? Tell us on [Discord](https://discord.gg/ZfHdrEPVA), or [open an issue](https://github.com/gotsfather/hermesgots/issues).
+Want something else? Tell us on [Discord](https://discord.gg/ZfHdrEPVA), or [open an issue](https://github.com/thehaseebahmed/hermesgots/issues).

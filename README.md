@@ -31,7 +31,7 @@ curl -fsSL https://hermesagent.com/install.sh | bash
 hermes setup
 
 # 2. Add the Gots plugin
-hermes plugins install gotsfather/hermesgots/plugin --enable
+hermes plugins install thehaseebahmed/hermesgots/plugin --enable
 
 # 3. Link it, then start it in the background
 hermes gots link
@@ -46,7 +46,7 @@ Then [get the app](docs/wiki/get-the-app.md) for web, Android or Mac, and enter 
 **Already use Claude Code?** The [gots CLI](docs/wiki/gots-cli.md) links it to Gots without Hermes, on Mac or Linux. It does less than Hermes for now:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gotsfather/hermesgots/main/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/thehaseebahmed/hermesgots/main/cli/install.sh | bash
 ```
 
 ## Read more

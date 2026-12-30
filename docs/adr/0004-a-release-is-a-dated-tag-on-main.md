@@ -36,7 +36,7 @@ testers rather than the merge channel's default group, and a fork that names no 
 group has to exist in the Firebase project already: nothing here creates one.
 
 Nobody deploys the plugin, because its owner installs it:
-`hermes plugins install gotsfather/hermesgots/plugin --ref v2026.09.17` installs the plugin at a
+`hermes plugins install thehaseebahmed/hermesgots/plugin --ref v2026.09.17` installs the plugin at a
 release, and the installer records the ref it checked out. A release is also what the plugin's version
 in the release notes refers to.
 

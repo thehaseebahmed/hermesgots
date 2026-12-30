@@ -4,7 +4,7 @@ version = "0.1.0-beta"
 description = "Gots — a playful companion app for your Hermes Agent"
 authors = ["Gots Father"]
 license = "MIT"
-repository = "https://github.com/gotsfather/hermesgots"
+repository = "https://github.com/thehaseebahmed/hermesgots"
 edition = "2024"
 rust-version = "1.94"
 

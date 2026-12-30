@@ -17,7 +17,7 @@ Currently supports **Claude Code** via `@anthropic-ai/claude-agent-sdk` (tested 
 One line, on Linux or macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gotsfather/hermesgots/main/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/thehaseebahmed/hermesgots/main/cli/install.sh | bash
 ```
 
 The script (`cli/install.sh`) checks Node, npm, git and that npm can write its global folder, then installs gots globally: from npm once `@hermesgots/cli` is published there, until then by packing the commit GitHub's `main` names now and installing that file. It records that commit for `gots --version` and prints the next steps. `GOTS_REF=<branch, tag or commit>` installs that ref from GitHub instead. Running it again installs over the copy that is there.
@@ -27,11 +27,11 @@ Later, `gots update` installs the newest version the same way and restarts the b
 By hand, the same as the script:
 
 ```bash
-npm pack --allow-git=all github:gotsfather/hermesgots   # npm 12 refuses a git source without --allow-git
+npm pack --allow-git=all github:thehaseebahmed/hermesgots   # npm 12 refuses a git source without --allow-git
 npm install -g --ignore-scripts ./hermesgots-cli-*.tgz
 ```
 
-`npm install -g https://github.com/gotsfather/hermesgots` needs `--allow-git=all` on npm 12, which otherwise refuses a git source (`EALLOWGIT`), and on npm 10 its nested build of the git dependency failed for us, so the script packs and installs the file instead. Running it once without installing works (`npx --allow-git=root github:gotsfather/hermesgots --help`), but install it before `gots service install`, so the service doesn't point inside npm's `_npx` cache.
+`npm install -g https://github.com/thehaseebahmed/hermesgots` needs `--allow-git=all` on npm 12, which otherwise refuses a git source (`EALLOWGIT`), and on npm 10 its nested build of the git dependency failed for us, so the script packs and installs the file instead. Running it once without installing works (`npx --allow-git=root github:thehaseebahmed/hermesgots --help`), but install it before `gots service install`, so the service doesn't point inside npm's `_npx` cache.
 
 From a local checkout:
 

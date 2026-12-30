@@ -30,10 +30,10 @@ const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// The dated releases: the newest release's feed, which a release that didn't move the app carries
 /// forward (release.yml).
 const RELEASES: &str =
-    "https://github.com/gotsfather/hermesgots/releases/latest/download/latest.json";
+    "https://github.com/thehaseebahmed/hermesgots/releases/latest/download/latest.json";
 /// Every merge to main: `mac.json` on the rolling `latest` pre-release, which macos.yml rewrites
 /// (ADR 0311).
-const LATEST: &str = "https://github.com/gotsfather/hermesgots/releases/download/latest/mac.json";
+const LATEST: &str = "https://github.com/thehaseebahmed/hermesgots/releases/download/latest/mac.json";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Channel {

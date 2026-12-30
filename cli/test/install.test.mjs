@@ -99,9 +99,12 @@ test("before npm publishing it packs the commit GitHub names now and records it"
     assert.equal(result.status, 0, result.stderr)
     const calls = await tools.calls()
     assert.ok(calls.includes("npm view @hermesgots/cli version"))
-    assert.ok(calls.includes("git ls-remote https://github.com/gotsfather/hermesgots.git HEAD"))
+    assert.ok(calls.includes("git ls-remote https://github.com/thehaseebahmed/hermesgots.git HEAD"))
     const pack = calls.find((c) => c.startsWith("npm pack"))
-    assert.match(pack, new RegExp(`^npm pack --allow-git=all github:gotsfather/hermesgots#${SHA} `))
+    assert.match(
+      pack,
+      new RegExp(`^npm pack --allow-git=all github:thehaseebahmed/hermesgots#${SHA} `),
+    )
     assert.ok(
       calls.some((c) => /^npm install -g --ignore-scripts \S+hermesgots-cli-0\.1\.0\.tgz$/.test(c)),
     )
@@ -128,9 +131,11 @@ test("GOTS_REF installs a branch, and running it again installs over the copy", 
       "a ref skips npm",
     )
     assert.equal(calls.filter((c) => c.startsWith("npm install -g")).length, 2)
-    assert.ok(calls.includes("git ls-remote https://github.com/gotsfather/hermesgots.git feature"))
     assert.ok(
-      calls.some((c) => c.includes(`github:gotsfather/hermesgots#${FEATURE} `)),
+      calls.includes("git ls-remote https://github.com/thehaseebahmed/hermesgots.git feature"),
+    )
+    assert.ok(
+      calls.some((c) => c.includes(`github:thehaseebahmed/hermesgots#${FEATURE} `)),
       "the branch's own commit was packed",
     )
   } finally {

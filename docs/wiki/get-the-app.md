@@ -9,8 +9,8 @@ Gots hasn't had its first numbered release yet. Until it does, you get test vers
 | Where | How to get it today |
 | --- | --- |
 | **Web** | [Open the test site](https://candidate--hermesgots.netlify.app). Its address is `candidate--hermesgots.netlify.app`, with two dashes. |
-| **Mac** | Download [the latest test build](https://github.com/gotsfather/hermesgots/releases/tag/latest), the file that ends in `macos.dmg`. |
-| **Android** | Download [the latest test build](https://github.com/gotsfather/hermesgots/releases/tag/latest), the file that ends in `android.apk`. |
+| **Mac** | Download [the latest test build](https://github.com/thehaseebahmed/hermesgots/releases/tag/latest), the file that ends in `macos.dmg`. |
+| **Android** | Download [the latest test build](https://github.com/thehaseebahmed/hermesgots/releases/tag/latest), the file that ends in `android.apk`. |
 | **iPhone and iPad** | There's no app yet. Use the web version. |
 
 > [!IMPORTANT]

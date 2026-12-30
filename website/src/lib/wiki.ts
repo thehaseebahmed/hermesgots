@@ -5,7 +5,7 @@
  */
 import { getCollection, type CollectionEntry } from "astro:content"
 
-const REPO = "https://github.com/gotsfather/hermesgots"
+const REPO = "https://github.com/thehaseebahmed/hermesgots"
 /** Where the files sit in the repository, for links that leave the wiki. */
 const HOME = "docs/wiki"
 

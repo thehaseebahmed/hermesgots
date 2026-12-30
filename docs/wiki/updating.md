@@ -6,7 +6,7 @@ There are three things to keep current. Update the plugin and the app at about t
 | --- | --- |
 | **The web app** | Close and open it again. It fetches the new version by itself. |
 | **The Mac app** | It updates itself. **Settings › Updates** picks **Stable** (each release) or **Latest** (every change). |
-| **The Android app** | Download [the latest build](https://github.com/gotsfather/hermesgots/releases/tag/latest) and install it over the old one. |
+| **The Android app** | Download [the latest build](https://github.com/thehaseebahmed/hermesgots/releases/tag/latest) and install it over the old one. |
 | **The Gots plugin** | On the host: `hermes plugins update gots`, then `hermes gateway restart`. |
 | **Hermes** | On the host: `hermes update`. |
 

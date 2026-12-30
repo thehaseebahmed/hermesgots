@@ -8,7 +8,7 @@ Get the code, and the tools every build needs: [Git](https://git-scm.com), [Node
 
 ```bash
 npm install -g pnpm@10
-git clone https://github.com/gotsfather/hermesgots.git
+git clone https://github.com/thehaseebahmed/hermesgots.git
 cd hermesgots/app-next
 pnpm install
 ```

@@ -151,14 +151,14 @@ test("before npm publishing it builds from GitHub, installs the package file and
     const pack = tools.calls.find((c) => c.startsWith("npm pack"))
     assert.match(
       pack,
-      /^npm pack --allow-git=all github:gotsfather\/hermesgots#c0ffee01{33} --pack-destination \S+ --json$/,
+      /^npm pack --allow-git=all github:thehaseebahmed\/hermesgots#c0ffee01{33} --pack-destination \S+ --json$/,
     )
     const install = tools.calls.find((c) => c.startsWith("npm install -g"))
     assert.match(install, /^npm install -g --ignore-scripts \S+hermesgots-cli-0\.0\.0\.tgz$/)
     assert.ok(tools.calls.includes("systemctl --user restart gots.service"))
     assert.match(
       result.message,
-      /Updated gots to 0\.2\.0 · c0ffee0 from GitHub gotsfather\/hermesgots/,
+      /Updated gots to 0\.2\.0 · c0ffee0 from GitHub thehaseebahmed\/hermesgots/,
     )
     assert.match(result.message, /Restarted gots\.service/)
   } finally {
@@ -181,12 +181,12 @@ test("--ref picks a GitHub branch, and a failed build says why without installin
     assert.match(result.message, /could not find branch nope/)
     assert.ok(
       tools.calls.some((c) =>
-        c.startsWith("git ls-remote https://github.com/gotsfather/hermesgots.git nope"),
+        c.startsWith("git ls-remote https://github.com/thehaseebahmed/hermesgots.git nope"),
       ),
     )
     assert.ok(
       tools.calls.some((c) =>
-        c.startsWith("npm pack --allow-git=all github:gotsfather/hermesgots#nope "),
+        c.startsWith("npm pack --allow-git=all github:thehaseebahmed/hermesgots#nope "),
       ),
     )
     assert.equal(

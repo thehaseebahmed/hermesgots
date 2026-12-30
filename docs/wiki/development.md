@@ -9,7 +9,7 @@ New to the code? [Where things live](repo-map.md) is a map.
 You need [Git](https://git-scm.com), [Node.js 22](https://nodejs.org) and pnpm 10 (`npm install -g pnpm@10`).
 
 ```bash
-git clone https://github.com/gotsfather/hermesgots.git
+git clone https://github.com/thehaseebahmed/hermesgots.git
 cd hermesgots/app-next
 pnpm install
 pnpm dev
@@ -90,7 +90,7 @@ If you have Docker, one image has everything installed, a browser included:
 
 ```bash
 docker run --rm -it -p 5173:5173 -v "$PWD:/workspace" -w /workspace \
-  ghcr.io/gotsfather/gots-dev:latest
+  ghcr.io/thehaseebahmed/gots-dev:latest
 ```
 
 Inside it, start the app with `cd app-next && pnpm install && pnpm dev --host 0.0.0.0`.
@@ -99,7 +99,7 @@ To run every check in it:
 
 ```bash
 docker run --rm -v "$PWD:/workspace" -w /workspace \
-  ghcr.io/gotsfather/gots-dev:latest bash .github/scripts/checks.sh all
+  ghcr.io/thehaseebahmed/gots-dev:latest bash .github/scripts/checks.sh all
 ```
 
 ## Send your change
@@ -120,7 +120,7 @@ If a command refuses because of `docs/plans/`, move your notes to `.scratch/`. P
 
 ## Change these docs
 
-The wiki is plain text files in [`docs/wiki`](https://github.com/gotsfather/hermesgots/tree/main/docs/wiki). The website shows the same files, so a page is only written once.
+The wiki is plain text files in [`docs/wiki`](https://github.com/thehaseebahmed/hermesgots/tree/main/docs/wiki). The website shows the same files, so a page is only written once.
 
 - To add a page, add the file and list it in `docs/wiki/README.md`. The website takes its menu from that list.
 - `pnpm build` in `website/` stops if a link goes nowhere or a page isn't on the list.

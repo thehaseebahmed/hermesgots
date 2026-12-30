@@ -58,4 +58,4 @@ It usually needs a newer plugin. Run `hermes plugins update gots`, then `hermes 
 - **Code:** see [If it doesn't work](code.md#if-it-doesnt-work)
 - **Dictation:** see [If nothing happens](dictation.md#if-nothing-happens)
 
-Still stuck? `hermes doctor` checks Hermes itself. Then ask on [Discord](https://discord.gg/ZfHdrEPVA), or [open an issue](https://github.com/gotsfather/hermesgots/issues). Say which device you're on, what you did, what you saw, and what the three checks at the top said. Leave out your key and your QR code.
+Still stuck? `hermes doctor` checks Hermes itself. Then ask on [Discord](https://discord.gg/ZfHdrEPVA), or [open an issue](https://github.com/thehaseebahmed/hermesgots/issues). Say which device you're on, what you did, what you saw, and what the three checks at the top said. Leave out your key and your QR code.

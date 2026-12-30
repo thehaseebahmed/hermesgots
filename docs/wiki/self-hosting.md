@@ -11,7 +11,7 @@ Your bots and chats already live on your own computer. This page is about hostin
 
 ## 1. Put the app online
 
-1. On GitHub, open [the Gots repository](https://github.com/gotsfather/hermesgots) and choose **Fork**. That makes your own copy.
+1. On GitHub, open [the Gots repository](https://github.com/thehaseebahmed/hermesgots) and choose **Fork**. That makes your own copy.
 2. On Netlify, add a new site and import that fork. Leave the build settings alone: they come from `netlify.toml` in the repository.
 3. Wait for the first build. Netlify gives you an address, such as `https://my-gots.netlify.app`.
 

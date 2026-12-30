@@ -38,7 +38,7 @@ test("the feed is the newest release's latest.json, on HTTPS", () => {
   // release is newest, which is why a release that didn't move the app copies the feed forward.
   assert.equal(
     FEED,
-    "https://github.com/gotsfather/hermesgots/releases/latest/download/latest.json",
+    "https://github.com/thehaseebahmed/hermesgots/releases/latest/download/latest.json",
   )
 })
 
@@ -55,7 +55,7 @@ test("one universal bundle answers both kinds of Mac", () => {
   assert.deepEqual(Object.keys(feed.platforms), MAC_TARGETS)
   for (const target of MAC_TARGETS) {
     assert.deepEqual(feed.platforms[target], {
-      url: "https://github.com/gotsfather/hermesgots/releases/download/v2026.12.24/Gots_0.2.0_universal.app.tar.gz",
+      url: "https://github.com/thehaseebahmed/hermesgots/releases/download/v2026.12.24/Gots_0.2.0_universal.app.tar.gz",
       signature: "SIG",
     })
   }

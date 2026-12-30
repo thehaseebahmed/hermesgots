@@ -44,7 +44,7 @@ It asks how you want to power Hermes, meaning which AI does the thinking. If you
 The plugin is what lets the app talk to Hermes:
 
 ```bash
-hermes plugins install gotsfather/hermesgots/plugin --enable
+hermes plugins install thehaseebahmed/hermesgots/plugin --enable
 ```
 
 Hermes tells you what the plugin wants to be allowed to do, and asks. Say yes: it lets research and other jobs run on a model you choose.

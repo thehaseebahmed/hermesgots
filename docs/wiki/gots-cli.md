@@ -28,7 +28,7 @@ The rest of this page is for a terminal install, on Linux or on a Mac without th
 Paste this into a terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gotsfather/hermesgots/main/cli/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/thehaseebahmed/hermesgots/main/cli/install.sh | bash
 ```
 
 It checks Node, npm and git, installs `gots`, and prints what to do next. You can run it again at any time, and it installs over what is there.

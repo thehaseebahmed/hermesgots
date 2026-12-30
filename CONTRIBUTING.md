@@ -2,7 +2,7 @@
 
 Thanks for helping! Bug reports, ideas, fixes to these docs and code are all welcome.
 
-- **Found a bug, or have an idea?** [Open an issue](https://github.com/gotsfather/hermesgots/issues), or ask on [Discord](https://discord.gg/ZfHdrEPVA) first.
+- **Found a bug, or have an idea?** [Open an issue](https://github.com/thehaseebahmed/hermesgots/issues), or ask on [Discord](https://discord.gg/ZfHdrEPVA) first.
 - **Want to change something?** Run the app on your machine:
 
   ```bash

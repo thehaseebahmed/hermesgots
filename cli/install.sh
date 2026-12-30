@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the gots CLI in one line:
 #
-#   curl -fsSL https://raw.githubusercontent.com/gotsfather/hermesgots/main/cli/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/thehaseebahmed/hermesgots/main/cli/install.sh | bash
 #
 # It checks Node, npm and git, then installs gots globally the way `gots update` does: from npm
 # once @hermesgots/cli is published there, until then by packing the repository from GitHub and
@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-REPO="gotsfather/hermesgots"
+REPO="thehaseebahmed/hermesgots"
 PACKAGE="@hermesgots/cli"
 MIN_NODE="22.12.0"
 

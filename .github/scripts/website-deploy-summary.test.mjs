@@ -110,7 +110,7 @@ function world({ site = SITE, comments = NO_COMMENTS, ghStatus = 0, unset = [] }
     STUB_COMMENTS: comments,
     GH_STATUS: String(ghStatus),
     GITHUB_STEP_SUMMARY: summary,
-    GITHUB_REPOSITORY: "gotsfather/hermesgots",
+    GITHUB_REPOSITORY: "thehaseebahmed/hermesgots",
     NETLIFY_AUTH_TOKEN: "not a real token",
     NETLIFY_SITE_ID: "not a real site id",
     GITHUB_REF_NAME: "main",

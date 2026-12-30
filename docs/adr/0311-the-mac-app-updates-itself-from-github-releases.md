@@ -9,7 +9,7 @@ workflow run by hand. It now updates itself with Tauri's updater plugin, reading
 repository's own GitHub releases.
 
 - **The feed is `latest.json` on the newest release**, at
-  `https://github.com/gotsfather/hermesgots/releases/latest/download/latest.json`. A release that moved
+  `https://github.com/thehaseebahmed/hermesgots/releases/latest/download/latest.json`. A release that moved
   `app-next/**` builds the Mac app (`macos-release.yml`, dispatched by `release.yml` beside the APK)
   and attaches the dmg, the update bundle, its signature and the feed. A release that didn't move the
   app copies the previous release's feed forward, since `latest/download` only ever looks at the

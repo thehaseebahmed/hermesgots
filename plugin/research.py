@@ -1492,7 +1492,7 @@ def _download(url: str, accept: str = "text/html,application/xhtml+xml,text/plai
     request = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (compatible; Gots research; +https://github.com/gotsfather/hermesgots)",
+            "User-Agent": "Mozilla/5.0 (compatible; Gots research; +https://github.com/thehaseebahmed/hermesgots)",
             "Accept": accept,
         },
     )

@@ -218,7 +218,7 @@ function npxCacheNote(entryPath: string): string | null {
   if (!entryPath.includes(`${path.sep}_npx${path.sep}`)) return null
   return (
     "Warning: this service points inside npm's _npx cache, which can be cleared. " +
-    "For a permanent binary path, run: npm install -g https://github.com/gotsfather/hermesgots (or @hermesgots/cli)"
+    "For a permanent binary path, run: npm install -g https://github.com/thehaseebahmed/hermesgots (or @hermesgots/cli)"
   )
 }
 

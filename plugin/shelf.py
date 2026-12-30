@@ -826,7 +826,7 @@ def fetch(url: str) -> Tuple[bytes, str]:
     request = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (compatible; Gots shelf; +https://github.com/gotsfather/hermesgots)",
+            "User-Agent": "Mozilla/5.0 (compatible; Gots shelf; +https://github.com/thehaseebahmed/hermesgots)",
             "Accept": "text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.5",
         },
     )
