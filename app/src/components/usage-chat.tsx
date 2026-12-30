@@ -1,7 +1,8 @@
 /**
  * Usage inside a chat: a ring in the composer for the account the chat runs on, the card it opens,
  * and a note on the box's edge once that account is low or out. The ring is always there and always
- * quiet; only the note asks for a look.
+ * quiet; only the note asks for a look. Where the provider reports no usage the ring is blank, and
+ * fills with the chat's context instead.
  */
 import { XIcon } from "lucide-react"
 import type { CSSProperties, Ref, RefObject } from "react"
@@ -22,27 +23,45 @@ import { useDevice } from "./responsive"
 import { AnchorDialog, BottomSheet, SheetHead } from "./sheets"
 import { AccountLimits, WindowLine } from "./usage-parts"
 
-/** The provider the chat runs on, ringed by what is left of it. */
+/** How much of the ring is drawn, in what ink, and what it says. */
+function ringOf(run?: ChatRun, context?: ChatContext) {
+  if (run) {
+    const window = tankWindow(run.on)
+    const left = window && leftOf(window)
+    return {
+      share: left,
+      standing: accountStanding(run.on),
+      says: `${calledOf(run.on)}${left === undefined ? "" : `, ${left}% left`}`,
+    }
+  }
+  if (!context) return { says: "this chat" }
+  const used = Math.min(100, Math.max(1, Math.round((context.used / context.size) * 100)))
+  return { share: used, says: `this chat’s context, ${used}% used` }
+}
+
+/**
+ * The provider the chat runs on, ringed by what is left of it. With no account it has no mark, and
+ * the ring is how much of the chat's context is used.
+ */
 export function UsageRing({
   ref,
   run,
+  context,
   open,
   onOpen,
 }: {
   ref?: Ref<HTMLButtonElement>
-  run: ChatRun
+  run?: ChatRun
+  context?: ChatContext
   open?: boolean
   onOpen?: () => void
 }) {
-  const { on } = run
-  const window = tankWindow(on)
-  const standing = accountStanding(on)
-  const left = window && leftOf(window)
+  const { share, standing, says } = ringOf(run, context)
   return (
     <button
       ref={ref}
       type="button"
-      aria-label={`Usage: ${calledOf(on)}${left === undefined ? "" : `, ${left}% left`}`}
+      aria-label={`Usage: ${says}`}
       aria-haspopup="dialog"
       data-popup-swap=""
       aria-expanded={open}
@@ -61,7 +80,7 @@ export function UsageRing({
           strokeWidth={2}
           className={standing === "out" ? "stroke-destructive" : "stroke-foreground/10"}
         />
-        {left !== undefined && left > 0 && (
+        {share !== undefined && share > 0 && (
           <circle
             cx={14}
             cy={14}
@@ -70,12 +89,12 @@ export function UsageRing({
             strokeWidth={2}
             strokeLinecap="round"
             pathLength={100}
-            strokeDasharray={`${left} 100`}
+            strokeDasharray={`${share} 100`}
             className={standing === "low" ? "stroke-warning" : "stroke-foreground/45"}
           />
         )}
       </svg>
-      <ProviderMark slug={on.provider} name={on.name} className="size-3.5" />
+      {run && <ProviderMark slug={run.on.provider} name={run.on.name} className="size-3.5" />}
     </button>
   )
 }
@@ -125,7 +144,30 @@ export interface ChatContext {
 
 const thousands = (tokens: number) => `${numberWords(Math.round(tokens / 1000))}k`
 
-/** What this chat runs on: how full the chat is, its account's limits, and its fallback if it has one. */
+/** The account's part of the card: its limits, and its fallback if it has one. */
+function RunLimits({ run, now }: { run: ChatRun; now: number }) {
+  const { own, on, fallback, until } = run
+  const moved = on !== own
+  return (
+    <>
+      {moved && (
+        <p className="text-sm text-muted-foreground">
+          {calledOf(own)} is out{until ? ` until ${whenWords(until, now)}` : ""}. This chat runs on
+          its fallback model until then.
+        </p>
+      )}
+      <AccountLimits account={on} now={now} showBots={false} />
+      {fallback && !moved && (
+        <p className="flex justify-between gap-3 border-t border-border pt-4 text-sm">
+          <span className="font-medium">Fallback</span>
+          <span className="text-muted-foreground">{calledOf(fallback)}</span>
+        </p>
+      )}
+    </>
+  )
+}
+
+/** What this chat runs on: how full the chat is, then its account where that reports usage. */
 export function ChatUsageCard({
   run,
   context,
@@ -133,7 +175,7 @@ export function ChatUsageCard({
   anchor,
   onClose,
 }: {
-  run: ChatRun
+  run?: ChatRun
   context?: ChatContext
   now: number
   /** The ring, which the card stands over on a wider screen. */
@@ -141,8 +183,6 @@ export function ChatUsageCard({
   onClose: () => void
 }) {
   const phone = useDevice() === "phone"
-  const { own, on, fallback, until } = run
-  const moved = on !== own
   const body = (
     <>
       <SheetHead title="Usage" sub={context?.model} onClose={onClose} />
@@ -159,19 +199,8 @@ export function ChatUsageCard({
             />
           </ul>
         )}
-        {moved && (
-          <p className="text-sm text-muted-foreground">
-            {calledOf(own)} is out{until ? ` until ${whenWords(until, now)}` : ""}. This chat runs
-            on its fallback model until then.
-          </p>
-        )}
-        <AccountLimits account={on} now={now} showBots={false} />
-        {fallback && !moved && (
-          <p className="flex justify-between gap-3 border-t border-border pt-4 text-sm">
-            <span className="font-medium">Fallback</span>
-            <span className="text-muted-foreground">{calledOf(fallback)}</span>
-          </p>
-        )}
+        {run && <RunLimits run={run} now={now} />}
+        {!run && !context && <p className="text-sm text-muted-foreground">No usage to show yet.</p>}
       </div>
     </>
   )
