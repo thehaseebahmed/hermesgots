@@ -186,6 +186,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync, existsSync } from "no
 import { tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 
+import { handleAutomations } from "./mock-automations.mjs"
 import { handleMeetings } from "./mock-meetings.mjs"
 import { handleSearch } from "./mock-search.mjs"
 import { handleShelf, readItems, shelfFeatures } from "./mock-shelf.mjs"
@@ -843,6 +844,8 @@ const MEETINGS = process.env.MOCK_MEETINGS !== "0"
 const SHELF = process.env.MOCK_SHELF !== "0"
 // Search inside things (mock-search.mjs); MOCK_SEARCH=0 serves a plugin from before it.
 const SEARCH = process.env.MOCK_SEARCH !== "0"
+// Automations (mock-automations.mjs): MOCK_AUTOMATIONS=0 is a plugin from before them.
+const AUTOMATIONS = process.env.MOCK_AUTOMATIONS !== "0"
 // The day note's takes (mock-takes.mjs): MOCK_TAKE=0 serves a plugin whose host can't hold one,
 // so its route 404s, `takes` is missing from the features and the screen draws its one refusal.
 const TAKE = process.env.MOCK_TAKE !== "0"
@@ -5198,6 +5201,7 @@ http
         ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
+          ...(AUTOMATIONS ? ["automations"] : []),
           ...(BROWSER ? ["browser", "browser_sessions", "browser_close"] : []),
           "routine_edit",
           // The bot's own files, read and written from its profile (`profile-files`).
@@ -5401,6 +5405,16 @@ http
       ROOMS &&
       !profile &&
       (await handleRooms(req, res, url.pathname, { json, readBody, readRaw, noteEvent }, ROOM_STORE))
+    )
+      return
+    if (
+      PLUGIN &&
+      AUTOMATIONS &&
+      (await handleAutomations(req, res, url.pathname, {
+        named: Boolean(profile || pluginProfile),
+        json,
+        readBody,
+      }))
     )
       return
     if (
