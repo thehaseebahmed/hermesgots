@@ -156,31 +156,20 @@ unlike its line here fails the tests.
 
 ## What works today
 
-Checked in the plugin (0.180.1) and in Hermes on 29 December 2026.
+Built in the plugin (0.183.0, `plugin/automations.py`) and tried on Hermes main on 30 December 2026.
+[ADR 0360](../../../docs/adr/0360-an-automation-runs-in-the-plugin-on-the-main-profile.md) holds the decisions.
 
 | | Today |
 | --- | --- |
-| One bot step on a schedule | Works today. It is a routine. |
-| Try it, pause it, its past runs | Works today for a routine. |
-| A run’s answer in a bot’s chat | Works today for a routine. |
-| A service calls its web address | Hermes can start a routine from a webhook. The plugin has no route to set one up, and the host has to be reachable from outside. |
-| A script as a step | Hermes runs scripts on a schedule. The plugin has no route for it. |
-| One step after another | Hermes’s own task board starts a task when the ones before it are done and hands their results on. The plugin isn’t connected to it. |
-| A question for you | Hermes’s board can hold a task until a person answers. The plugin isn’t connected to it. |
-| Ways out, and ways back | Nobody does this yet. The plugin has to read how a step ended and start the next one. |
-| Set one up in plain words | Needs a tool in the plugin that a bot can call. |
+| Manual trigger and Timer | Works. The host keeps the time, so the app can be closed. |
+| A tool of any bot on the host | Works, for MCP servers that are switched on and for built-in tools. |
+| Ask a bot | Works. Each answer is a model’s turn. |
+| Run code | Works where Hermes ships QuickJS: not on Intel Macs, and not before Python 3.14. |
+| If, For each, Repeat until | Works. A For each takes up to 100 items, a Repeat until up to 50 rounds. |
+| Steps on another host | Not built. It needs a peer to allow this host first. |
+| A question for you, a call to its web address, setting one up in plain words | Not built. |
 
-So every moment here is Needs plugin work, though each draws only what Hermes or a small plugin change can do.
-
-### What the plugin has to grow
-
-1. **Keep automations:** their steps and ways out, with routes to read and write them.
-2. **Run them on Hermes’s board:** a step becomes a task there when its turn comes, given to its bot, with what the last step said.
-3. **Follow the ways out:** hear a task end, read which way it ended, count the times round, start the next.
-4. **Set up what starts them:** a schedule as routines have it, and a webhook with its filter.
-5. **Tell the app:** its runs, each step’s state and words, and an answer from you back to a waiting step.
-
-One thing is untried: whether the plugin’s own tools, such as opening a pull request, reach a bot the board started. That needs a small trial on a real host before any of this is built.
+Automations belong to the host’s main profile, and only its key opens them.
 
 ## How it differs from the editor that was removed
 
