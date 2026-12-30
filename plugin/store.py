@@ -145,8 +145,9 @@ logger = logging.getLogger(__name__)
 # cached widget pictures (`canvas_widget_renders`, and the `widgets` folder in each canvas's own): a
 # widget is drawn by the device that shows it (ADR 0317). 103 counts the times the stuck-build sweep
 # picked a build up again (`healed` on `canvas_builds`, `builds.sweep`, ADR 0328), so a build that
-# sticks once is carried on and one that sticks again ends.
-SCHEMA_VERSION = 103
+# sticks once is carried on and one that sticks again ends. 104 keeps the host's automations, their runs
+# with what each step returned, and the MCP servers turning one on allowed (`automations.py`).
+SCHEMA_VERSION = 104
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1644,6 +1645,55 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         ):
             if column not in failure_columns:
                 conn.execute(f"ALTER TABLE session_failures ADD COLUMN {column} {kind}")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automations (
+                   id TEXT PRIMARY KEY,
+                   body TEXT NOT NULL,
+                   is_on INTEGER NOT NULL DEFAULT 0,
+                   next_at INTEGER,
+                   created_at INTEGER NOT NULL,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automation_runs (
+                   id TEXT PRIMARY KEY,
+                   automation_id TEXT NOT NULL,
+                   body TEXT NOT NULL,
+                   set_off TEXT NOT NULL,
+                   state TEXT NOT NULL,
+                   error TEXT,
+                   started_at INTEGER NOT NULL,
+                   ended_at INTEGER
+               )"""
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS automation_run ON automation_runs (automation_id, started_at)"
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automation_steps (
+                   seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                   run_id TEXT NOT NULL,
+                   step_id TEXT NOT NULL,
+                   round INTEGER NOT NULL DEFAULT 1,
+                   item INTEGER,
+                   state TEXT NOT NULL,
+                   result TEXT,
+                   cut INTEGER NOT NULL DEFAULT 0,
+                   error TEXT,
+                   went TEXT,
+                   started_at INTEGER NOT NULL,
+                   ended_at INTEGER
+               )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS automation_step ON automation_steps (run_id, seq)")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automation_grants (
+                   bot TEXT NOT NULL,
+                   server TEXT NOT NULL,
+                   PRIMARY KEY (bot, server)
+               )"""
+        )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

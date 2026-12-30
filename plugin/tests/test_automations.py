@@ -1,0 +1,200 @@
+"""Automations: what turning one on allows, who may open them, and a run of its steps.
+
+Run: python3 -m unittest plugin.tests.test_automations -v
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextvars
+import unittest
+from pathlib import Path
+from types import ModuleType
+from typing import Any, Dict, List, Optional
+from unittest import mock
+
+import plugin
+from plugin import automation_calls, automations
+from plugin.store import db_path
+from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
+
+
+def tool_step(step_id: str = "s1", to: Optional[str] = None, **more: Any) -> Dict[str, Any]:
+    return {
+        "id": step_id,
+        "kind": "tool",
+        "title": "Look",
+        "bot": "default",
+        "source": "mcp",
+        "server": "files",
+        "tool": "look",
+        "inputs": {},
+        "paths": [{"id": "on", "name": "", "to": to}],
+        **more,
+    }
+
+
+def by_hand(*steps: Dict[str, Any]) -> Dict[str, Any]:
+    return {"name": "Tidy up", "when": {"kind": "hand"}, "first": steps[0]["id"], "steps": list(steps)}
+
+
+class AutomationCase(unittest.TestCase):
+    """A host with two bots, its MCP allow lists kept in memory and its tools answered by the case."""
+
+    def setUp(self) -> None:
+        self.home = temp_hermes_home(self)
+        self.path = db_path(self.home)
+        self.bots = {"default": self.home, "coder": self.home / "profiles" / "coder"}
+        self.allowed: Dict[Path, List[str]] = {home: [] for home in self.bots.values()}
+        self.calls: List[Any] = []
+        self.answers: Dict[str, Any] = {}
+        for target, name, stand_in in (
+            (automation_calls, "allowed_servers", lambda home: list(self.allowed[home])),
+            (automation_calls, "allow_servers", self.allowed.__setitem__),
+            (automation_calls, "call", self.call),
+        ):
+            patched = mock.patch.object(target, name, stand_in)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def call(self, home: Path, step: Dict[str, Any], arguments: Dict[str, Any], call_id: str) -> Any:
+        self.calls.append((home, step["tool"], arguments))
+        answer = self.answers.get(step["tool"], "ok")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer(arguments) if callable(answer) else answer
+
+    def made(self, body: Dict[str, Any], on: bool = True) -> Dict[str, Any]:
+        held = automations.create(self.path, body)
+        return automations.set_on(self.path, self.bots, held["id"], True) if on else held
+
+    def ran(self, automation: Dict[str, Any]) -> Dict[str, Any]:
+        run_id = automations.begin(self.path, automation["id"], "hand")
+        automations.work(self.path, self.bots, run_id)
+        return automations.read_run(self.path, run_id)
+
+
+class PermissionTest(AutomationCase):
+    def test_turning_on_allows_the_servers_in_it_and_no_others(self) -> None:
+        self.allowed[self.home] = ["written-by-hand"]
+        held = self.made(by_hand(tool_step("s1", "s2"), tool_step("s2", bot="coder", server="mail")))
+        self.assertEqual(self.allowed[self.home], ["written-by-hand", "files"])
+        self.assertEqual(self.allowed[self.bots["coder"]], ["mail"])
+
+        automations.set_on(self.path, self.bots, held["id"], False)
+        self.assertEqual(self.allowed[self.home], ["written-by-hand"])
+        self.assertEqual(self.allowed[self.bots["coder"]], [])
+
+    def test_turning_off_keeps_a_server_another_automation_still_uses(self) -> None:
+        first, second = self.made(by_hand(tool_step())), self.made(by_hand(tool_step()))
+        automations.set_on(self.path, self.bots, first["id"], False)
+        self.assertEqual(self.allowed[self.home], ["files"])
+        automations.remove(self.path, self.bots, second["id"])
+        self.assertEqual(self.allowed[self.home], [])
+
+    def test_a_server_the_user_allowed_is_never_taken_back(self) -> None:
+        self.allowed[self.home] = ["files"]
+        held = self.made(by_hand(tool_step()))
+        automations.set_on(self.path, self.bots, held["id"], False)
+        self.assertEqual(self.allowed[self.home], ["files"])
+
+    def test_an_edit_that_needs_more_turns_it_off_and_one_that_does_not_leaves_it_on(self) -> None:
+        held = self.made(by_hand(tool_step()))
+        same = automations.update(self.path, self.bots, held["id"], by_hand(tool_step(title="Look again")))
+        self.assertTrue(same["on"])
+        more = automations.update(self.path, self.bots, held["id"], by_hand(tool_step(server="mail")))
+        self.assertFalse(more["on"])
+        self.assertEqual(self.allowed[self.home], [])
+
+    def test_an_automation_that_is_off_does_not_run(self) -> None:
+        held = self.made(by_hand(tool_step()), on=False)
+        with self.assertRaises(automations.Refused) as refused:
+            automations.begin(self.path, held["id"], "hand")
+        self.assertEqual(refused.exception.status, 409)
+
+    def test_one_with_no_steps_or_an_unknown_bot_cannot_be_turned_on(self) -> None:
+        empty = self.made({"name": "New", "when": {"kind": "hand"}, "first": "", "steps": []}, on=False)
+        gone = self.made(by_hand(tool_step(bot="nobody")), on=False)
+        for held in (empty, gone):
+            with self.assertRaises(automations.Refused):
+                automations.set_on(self.path, self.bots, held["id"], True)
+
+
+class RunTest(AutomationCase):
+    def test_a_step_runs_as_the_bot_that_owns_it_and_keeps_what_it_returned(self) -> None:
+        self.answers["look"] = {"found": 2}
+        inputs = {"where": {"from": "value", "value": "/notes"}}
+        run = self.ran(self.made(by_hand(tool_step(bot="coder", inputs=inputs))))
+        self.assertEqual(self.calls, [(self.bots["coder"], "look", {"where": "/notes"})])
+        self.assertEqual((run["state"], run["steps"][0]["result"]), ("done", {"found": 2}))
+
+    def test_two_runs_of_one_automation_do_not_overlap(self) -> None:
+        held = self.made(by_hand(tool_step()))
+        automations.begin(self.path, held["id"], "hand")
+        with self.assertRaises(automations.Refused) as refused:
+            automations.begin(self.path, held["id"], "hand")
+        self.assertEqual(refused.exception.status, 409)
+
+    def test_turning_it_off_stops_the_run_before_its_next_step(self) -> None:
+        held = self.made(by_hand(tool_step("s1", "s2", tool="first"), tool_step("s2", tool="second")))
+        self.answers["first"] = lambda _: automations.set_on(self.path, self.bots, held["id"], False) and "ok"
+        run = self.ran(held)
+        self.assertEqual((run["state"], [call[1] for call in self.calls]), ("stopped", ["first"]))
+
+
+class RouteTest(AutomationCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.app = wire(self, RouteAdapter())
+
+    def ask(self, method: str, path: str, body: Any = None, **match: str) -> Dict[str, Any]:
+        request = FakeWeb.Request()
+        request.match_info = match
+        request.headers = {}
+        request.json = mock.AsyncMock(return_value=body)
+        return asyncio.run(route(self.app, f"{plugin.PREFIX}/automations{path}", method)(request))
+
+    def test_only_the_main_profiles_key_opens_automations(self) -> None:
+        made = self.ask("POST", "", by_hand(tool_step()))
+        self.assertEqual(made["status"], 201)
+        for method, path in (("GET", ""), ("POST", ""), ("POST", "/{automation_id}/on"), ("POST", "/{automation_id}/run")):
+            refused = self.ask(method, path, {"on": True}, profile="coder", automation_id="x")
+            self.assertEqual(refused["status"], 403, (method, path))
+        self.assertEqual(self.calls, [])
+
+    def test_one_is_made_turned_on_and_run_over_its_routes(self) -> None:
+        made = self.ask("POST", "", by_hand(tool_step()))["payload"]["automation"]
+        self.assertEqual(self.ask("POST", "/{automation_id}/run", {}, automation_id=made["id"])["status"], 409)
+        on = self.ask("POST", "/{automation_id}/on", {"on": True}, automation_id=made["id"])
+        self.assertTrue(on["payload"]["automation"]["on"])
+        with mock.patch.object(automations, "spawn", automations.work):
+            begun = self.ask("POST", "/{automation_id}/run", {}, automation_id=made["id"])
+        self.assertEqual(begun["status"], 202)
+        run = self.ask("GET", "/runs/{run_id}", run_id=begun["payload"]["run"]["id"])["payload"]["run"]
+        self.assertEqual((run["state"], run["steps"][0]["result"]), ("done", "ok"))
+
+
+class UnattendedTest(unittest.TestCase):
+    """Hermes runs a dangerous command with no session bound, and blocks it on an unattended one."""
+
+    def test_a_built_in_tool_is_called_with_the_session_bound_as_unattended(self) -> None:
+        platform = contextvars.ContextVar("platform", default="")
+        seen: List[str] = []
+        session = ModuleType("gateway.session_context")
+        session.set_session_vars = lambda **kwargs: platform.set(kwargs["platform"])
+        session.get_session_env = lambda name, default="": platform.get() or default
+        with mock.patch.dict("sys.modules", {"gateway": ModuleType("gateway"), "gateway.session_context": session}):
+            automation_calls.unattended("call-1", lambda: seen.append(platform.get()))
+        self.assertEqual(seen, [automation_calls.UNATTENDED_PLATFORM])
+        self.assertEqual(platform.get(), "")
+
+    def test_nothing_is_called_on_a_host_that_cannot_bind_it(self) -> None:
+        work = mock.Mock()
+        with mock.patch.dict("sys.modules", {"gateway": None, "gateway.session_context": None}):
+            with self.assertRaises(automation_calls.StepFailed):
+                automation_calls.unattended("call-1", work)
+        work.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
