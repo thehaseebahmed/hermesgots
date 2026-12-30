@@ -22,7 +22,7 @@ import {
   type UsageWindow,
 } from "@/lib/provider-usage"
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import { PillButton } from "./page-frame"
 import { ProviderMark } from "./provider-marks"
 import { tintStyle } from "./usage-tank"
@@ -113,6 +113,7 @@ export function AccountLimits({
   now,
   showBots = true,
   wide,
+  botOf = botById,
   onRetry,
 }: {
   account: UsageAccount
@@ -121,15 +122,13 @@ export function AccountLimits({
   wide?: boolean
   /** Names the bots on this login; off where one bot's accounts are all there is. */
   showBots?: boolean
+  /** Resolves a bot's id to the name it is called; the sample bots where left out. */
+  botOf?: (id: string) => Bot
   onRetry?: () => void
 }) {
   const { windows, facts, problem, plan, provider, name, tag, login } = account
   // The login only where the provider has another account to take this one for.
-  const sub = [
-    tag && login,
-    plan,
-    showBots && account.bots.map((id) => botById(id).name).join(", "),
-  ]
+  const sub = [tag && login, plan, showBots && account.bots.map((id) => botOf(id).name).join(", ")]
     .filter(Boolean)
     .join(" · ")
   return (

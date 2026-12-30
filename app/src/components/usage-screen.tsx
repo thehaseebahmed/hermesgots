@@ -4,7 +4,7 @@
  * which of them run dry. Every limit a provider reports is listed under the tanks on a phone, and in
  * the picked tank's card on a wide screen.
  */
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeftIcon, RefreshCwIcon } from "lucide-react"
 
 import {
@@ -23,10 +23,11 @@ import {
   tankWindow,
   usageLead,
   withTags,
+  type Fallbacks,
   type UsageAccount,
 } from "@/lib/provider-usage"
 import { cn } from "@/lib/utils"
-import { BOTS, botById } from "./bots"
+import { BOTS, botById, type Bot } from "./bots"
 import { FloatButton } from "./float-button"
 import { TODAY as TODAY_THREADS } from "./menu-data"
 import { HeadAction, PageFrame, PillButton } from "./page-frame"
@@ -89,56 +90,105 @@ const FEW = 5
 /** The most accounts shown before the rest are asked for: the ones that need a look first. */
 const SHOWN = 10
 
-export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
-  const phone = useDevice() === "phone"
+export interface UsageBoardProps {
+  accounts: UsageAccount[]
+  now: number
+  /** The first read is still on its way: accounts are names with dashed, empty tanks. */
+  waiting?: boolean
+  /** Providers set up on the host that reported nothing, named at the foot. */
+  silent?: string
+  /** The bots' fallback accounts, by bot id. */
+  fallbacks?: Fallbacks
+  /** Resolves a bot's id to the face its tank draws; the sample bots where left out. */
+  botOf?: (id: string) => Bot
+  /** The bot a tank shows in the empty screen where there are no accounts yet. */
+  emptyBot?: string
+  /** A moment in the week ahead to open on, as the prototype's ahead frame does. */
+  initialAt?: number
+  /** When these numbers were read; the moment drawn where left out. */
+  updatedAt?: number
+  /** Reads the accounts again; answers false when the new numbers did not land. */
+  onRefresh?: () => Promise<boolean | void> | boolean | void
+  onBack?: () => void
+  onAddProvider?: () => void
+  /** The screen's own gutters and top padding; off inside the hub's scrolling column. */
+  padded?: boolean
+  phone: boolean
+}
+
+/**
+ * The Usage screen itself, without its story frame: the header, the tanks, the week ahead, every
+ * limit and the refreshed foot. The live place and the Screens story share it, so a change to one
+ * is a change to both.
+ */
+export function UsageBoard({
+  accounts: listed,
+  now,
+  waiting = false,
+  silent = "",
+  fallbacks = {},
+  botOf = botById,
+  emptyBot = "hermes",
+  initialAt,
+  updatedAt,
+  onRefresh,
+  onBack,
+  onAddProvider,
+  padded = true,
+  phone,
+}: UsageBoardProps) {
   // Ordered by how they stand now, so no tank changes place while the week is dragged.
   const accounts = useMemo(
     () =>
       byNeed(
-        withTags(SEEDS[start], (id) => botById(id).name),
-        NOW,
+        withTags(listed, (id) => botOf(id).name),
+        now,
       ),
-    [start],
+    [listed, now, botOf],
   )
   const many = accounts.length > FEW
   const [all, setAll] = useState(false)
   const shown = all ? accounts : accounts.slice(0, SHOWN)
-  const [selected, setSelected] = useState(accounts[0]?.id)
-  const [at, setAt] = useState(start === "ahead" ? NOW + AHEAD_START : NOW)
-  const [menu, setMenu] = useState(start === "menu")
-  const [reading, setReading] = useState(start === "loading")
+  const [picked, setPicked] = useState<string>()
+  const selected = accounts.find((account) => account.id === picked)?.id ?? accounts[0]?.id
+  const [pickedAt, setPickedAt] = useState<number | undefined>(() =>
+    initialAt !== undefined && initialAt > now ? initialAt : undefined,
+  )
+  const at = pickedAt ?? now
   const [splash, setSplash] = useState<{ id?: string; n: number }>({ n: 0 })
-  const timer = useRef<number>(undefined)
+  const [reading, setReading] = useState(false)
   const limits = useRef<HTMLDivElement>(null)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const live = useRef(true)
+  useEffect(
+    () => () => {
+      live.current = false
+    },
+    [],
+  )
 
-  const refresh = () => {
+  const refresh = async () => {
+    if (reading || !onRefresh) return
     setReading(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => {
-      setReading(false)
-      setSplash(({ n }) => ({ n: n + 1 }))
-    }, REFRESH_MS)
+    try {
+      const landed = await onRefresh()
+      if (live.current && landed !== false) setSplash(({ n }) => ({ n: n + 1 }))
+    } finally {
+      if (live.current) setReading(false)
+    }
   }
   const show = (id: string) => {
-    setSelected(id)
-    setSplash(({ n }) => ({ id, n: n + 1 }))
+    setPicked(id)
+    setSplash(({ n }) => ({ n: n + 1 }))
     const section = limits.current?.querySelector(`[data-account="${id}"]`)
     section?.scrollIntoView?.({ behavior: "smooth", block: "nearest" })
   }
 
   // The first read has no numbers to stand on; a later one keeps what it had until the new ones come.
-  const waiting = start === "loading"
-  // One bot's accounts need no bot named on each.
   const showBots = new Set(accounts.flatMap((account) => account.bots)).size > 1
-  const then = accounts.map((account) => accountAt(account, NOW, at))
-  const seats = seatsOf(then, FALLBACKS)
-  const plans = waiting ? [] : outPlans(accounts, FALLBACKS, NOW)
+  const then = accounts.map((account) => accountAt(account, now, at))
+  const seats = seatsOf(then, fallbacks)
+  const plans = waiting ? [] : outPlans(accounts, fallbacks, now)
   const lead = waiting ? [] : usageLead(then, at)
-  const silent = silentLine(
-    SILENT.filter((name) => !accounts.some((account) => account.name === name)),
-  )
-  const usage = { current: true }
   // A full row shares the width; a shorter one keeps its tanks to a tank's shape.
   const row = !phone && many ? SHOWN : FEW
   const widest = accounts.length >= FEW ? "1fr" : phone ? "88px" : "150px"
@@ -147,10 +197,158 @@ export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
   }
 
   // Under the thumb on a phone; over the tanks on a wide screen, where the picked one's card is below.
-  const week = useWeek(NOW, at, setAt)
+  const move = useCallback((next: number) => setPickedAt(next <= now ? undefined : next), [now])
+  const week = useWeek(now, at, move)
   const track = !waiting && canLookAhead(accounts) && <WeekAhead accounts={accounts} week={week} />
   const opened = then.find((account) => account.id === selected)
 
+  return (
+    <div
+      className={cn(
+        "mx-auto flex w-full flex-col pb-10",
+        padded
+          ? phone
+            ? "max-w-[600px] gap-5 px-4 pt-[max(0.5rem,var(--safe-top))]"
+            : "max-w-[880px] gap-6 px-7 pt-5"
+          : phone
+            ? "max-w-[600px] gap-5 pt-2"
+            : "max-w-[880px] gap-6 pt-2",
+      )}
+    >
+      <header className="flex min-h-14 items-center gap-2">
+        {phone && (
+          <FloatButton aria-label="Back" onClick={onBack}>
+            <ArrowLeftIcon />
+          </FloatButton>
+        )}
+        <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
+          Usage
+        </h1>
+        {listed.length > 0 && (
+          <HeadAction
+            icon={RefreshCwIcon}
+            label="Refresh usage"
+            spin={reading}
+            onClick={() => void refresh()}
+          >
+            Refresh
+          </HeadAction>
+        )}
+      </header>
+      {listed.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 pt-10" style={tintStyle("empty")}>
+          <span className="w-24">
+            <UsageTank
+              left={0}
+              standing="room"
+              bots={[emptyBot]}
+              botOf={botOf}
+              height={132}
+              coin={48}
+            />
+          </span>
+          <p className="mt-4 max-w-[30ch] text-center text-[15px] text-pretty text-muted-foreground">
+            Sign in to a provider that reports usage, like Claude or Codex.
+          </p>
+          <PillButton dark size={44} className="mt-3" onClick={onAddProvider}>
+            Add a provider
+          </PillButton>
+        </div>
+      ) : (
+        <>
+          {lead.length > 0 && (
+            <LeadLine
+              // On a phone two lines are held open, so what is under them doesn't jump in a drag.
+              className={cn(
+                "px-1 text-xl leading-snug font-semibold tracking-tight text-pretty text-foreground",
+                phone && "min-h-[2lh]",
+              )}
+              parts={lead.map(({ t, out }) => ({ t, tone: out ? "danger" : undefined }))}
+            />
+          )}
+          {!phone && track}
+          <div className={cn("grid gap-x-2", many ? "gap-y-4" : "gap-y-5")} style={columns}>
+            {then.slice(0, shown.length).map((account) => (
+              <button
+                key={account.id}
+                type="button"
+                aria-label={`Show ${calledOf(account)}’s limits`}
+                aria-pressed={phone ? undefined : selected === account.id}
+                onClick={() => show(account.id)}
+                className={cn(
+                  "self-start rounded-3xl outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                  !phone && "p-1.5 pt-2.5 pb-3",
+                  !phone && (selected === account.id ? "bg-accent" : "hover:bg-accent/50"),
+                )}
+              >
+                <AccountTank
+                  account={account}
+                  at={at}
+                  bots={seats[account.id]}
+                  phone={phone}
+                  many={many}
+                  waiting={waiting}
+                  splash={splash.id && splash.id !== account.id ? 0 : splash.n}
+                  botOf={botOf}
+                />
+              </button>
+            ))}
+          </div>
+          {shown.length < accounts.length && (
+            <PillButton size={44} onClick={() => setAll(true)} className="self-center">
+              Show {accounts.length - shown.length} more
+            </PillButton>
+          )}
+          {!waiting && !phone && opened && (
+            <div className="rounded-2xl bg-card p-5 ring-1 ring-border">
+              <AccountLimits
+                account={opened}
+                now={at}
+                showBots={showBots}
+                wide
+                botOf={botOf}
+                onRetry={() => void refresh()}
+              />
+            </div>
+          )}
+          {plans.length > 0 && <OutPlans plans={plans} now={now} botOf={botOf} />}
+          {phone && track}
+          {phone && !waiting && (
+            <div ref={limits} className="flex flex-col divide-y divide-border px-1">
+              {then.slice(0, shown.length).map((account) => (
+                <div key={account.id} className="py-5">
+                  <AccountLimits
+                    account={account}
+                    now={at}
+                    showBots={showBots}
+                    botOf={botOf}
+                    onRetry={() => void refresh()}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+          {!waiting && (
+            <p className="px-1 text-[13px] text-muted-foreground">
+              Updated {whenWords(updatedAt ?? now, now)}. {silent}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
+  const phone = useDevice() === "phone"
+  const [menu, setMenu] = useState(start === "menu")
+  const accounts = SEEDS[start]
+  const waiting = start === "loading"
+  const silent = silentLine(
+    SILENT.filter((name) => !accounts.some((account) => account.name === name)),
+  )
+  const usage = { current: true }
+  const refresh = () => new Promise<void>((resolve) => setTimeout(resolve, REFRESH_MS))
   return (
     <PageFrame
       usage={usage}
@@ -168,120 +366,17 @@ export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
         </Presence>
       }
     >
-      <main
-        className={cn(
-          "mx-auto flex w-full flex-col pb-10",
-          phone
-            ? "max-w-[600px] gap-5 px-4 pt-[max(0.5rem,var(--safe-top))]"
-            : "max-w-[880px] gap-6 px-7 pt-5",
-        )}
-      >
-        <header className="flex min-h-14 items-center gap-2">
-          {phone && (
-            <FloatButton aria-label="Back">
-              <ArrowLeftIcon />
-            </FloatButton>
-          )}
-          <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
-            Usage
-          </h1>
-          {accounts.length > 0 && (
-            <HeadAction icon={RefreshCwIcon} label="Refresh usage" spin={reading} onClick={refresh}>
-              Refresh
-            </HeadAction>
-          )}
-        </header>
-        {accounts.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 pt-10" style={tintStyle("empty")}>
-            <span className="w-24">
-              <UsageTank left={0} standing="room" bots={["hermes"]} height={132} coin={48} />
-            </span>
-            <p className="mt-4 max-w-[30ch] text-center text-[15px] text-pretty text-muted-foreground">
-              Sign in to a provider that reports usage, like Claude or Codex.
-            </p>
-            <PillButton dark size={44} className="mt-3">
-              Add a provider
-            </PillButton>
-          </div>
-        ) : (
-          <>
-            {lead.length > 0 && (
-              <LeadLine
-                // On a phone two lines are held open, so what is under them doesn't jump in a drag.
-                className={cn(
-                  "px-1 text-xl leading-snug font-semibold tracking-tight text-pretty text-foreground",
-                  phone && "min-h-[2lh]",
-                )}
-                parts={lead.map(({ t, out }) => ({ t, tone: out ? "danger" : undefined }))}
-              />
-            )}
-            {!phone && track}
-            <div className={cn("grid gap-x-2", many ? "gap-y-4" : "gap-y-5")} style={columns}>
-              {then.slice(0, shown.length).map((account) => (
-                <button
-                  key={account.id}
-                  type="button"
-                  aria-label={`Show ${calledOf(account)}’s limits`}
-                  aria-pressed={phone ? undefined : selected === account.id}
-                  onClick={() => show(account.id)}
-                  className={cn(
-                    "self-start rounded-3xl outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                    !phone && "p-1.5 pt-2.5 pb-3",
-                    !phone && (selected === account.id ? "bg-accent" : "hover:bg-accent/50"),
-                  )}
-                >
-                  <AccountTank
-                    account={account}
-                    at={at}
-                    bots={seats[account.id]}
-                    phone={phone}
-                    many={many}
-                    waiting={waiting}
-                    splash={splash.id && splash.id !== account.id ? 0 : splash.n}
-                  />
-                </button>
-              ))}
-            </div>
-            {shown.length < accounts.length && (
-              <PillButton size={44} onClick={() => setAll(true)} className="self-center">
-                Show {accounts.length - shown.length} more
-              </PillButton>
-            )}
-            {!waiting && !phone && opened && (
-              <div className="rounded-2xl bg-card p-5 ring-1 ring-border">
-                <AccountLimits
-                  account={opened}
-                  now={at}
-                  showBots={showBots}
-                  wide
-                  onRetry={refresh}
-                />
-              </div>
-            )}
-            {plans.length > 0 && <OutPlans plans={plans} now={NOW} />}
-            {phone && track}
-            {phone && !waiting && (
-              <div ref={limits} className="flex flex-col divide-y divide-border px-1">
-                {then.slice(0, shown.length).map((account) => (
-                  <div key={account.id} className="py-5">
-                    <AccountLimits
-                      account={account}
-                      now={at}
-                      showBots={showBots}
-                      onRetry={refresh}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-            {!waiting && (
-              <p className="px-1 text-[13px] text-muted-foreground">
-                Updated {whenWords(NOW, NOW)}. {silent}
-              </p>
-            )}
-          </>
-        )}
-      </main>
+      <UsageBoard
+        accounts={accounts}
+        now={NOW}
+        waiting={waiting}
+        silent={silent}
+        fallbacks={FALLBACKS}
+        initialAt={start === "ahead" ? NOW + AHEAD_START : undefined}
+        updatedAt={NOW}
+        onRefresh={refresh}
+        phone={phone}
+      />
     </PageFrame>
   )
 }
@@ -295,6 +390,7 @@ function AccountTank({
   many,
   waiting,
   splash,
+  botOf,
 }: {
   account: UsageAccount
   at: number
@@ -304,6 +400,7 @@ function AccountTank({
   many: boolean
   waiting: boolean
   splash: number
+  botOf: (id: string) => Bot
 }) {
   const window = waiting ? undefined : tankWindow(account)
   const standing = waiting ? "unread" : accountStanding(account)
@@ -320,6 +417,7 @@ function AccountTank({
         evenLeft={window && paceOf(window, at)?.evenLeft}
         standing={standing}
         bots={bots}
+        botOf={botOf}
         height={phone ? (many ? 108 : 176) : 188}
         coin={phone ? (many ? 30 : 38) : many ? 42 : 50}
         back={waiting ? undefined : backWords(account, at)}

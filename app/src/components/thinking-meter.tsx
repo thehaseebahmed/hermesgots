@@ -2,16 +2,16 @@
  * How hard the bot thinks, called Effort on screen, as a meter: seven bars that climb with the level, and no bars lit for no
  * thinking. The button in the composer opens a slider with a stop for each level. A level
  * is taken as it is reached, so there is nothing to confirm.
- *
- * Drawn on the Chat board to be judged beside `thinking-chip.tsx`, which the app still uses.
  */
-import { useRef, type Ref, type RefObject } from "react"
+import { useRef, useState, type Ref, type RefObject } from "react"
 
 import { tick } from "@/lib/corners"
 import { play } from "@/lib/sounds"
-import { EFFORT_WORDS, THINKING_LEVELS, type Thinking } from "@/lib/thinking-level"
+import { BOT_LEVEL, EFFORT_WORDS, THINKING_LEVELS, type Thinking } from "@/lib/thinking-level"
+import { useThinking } from "@/lib/use-thinking"
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
+import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { AnchorDialog, BottomSheet, SheetHead } from "./sheets"
 import { ThinkingSlider } from "./thinking-slider"
@@ -71,6 +71,74 @@ export function ThinkingMeter({
       {EFFORT_WORDS[level]}
     </button>
   )
+}
+
+/**
+ * The composer's effort control: the meter beside + and the slider it opens. Uncontrolled by
+ * default; a caller that swaps one composer pop-up for another passes `open` and its handlers.
+ */
+export function EffortPicker({
+  level,
+  own = BOT_LEVEL,
+  onPick,
+  open: givenOpen,
+  onOpen,
+  onClose,
+  card = true,
+  buttonRef,
+}: {
+  level: Thinking
+  /** The bot's own level, which the meter rings and Reset goes back to. */
+  own?: Thinking
+  onPick: (level: Thinking) => void
+  open?: boolean
+  onOpen?: () => void
+  onClose?: () => void
+  /** False where the caller draws the card in its own overlay layer. */
+  card?: boolean
+  /** The caller's anchor, for a card it draws itself over this button. */
+  buttonRef?: RefObject<HTMLButtonElement | null>
+}) {
+  const [mine, setMine] = useState(false)
+  const ownAnchor = useRef<HTMLButtonElement>(null)
+  const anchor = buttonRef ?? ownAnchor
+  const open = givenOpen ?? mine
+  const close = () => {
+    if (givenOpen === undefined) setMine(false)
+    else onClose?.()
+  }
+  const toggle = () => {
+    if (givenOpen === undefined) setMine((was) => !was)
+    else if (open) onClose?.()
+    else onOpen?.()
+  }
+  return (
+    <span className="relative flex shrink-0 items-center">
+      <ThinkingMeter ref={anchor} level={level} open={open} onOpen={toggle} />
+      <Presence>
+        {open && card && (
+          <ThinkingCard level={level} own={own} anchor={anchor} onPick={onPick} onClose={close} />
+        )}
+      </Presence>
+    </span>
+  )
+}
+
+/** The effort control for a host: reads the bot's own level and draws nothing where it offers none. */
+export function EffortChip({
+  server,
+  apiKey,
+  level,
+  onPick,
+}: {
+  server?: string
+  apiKey?: string
+  level?: Thinking
+  onPick?: (level: Thinking) => void
+}) {
+  const thinking = useThinking(server, apiKey, { level, onPick })
+  if (!thinking.offered) return null
+  return <EffortPicker level={thinking.level} own={thinking.own} onPick={thinking.pick} />
 }
 
 export function ThinkingCard({

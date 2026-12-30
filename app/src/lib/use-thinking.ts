@@ -15,6 +15,8 @@ export function useThinking(
   chat?: { level?: Thinking; onPick?: (level: Thinking) => void },
 ): {
   offered: boolean
+  /** The bot's own level, which the effort meter marks and Reset goes back to. */
+  own: Thinking
   level: Thinking
   pick: (level: Thinking) => void
 } {
@@ -25,6 +27,7 @@ export function useThinking(
   const level = picked ?? botLevel
   return {
     offered,
+    own: botLevel,
     level,
     pick: (one) => {
       if (one !== picked) chat?.onPick?.(one)

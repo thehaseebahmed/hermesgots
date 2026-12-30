@@ -38,6 +38,7 @@ import { PlacesPushFrame } from "./places-push-frame"
 import { GotsHead, RAIL_NAME } from "./mark"
 import { BotCard, PlaceList, Rail, SidebarFrame, ThreadGroups } from "./sidebar"
 import { SidebarThreads } from "./sidebar-threads"
+import type { UsageEntry } from "./usage-parts"
 
 /** What the hub draws on every device. */
 interface FrameProps {
@@ -90,6 +91,8 @@ interface FrameProps {
   onNewThread?: () => void
   onNewCode?: () => void
   onSettings?: () => void
+  /** Offers Usage beside Settings in the sidebar, the rail and the phone's menu. */
+  usage?: UsageEntry
   /**
    * A screen wider than the 672 px column, on a tablet or desktop: one that scrolls as a whole, or
    * one that fills the pane and scrolls its own parts. It lays out its own gutters.
@@ -410,6 +413,7 @@ function WideSide({
   onNewThread,
   onNewCode,
   onSettings,
+  usage,
   rail,
   lineup,
 }: FrameProps & { rail: boolean; chrome: PlacesChrome }) {
@@ -423,6 +427,7 @@ function WideSide({
       faceLabel={lineup ? "Gots, go to Bots" : undefined}
       onFace={lineup ? () => onGo?.("chat") : card}
       faceOpen={rosterOpen}
+      usage={usage}
       onNewThread={onNewThread}
       onNewCode={onNewCode}
       onSettings={onSettings}
@@ -430,6 +435,7 @@ function WideSide({
     />
   ) : (
     <SidebarFrame
+      usage={usage}
       onNewThread={onNewThread}
       onNewCode={onNewCode}
       onSettings={onSettings}

@@ -9,12 +9,13 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings } from "@/lib/device-settings"
+import { EFFORT_WORDS, THINKING_LEVELS } from "@/lib/thinking-level"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
 const HOST = "https://h.invalid"
-const CHIP = 'button[aria-label^="How hard it thinks"]'
-const ROW = '[role="menuitemradio"]'
+const CHIP = 'button[aria-label^="Effort:"]'
+const SLIDER = '[role="slider"][aria-label="Effort"]'
 
 const profile: Profile = {
   id: "p1",
@@ -63,7 +64,10 @@ function host({ projects = false }: { projects?: boolean } = {}) {
     const url = String(input)
     const method = init?.method ?? "GET"
     const json = (body: unknown, status = 200) =>
-      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      })
     if (url.endsWith("/health")) return json({ status: "ok" })
     if (url.endsWith("/info"))
       return json({
@@ -94,7 +98,8 @@ function host({ projects = false }: { projects?: boolean } = {}) {
           values: { "agent.reasoning_effort": "high" },
         },
       })
-    if (url.includes("/api/plugins/gots/projects")) return json({ projects: projects ? PROJECTS : [] })
+    if (url.includes("/api/plugins/gots/projects"))
+      return json({ projects: projects ? PROJECTS : [] })
     if (url.includes("/messages?")) return json({ data: [] })
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
@@ -119,14 +124,20 @@ const atRoute = (path: string) => (
 const chip = () => find(CHIP)?.getAttribute("aria-label") ?? ""
 
 async function pickLevel(words: string) {
-  await until(() => find(CHIP) !== null, "the thinking chip draws")
+  await until(() => find(CHIP) !== null, "the effort meter draws")
   await click(find(CHIP))
-  await until(() => find(ROW) !== null, "the ladder opens")
-  const row = [...document.querySelectorAll(ROW)].find((one) =>
-    (one.textContent ?? "").startsWith(words),
-  )
-  await click(row ?? null)
-  await until(() => chip().includes(words), `the chip names ${words}`)
+  await until(() => find(SLIDER) !== null, "the slider opens")
+  const slider = find(SLIDER)
+  const target = THINKING_LEVELS.findIndex((one) => EFFORT_WORDS[one] === words)
+  const press = (key: string) =>
+    act(async () => {
+      slider?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+    })
+  await press("Home")
+  for (let step = 0; step < target; step += 1) await press("ArrowRight")
+  await until(() => chip().includes(words), `the meter names ${words}`)
+  // A press on the meter itself closes the card again.
+  await click(find(CHIP))
 }
 
 async function type(text: string) {
@@ -214,7 +225,10 @@ test("a code start box's pick rides the session it starts", async () => {
   const fake = host({ projects: true })
   let made: Conversation | undefined
   await mount(atRoute("/bot/p1/code/new"), async () => {
-    await until(() => find('textarea[aria-label="Start a code session"]') !== null, "the start draws")
+    await until(
+      () => find('textarea[aria-label="Start a code session"]') !== null,
+      "the start draws",
+    )
     await until(() => chip().includes("High"), "the start box shows the bot's own level")
     await pickLevel("Max")
     const box = find('textarea[aria-label="Start a code session"]') as HTMLTextAreaElement
@@ -239,7 +253,10 @@ test("a code start box's pick rides the session it starts", async () => {
     )
   })
   await mount(atRoute("/bot/p1/code/new"), async () => {
-    await until(() => find('textarea[aria-label="Start a code session"]') !== null, "the start draws")
+    await until(
+      () => find('textarea[aria-label="Start a code session"]') !== null,
+      "the start draws",
+    )
     await until(() => chip().includes("High"), "the next start box is on the bot's own level again")
   })
 })

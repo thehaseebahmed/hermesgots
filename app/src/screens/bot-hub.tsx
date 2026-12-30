@@ -17,6 +17,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -47,6 +48,7 @@ import { useDevice } from "@/components/responsive"
 import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SidebarFoot } from "@/components/sidebar"
+import type { UsageEntry } from "@/components/usage-parts"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
@@ -57,6 +59,7 @@ import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
 import type { ModelChoice, Profile } from "@/lib/db"
+import type { HostConnection } from "@/lib/plugin-info"
 import type { Thinking } from "@/lib/thinking-level"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { morphBox, morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
@@ -84,6 +87,7 @@ import { useCodeSession } from "./code-session"
 import { marketAt, marketTabPath } from "@/lib/market-features"
 import { browserTabAt, subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
+import { UsagePlace } from "./usage-place"
 import { useThreadsPlace } from "./threads-place"
 import { LINEUP_ID, lineupPath, useLineup } from "@/lib/layout-choice"
 import { lineupLines } from "@/lib/lineup-lines"
@@ -106,11 +110,12 @@ const MarketPlace = lazy(() => import("./market-place").then((m) => ({ default: 
 /**
  * Every page of a bot's hub: places, Settings and the bot's profile.
  */
-type Page = HubPlaceId | "settings" | "profile"
+type Page = HubPlaceId | "settings" | "profile" | "usage"
 const PAGES: Page[] = [
   ...HUB_PLACES.map((p) => p.id),
   "settings",
   "profile",
+  "usage",
 ]
 /** The profile's tabs past its first, each at an address of its own (`profile/upcoming`). */
 const PROFILE_TABS: ProfileTab[] = ["upcoming", "browser"]
@@ -248,7 +253,7 @@ function BotHub() {
   )
     return <Redirect to={botPath(bot.id)} replace />
   // In Lineup a place's list holds every bot's work, so a bot has only what is opened from one.
-  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings" || page === "market"))
+  if (lineup && page !== "chat" && page !== "profile" && page !== "usage" && (!sub || page === "settings" || page === "market"))
     return (
       <Redirect
         to={`${lineupPath(route.split("/").map(encodeURIComponent).join("/"))}${page === "market" ? search : ""}`}
@@ -298,10 +303,15 @@ function BotHubFor({
   const location = useLocation()
   const bots = useBotsActivity(listedBots, profiles)
   const bot = bots.find((b) => b.id === shown.id) ?? shown
+  const usageHost = useMemo<HostConnection | undefined>(() => {
+    const profile = profiles.find((one) => one.id === bot.id)
+    return profile ? { baseUrl: profile.baseUrl, apiKey: profile.apiKey } : undefined
+  }, [profiles, bot.id])
   const subpage = page === "profile" ? subpageAt(thread) : undefined
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
     : page === "profile" ? "Profile"
+    : page === "usage" ? "Usage"
     : HUB_PLACES.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
   const replaceReplayIntent = useNavigate()
@@ -1025,6 +1035,16 @@ function BotHubFor({
   }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
+  const openUsage = () => {
+    if (lineup) enter(botPath(bot.id, "usage"))
+    else goRoot("usage")
+  }
+  const openProviders = () =>
+    turnPage(
+      () => navigate(`${botPath(bot.id, "profile")}/${subpageSegment("providers")}`),
+      "forward",
+      1,
+    )
   const openSettings = (id: SettingsSectionId, replayGuide?: "ai-dictation") => {
     turnPage(
       () => navigate(`${botPath(bot.id, "settings")}/${id}`, { state: { replayGuide } }),
@@ -1171,12 +1191,14 @@ function BotHubFor({
         device === "phone" &&
         (page === "settings" ||
           page === "profile" ||
+          page === "usage" ||
           page === "market" ||
           opens !== undefined ||
           newCode ||
           detailed)
       }
-      noRow={(lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile"}
+      noRow={(lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile" || page === "usage"}
+      usage={{ current: page === "usage", onOpen: openUsage }}
       wide={
         page === "projects"
           ? thread ? "fill" : "scroll"
@@ -1188,7 +1210,7 @@ function BotHubFor({
               ? routinesPage.wide
               : page === "canvas"
                 ? canvasWide
-                : page === "meetings" || page === "research" || page === "shelf" || page === "market"
+                : page === "meetings" || page === "research" || page === "shelf" || page === "market" || page === "usage"
                   ? "scroll"
                   : undefined
       }
@@ -1271,6 +1293,7 @@ function BotHubFor({
               <Drawer
                 bot={bot}
                 others={others}
+                usage={{ current: page === "usage", onOpen: openUsage }}
                 threads={
                   <SidebarThreads {...side} />
                 }
@@ -1344,6 +1367,13 @@ function BotHubFor({
           onOpen={openSettings}
           onOpenHost={openHost}
           onBack={leaveSettings}
+        />
+      ) : page === "usage" ? (
+        <UsagePlace
+          bot={bot}
+          host={usageHost}
+          onBack={() => backPage()}
+          onAddProvider={openProviders}
         />
       ) : isHosted(page) ? null : market ? (
         <Suspense fallback={null}>
@@ -1439,6 +1469,7 @@ function BotHubFor({
 function Drawer({
   bot,
   others,
+  usage,
   threads,
   onNewThread,
   onNewCode,
@@ -1448,6 +1479,7 @@ function Drawer({
 }: {
   bot: Bot
   others: number
+  usage: UsageEntry
   /** Pinned and Today with this bot's threads. */
   threads: ReactNode
   onNewThread: () => void
@@ -1463,7 +1495,8 @@ function Drawer({
         {threads}
       </div>
       <SidebarFoot
-          onNewThread={onNewThread}
+        usage={usage}
+        onNewThread={onNewThread}
         onNewCode={onNewCode}
         onSettings={onSettings}
       />
