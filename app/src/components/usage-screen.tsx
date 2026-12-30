@@ -21,7 +21,6 @@ import {
   seatsOf,
   silentLine,
   tankWindow,
-  usageLead,
   withTags,
   type Fallbacks,
   type UsageAccount,
@@ -52,7 +51,6 @@ import { AccountLimits, LEFT_INK, WeekAhead } from "./usage-parts"
 import { OutPlans } from "./usage-plan"
 import { tintStyle, UsageTank } from "./usage-tank"
 import { useWeek } from "./use-week"
-import { LeadLine } from "./work-marks"
 
 export type UsageStart =
   | "home"
@@ -188,7 +186,6 @@ export function UsageBoard({
   const then = accounts.map((account) => accountAt(account, now, at))
   const seats = seatsOf(then, fallbacks)
   const plans = waiting ? [] : outPlans(accounts, fallbacks, now)
-  const lead = waiting ? [] : usageLead(then, at)
   // A full row shares the width; a shorter one keeps its tanks to a tank's shape.
   const row = !phone && many ? SHOWN : FEW
   const widest = accounts.length >= FEW ? "1fr" : phone ? "88px" : "150px"
@@ -256,16 +253,6 @@ export function UsageBoard({
         </div>
       ) : (
         <>
-          {lead.length > 0 && (
-            <LeadLine
-              // On a phone two lines are held open, so what is under them doesn't jump in a drag.
-              className={cn(
-                "px-1 text-xl leading-snug font-semibold tracking-tight text-pretty text-foreground",
-                phone && "min-h-[2lh]",
-              )}
-              parts={lead.map(({ t, out }) => ({ t, tone: out ? "danger" : undefined }))}
-            />
-          )}
           {!phone && track}
           <div className={cn("grid gap-x-2", many ? "gap-y-4" : "gap-y-5")} style={columns}>
             {then.slice(0, shown.length).map((account) => (

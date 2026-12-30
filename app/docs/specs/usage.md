@@ -19,7 +19,7 @@ means a phone). The note under it is what the moment shows.
 line here fails the tests.
 
 - **Every account** · `home` · Needs plugin work
-  The five providers Hermes reads usage for by itself: Claude, Codex, OpenCode Go, Nous Portal and OpenRouter. A line says Codex runs out on Wednesday, the tanks show how much each has, and every limit is listed below.
+  The five providers Hermes reads usage for by itself: Claude, Codex, OpenCode Go, Nous Portal and OpenRouter. The tanks show how much each has, and every limit is listed below.
 - **Two days ahead** · `ahead` · Needs plugin work
   The track dragged to Thursday. Codex is empty, Coder has moved in with Claude, and every number on the screen is Thursday’s.
 - **Two accounts, one provider** · `logins` · Needs plugin work
@@ -75,6 +75,8 @@ line here fails the tests.
 - A tank is one login, not one bot: two bots on one Claude account float in one tank.
 - Its level is the limit the host judged deciding, else the account’s tightest. It says what is
   **left**, as every number on the screen does.
+- Whether an account is out is the host’s answer (`deciding`), so a spent Opus week never reads as
+  Claude being out, and credits in hand mean the account still runs.
 - Its colour is the provider’s, one of nine drawn from the chart colours, and says nothing about health. The
   number does: amber at 20% left or less, red when out.
 - The bots show it too: at ease with room, wide-eyed when low, gone or asleep when out.
@@ -102,13 +104,6 @@ line here fails the tests.
 - A coloured stretch on the track is an account with nothing left, each on a stripe of its own.
 - It is an estimate, so it always says “at this pace”, and Now brings the real numbers back.
 - With no window lengths from the host there is no track.
-
-### The line on top
-
-- Who is out and until when, who will run out and how long before the refill, who is low, who
-  couldn’t be read, then the rest.
-- Whether an account is out is the host’s answer (`deciding`), so a spent Opus week never reads as
-  Claude being out, and credits in hand mean the account still runs.
 
 ### Every limit
 
