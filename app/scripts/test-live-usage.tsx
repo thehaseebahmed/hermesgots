@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { forgetPluginInfo } from "@/lib/plugin-info"
 import { forgetModelMenus } from "@/lib/use-model-menu"
+import { setLayout } from "@/lib/layout-choice"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -17,6 +18,7 @@ const HOST = "https://live-usage.invalid"
 const realFetch = globalThis.fetch
 
 afterEach(async () => {
+  setLayout("lineup")
   globalThis.fetch = realFetch
   await db.profiles.clear()
   await db.conversations.clear()
@@ -26,13 +28,26 @@ afterEach(async () => {
 
 const profile: Profile = {
   id: "p1",
-  name: "Hermes",
+  name: "Ada",
   baseUrl: `${HOST}/v1`,
   apiKey: "test-key",
   model: "",
   botId: "p1",
   createdAt: 1,
   updatedAt: 1,
+}
+
+const laptop = "https://laptop-usage.invalid"
+const ben: Profile = {
+  id: "p2",
+  name: "Ben",
+  baseUrl: `${laptop}/p/p2/v1`,
+  apiKey: "laptop-key",
+  model: "",
+  botId: "p2",
+  hermesProfile: "p2",
+  createdAt: 2,
+  updatedAt: 2,
 }
 
 const mainChat: Conversation = {
@@ -182,6 +197,112 @@ test("a host with no signed-in provider offers the way to add one", async () => 
     await until(
       () => (find('[data-slot="where"]')?.textContent ?? "") === "/bot/p1/profile/providers",
       "Add a provider opens the profile's provider page",
+    )
+  })
+})
+
+const reset = () => new Date(Date.now() + 3_600_000).toISOString()
+const jsonAnswer = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  })
+
+function twoBotsHost() {
+  const asked: string[] = []
+  const accounts = {
+    live: {
+      provider: "anthropic",
+      plan: "Pro",
+      windows: [{ label: "Session", used_percent: 90, resets_at: reset(), scope: "account" }],
+      deciding: { label: "Session" },
+      identity: "hash-ada",
+    },
+    laptop: {
+      provider: "openai-codex",
+      plan: "Plus",
+      windows: [{ label: "Week", used_percent: 50, resets_at: reset(), scope: "account" }],
+      deciding: { label: "Week" },
+      identity: "hash-ben",
+    },
+  }
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    const method = init?.method ?? "GET"
+    asked.push(`${url.hostname}${url.pathname}${url.search}`)
+    if (url.pathname.endsWith("/health")) return jsonAnswer({ status: "ok" })
+    if (url.pathname.endsWith("/info"))
+      return jsonAnswer({ version: "0.163.0", features: ["usage", "fallbacks", "llm_providers"] })
+    if (url.pathname.includes("/usage")) {
+      const provider = url.searchParams.get("provider") ?? ""
+      const own = url.hostname.startsWith("laptop") ? accounts.laptop : accounts.live
+      if (provider !== own.provider)
+        return jsonAnswer({ object: "gots.usage", provider, plan: null, windows: [], identity: null })
+      return jsonAnswer({ object: "gots.usage", ...own, provider })
+    }
+    if (url.pathname.endsWith("/fallbacks")) return jsonAnswer({ fallbacks: [] })
+    if (url.pathname.endsWith("/runs/live")) return jsonAnswer({ run_ids: {} })
+    if (url.pathname.endsWith("/api/jobs")) return jsonAnswer({ jobs: [] })
+    if (url.pathname.endsWith("/messages")) return jsonAnswer({ data: [] })
+    if (method === "POST") return jsonAnswer({ ok: true })
+    return jsonAnswer({ error: { message: "none" } }, 404)
+  }) as typeof fetch
+  return { asked }
+}
+
+test("usage shows every bot's account at once", async () => {
+  setLayout("spotlight")
+  await db.profiles.bulkPut([profile, ben])
+  const fake = twoBotsHost()
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(() => says("Claude") && says("Codex"), "both bots' accounts draw")
+    assert.ok(says("50%"), "Ben's Codex shows what is left")
+    assert.ok(says("Ada") && says("Ben"), "both bots are named on the accounts")
+    assert.ok(
+      fake.asked.some((url) => url.startsWith("laptop-usage.invalid") && url.includes("/usage")),
+      "the second bot's host is read too",
+    )
+  })
+})
+
+test("two bots on one login share a tank", async () => {
+  setLayout("spotlight")
+  await db.profiles.bulkPut([profile, ben])
+  const asked: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    asked.push(`${url.hostname}${url.pathname}${url.search}`)
+    if (url.pathname.endsWith("/health")) return jsonAnswer({ status: "ok" })
+    if (url.pathname.endsWith("/info"))
+      return jsonAnswer({ version: "0.163.0", features: ["usage", "fallbacks", "llm_providers"] })
+    if (url.pathname.includes("/usage")) {
+      const provider = url.searchParams.get("provider") ?? ""
+      if (provider !== "anthropic")
+        return jsonAnswer({ object: "gots.usage", provider, plan: null, windows: [], identity: null })
+      return jsonAnswer({
+        object: "gots.usage",
+        provider,
+        plan: "Pro",
+        windows: [{ label: "Session", used_percent: 90, resets_at: reset(), scope: "account" }],
+        deciding: { label: "Session" },
+        identity: "same-login-hash",
+      })
+    }
+    if (url.pathname.endsWith("/fallbacks")) return jsonAnswer({ fallbacks: [] })
+    if (url.pathname.endsWith("/runs/live")) return jsonAnswer({ run_ids: {} })
+    if (url.pathname.endsWith("/api/jobs")) return jsonAnswer({ jobs: [] })
+    if (url.pathname.endsWith("/messages")) return jsonAnswer({ data: [] })
+    return jsonAnswer({ error: { message: "none" } }, 404)
+  }) as typeof fetch
+  await mount(atRoute("/bot/p1/usage"), async () => {
+    await settle()
+    await until(() => says("Claude"), "the shared account draws")
+    assert.equal(document.querySelectorAll("[data-account]").length, 1, "one tank for one login")
+    assert.ok(says("Ada, Ben"), "both bots sit on the shared login")
+    assert.ok(
+      asked.some((url) => url.startsWith("laptop-usage.invalid") && url.includes("/usage")),
+      "both hosts are read",
     )
   })
 })

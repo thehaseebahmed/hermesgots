@@ -36,6 +36,7 @@ class FakeSnapshot:
     plan: Optional[str] = None
     windows: tuple = ()
     details: tuple = ()
+    identity: Optional[str] = None
 
 
 class _UnreadableSignature:
@@ -147,6 +148,36 @@ class TestSerialize(unittest.TestCase):
 
     def test_none_snapshot(self) -> None:
         self.assertIsNone(usage.serialize(None, now=self.now))
+
+    def test_identity_is_hashed_and_never_sent_raw(self) -> None:
+        raw = "codex:acct:ada@example.com"
+        snap = FakeSnapshot(
+            provider="openai-codex",
+            identity=raw,
+            windows=(FakeWindow(label="Weekly", used_percent=50.0, reset_at=self.now + timedelta(hours=3)),),
+        )
+        result = usage.serialize(snap, now=self.now)
+        assert result is not None
+        self.assertRegex(result["identity"], r"^[0-9a-f]{16}$")
+        self.assertNotIn(raw, result["identity"])
+        self.assertNotIn("ada@example.com", result["identity"])
+
+    def test_same_login_gives_the_same_identity_hash(self) -> None:
+        first = FakeSnapshot(provider="anthropic", identity="fp:abc", windows=())
+        second = FakeSnapshot(provider="anthropic", identity="fp:abc", windows=())
+        other = FakeSnapshot(provider="anthropic", identity="fp:def", windows=())
+        one = usage.serialize(first, now=self.now)
+        two = usage.serialize(second, now=self.now)
+        three = usage.serialize(other, now=self.now)
+        assert one is not None and two is not None and three is not None
+        self.assertEqual(one["identity"], two["identity"])
+        self.assertNotEqual(one["identity"], three["identity"])
+
+    def test_no_identity_is_answered_as_none(self) -> None:
+        snap = FakeSnapshot(provider="anthropic", windows=())
+        result = usage.serialize(snap, now=self.now)
+        assert result is not None
+        self.assertIsNone(result["identity"])
 
 
 class TestDeciding(unittest.TestCase):

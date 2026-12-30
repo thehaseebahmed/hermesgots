@@ -27,7 +27,7 @@ line here fails the tests.
 - **From the sidebar** · `menu` · New in the app
   The phone’s menu with Usage beside Settings, its mark a gauge.
 - **With today’s plugin** · `today` · New in the app
-  One bot’s accounts from the `usage` route as it is: levels, resets and plan. No pace, so no week ahead; no money, and no Nous.
+  Every bot’s accounts from the `usage` route as it is: levels, resets and plan, with one tank per shared login. No pace, so no week ahead; no money, and no Nous.
 - **Two run out** · `spent` · Needs plugin work
   Codex and OpenCode Go are both spent, and their tanks say when they are back. Coder has a fallback model set, so it has hopped into Claude’s tank. Tutor has none, so it sleeps where it is.
 - **When one can’t be read** · `unread` · Needs plugin work
@@ -137,10 +137,10 @@ line here fails the tests.
 ### What this needs, honestly
 
 - Works today: `GET usage?provider=` gives one provider’s label, percent used, reset time, detail,
-  scope, plan and deciding window. Hermes reads Claude, Codex, OpenRouter and OpenCode Go.
+  scope, plan, deciding window and hashed login identity. Hermes reads Claude, Codex, OpenRouter and
+  OpenCode Go. The app reads every bot’s host and puts bots with the same provider and identity in
+  one tank.
 - Needs plugin work:
-  - a read of every signed-in provider at once, with the bots on each login (Hermes’s `identity`,
-    hashed), so one login is one tank;
   - the login’s label or email, for telling two accounts apart. Codex carries an account id, so two
     sign-ins to one account fold into one. Claude gives only a fingerprint of the token, so two
     sign-ins to the same Claude account would show as two;

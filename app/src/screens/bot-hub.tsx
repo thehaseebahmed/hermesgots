@@ -17,7 +17,6 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -59,7 +58,6 @@ import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
 import type { ModelChoice, Profile } from "@/lib/db"
-import type { HostConnection } from "@/lib/plugin-info"
 import type { Thinking } from "@/lib/thinking-level"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { morphBox, morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
@@ -303,10 +301,6 @@ function BotHubFor({
   const location = useLocation()
   const bots = useBotsActivity(listedBots, profiles)
   const bot = bots.find((b) => b.id === shown.id) ?? shown
-  const usageHost = useMemo<HostConnection | undefined>(() => {
-    const profile = profiles.find((one) => one.id === bot.id)
-    return profile ? { baseUrl: profile.baseUrl, apiKey: profile.apiKey } : undefined
-  }, [profiles, bot.id])
   const subpage = page === "profile" ? subpageAt(thread) : undefined
   const pageLabel = page === "chat" ? "Main chat" : subpage ? subpageTitle(subpage)
     : page === "threads" ? (thread ? (thread === "new" ? "New thread" : "Thread") : "Threads")
@@ -1371,7 +1365,8 @@ function BotHubFor({
       ) : page === "usage" ? (
         <UsagePlace
           bot={bot}
-          host={usageHost}
+          bots={bots}
+          profiles={profiles}
           onBack={() => backPage()}
           onAddProvider={openProviders}
         />
