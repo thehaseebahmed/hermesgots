@@ -3,6 +3,7 @@
 An automation is a routine with more than one step. Something starts it, and then each step runs a tool, asks a bot, runs code, or chooses the way. With them you set up your own software factory, or anything else: there is no built-in method, no stage names and no board that comes with it.
 
 - **Screen:** `AutomationView` in `src/components/automation-view.tsx` draws one automation from what it is given; `AutomationsScreen` in `automations-screen.tsx` feeds it the sample data. The list in `automation-list.tsx`, the map in `automation-canvas.tsx`, the forms in `automation-parts.tsx` and `automation-inputs.tsx`, the tool picker in `automation-tools.tsx`, the marks in `automation-marks.tsx` and the sample data in `automation-data.ts`. The wire shapes and the rules are in `src/lib/automation-plan.ts`
+- **Live:** the Automations section on the Routines home (`src/screens/automations-home.tsx`) and one automation at `routines/automation/<id>`, its run at `.../run/<run>` (`src/screens/automations-place.tsx`). Both draw the same parts, from `useAutomationParts`. New automation makes one on the host at once, with a Manual trigger and no steps
 - **Stories:** `Redesign/Screens/Automations` in `src/components/redesign-screen-automations.stories.tsx`
 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
@@ -17,111 +18,111 @@ Each moment is one Screens story. A line reads: the story's name in bold, the sc
 shows. `scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
 unlike its line here fails the tests.
 
-- **Nothing made yet** · `start` · Needs plugin work · phone
+- **Nothing made yet** · `start` · New in the app · phone
   A name for it, and Start with nothing.
-- **Nothing made yet** · `start` · Needs plugin work · tablet
+- **Nothing made yet** · `start` · New in the app · tablet
   The same page, wider.
-- **Nothing made yet** · `start` · Needs plugin work · desktop
+- **Nothing made yet** · `start` · New in the app · desktop
   The same page, wider.
-- **Started with nothing** · `blank` · Needs plugin work · phone
+- **Started with nothing** · `blank` · Works today · phone
   Only the Manual trigger, and a + for the first step. Try it and the switch wait until there is one.
-- **Started with nothing** · `blank` · Needs plugin work · desktop
+- **Started with nothing** · `blank` · Works today · desktop
   The same moment on a desktop.
-- **The steps** · `list` · Needs plugin work · phone
+- **The steps** · `list` · Works today · phone
   The main line from top to bottom. An If’s other side and a loop’s body stand under their step, a line each. The + on the line puts a step there, and on a phone the round button at the foot opens the map.
-- **The steps** · `list` · Needs plugin work · tablet
+- **The steps** · `list` · Works today · tablet
   The same moment on a tablet.
-- **The steps** · `list` · Needs plugin work · desktop
+- **The steps** · `list` · Works today · desktop
   The same moment on a desktop.
-- **A loop, opened** · `way` · Needs plugin work · phone
+- **A loop, opened** · `way` · Works today · phone
   The steps a loop goes round, under its step, ending with the way back to it.
-- **A loop, opened** · `way` · Needs plugin work · desktop
+- **A loop, opened** · `way` · Works today · desktop
   The same moment on a desktop.
-- **Adding a step** · `add` · Needs plugin work · phone
+- **Adding a step** · `add` · Works today · phone
   Six kinds, and where it goes.
-- **Adding a step** · `add` · Needs plugin work · desktop
+- **Adding a step** · `add` · Works today · desktop
   The same moment on a desktop.
-- **Picking a tool** · `tools` · Needs plugin work · phone
+- **Picking a tool** · `tools` · Works today · phone
   Every switched-on tool, searchable, grouped by bot and then by MCP server or Built-in. A server not read yet or that failed says so, with Load tools.
-- **Picking a tool** · `tools` · Needs plugin work · desktop
+- **Picking a tool** · `tools` · Works today · desktop
   The same moment on a desktop.
-- **Setting up a tool** · `step` · Needs plugin work · phone
+- **Setting up a tool** · `step` · Works today · phone
   The tool, a field for each of its arguments with the required ones marked, where each value comes from, and where the step goes next.
-- **Setting up a tool** · `step` · Needs plugin work · tablet
+- **Setting up a tool** · `step` · Works today · tablet
   The same moment on a tablet.
-- **Setting up a tool** · `step` · Needs plugin work · desktop
+- **Setting up a tool** · `step` · Works today · desktop
   The same moment on a desktop.
-- **An input from an earlier step** · `input` · Needs plugin work · phone
+- **An input from an earlier step** · `input` · Works today · phone
   A fixed value, an earlier step’s result with a field of it, or inside For each, the current item.
-- **An input from an earlier step** · `input` · Needs plugin work · desktop
+- **An input from an earlier step** · `input` · Works today · desktop
   The same moment on a desktop.
-- **Asking a bot** · `ask` · Needs plugin work · phone
+- **Asking a bot** · `ask` · Works today · phone
   Which bot, what to ask, and what to add to it by name.
-- **Asking a bot** · `ask` · Needs plugin work · desktop
+- **Asking a bot** · `ask` · Works today · desktop
   The same moment on a desktop.
-- **Running code** · `code` · Needs plugin work · phone
+- **Running code** · `code` · Works today · phone
   JavaScript with its named inputs.
-- **Running code** · `code` · Needs plugin work · desktop
+- **Running code** · `code` · Works today · desktop
   The same moment on a desktop.
-- **A host that can’t run code** · `nocode` · Needs plugin work · phone
+- **A host that can’t run code** · `nocode` · Works today · phone
   The editor is off and the step says why.
-- **A host that can’t run code** · `nocode` · Needs plugin work · desktop
+- **A host that can’t run code** · `nocode` · Works today · desktop
   The same moment on a desktop.
-- **An If** · `if` · Needs plugin work · phone
+- **An If** · `if` · Works today · phone
   One test, and where Yes and No go.
-- **An If** · `if` · Needs plugin work · desktop
+- **An If** · `if` · Works today · desktop
   The same moment on a desktop.
-- **For each item** · `each` · Needs plugin work · phone
+- **For each item** · `each` · Works today · phone
   The list it goes through, 100 at most.
-- **For each item** · `each` · Needs plugin work · desktop
+- **For each item** · `each` · Works today · desktop
   The same moment on a desktop.
-- **Repeat until** · `repeat` · Needs plugin work · phone
+- **Repeat until** · `repeat` · Works today · phone
   One test, checked after each round, and how many rounds at most.
-- **Repeat until** · `repeat` · Needs plugin work · desktop
+- **Repeat until** · `repeat` · Works today · desktop
   The same moment on a desktop.
-- **A step that isn’t finished** · `unfinished` · Needs plugin work · phone
+- **A step that isn’t finished** · `unfinished` · Works today · phone
   The step names what it needs, the header counts it, and Try it waits.
-- **A step that isn’t finished** · `unfinished` · Needs plugin work · desktop
+- **A step that isn’t finished** · `unfinished` · Works today · desktop
   The same moment on a desktop.
-- **What starts it** · `when` · Needs plugin work · phone
+- **What starts it** · `when` · Works today · phone
   Manual trigger, or a Timer with the routine form’s own choices.
-- **What starts it** · `when` · Needs plugin work · desktop
+- **What starts it** · `when` · Works today · desktop
   The same moment on a desktop.
-- **Turning it on** · `allow` · Needs plugin work · phone
+- **Turning it on** · `allow` · Works today · phone
   What it allows, bot by bot: servers, built-in tools and questions, with nobody asked.
-- **Turning it on** · `allow` · Needs plugin work · desktop
+- **Turning it on** · `allow` · Works today · desktop
   The same moment on a desktop.
-- **The map, a tap away** · `map` · Needs plugin work · phone
+- **The map, a tap away** · `map` · Works today · phone
   The whole automation at once. A tap on a step opens its settings.
-- **A run** · `going` · Needs plugin work · phone
+- **A run** · `going` · Works today · phone
   The header names what set it off. Done steps show what they returned, a loop says which round or how many items, and the rest step back.
-- **A run** · `going` · Needs plugin work · tablet
+- **A run** · `going` · Works today · tablet
   The same moment on a tablet.
-- **A run** · `going` · Needs plugin work · desktop
+- **A run** · `going` · Works today · desktop
   The same moment on a desktop.
-- **A run that failed** · `failed` · Needs plugin work · phone
+- **A run that failed** · `failed` · Works today · phone
   The failed step keeps its error. No later step ran. Try again starts a new run.
-- **A run that failed** · `failed` · Needs plugin work · tablet
+- **A run that failed** · `failed` · Works today · tablet
   The same moment on a tablet.
-- **A run that failed** · `failed` · Needs plugin work · desktop
+- **A run that failed** · `failed` · Works today · desktop
   The same moment on a desktop.
-- **A run that finished** · `done` · Needs plugin work · phone
+- **A run that finished** · `done` · Works today · phone
   Every step with what it returned.
-- **A run that finished** · `done` · Needs plugin work · desktop
+- **A run that finished** · `done` · Works today · desktop
   The same moment on a desktop.
-- **What a step returned** · `said` · Needs plugin work · phone
+- **What a step returned** · `said` · Works today · phone
   All of it as text, how long it took, and Change this step. It says so where the host cut it short.
-- **What a step returned** · `said` · Needs plugin work · desktop
+- **What a step returned** · `said` · Works today · desktop
   The same moment on a desktop.
-- **A step in a loop** · `loop` · Needs plugin work · phone
+- **A step in a loop** · `loop` · Works today · phone
   One result for each item or round, in the order they ran.
-- **A step in a loop** · `loop` · Needs plugin work · desktop
+- **A step in a loop** · `loop` · Works today · desktop
   The same moment on a desktop.
-- **Its runs** · `runs` · Needs plugin work · phone
+- **Its runs** · `runs` · Works today · phone
   From the options: newest first, with what set each off and how it stands. A tap opens one.
-- **Its runs** · `runs` · Needs plugin work · desktop
+- **Its runs** · `runs` · Works today · desktop
   The same moment on a desktop.
-- **Delete** · `delete` · Needs plugin work · phone
+- **Delete** · `delete` · Works today · phone
   Asked once. Its runs go with it.
 
 ## Rules
@@ -131,7 +132,7 @@ unlike its line here fails the tests.
 - **Nothing gets lost.** A step no way out leads to stands at the foot of the list, under “Nothing leads here yet”.
 - **A result is text.** What a step returned is never drawn as HTML or markdown.
 - **A run is read where it was made.** The same list, drawing the automation as it ran, with what each step returned. Back leaves the run for the steps, and Change this step opens that step’s settings.
-- **A step reads only what has surely run.** It offers the results every way to it has made, and inside For each the current item.
+- **A step reads only what has surely run.** It offers the results every way to it has made, and inside For each the current item. A finished For each gives the list of what its steps returned, a finished Repeat until what its last step did. An If gives nothing.
 - **A way out never closes a circle.** Only a loop’s body goes back, and only to its loop.
 - **A server not read yet, or that failed, has Load tools.** It connects that server once and says it is loading.
 - **Unattended steps ask nobody.** A tool that needs your OK fails its step.

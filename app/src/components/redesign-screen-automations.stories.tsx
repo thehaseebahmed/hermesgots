@@ -16,9 +16,9 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const moment = (name: string, start: AutomationsStart): Story => ({
+const moment = (name: string, start: AutomationsStart, tag = "works-today"): Story => ({
   name,
-  tags: ["needs-plugin-work"],
+  tags: [tag],
   render: () => (
     <Screen>
       <AutomationsScreen start={start} />
@@ -26,7 +26,7 @@ const moment = (name: string, start: AutomationsStart): Story => ({
   ),
 })
 
-export const Start: Story = moment("Nothing made yet", "start")
+export const Start: Story = moment("Nothing made yet", "start", "new-in-the-app")
 export const Blank: Story = moment("Started with nothing", "blank")
 export const List: Story = moment("The steps", "list")
 export const Way: Story = moment("A loop, opened", "way")
