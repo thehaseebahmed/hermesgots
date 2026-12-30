@@ -39,6 +39,8 @@ export interface FakeClaudeOptions {
   /** How long its follow-up is quiet before its first word, then how long its words take. */
   followUpQuietMs?: number
   followUpMs?: number
+  /** How long a `helper-background` prompt's helper runs on after its turn. */
+  helperMs?: number
 }
 
 export const JOB_STARTED = "Started it, I'll report when it's done."
@@ -914,7 +916,7 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
               summary: "It gave up",
               usage: { total_tokens: 100, tool_uses: 3, duration_ms: 10 },
             })
-          }, 80)
+          }, fakeOptions.helperMs ?? 80)
         }
         return
       }

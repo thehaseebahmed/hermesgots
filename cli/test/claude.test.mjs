@@ -386,7 +386,7 @@ test("Task 1 regressions: tool preview, summed cache tokens, suppressed [ede_dia
   assert.equal(mapPermissionMode("accept_edits"), "acceptEdits")
   assert.equal(mapPermissionMode("auto"), "auto")
 
-  const rt = await createClaudeRuntime({ idleMs: 80 })
+  const rt = await createClaudeRuntime({ idleMs: 1000 })
   try {
     // 1) Real tool preview (not "{}") + summed input tokens + warm session reuse
     const sessionId = "gots-reg-1"
@@ -414,7 +414,7 @@ test("Task 1 regressions: tool preview, summed cache tokens, suppressed [ede_dia
     assert.equal(rt.fake.calls.length, 1)
 
     // 3) Wait past idleMs; third turn spawns a new query with resume set and still recalls ORBIT-742
-    await sleep(160)
+    await sleep(1200)
     const run3 = await postRun(
       rt.connection,
       { session_id: sessionId, input: [{ role: "user", content: "What exact codeword again?" }] },
@@ -854,7 +854,7 @@ test("Helper cards (claude): a subagent is a delegate_task card with its own tra
 })
 
 test("Helper cards (claude): a background helper keeps running after its turn and ends on Claude Code's word", async () => {
-  const rt = await createClaudeRuntime()
+  const rt = await createClaudeRuntime({ fakeOptions: { helperMs: 1000 } })
   try {
     const runId = await postRun(
       rt.connection,
@@ -869,8 +869,11 @@ test("Helper cards (claude): a background helper keeps running after its turn an
     }).then((res) => res.json())
     assert.equal(live.subagents["gots-helper-bg"], 1)
 
-    await sleep(200)
-    agents = await readAgents(rt.connection, "gots-helper-bg")
+    const deadline = Date.now() + 5000
+    while (agents[0].status === "running" && Date.now() < deadline) {
+      await sleep(20)
+      agents = await readAgents(rt.connection, "gots-helper-bg")
+    }
     assert.equal(agents[0].status, "failed")
     assert.equal(agents[0].tool_calls, 3)
     const after = await fetch(`${rt.url}/api/plugins/gots/runs/live`, {

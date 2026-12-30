@@ -1282,16 +1282,18 @@ export class RunSupervisor {
         PendingApproval | undefined
       const clarify = [...active.pendingClarifies.values()].find((w) => !w.settled)?.control as
         PendingClarify | undefined
+      // A run's end is told only once its last row is in the transcript, which a reader fetches next.
+      const ending = active.terminalEmitted && !active.terminalEventEmitted
       return {
         run_id: active.meta.runId,
         session_id: active.meta.sessionId,
-        status: active.meta.status,
+        status: ending ? "running" : active.meta.status,
         output: active.meta.output,
         usage: active.meta.usage ?? { input_tokens: 0, output_tokens: 0 },
         pending_controls: pending,
         ...(approval ? { approval } : {}),
         ...(clarify ? { clarify } : {}),
-        ...(active.meta.error ? { error: active.meta.error } : {}),
+        ...(active.meta.error && !ending ? { error: active.meta.error } : {}),
       }
     }
 
