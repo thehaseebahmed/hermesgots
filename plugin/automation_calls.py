@@ -53,7 +53,16 @@ def register(ctx: Any) -> None:
 
 
 def allowed_servers(home: Path) -> List[str]:
-    entry: Any = config_keys.load(home / "config.yaml", strict=True)
+    """The MCP servers a bot lets this plugin call, from the file itself: Hermes's reader answers a
+    file it can't parse with an empty configuration, and a grant would be taken for gone."""
+    import yaml  # type: ignore[import-untyped]
+
+    try:
+        entry: Any = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        raise mcp.McpError(f"Couldn't read {link.profile_name(home)}'s config.yaml. Fix it, then try again.", 409) from error
     for part in ALLOW_LIST_KEY.split("."):
         entry = entry.get(part) if isinstance(entry, dict) else None
     return [str(one) for one in entry] if isinstance(entry, list) else []

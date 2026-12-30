@@ -18,7 +18,7 @@ import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
+from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Set, Tuple
 
 from . import automation_ask, automation_calls, automation_code, store
 from .automation_calls import StepFailed
@@ -43,6 +43,10 @@ MAX_STEPS = 100
 MAX_BODY = 500_000
 MAX_RESULT = 200_000
 KEEP_RUNS = 50
+# How much of a long result a run is read with. The app reads an open run every second or two.
+PREVIEW = 1_000
+# The refusal of a write made from a copy that is no longer the host's.
+CHANGED = "changed"
 MAX_ITEMS = 100
 MAX_TIMES = 50
 # Loops hold loops, so their own bounds multiply.
@@ -57,10 +61,15 @@ Need = Tuple[str, str, str]
 _permissions = threading.Lock()
 
 
+# Which automation each run at work belongs to, by run. A stopped run stays here until its last step ends.
+_at_work: Dict[str, Tuple[str, str]] = {}
+
+
 class Refused(Exception):
-    def __init__(self, message: str, status: int = 400) -> None:
+    def __init__(self, message: str, status: int = 400, code: Optional[str] = None) -> None:
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 # --- what an automation is ---------------------------------------------------------------------
@@ -88,7 +97,7 @@ def _checked(body: Any) -> Dict[str, Any]:
         "first": first,
         "steps": [_step(step, ids) for step in steps],
     }
-    if _circles(checked["steps"]):
+    if _circles(checked["steps"], first):
         raise Refused("Only a For each or a Repeat can be gone back to.")
     if len(json.dumps(checked)) > MAX_BODY:
         raise Refused("This automation is too big to keep.")
@@ -130,8 +139,13 @@ def _next(when: Dict[str, Any], fired: bool = False) -> Optional[int]:
 def _step(step: Dict[str, Any], ids: List[Any]) -> Dict[str, Any]:
     if step.get("kind") not in KINDS:
         raise Refused("This host doesn't know one of the steps. Update Gots on it.")
+    if not all(_is_text(step.get(key)) for key in ("title", "bot", "server", "tool")):
+        raise Refused("A step's title, bot, server and tool must be text.")
+    required = step.get("required") or []
+    if not isinstance(required, list) or not all(isinstance(name, str) for name in required):
+        raise Refused("A step's required inputs must be a list of names.")
     paths = step.get("paths")
-    if not isinstance(paths, list) or not all(isinstance(path, dict) and path.get("id") for path in paths):
+    if not isinstance(paths, list) or not all(_is_path(path) for path in paths):
         raise Refused("A step needs its ways out.")
     step = {**step, "paths": [{**path, "to": path.get("to")} for path in paths]}
     if any(path.get("to") is not None and path.get("to") not in ids for path in paths):
@@ -154,26 +168,32 @@ def _step(step: Dict[str, Any], ids: List[Any]) -> Dict[str, Any]:
     return {**step, "inputs": step.get("inputs", {})}
 
 
-def _circles(steps: List[Dict[str, Any]]) -> bool:
-    """Whether any way round the steps has no loop's own bound on it."""
-    leads = {step["id"]: {path["to"] for path in step["paths"] if path["to"] is not None} for step in steps}
+def _circles(steps: List[Dict[str, Any]], first: str) -> bool:
+    """Whether a run could go round without a loop counting it.
 
-    def reached(start: Optional[str], shut: str) -> Set[str]:
+    A way back to a loop is counted when the step it leaves can only be reached through that loop's own
+    body. One that can be reached past the loop as well would start it over, for good.
+    """
+    kinds = {step["id"]: step["kind"] for step in steps}
+    leads = {step["id"]: {path["id"]: path["to"] for path in step["paths"] if path["to"] is not None} for step in steps}
+
+    def reached(shut: Optional[str] = None) -> Set[str]:
+        """The steps a run could get to, with the body of the loop ``shut`` closed."""
         seen: Set[str] = set()
-        ahead = [start] if start is not None else []
+        ahead = [first] if first else []
         while ahead:
             at = ahead.pop()
-            if at not in seen and at != shut:
+            if at not in seen:
                 seen.add(at)
-                ahead.extend(leads[at])
+                ahead.extend(to for way, to in leads[at].items() if at != shut or way != BODY[kinds[at]])
         return seen
 
-    for step in steps:
-        if step["kind"] in BODY:
-            for inside in reached(_way(step, BODY[step["kind"]]), step["id"]):
-                leads[inside] = leads[inside] - {step["id"]}
-            leads[step["id"]] = leads[step["id"]] - {step["id"]}
-    left = dict(leads)
+    reachable = reached()
+    left = {at: set(leads[at].values()) for at in reachable}
+    for loop in reachable:
+        if kinds[loop] in BODY:
+            for inside in reachable - reached(shut=loop):
+                left[inside].discard(loop)
     while free := [at for at, ahead in left.items() if not any(one in left for one in ahead)]:
         for at in free:
             del left[at]
@@ -184,8 +204,21 @@ def _way(step: Dict[str, Any], way: str) -> Optional[str]:
     return next((path["to"] for path in step["paths"] if path["id"] == way), None)
 
 
+def _is_text(one: Any) -> bool:
+    return one is None or isinstance(one, str)
+
+
+def _is_path(path: Any) -> bool:
+    return isinstance(path, dict) and isinstance(path.get("id"), str) and bool(path["id"])
+
+
 def _is_input(one: Any) -> bool:
-    return isinstance(one, dict) and one.get("from") in INPUTS and isinstance(one.get("field", ""), str)
+    return (
+        isinstance(one, dict)
+        and one.get("from") in INPUTS
+        and _is_text(one.get("field"))
+        and _is_text(one.get("step"))
+    )
 
 
 def _is_test(test: Any) -> bool:
@@ -210,7 +243,7 @@ def _needs(body: Dict[str, Any], bots: Bots) -> Dict[str, str]:
 
 
 def _own_need(step: Dict[str, Any], bots: Bots, ids: Set[str]) -> Optional[str]:
-    if step["kind"] in BODY and _way(step, BODY[step["kind"]]) is None:
+    if step["kind"] in BODY and _way(step, BODY[step["kind"]]) in (None, step["id"]):
         inside = "Add a step inside it"
     else:
         inside = None
@@ -317,28 +350,41 @@ def create(path: Path, body: Any, bots: Optional[Bots] = None) -> Dict[str, Any]
         conn.close()
 
 
-def update(path: Path, bots: Bots, automation_id: str, body: Any) -> Dict[str, Any]:
-    """Saves the steps, and turns it off where they reach anything it wasn't turned on for."""
+def _same_copy(held: Any, base: Optional[int]) -> None:
+    """Refuses a write made from an older copy: it would undo the change it never saw, or turn on steps
+    nobody was shown."""
+    if base is not None and base != held["updated_at"]:
+        raise Refused("It was changed somewhere else.", 409, CHANGED)
+
+
+def update(path: Path, bots: Bots, automation_id: str, body: Any, base: Optional[int] = None) -> Dict[str, Any]:
+    """Saves the steps, and turns it off where they reach anything it wasn't turned on for. ``base`` is
+    the ``updated_at`` of the copy that was edited."""
     checked = _checked(body)
     with _permissions:
         conn = store.open_rows(path)
         try:
             held = _row(conn, automation_id)
+            _same_copy(held, base)
             stays = (
                 bool(held["is_on"])
                 and _reaches(checked) <= _reaches(json.loads(held["body"]))
                 and not _needs(checked, bots)
                 and bool(checked["first"])
             )
-            if not stays:
-                next_at = None
-            elif checked["when"] == json.loads(held["body"])["when"]:
-                next_at = held["next_at"]
-            else:
-                next_at = _next(checked["when"])
+            # A timer that stays as it was keeps the time the row has now, which one going off may have moved.
+            same_time = stays and checked["when"] == json.loads(held["body"])["when"]
             conn.execute(
-                "UPDATE automations SET body = ?, is_on = ?, next_at = ?, updated_at = ? WHERE id = ?",
-                (json.dumps(checked), int(stays), next_at, store.now_ms(), automation_id),
+                "UPDATE automations SET body = ?, is_on = ?, next_at = CASE WHEN ? THEN next_at ELSE ? END,"
+                " updated_at = ? WHERE id = ?",
+                (
+                    json.dumps(checked),
+                    int(stays),
+                    same_time,
+                    _next(checked["when"]) if stays and not same_time else None,
+                    max(store.now_ms(), held["updated_at"] + 1),
+                    automation_id,
+                ),
             )
             if not stays:
                 _halt(conn, automation_id)
@@ -348,26 +394,28 @@ def update(path: Path, bots: Bots, automation_id: str, body: Any) -> Dict[str, A
             conn.close()
 
 
-def set_on(path: Path, bots: Bots, automation_id: str, on: bool) -> Dict[str, Any]:
+def set_on(path: Path, bots: Bots, automation_id: str, on: bool, base: Optional[int] = None) -> Dict[str, Any]:
     with _permissions:
         conn = store.open_rows(path)
         try:
-            body = json.loads(_row(conn, automation_id)["body"])
+            held = _row(conn, automation_id)
+            _same_copy(held, base)
+            body = json.loads(held["body"])
             if on and not body["first"]:
                 raise Refused("Add a step first.", 409)
             if on and _needs(body, bots):
                 raise Refused("Finish its steps first.", 409)
             conn.execute(
-                "UPDATE automations SET is_on = ?, next_at = ?, updated_at = ? WHERE id = ?",
-                (int(on), _next(body["when"]) if on else None, store.now_ms(), automation_id),
+                "UPDATE automations SET is_on = ?, next_at = ? WHERE id = ?",
+                (int(on), _next(body["when"]) if on else None, automation_id),
             )
             if not on:
                 _halt(conn, automation_id)
             try:
-                _settle_servers(conn, bots)
+                _settle_servers(conn, bots, {bot for bot, source, _ in _reaches(body) if source == "mcp"} if on else set())
             except Exception:
-                if on:
-                    conn.execute("UPDATE automations SET is_on = 0, next_at = NULL WHERE id = ?", (automation_id,))
+                conn.execute("UPDATE automations SET is_on = 0, next_at = NULL WHERE id = ?", (automation_id,))
+                _settle_servers(conn, bots)
                 raise
             return _view(_row(conn, automation_id), bots, _last(conn, automation_id))
         finally:
@@ -392,28 +440,49 @@ def remove(path: Path, bots: Bots, automation_id: str) -> None:
             conn.close()
 
 
-def _settle_servers(conn: Any, bots: Bots) -> None:
-    """Makes each bot's allow list hold every server an automation that is on needs, and drops the
-    ones added here that none needs any more."""
+def _servers(conn: Any) -> Tuple[Set[Tuple[str, str]], Set[Tuple[str, str]]]:
+    """The bots' servers that automations which are on need, and the ones that were allowed here."""
     needed: Set[Tuple[str, str]] = set()
     for row in conn.execute("SELECT body FROM automations WHERE is_on = 1").fetchall():
         needed |= {(bot, name) for bot, source, name in _reaches(json.loads(row["body"])) if source == "mcp"}
-    added = {(row["bot"], row["server"]) for row in conn.execute("SELECT * FROM automation_grants").fetchall()}
+    return needed, {(row["bot"], row["server"]) for row in conn.execute("SELECT * FROM automation_grants").fetchall()}
+
+
+def _settle_servers(conn: Any, bots: Bots, must: Collection[str] = ()) -> None:
+    """Makes each bot's allow list hold every server an automation that is on needs, and drops the
+    ones added here that none needs any more.
+
+    A bot in ``must`` whose list can't be written raises. Any other keeps its grant on record, and
+    ``tick`` tries again: turning one off holds even while a bot's ``config.yaml`` is broken.
+    """
+    needed, added = _servers(conn)
     for bot in sorted({bot for bot, _ in needed | added}):
-        home = bots.get(bot)
-        if home is None:
+        if bot not in bots:
             continue
-        held = automation_calls.allowed_servers(home)
-        dropped = [name for owner, name in sorted(added - needed) if owner == bot]
-        missing = [name for owner, name in sorted(needed) if owner == bot and name not in held]
-        # Noted before it is written: a grant this process lost track of would never be taken back.
-        for name in missing:
-            conn.execute("INSERT OR IGNORE INTO automation_grants (bot, server) VALUES (?, ?)", (bot, name))
-        wanted = [name for name in held if name not in dropped] + missing
-        if wanted != held:
-            automation_calls.allow_servers(home, wanted)
-        for name in dropped:
-            conn.execute("DELETE FROM automation_grants WHERE bot = ? AND server = ?", (bot, name))
+        try:
+            _settle_bot(
+                conn, bot, bots[bot], {name for one, name in needed if one == bot}, {name for one, name in added if one == bot}
+            )
+        except Exception:
+            if bot in must:
+                raise
+            logger.warning("gots: couldn't settle which MCP servers %s allows; it is tried again", bot, exc_info=True)
+
+
+def _settle_bot(conn: Any, bot: str, home: Path, needed: Set[str], added: Set[str]) -> None:
+    held = automation_calls.allowed_servers(home)
+    dropped = added - needed
+    missing = sorted(needed - set(held))
+    # Noted before it is written: a grant this process lost track of would never be taken back.
+    for name in missing:
+        conn.execute("INSERT OR IGNORE INTO automation_grants (bot, server) VALUES (?, ?)", (bot, name))
+    wanted = [name for name in held if name not in dropped] + missing
+    if wanted != held:
+        automation_calls.allow_servers(home, wanted)
+        if dropped & set(automation_calls.allowed_servers(home)):
+            raise RuntimeError("the allow list still holds a server that was taken out")
+    for name in dropped:
+        conn.execute("DELETE FROM automation_grants WHERE bot = ? AND server = ?", (bot, name))
 
 
 # --- running one -------------------------------------------------------------------------------
@@ -433,6 +502,8 @@ def begin(path: Path, automation_id: str, set_off: str) -> str:
                 "SELECT 1 FROM automation_runs WHERE automation_id = ? AND state = 'running'", (automation_id,)
             ).fetchone():
                 raise Refused("It is already running.", 409)
+            if (str(path), automation_id) in list(_at_work.values()):
+                raise Refused("The run you stopped is still finishing a step. Try again in a moment.", 409)
             conn.execute(
                 "INSERT INTO automation_runs (id, automation_id, body, set_off, state, started_at)"
                 " VALUES (?, ?, ?, ?, 'running', ?)",
@@ -465,6 +536,8 @@ def work(path: Path, bots: Bots, run_id: str) -> None:
         run = conn.execute("SELECT * FROM automation_runs WHERE id = ?", (run_id,)).fetchone()
         if run is None:
             return
+        # Before the first look at whether the run was stopped, so one begun since then can't miss it.
+        _at_work[run_id] = (str(path), run["automation_id"])
         try:
             _Walk(path, conn, bots, run_id, json.loads(run["body"])).go()
         except StepFailed as failed:
@@ -480,6 +553,7 @@ def work(path: Path, bots: Bots, run_id: str) -> None:
             (store.now_ms(), run_id),
         )
     finally:
+        _at_work.pop(run_id, None)
         conn.close()
 
 
@@ -515,6 +589,14 @@ class _Walk:
             if sum(self.rounds.values()) >= MAX_STEP_RUNS:
                 raise StepFailed(f"It ran {MAX_STEP_RUNS:,} steps and was stopped.")
             self.at = self._turn(step) if step["kind"] in BODY else self._do(step)
+        if self.at is None:
+            self._leave_loops(0)
+
+    def _leave_loops(self, at: int) -> None:
+        """Ends the loops from ``at`` inwards, which the run went out of by another way than their own."""
+        for left in self.loops[at:]:
+            self._close(left.seq, "done", result=left.returned)
+        del self.loops[at:]
 
     def _turn(self, step: Dict[str, Any]) -> Optional[str]:
         """A loop, reached from outside or gone back to by its body. Answers where the run goes next."""
@@ -547,9 +629,7 @@ class _Walk:
         at = next((n for n, loop in enumerate(self.loops) if loop.step_id == step["id"]), None)
         if at is None:
             return None
-        for left in self.loops[at + 1 :]:
-            self._close(left.seq, "done", result=left.returned)
-        del self.loops[at + 1 :]
+        self._leave_loops(at + 1)
         return self.loops[at]
 
     def _through(self, step: Dict[str, Any], loop: _Loop) -> bool:
@@ -636,7 +716,10 @@ class _Walk:
     def _open(self, step: Dict[str, Any]) -> int:
         self.rounds[step["id"]] = self.rounds.get(step["id"], 0) + 1
         inside = next((loop for loop in reversed(self.loops) if loop.items is not None), None)
-        item = _kept(inside.items[inside.round])[0] if inside is not None else None
+        item = None
+        if inside is not None:
+            value = inside.items[inside.round]
+            item = json.dumps(_preview(value) or value, default=str)
         return self.conn.execute(
             "INSERT INTO automation_steps (run_id, step_id, round, item, state, started_at)"
             " VALUES (?, ?, ?, ?, 'running', ?)",
@@ -649,9 +732,11 @@ class _Walk:
 
     def _close(self, seq: int, state: str, result: Any = None, error: Optional[str] = None, went: Optional[str] = None) -> None:
         kept, cut = _kept(result) if state == "done" else (None, False)
+        count = len(result) if isinstance(result, list) else None
         self.conn.execute(
-            "UPDATE automation_steps SET state = ?, result = ?, cut = ?, error = ?, went = ?, ended_at = ? WHERE seq = ?",
-            (state, kept, int(cut), error, went, store.now_ms(), seq),
+            "UPDATE automation_steps SET state = ?, result = ?, preview = ?, count = ?, cut = ?, error = ?, went = ?,"
+            " ended_at = ? WHERE seq = ?",
+            (state, kept, _preview(result), count, int(cut), error, went, store.now_ms(), seq),
         )
 
 
@@ -710,6 +795,12 @@ def _kept(result: Any) -> Tuple[str, bool]:
     return json.dumps((result if isinstance(result, str) else text)[:MAX_RESULT]), True
 
 
+def _preview(result: Any) -> Optional[str]:
+    """The start of a long result as text, or None for one short enough to send whole."""
+    text = result if isinstance(result, str) else json.dumps(result, default=str, ensure_ascii=False)
+    return text[:PREVIEW] if len(text) > PREVIEW else None
+
+
 def _stopped(conn: Any, run_id: str) -> bool:
     row = conn.execute("SELECT state FROM automation_runs WHERE id = ?", (run_id,)).fetchone()
     return row is None or row["state"] != "running"
@@ -736,7 +827,7 @@ def spawn(path: Path, bots: Bots, run_id: str) -> None:
 
 
 def tick(path: Path, bots: Bots) -> None:
-    """Starts every automation whose timer is due. The next time is written before the run starts, so a
+    """Starts every automation whose timer is due, and takes back any server left allowed. The next time is written before the run starts, so a
     host that stops in between skips a run rather than doing it twice."""
     now = store.now_ms()
     conn = store.open_rows(path)
@@ -745,9 +836,14 @@ def tick(path: Path, bots: Bots) -> None:
             "SELECT id, body, next_at FROM automations WHERE is_on = 1 AND next_at IS NOT NULL AND next_at <= ?", (now,)
         ).fetchall()
         for row in due:
+            try:
+                next_at = _next(json.loads(row["body"])["when"], fired=True)
+            except Exception:
+                logger.warning("gots: couldn't work out when an automation goes off next", exc_info=True)
+                continue
             claimed = conn.execute(
                 "UPDATE automations SET next_at = ? WHERE id = ? AND next_at = ? AND is_on = 1",
-                (_next(json.loads(row["body"])["when"], fired=True), row["id"], row["next_at"]),
+                (next_at, row["id"], row["next_at"]),
             ).rowcount
             if not claimed or now - row["next_at"] > MISSED_MS:
                 continue
@@ -757,6 +853,10 @@ def tick(path: Path, bots: Bots) -> None:
                 logger.info("gots: a timer passed over an automation that was still running or just turned off")
                 continue
             spawn(path, bots, run_id)
+        needed, added = _servers(conn)
+        if added - needed:
+            with _permissions:
+                _settle_servers(conn, bots)
     finally:
         conn.close()
 
@@ -820,24 +920,47 @@ def runs(path: Path, automation_id: str) -> List[Dict[str, Any]]:
 
 
 def read_run(path: Path, run_id: str) -> Dict[str, Any]:
+    """A run and its steps, with the start of each long result. ``read_step`` has the whole of one."""
     conn = store.open_rows(path)
     try:
         run = conn.execute("SELECT * FROM automation_runs WHERE id = ?", (run_id,)).fetchone()
         if run is None:
             raise Refused("This run is gone.", 404)
-        rows = conn.execute("SELECT * FROM automation_steps WHERE run_id = ? ORDER BY seq", (run_id,)).fetchall()
+        rows = conn.execute(
+            "SELECT seq, step_id, round, item, state, CASE WHEN preview IS NULL THEN result END AS result, preview,"
+            " count, cut, error, went, started_at, ended_at FROM automation_steps WHERE run_id = ? ORDER BY seq",
+            (run_id,),
+        ).fetchall()
         return {
             **_run_row(run),
             "automation": {"id": run["automation_id"], **json.loads(run["body"])},
-            "steps": [
-                {
-                    **{key: row[key] for key in ("step_id", "round", "state", "error", "went", "started_at", "ended_at")},
-                    "result": json.loads(row["result"]) if row["result"] is not None else None,
-                    "cut": bool(row["cut"]),
-                    **({"item": json.loads(row["item"])} if row["item"] is not None else {}),
-                }
-                for row in rows
-            ],
+            "steps": [_step_row(row, row["preview"]) for row in rows],
         }
     finally:
         conn.close()
+
+
+def read_step(path: Path, run_id: str, seq: str) -> Dict[str, Any]:
+    """One step of a run with all that was kept of its result."""
+    conn = store.open_rows(path)
+    try:
+        row = conn.execute("SELECT * FROM automation_steps WHERE run_id = ? AND seq = ?", (run_id, seq)).fetchone()
+        if row is None:
+            raise Refused("This run is gone.", 404)
+        return _step_row(row)
+    finally:
+        conn.close()
+
+
+def _step_row(row: Any, preview: Optional[str] = None) -> Dict[str, Any]:
+    keys = ("seq", "step_id", "round", "state", "count", "error", "went", "started_at", "ended_at")
+    if preview is None:
+        said = {"result": json.loads(row["result"]) if row["result"] is not None else None}
+    else:
+        said = {"result": preview, "more": True}
+    return {
+        **{key: row[key] for key in keys},
+        **said,
+        "cut": bool(row["cut"]),
+        **({"item": json.loads(row["item"])} if row["item"] is not None else {}),
+    }

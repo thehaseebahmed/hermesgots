@@ -1679,6 +1679,8 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    item TEXT,
                    state TEXT NOT NULL,
                    result TEXT,
+                   preview TEXT,
+                   count INTEGER,
                    cut INTEGER NOT NULL DEFAULT 0,
                    error TEXT,
                    went TEXT,

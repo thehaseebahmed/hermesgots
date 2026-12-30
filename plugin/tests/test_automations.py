@@ -125,6 +125,37 @@ class PermissionTest(AutomationCase):
             automations.begin(self.path, held["id"], "hand")
         self.assertEqual(refused.exception.status, 409)
 
+    def broken(self, *homes: Path) -> Any:
+        """Those bots' ``config.yaml`` can't be read, for as long as the block lasts."""
+
+        def allowed(home: Path) -> List[str]:
+            if home in homes:
+                raise automation_calls.mcp.McpError("Fix its config.yaml first.", 409)
+            return list(self.allowed[home])
+
+        return mock.patch.object(automation_calls, "allowed_servers", allowed)
+
+    def test_a_server_that_could_not_be_taken_back_is_taken_back_later(self) -> None:
+        for away in ("off", "removed"):
+            with self.subTest(away):
+                held = self.made(by_hand(tool_step()))
+                with self.broken(self.home):
+                    if away == "off":
+                        self.assertFalse(automations.set_on(self.path, self.bots, held["id"], False)["on"])
+                    else:
+                        automations.remove(self.path, self.bots, held["id"])
+                    automations.tick(self.path, self.bots)
+                self.assertEqual(self.allowed[self.home], ["files"])
+                automations.tick(self.path, self.bots)
+                self.assertEqual(self.allowed[self.home], [])
+
+    def test_a_turn_on_one_bot_refused_leaves_nothing_allowed_in_the_others(self) -> None:
+        held = self.made(by_hand(tool_step("s1", "s2", bot="coder", server="mail"), tool_step("s2")), on=False)
+        with self.broken(self.home), self.assertRaises(automation_calls.mcp.McpError):
+            automations.set_on(self.path, self.bots, held["id"], True)
+        self.assertFalse(automations.one(self.path, self.bots, held["id"])["on"])
+        self.assertEqual(self.allowed, {self.home: [], self.bots["coder"]: []})
+
     def test_one_with_no_steps_or_an_unknown_bot_cannot_be_turned_on(self) -> None:
         empty = self.made({"name": "New", "when": {"kind": "hand"}, "first": "", "steps": []}, on=False)
         gone = self.made(by_hand(tool_step(bot="nobody")), on=False)
@@ -140,6 +171,55 @@ class RunTest(AutomationCase):
         run = self.ran(self.made(by_hand(tool_step(bot="coder", inputs=inputs))))
         self.assertEqual(self.calls, [(self.bots["coder"], "look", {"where": "/notes"})])
         self.assertEqual((run["state"], run["steps"][0]["result"]), ("done", {"found": 2}))
+
+    def test_a_run_waits_for_the_step_a_stopped_one_left_at_work(self) -> None:
+        held = self.made(by_hand(tool_step()))
+        refused: List[int] = []
+
+        def slow(_: Any) -> str:
+            automations.set_on(self.path, self.bots, held["id"], False)
+            automations.set_on(self.path, self.bots, held["id"], True)
+            with self.assertRaises(automations.Refused) as again:
+                automations.begin(self.path, held["id"], "hand")
+            refused.append(again.exception.status)
+            return "ok"
+
+        self.answers["look"] = slow
+        self.assertEqual((self.ran(held)["state"], refused), ("stopped", [409]))
+        self.answers["look"] = "ok"
+        self.assertEqual(self.ran(held)["state"], "done")
+
+    def test_a_save_made_from_an_older_copy_is_refused(self) -> None:
+        held = self.made(by_hand(tool_step()), on=False)
+        newer = automations.update(self.path, self.bots, held["id"], by_hand(tool_step(title="Phone")), held["updated_at"])
+        self.assertGreater(newer["updated_at"], held["updated_at"])
+        for write in (
+            lambda: automations.update(self.path, self.bots, held["id"], by_hand(tool_step()), held["updated_at"]),
+            lambda: automations.set_on(self.path, self.bots, held["id"], True, held["updated_at"]),
+        ):
+            with self.assertRaises(automations.Refused) as refused:
+                write()
+            self.assertEqual((refused.exception.status, refused.exception.code), (409, automations.CHANGED))
+        now = automations.one(self.path, self.bots, held["id"])
+        self.assertEqual((now["steps"][0]["title"], now["on"]), ("Phone", False))
+        self.assertTrue(automations.set_on(self.path, self.bots, held["id"], True, now["updated_at"])["on"])
+
+    def test_a_step_no_screen_could_draw_is_refused(self) -> None:
+        for wrong in ({"bot": {}}, {"server": []}, {"tool": 3}, {"required": "where"}, {"required": [1]}, {"title": {}},
+                      {"inputs": {"a": {"from": "step", "step": []}}}, {"paths": [{"id": [], "to": None}]}):
+            with self.assertRaises(automations.Refused, msg=str(wrong)):
+                automations.create(self.path, by_hand(tool_step(**wrong)), self.bots)
+        self.assertEqual(automations.every(self.path, self.bots), [])
+
+    def test_a_run_is_read_with_the_start_of_a_long_result_and_the_rest_when_asked(self) -> None:
+        self.answers["find"] = [{"line": "é" * automations.PREVIEW}, 2]
+        run = self.ran(self.made(by_hand(tool_step(tool="find"))))
+        step = run["steps"][0]
+        self.assertEqual((step["more"], step["count"], len(step["result"])), (True, 2, automations.PREVIEW))
+        whole = automations.read_step(self.path, run["id"], str(step["seq"]))
+        self.assertEqual((whole["result"], "more" in whole), (self.answers["find"], False))
+        with self.assertRaises(automations.Refused):
+            automations.read_step(self.path, "another-run", str(step["seq"]))
 
     def test_two_runs_of_one_automation_do_not_overlap(self) -> None:
         held = self.made(by_hand(tool_step()))
@@ -192,7 +272,8 @@ class RunTest(AutomationCase):
     def test_a_result_past_the_bound_is_cut_in_the_store_and_whole_for_the_next_step(self) -> None:
         self.answers["find"] = "x" * (automations.MAX_RESULT + 10)
         run = self.ran(self.made(by_hand(tool_step("s1", "s2", tool="find"), tool_step("s2", inputs={"all": {"from": "step", "step": "s1"}}))))
-        self.assertEqual((run["steps"][0]["cut"], len(run["steps"][0]["result"])), (True, automations.MAX_RESULT))
+        kept = automations.read_step(self.path, run["id"], str(run["steps"][0]["seq"]))
+        self.assertEqual((kept["cut"], len(kept["result"])), (True, automations.MAX_RESULT))
         self.assertEqual(len(self.calls[-1][2]["all"]), automations.MAX_RESULT + 10)
 
     def test_turning_it_off_stops_the_run_before_its_next_step(self) -> None:
@@ -263,6 +344,32 @@ class FlowTest(AutomationCase):
         self.assertEqual((over([])["state"], self.tools_called()), ("done", ["send"]))
         for wrong in ("text", {"a": 1}, [0] * (automations.MAX_ITEMS + 1)):
             self.assertEqual((over(wrong)["state"], self.tools_called()), ("failed", []))
+
+    def test_the_end_inside_a_loop_ends_the_run_and_leaves_no_step_failed(self) -> None:
+        run = self.ran(self.made(by_hand(
+            self.step("each", "s1", ways(each="s2", done="s3"), list=value([1, 2])), tool_step("s2"), tool_step("s3"),
+        )))
+        self.assertEqual((run["state"], len(self.calls)), ("done", 1))
+        self.assertEqual({step["state"] for step in run["steps"]}, {"done"})
+
+    def test_a_circle_through_a_jump_out_of_a_loop_is_refused(self) -> None:
+        test = {"left": value(1), "op": "empty"}
+        with self.assertRaises(automations.Refused):
+            automations.create(self.path, by_hand(
+                self.step("each", "s1", ways(each="s2", done="s3"), list=value([])),
+                self.step("if", "s2", ways(yes="s3", no="s1"), test=test),
+                tool_step("s3", "s1"),
+            ))
+
+    def test_an_inner_step_may_go_on_with_the_outer_loop(self) -> None:
+        test = {"left": {"from": "item", "step": "s2"}, "op": "is", "right": value("skip")}
+        run = self.ran(self.made(by_hand(
+            self.step("each", "s1", ways(each="s2", done=None), list=value([1, 2])),
+            self.step("each", "s2", ways(each="s3", done="s1"), list=value(["a", "skip", "b"])),
+            self.step("if", "s3", ways(yes="s1", no="s4"), test=test),
+            tool_step("s4", "s2"),
+        )))
+        self.assertEqual((run["state"], len(self.calls)), ("done", 2))
 
     def test_a_loop_inside_a_loop_visits_every_pair(self) -> None:
         run = self.ran(self.made(by_hand(
@@ -524,6 +631,37 @@ class TimerTest(AutomationCase):
         sooner = automations.update(self.path, self.bots, held["id"], self.timed(schedule="5m"))
         self.assertEqual(sooner["next_at"], int((self.now + timedelta(minutes=5)).timestamp() * 1000))
 
+    def test_an_edit_that_meets_the_timer_does_not_fire_it_again(self) -> None:
+        held = self.made(self.timed())
+        self.now += timedelta(minutes=30)
+        needs = automations._needs
+
+        def meanwhile(*args: Any) -> Any:
+            with mock.patch.object(automations, "_needs", needs):
+                automations.tick(self.path, self.bots)
+            return needs(*args)
+
+        with mock.patch.object(automations, "_needs", meanwhile):
+            automations.update(self.path, self.bots, held["id"], self.timed(tool_step(title="Again")))
+        automations.tick(self.path, self.bots)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_a_timer_that_cannot_be_worked_out_does_not_hold_up_the_others(self) -> None:
+        self.made(self.timed(schedule="20m"))
+        self.made(self.timed(schedule="30m"))
+        parse = sys.modules["cron.jobs"].parse_schedule
+        self.now += timedelta(minutes=30)
+
+        def fails(text: str) -> Any:
+            if text == "20m":
+                raise ValueError("no")
+            return parse(text)
+
+        with mock.patch.object(sys.modules["cron.jobs"], "parse_schedule", fails), \
+             mock.patch.object(automations, "MISSED_MS", 3_600_000):
+            automations.tick(self.path, self.bots)
+        self.assertEqual(len(self.calls), 1)
+
     def test_a_schedule_the_host_cannot_read_is_refused_in_its_words(self) -> None:
         with self.assertRaisesRegex(automations.Refused, "Invalid schedule"):
             automations.create(self.path, self.timed(schedule="whenever"))
@@ -567,7 +705,10 @@ class RouteTest(AutomationCase):
     def test_one_is_made_turned_on_and_run_over_its_routes(self) -> None:
         made = self.ask("POST", "", by_hand(tool_step()))["payload"]["automation"]
         self.assertEqual(self.ask("POST", "/{automation_id}/run", {}, automation_id=made["id"])["status"], 409)
-        on = self.ask("POST", "/{automation_id}/on", {"on": True}, automation_id=made["id"])
+        self.assertEqual(self.ask("POST", "/{automation_id}/on", {"on": True}, automation_id=made["id"])["status"], 400)
+        self.assertEqual(self.ask("POST", "/{automation_id}", by_hand(tool_step()), automation_id=made["id"])["status"], 400)
+        turn = {"on": True, "base": made["updated_at"]}
+        on = self.ask("POST", "/{automation_id}/on", turn, automation_id=made["id"])
         self.assertTrue(on["payload"]["automation"]["on"])
         with mock.patch.object(automations, "spawn", automations.work):
             begun = self.ask("POST", "/{automation_id}/run", {}, automation_id=made["id"])
@@ -596,6 +737,22 @@ class UnattendedTest(unittest.TestCase):
             with self.assertRaises(automation_calls.StepFailed):
                 automation_calls.unattended("call-1", work)
         work.assert_not_called()
+
+
+class AllowListTest(unittest.TestCase):
+    """The allow list as the file holds it: Hermes's own reader takes a broken file for an empty one."""
+
+    def test_it_is_read_from_the_file_and_a_broken_file_is_not_an_empty_list(self) -> None:
+        home = temp_hermes_home(self)
+        config = home / "config.yaml"
+        config.unlink(missing_ok=True)
+        self.assertEqual(automation_calls.allowed_servers(home), [])
+        written = "plugins:\n  entries:\n    gots:\n      mcp_allowlist: [files]\n"
+        config.write_text(written)
+        self.assertEqual(automation_calls.allowed_servers(home), ["files"])
+        config.write_text(written + "typo: [\n")
+        with self.assertRaises(automation_calls.mcp.McpError):
+            automation_calls.allowed_servers(home)
 
 
 class CatalogueTest(unittest.TestCase):

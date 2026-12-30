@@ -1856,7 +1856,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             if request.match_info.get("profile") or link.profile_name(home_of(path)) != "default":
                 return _error(web, "Only the main profile opens this host's automations.", 403, "not_default_profile")
             args: List[Any] = [path, automation_bots()]
-            args += [request.match_info[one] for one in ("automation_id", "run_id") if one in request.match_info]
+            args += [request.match_info[one] for one in ("automation_id", "run_id", "seq") if one in request.match_info]
             if takes:
                 body = await json_body(request)
                 if body is None:
@@ -1865,7 +1865,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             try:
                 answer = await asyncio.to_thread(work, *args)
             except (automations.Refused, mcp.McpError) as refused:
-                return _error(web, str(refused), refused.status)
+                return _error(web, str(refused), refused.status, getattr(refused, "code", None))
             except Exception:
                 logger.warning("gots: an automations route failed", exc_info=True)
                 return _error(web, "Couldn't reach this host's automations.", 503)
@@ -1873,6 +1873,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return web.json_response({"object": automations.OBJECT, **named}, status=status)
 
         return handler
+
+    def edited_copy(body: Dict[str, Any]) -> int:
+        """Which copy of the automation a write was made from: the ``updated_at`` it was read with."""
+        if type(body.get("base")) is not int:
+            raise automations.Refused("Say which copy this was made from.")
+        return body["base"]
+
+    def save_automation(path: Path, bots: Dict[str, Path], automation_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        return automations.update(path, bots, automation_id, body, edited_copy(body))
+
+    def turn_automation(path: Path, bots: Dict[str, Path], automation_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        on = body.get("on") is True
+        return automations.set_on(path, bots, automation_id, on, edited_copy(body) if on else None)
 
     def run_automation(path: Path, bots: Dict[str, Path], automation_id: str) -> Dict[str, Any]:
         run_id = automations.begin(path, automation_id, automations.HAND)
@@ -4565,14 +4578,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/remove", speed_route(speed_test.remove))
     # The fixed paths come first: the router takes the first that fits, and an id would fit them too.
     app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}", automation_route(lambda path, bots, run: automations.read_run(path, run), "run"))
+    app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}/steps/{{seq}}", automation_route(lambda path, bots, run, seq: automations.read_step(path, run, seq), "step"))
     app.router.add_post(f"{PREFIX}/automations/runs/{{run_id}}/stop", automation_route(lambda path, bots, run: automations.stop(path, run), "run"))
     app.router.add_get(f"{PREFIX}/automations/tools", automation_route(list_automation_tools, None))
     app.router.add_post(f"{PREFIX}/automations/tools/read", automation_route(read_automation_tools, "group", takes=True))
     app.router.add_get(f"{PREFIX}/automations", automation_route(automations.every, "automations"))
     app.router.add_post(f"{PREFIX}/automations", automation_route(lambda path, bots, body: automations.create(path, body, bots), "automation", 201, takes=True))
     app.router.add_get(f"{PREFIX}/automations/{{automation_id}}", automation_route(automations.one, "automation"))
-    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}", automation_route(automations.update, "automation", takes=True))
-    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/on", automation_route(lambda path, bots, one, body: automations.set_on(path, bots, one, body.get("on") is True), "automation", takes=True))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}", automation_route(save_automation, "automation", takes=True))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/on", automation_route(turn_automation, "automation", takes=True))
     app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/run", automation_route(run_automation, "run", 202))
     app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/remove", automation_route(remove_automation, None))
     app.router.add_get(f"{PREFIX}/automations/{{automation_id}}/runs", automation_route(lambda path, bots, one: automations.runs(path, one), "runs"))
