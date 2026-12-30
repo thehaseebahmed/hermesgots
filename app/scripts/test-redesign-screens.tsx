@@ -62,6 +62,7 @@ import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
 import { MarketScreen } from "@/components/market-screen"
 import { SearchScreen } from "@/components/search-screen"
+import { SideDayScreen } from "@/components/side-day-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { UsageScreen } from "@/components/usage-screen"
@@ -94,6 +95,7 @@ import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as marketStories from "@/components/redesign-screen-marketplace.stories"
 import * as aiDictationStories from "@/components/redesign-screen-ai-dictation-setup.stories"
 import * as searchStories from "@/components/redesign-screen-search.stories"
+import * as sidebarStories from "@/components/redesign-screen-sidebar.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 import * as usageStories from "@/components/redesign-screen-usage.stories"
 
@@ -127,6 +129,7 @@ const BOARDS: Board[] = [
   board("threads", (start) => <ThreadsScreen start={start} />, threadsStories),
   board("profile", (start) => <ProfileScreen start={start} />, profileStories),
   board("menu", (start) => <MenuScreen start={start} />, menuStories),
+  board("sidebar", (start) => <SideDayScreen start={start} />, sidebarStories),
   board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
   board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
@@ -348,6 +351,21 @@ const SAYS = new Map<string, Record<string, string>>([
       models: "Slower, more accurate transcription",
       smart: "Cleans up filler words and punctuation.",
       voice: "Set Gots Voice Typing as your keyboard",
+    },
+  ],
+  [
+    "sidebar",
+    {
+      day: "Which installer visits first?",
+      approve: "Allow once",
+      quiet: "done earlier",
+      earlier: "Freed 4 GB",
+      lineup: "Weekend in Porto",
+      find: "New thread",
+      places: "Marketplace",
+      edit: "Reset",
+      offline: "Answer when Hermes is back",
+      peek: "Klimahaus, Friday 14:00",
     },
   ],
   [

@@ -12,6 +12,7 @@ is [lineup.md](../lineup.md).
 | Threads | [threads.md](threads.md) | `Redesign/Screens/Threads` |
 | Bot profile | [profile.md](profile.md) | `Redesign/Screens/Bot profile` |
 | Menu and sidebar | [menu.md](menu.md) | `Redesign/Screens/Menu and sidebar` |
+| Sidebar, as the bot's day (proposal) | [sidebar.md](sidebar.md) | `Redesign/Screens/Sidebar` |
 | Projects | [projects.md](projects.md) | `Redesign/Screens/Projects` |
 | Code | [code.md](code.md) | `Redesign/Screens/Code` |
 | Routines | [routines.md](routines.md) | `Redesign/Screens/Routines` |

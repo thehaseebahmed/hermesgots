@@ -98,7 +98,7 @@ export function SidebarRosterBoard({
   )
 }
 
-function ChatBehind({ bot }: { bot: Bot }) {
+export function ChatBehind({ bot }: { bot: Bot }) {
   return (
     <WideColumn dock={<Composer botName={bot.name} value="" />}>
       <ChatLog items={chatSeed("talk", bot.name).items} botName={bot.name} />
@@ -288,10 +288,19 @@ interface ListProps {
   current: Bot
   recent: string[]
   onClose: () => void
+  onPick?: (bot: Bot) => void
 }
 
 /** Roster's groups as rows, 2px apart, each bot with its own status. */
-function Groups({ groups, flat }: { groups: RosterGroup[]; flat: boolean }) {
+function Groups({
+  groups,
+  flat,
+  onPick,
+}: {
+  groups: RosterGroup[]
+  flat: boolean
+  onPick?: (bot: Bot) => void
+}) {
   // Rows follow the panel out 24ms apart, counted down the whole list, as Roster's do.
   const offsets = groups.map((_g, idx) =>
     groups.slice(0, idx).reduce((n, g) => n + g.bots.length, 0),
@@ -315,7 +324,7 @@ function Groups({ groups, flat }: { groups: RosterGroup[]; flat: boolean }) {
             className="m-roster-row"
             style={{ "--i": Math.min(offsets[i] + j, 10) } as CSSProperties}
           >
-            <RosterRow bot={b} withHost={flat} />
+            <RosterRow bot={b} withHost={flat} onPick={onPick} />
           </li>
         ))}
       </ul>
@@ -341,7 +350,14 @@ function NewBot() {
  * so it never covers the whole sidebar. Beside the rail (`side`) the coin stays put and the panel
  * opens next to it, 12px off the rail as its other peeks are, without a card of its own.
  */
-function OverPanel({ bots, current, recent, onClose, side }: ListProps & { side?: boolean }) {
+export function OverPanel({
+  bots,
+  current,
+  recent,
+  onClose,
+  onPick,
+  side,
+}: ListProps & { side?: boolean }) {
   const groups = rosterGroups(bots, current.id, recent)
   const flat = bots.length <= FLAT_MOST
   return (
@@ -364,7 +380,7 @@ function OverPanel({ bots, current, recent, onClose, side }: ListProps & { side?
             {current.name} is your only bot. New ones show up here.
           </p>
         ) : (
-          <Groups groups={groups} flat={flat} />
+          <Groups groups={groups} flat={flat} onPick={onPick} />
         )}
       </div>
       <div className="shrink-0 border-t border-border p-1">

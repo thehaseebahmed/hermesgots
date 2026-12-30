@@ -1,0 +1,121 @@
+/* The sidebar as the bot's day (`side-day.tsx`). */
+
+/* The sidebar lays itself out for its own height as well as its width: a short window (a laptop with
+   its browser bars, a phone on its side) scrolls the whole of it rather than squeezing the line. */
+.day-side {
+  container: day-side / size;
+}
+.day-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.day-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@container day-side (max-height: 599px) {
+  .day-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .day-scroll {
+    flex: none;
+    overflow: visible;
+  }
+  /* What waits on the reader leads, wherever it docks when there is room. */
+  .day-dock {
+    order: -1;
+  }
+  .day-tile {
+    height: 2.75rem;
+  }
+  .day-tile-name {
+    display: none;
+  }
+}
+
+/* A rail with no room for what comes next leaves it to the clock's whole line. */
+.day-rail {
+  container: day-rail / size;
+}
+@container day-rail (max-height: 799px) {
+  .day-rail-next {
+    display: none;
+  }
+}
+
+/* The line runs towards now through whatever is moving. */
+.day-flow {
+  overflow: hidden;
+  background: color-mix(in oklch, var(--hub) 35%, transparent);
+}
+.day-flow::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent, var(--hub), transparent);
+  content: "";
+  animation: day-flow 2.4s linear infinite;
+}
+@keyframes day-flow {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+.day-now {
+  animation: day-now 2.4s ease-out infinite;
+}
+@keyframes day-now {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--hub) 45%, transparent);
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+/* An answer goes to the line: its card shrinks towards it as its row unfolds there. */
+.day-ask-leave {
+  animation: day-ask-leave var(--dur-medium2) var(--ease-emphasized-accelerate) both;
+}
+.day-ask-leave[data-toward="up"] {
+  --day-toward: -2.5rem;
+}
+@keyframes day-ask-leave {
+  /* It holds long enough to show what was picked, and covers the card under it until it goes. */
+  45% {
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--day-toward, 2.5rem)) scale(0.92);
+  }
+}
+.day-arrive {
+  animation: day-arrive 1.4s var(--ease-standard) both;
+}
+@keyframes day-arrive {
+  from,
+  40% {
+    background-color: var(--hub-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-flow::after,
+  .day-now,
+  .day-arrive {
+    animation: none;
+  }
+}

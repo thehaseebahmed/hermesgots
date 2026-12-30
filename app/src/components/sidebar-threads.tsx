@@ -195,7 +195,7 @@ function Group({
   )
 }
 
-function NewsDot({ className }: { className?: string }) {
+export function NewsDot({ className }: { className?: string }) {
   return (
     <span
       role="img"
@@ -206,7 +206,7 @@ function NewsDot({ className }: { className?: string }) {
 }
 
 /** How long a prompt still waits, moved on when its words change. */
-function TimeLeft({ endsAt }: { endsAt: number }) {
+export function TimeLeft({ endsAt }: { endsAt: number }) {
   const [now, setNow] = useState(() => Date.now())
   const { words, next } = timeLeft(endsAt - now)
   useEffect(() => {
@@ -340,7 +340,7 @@ function ThreadLine(props: RowProps) {
 const SWIPE = 72
 
 /** An idle row on a phone: a swipe right uncovers Done, and a tap on a swiped row closes it. */
-function SwipeLine({
+export function SwipeLine({
   row,
   current,
   onOpen,
@@ -349,7 +349,14 @@ function SwipeLine({
   onSwipe,
   body,
   page,
-}: RowProps & { onDone: () => void; body: ReactNode; page?: "page" }) {
+  className,
+}: Omit<RowProps, "row"> & {
+  row: Pick<Thread, "title">
+  onDone: () => void
+  body: ReactNode
+  page?: "page"
+  className?: string
+}) {
   const [drag, setDrag] = useState<number>()
   const start = useRef<{ x: number; y: number }>(undefined)
   // A mouse sends a click after its drag; a finger does not.
@@ -412,6 +419,7 @@ function SwipeLine({
         style={{ transform: `translateX(${offset}px)` }}
         className={cn(
           LINE,
+          className,
           "relative touch-pan-y",
           current ? "bg-accent" : "bg-sidebar",
           drag === undefined &&
@@ -447,7 +455,7 @@ function LaterLine({ row, onOpen }: { row: LaterRow; onOpen: () => void }) {
 const UNDO_MS = 5_000
 
 /** What Done did, with Undo, at the list's foot for five seconds. */
-function UndoBar({ onUndo, onGone }: { onUndo: () => void; onGone: () => void }) {
+export function UndoBar({ onUndo, onGone }: { onUndo: () => void; onGone: () => void }) {
   const gone = useRef(onGone)
   useEffect(() => {
     gone.current = onGone
