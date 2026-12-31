@@ -74,7 +74,7 @@ unlike its line here fails the tests.
 - **A held queue** · `paused` · Works today
   A turn the server lost holds the session’s queue. In the composer’s place, a card names the lost turn — Lost when the server restarted — and each message waiting behind it, Waiting, with one Discard lost turn button; the composer is not drawn beside it, because anything typed there would queue behind the same lost turn and never run. The lost message stays in the transcript. When the host stops answering, the card stays and says the queue can’t be cleared right now.
 - **Didn’t send** · `failed` · Works today
-  The message stays marked “Not sent”, with Try again, a play symbol, and Remove, a trash symbol, under it, as today.
+  The message stays marked “Not sent”, with Try again, a play symbol, and Remove, a trash symbol, under it, as today. In a bot’s Main on a Gots CLI host too old to make one, a line under that says what to update: “Update gots on box.example.com to use this chat.”
 - **A failed turn** · `failedturn` · New in the app
   A classified provider failure draws a short reason and hint — “Rate limited by the provider — retryable, resets in 12 min, after 2 attempts” — with the host’s words underneath. A failed turn ends on a reply’s own row: Copy, Read it aloud (where the host speaks), Try again as a play symbol where Make it a thread would stand, and how long ago it failed. There is no big Try again button.
 - **What this chat runs on** · `usage` · Needs plugin work

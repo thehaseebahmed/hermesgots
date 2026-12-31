@@ -7,6 +7,7 @@
 import { createChat, mainChat, touchChat } from "@/lib/chats"
 import { sameSummaryRows, summaryRowsOf } from "@/lib/compaction-seam"
 import { equal } from "@/lib/equal"
+import { hostLabel } from "@/lib/host-url"
 import { ensureWorkspace, keepWorkspace } from "@/lib/session-host"
 import { modeOf, PLAN_HINT, startReposOf } from "@/lib/session-work"
 import { markChat, syncChats } from "@/lib/chat-sync"
@@ -21,7 +22,7 @@ import {
 } from "@/lib/db"
 import { heldChat } from "@/lib/shared-records"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
-import { PluginRefused } from "@/lib/plugin-info"
+import { hasFeature, pluginInfo, PluginRefused, updateTarget } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { awayHolds, awaySince, deviceHasNoNetwork, onReconnect } from "@/lib/reach"
 import { retryText } from "@/lib/retry-message"
@@ -29,7 +30,6 @@ import { promptOf } from "@/lib/run-prompt"
 import { getSettings } from "@/lib/device-settings"
 import { CHAT_IDLE_MS } from "@/lib/freshness"
 import { composerModelPickerShown } from "@/lib/developer-settings"
-import { hasFeature } from "@/lib/plugin-info"
 import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
@@ -40,6 +40,7 @@ import {
   followRun,
   HostAway,
   ARCHIVE_PAGE,
+  HostOutdated,
   HostRefused,
   actOnQueued,
   discardPending,
@@ -799,7 +800,9 @@ export class ChatDriver {
       this.stopReconnect = onReconnect(() => {
         if (!this.alive.signal.aborted) void this.open()
       })
-    const chat = await this.chatToOpen()
+    const found = await this.chatToOpen()
+    if (signal.aborted) return
+    const chat = found && (await this.withEarlyPicks(found))
     if (signal.aborted) return
     if (!chat) {
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
@@ -828,7 +831,8 @@ export class ChatDriver {
       held = undefined
     }
     if (signal.aborted) return
-    if (held?.hasCopy) this.adopt(held.state, true)
+    // A message sent while this read is newer than the copy, which would take it off the screen.
+    if (held?.hasCopy && !this.starting && !this.snap.thread.running) this.adopt(held.state, true)
     if (!this.canAsk()) {
       this.set({ away: true, read: true })
       this.apply({ type: "read-failed" })
@@ -1070,6 +1074,7 @@ export class ChatDriver {
           id,
           text: words,
           at,
+          ...(error instanceof HostOutdated ? { todo: error.message } : {}),
           attachments: [
             ...held,
             ...files.map(({ id: file, file: blob }) => ({
@@ -1382,8 +1387,49 @@ export class ChatDriver {
     return [PLAN_HINT, instructions].filter(Boolean).join("\n")
   }
 
+  /**
+   * The bot's Main for a first message sent before this device held one: the list is asked, which
+   * mints it. The app makes no chat in its place (ADR 0361), so with none the message is refused.
+   */
+  private async mainToSend(): Promise<Conversation> {
+    const held = await mainChat(this.profileId)
+    if (held) return held
+    const listed = await syncChats([this.profileId])
+    const main = await mainChat(this.profileId)
+    if (main) return main
+    if (!this.canAsk()) throw new HostAway()
+    const info = listed
+      ? await pluginInfo({ baseUrl: this.connection.server, apiKey: this.connection.key })
+      : undefined
+    // A Gots CLI host that answers a list with no Main is from before it made one.
+    if (info?.runtime)
+      throw new HostOutdated(
+        `Update ${updateTarget(info)} on ${hostLabel(this.connection.server)} to use this chat.`,
+      )
+    throw new HostRefused(NOT_TAKEN)
+  }
+
+  /** The Main with the model and thinking level picked here before it came, kept in its record. */
+  private async withEarlyPicks(chat: Conversation): Promise<Conversation> {
+    if (this.opens !== undefined || this.chatId) return chat
+    const picks = {
+      ...(this.picked ? { modelChoice: storedPick(this.pick) } : {}),
+      ...(this.thinking ? { thinking: this.thinking } : {}),
+    }
+    this.chatId = chat.id
+    if (Object.keys(picks).length) await markChat(chat.id, picks)
+    return { ...chat, ...picks }
+  }
+
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
+    if (this.opens === undefined) {
+      const main = await this.withEarlyPicks(await this.mainToSend())
+      this.session = main.hermesSessionId
+      // The page opened on no Main, so what this one already holds is read now, beside the send.
+      if (this.snap.noMain && !this.alive.signal.aborted) void this.open()
+      return this.session
+    }
     // The first send makes the chat: it takes the chooser's pick, the own-model marker included.
     const pick = this.picked ? storedPick(this.pick) : undefined
     const chat = await createChat(this.profileId, pick, {

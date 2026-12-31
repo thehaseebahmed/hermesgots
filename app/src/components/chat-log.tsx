@@ -656,6 +656,7 @@ export function ChatLog({
           <MyBubble
             text={row.t}
             state="failed"
+            todo={row.row.todo}
             picks={picksOf()}
             botName={bot.name}
             files={row.row.attachments.map((file) => file.name)}

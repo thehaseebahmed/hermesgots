@@ -7,6 +7,7 @@ import test from "node:test"
 
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
+import { holdMain } from "./hold-main"
 
 const HOST = "https://h.invalid"
 
@@ -81,6 +82,7 @@ function mutedHost({ staleStatus = false } = {}) {
 
 /** Opens a chat, sends a turn and answers question 1 of the call it asks. */
 async function answerFirst() {
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.open()
   await driver.send("ask two")
