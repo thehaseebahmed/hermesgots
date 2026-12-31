@@ -1,6 +1,6 @@
 # AFK's default is one prompt run, and workflows are the opt-in
 
-**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin and its prompt with it.
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin and its prompt with it.
 
 **Superseded in its workflow clause by
 [ADR 0110](0110-afk-works-one-prompt-run-and-the-workflow-machine-is-removed.md):** the one prompt run

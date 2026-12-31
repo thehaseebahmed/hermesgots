@@ -1,6 +1,6 @@
 # AFK works one prompt run, and the workflow machine is removed
 
-**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin and its prompt with it.
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin and its prompt with it.
 
 Status: accepted 2026-11-06.
 

@@ -146,7 +146,7 @@ logger = logging.getLogger(__name__)
 # picked a build up again (`healed` on `canvas_builds`, `builds.sweep`, ADR 0328), so a build that
 # sticks once is carried on and one that sticks again ends. 104 removes AFK's stored state: the
 # `project_afk` and `holds` tables, `project_sessions.task`, and the bot's two AFK settings rows
-# (ADR 0361).
+# (ADR 0362).
 SCHEMA_VERSION = 104
 
 
@@ -1513,7 +1513,7 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         ):
             if column not in failure_columns:
                 conn.execute(f"ALTER TABLE session_failures ADD COLUMN {column} {kind}")
-        # v104: AFK is gone (ADR 0361). Its stored state goes in one pass: the project's switch and
+        # v104: AFK is gone (ADR 0362). Its stored state goes in one pass: the project's switch and
         # holds tables are dropped, a session's task column goes in a rebuild (SQLite cannot drop a
         # column), and the bot's two AFK settings rows are deleted. Every other session column and
         # every other table is carried over untouched.

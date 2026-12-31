@@ -1,6 +1,6 @@
 # A bot works up to its pick budget across its projects
 
-**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin, and the pick budget with it.
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin, and the pick budget with it.
 
 ADR 0025 gives every project a pick count, but the counts never met each other: eight projects on one
 bot, each at one, are already eight sessions at once, and nothing at the bot's own level said how much

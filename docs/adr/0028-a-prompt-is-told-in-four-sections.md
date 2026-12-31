@@ -1,6 +1,6 @@
 # A prompt is told in four sections, the fixed ones first
 
-**Amended by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): the Away From Keyboard section and the project's Prompt are gone, so a prompt is the base prompt, plan mode when it applies, and the current session.
+**Amended by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): the Away From Keyboard section and the project's Prompt are gone, so a prompt is the base prompt, plan mode when it applies, and the current session.
 
 Every prompt Gots injects was a flat list, built in whatever order the pieces were added: the worktree
 line first, then the library folder, the working rhythm, the pull request rules and the done block,

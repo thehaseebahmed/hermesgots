@@ -1,6 +1,6 @@
 # A project may work several tasks at once, up to its pick count
 
-**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin, and with it pick counts and holds.
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin, and with it pick counts and holds.
 
 AFK held exactly one task per project. `project_afk` carries the task itself in its own columns — one
 JSON row, the session working it, and why nothing is working it when that happens — and the sweep

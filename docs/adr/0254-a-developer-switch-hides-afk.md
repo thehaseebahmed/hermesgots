@@ -1,6 +1,6 @@
 # A developer switch hides AFK
 
-**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin, so there is nothing left for the switch to hide.
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin, so there is nothing left for the switch to hide.
 
 **AFK** is a project worked without its user present: a project's switch has its host claim the ready
 tasks on GitHub and run them, one session each, while nobody is watching. Its surfaces are a project's

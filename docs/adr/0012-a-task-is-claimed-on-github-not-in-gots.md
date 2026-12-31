@@ -1,6 +1,6 @@
 # A task is claimed on GitHub, not in Gots
 
-**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin and nothing claims a task on GitHub any more.
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin and nothing claims a task on GitHub any more.
 
 AFK claims a task where the frontier is read from: it assigns the issue to the account's GitHub user and
 adds a `gots-got-it` label, and it releases the claim by taking that label off when the session is
