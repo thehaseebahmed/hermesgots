@@ -1,17 +1,16 @@
 /**
- * A bot's phone with its host behind it: the Phone card on its profile's Browser tab, which pairs a
+ * A bot's phone with its host behind it: the Phone card on its profile's Devices tab, which pairs a
  * phone and opens it, and the phone over the whole app, where you watch it, take it over and hand it
  * back. `phone-screen.tsx` draws the phone; this is where the host comes in.
  */
-import { ExternalLinkIcon, HandIcon, SmartphoneIcon } from "lucide-react"
+import { HandIcon, SmartphoneIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
+import { DeviceCard } from "@/components/device-card"
 import { PhoneScreen } from "@/components/phone-screen"
-import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { Presence } from "@/components/presence"
 import { BottomSheet } from "@/components/sheets"
-import { Button } from "@/components/ui/button"
 import { openLink } from "@/lib/open-link"
 import {
   DROIDPOD_URL,
@@ -90,33 +89,17 @@ export function PhoneCard({
   if (record.status === "unknown") return null
   if (record.status === "not_paired")
     return (
-      <SettingsSection title="Phone">
-        <SettingsRow
-          icon={SmartphoneIcon}
-          title={phoneLine(record)}
-          sub={pairingEnded(record.failed)}
-        />
-        <div className="px-4 py-3">
-          <Button
-            className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85"
-            onClick={() => setAsking(true)}
-          >
-            Pair a phone
-          </Button>
-          <a
-            href={DROIDPOD_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Learn more about DroidPod"
-            onClick={(event) => {
-              event.preventDefault()
-              openLink(DROIDPOD_URL)
-            }}
-            className="-mb-2 flex h-11 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted-foreground hover:text-foreground"
-          >
-            Learn more <ExternalLinkIcon className="size-4" aria-hidden />
-          </a>
-        </div>
+      <DeviceCard
+        name="Phone"
+        icon={SmartphoneIcon}
+        state={phoneLine(record)}
+        sub={pairingEnded(record.failed)}
+        action={{
+          label: "Pair a phone",
+          onPress: () => setAsking(true),
+          learnMore: { href: DROIDPOD_URL, about: "DroidPod" },
+        }}
+      >
         <Presence>
           {asking && (
             <PairSheet
@@ -127,41 +110,45 @@ export function PhoneCard({
             />
           )}
         </Presence>
-      </SettingsSection>
+      </DeviceCard>
     )
   if (record.status === "pairing" && record.pairing) {
     const { code, url } = record.pairing
     return (
-      <SettingsSection title="Phone">
-        <SettingsRow icon={SmartphoneIcon} title={phoneLine(record)} value={code} />
-        <div className="flex flex-col gap-1 px-4 py-3">
-          <Button
-            className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85"
-            onClick={() => openLink(url)}
-          >
-            Approve on the phone
-          </Button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-11 rounded-full text-sm font-medium text-muted-foreground hover:text-foreground"
-          >
-            Cancel
-          </button>
-        </div>
-      </SettingsSection>
+      <DeviceCard
+        name="Phone"
+        icon={SmartphoneIcon}
+        state={phoneLine(record)}
+        value={code}
+        action={{
+          label: "Approve on the phone",
+          onPress: () => openLink(url),
+          cancel: "Cancel",
+          onCancel,
+        }}
+      />
     )
   }
-  return (
-    <SettingsSection title="Phone">
-      <SettingsRow
+  if (record.status === "ready")
+    return (
+      <DeviceCard
+        name="Phone"
         icon={record.waiting || record.held ? HandIcon : SmartphoneIcon}
         accent={Boolean(record.waiting)}
-        title={record.model || "Phone"}
-        value={record.held ? "You’re using it" : (record.waiting?.message ?? phoneLine(record))}
+        state={record.model || "Phone"}
+        value={
+          record.held ? "You’re using it" : (record.waiting?.message ?? phoneLine(record))
+        }
         onClick={onOpen}
       />
-    </SettingsSection>
+    )
+  return (
+    <DeviceCard
+      name="Phone"
+      icon={SmartphoneIcon}
+      state={phoneLine(record)}
+      onClick={onOpen}
+    />
   )
 }
 

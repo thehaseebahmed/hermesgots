@@ -1,5 +1,5 @@
 /**
- * The bot's tabs in your own Chrome, as the app lists them: the open tabs on its profile's Browser
+ * The bot's tabs in your own Chrome, as the app lists them: the open tabs on its profile's Devices
  * tab, and the card a stuck bot leaves in the chat. Each takes what it draws and says what was
  * pressed; `browse-page.tsx` is where the host comes in, and `browse-screen.tsx` draws one tab.
  */

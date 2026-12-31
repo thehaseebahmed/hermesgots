@@ -445,7 +445,7 @@ function ProfileBody({
           start === "devicesfailed" ||
           start === "nobrowser" ||
           start === "tabs"
-        ? "browser"
+        ? "devices"
         : "profile",
   )
   const [renaming, setRenaming] = useState(start === "rename")
@@ -512,7 +512,7 @@ function ProfileBody({
                   setToast("Renamed")
                 }}
               />
-              <ProfileTabs tab={tab} upcoming={4} onTab={setTab} labels={{ browser: "Devices" }} />
+              <ProfileTabs tab={tab} upcoming={4} onTab={setTab} />
             </>
           )}
           {tab === "profile" && (
@@ -617,7 +617,7 @@ function ProfileBody({
                 ))}
               </div>
             ))}
-          {tab === "browser" && <DevicesTab start={start} name={name} />}
+          {tab === "devices" && <DevicesTab start={start} name={name} />}
         </div>
       </main>
       {sheet === "picture" && (

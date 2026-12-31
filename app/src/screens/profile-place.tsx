@@ -1,19 +1,18 @@
 /**
  * The bot profile with a real bot (`docs/specs/profile.md`): its face and name, Right now, its three
- * files, its models, notifications and delete, then the Upcoming and Browser tabs. Every control
+ * files, its models, notifications and delete, then the Upcoming and Devices tabs. Every control
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
- * What it can use opens its Gots pages (Skills, Tools, Browser and Providers), and Advanced settings
- * opens its own page listing the Gots ntfy page and the host's own Hermes settings pages; each opens
- * over the profile at its own address. The Delegation page leads with
- * the model its subagents run on.
+ * What it can use opens its Gots pages (Skills, Tools and Providers), and Advanced settings opens
+ * its own page listing the Gots ntfy page and the host's own Hermes settings pages; each opens over
+ * the profile at its own address. The Devices tab opens the browser's settings page from its Browser
+ * row, with Back returning there. The Delegation page leads with the model its subagents run on.
  */
 import {
   AudioLinesIcon,
   BellOffIcon,
   BrainIcon,
   CpuIcon,
-  GlobeIcon,
   HeartIcon,
   LifeBuoyIcon,
   NetworkIcon,
@@ -46,16 +45,12 @@ import type { HostGuideStep, HostGuideRoute } from "@/components/host-stt-guide"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
-import { BrowseTabPage, OpenTabsHere } from "@/components/browse-page"
-import { PhoneHere, PhonePage } from "@/components/phone-page"
+import { BrowseTabPage } from "@/components/browse-page"
+import { DevicesTab } from "@/components/devices-page"
+import { PhonePage } from "@/components/phone-page"
 import { Presence } from "@/components/presence"
 import { Previewer } from "@/components/previewer"
-import {
-  AdvancedSettingsList,
-  BrowserTab,
-  ProfileFrame,
-  Upcoming,
-} from "@/components/profile-pages"
+import { AdvancedSettingsList, ProfileFrame, Upcoming } from "@/components/profile-pages"
 import {
   FileTiles,
   NOT_SET,
@@ -71,7 +66,6 @@ import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
 import { BROWSE_FEATURE, SETUP_PROMPT } from "@/lib/browse"
-import { PHONE_FEATURE } from "@/lib/phone"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import {
   db,
@@ -112,7 +106,6 @@ import {
 } from "@/lib/speech-host"
 import { rowOn } from "@/lib/settings-values"
 import { useRead, type Read } from "@/lib/use-read"
-import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 import { samePick } from "@/lib/model-pick"
@@ -631,6 +624,10 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
   const parent = page ? subpageBack(page) : undefined
+  const backWord =
+    page === "webBrowser"
+      ? "Devices"
+      : (options.backTo ?? (parent ? subpageTitle(parent) : "Profile"))
   // A tab of your Chrome, or the phone, covers the whole app, so it is drawn over the hub rather than in its page.
   const body =
     page === "browserTab" || page === "phone" ? null : page === "connection" ? (
@@ -639,7 +636,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           key={`${bot.id}:connection`}
           hostUrl={profile.baseUrl}
           title={subpageTitle("connection")}
-          backTo={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
+          backTo={backWord}
           validateOnSave
           onBack={returnFromSettings}
           onSave={saveConnection}
@@ -648,7 +645,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     ) : page ? (
       <ProfileFrame
         name={name}
-        back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
+        back={backWord}
         title={subpageTitle(page)}
         onBack={returnFromSettings}
       >
@@ -829,7 +826,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                     )}
                   </SettingsSection>
                 )}
-                {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
+                {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list)) && (
                   <SettingsSection title="What it can use">
                     {has(SKILL_FEATURES.list) && (
                       <SettingsRow
@@ -843,13 +840,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                         icon={WrenchIcon}
                         title="Tools"
                         onClick={() => onSettings("tools")}
-                      />
-                    )}
-                    {has(WEBBRIDGE_FEATURE) && (
-                      <SettingsRow
-                        icon={GlobeIcon}
-                        title="Browser"
-                        onClick={() => onSettings("webBrowser")}
                       />
                     )}
                   </SettingsSection>
@@ -935,35 +925,20 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               </>
             ))}
           {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
-          {tab === "browser" && host && has(PHONE_FEATURE) && (
-            <PhoneHere
-              key={`phone:${bot.id}`}
+          {tab === "devices" && host && (
+            <DevicesTab
+              key={`devices:${bot.id}`}
+              id={bot.id}
               name={name}
               host={host}
-              onOpen={() => onSettings("phone")}
+              info={info}
+              has={has}
+              onOpenSettings={() => onSettings("webBrowser")}
+              onOpenBrowserTab={options.onBrowserTab}
+              onSetUp={setUpBrowse}
+              onOpenPhone={() => onSettings("phone")}
             />
           )}
-          {tab === "browser" &&
-            (host && has(BROWSE_FEATURE) ? (
-              <OpenTabsHere
-                key={`browse:${bot.id}`}
-                name={name}
-                host={host}
-                onOpen={options.onBrowserTab}
-                onSetUp={setUpBrowse}
-                visits={(state) => (
-                  <BrowserTab
-                    name={name}
-                    host={host}
-                    info={state === "reading" ? undefined : info}
-                    has={has}
-                    bare={state === "setup"}
-                  />
-                )}
-              />
-            ) : (
-              <BrowserTab name={name} host={host} info={info} has={has} />
-            ))}
         </div>
       </ProfileFrame>
     )

@@ -117,7 +117,7 @@ const PAGES: Page[] = [
   "usage",
 ]
 /** The profile's tabs past its first, each at an address of its own (`profile/upcoming`). */
-const PROFILE_TABS: ProfileTab[] = ["upcoming", "browser"]
+const PROFILE_TABS: ProfileTab[] = ["upcoming", "devices"]
 const isProfileTab = (sub: string | undefined): sub is ProfileTab =>
   PROFILE_TABS.some((t) => t === sub)
 
@@ -244,6 +244,9 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
+  // The profile's Devices tab replaces the old Browser tab at `profile/browser`.
+  if (page === "profile" && sub === "browser" && more === undefined && extra === undefined)
+    return <Redirect to={`${botPath(bot.id, "profile")}/devices`} replace />
   if (
     !page ||
     (!runId && !hostKey && more !== undefined) ||

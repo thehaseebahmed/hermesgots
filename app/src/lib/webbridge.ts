@@ -4,6 +4,8 @@
  * whether page scripts may run, and how its daemon answered. Import-free so a unit test can drive it;
  * the record is `app/src/lib/hermes.ts`'s.
  */
+import type { BrowseMode } from "./browse"
+
 export const WEBBRIDGE_FEATURE = "webbridge"
 
 export type WebBridgeMode = "builtin" | "alongside" | "webbridge"
@@ -81,6 +83,24 @@ export const BROWSER_MODES: { id: WebBridgeMode; label: string; short: string; d
 
 export const modeShort = (mode: WebBridgeMode) =>
   BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Hermes"
+
+/** The words the Devices tab's Browser row gives the mode it is set to. */
+export const modeLabel = (mode: WebBridgeMode) =>
+  BROWSER_MODES.find((one) => one.id === mode)?.label ?? "Hermes’s browser"
+
+/** The mode a bot shows, from its WebBridge setting and browse's view of it. */
+export function shownMode(webBridge: WebBridgeMode, browse?: BrowseMode): WebBridgeMode {
+  if (browse === "browse") return "webbridge"
+  if (browse && browse !== "builtin") return browse
+  return webBridge
+}
+
+/** Which way it reaches your Chrome: browse, or Kimi WebBridge. */
+export function shownBridge(webBridge: WebBridgeMode, browse?: BrowseMode): "browse" | "webbridge" {
+  return browse !== undefined && (browse !== "builtin" || !usesChrome(webBridge))
+    ? "browse"
+    : "webbridge"
+}
 
 export const usesChrome = (mode: WebBridgeMode) => mode !== "builtin"
 
