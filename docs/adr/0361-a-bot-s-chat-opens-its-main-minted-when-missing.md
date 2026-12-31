@@ -14,11 +14,13 @@ plugin mints a Main: the gateway's Bot Chat when the host can mint one, else Got
 0160). The Gots CLI host keeps the same rule: its chat list always answers with a flagged Main, minting its
 own (`withMain`) when none is flagged, and a routine's ref naming no chat lands there too. That Main's
 id carries the host's address, because the app keys every bot's chats in one table and two hosts often
-have a profile of one name.
+have a profile of one name. A Main under v0.1.0-beta's id, which named the profile alone, moves to the
+host's own id and keeps its session, so its words stay.
 
 **A first message waits for the Main.** One sent before the device holds a Main asks the host's list and
 goes to the Main it names, with the model and thinking level picked meanwhile. Where none comes, the
-message stays as not sent, with Try again, and no thread is made. A Gots CLI host that answers a list
+message stays as not sent, with Try again, and no thread is made. The device keeps it, and moves it into
+the Main once one comes. A Gots CLI host that answers a list
 with no Main is from before this rule, so the message also says to update it: the one reason drawn
 beside "Not sent", which otherwise says no more.
 

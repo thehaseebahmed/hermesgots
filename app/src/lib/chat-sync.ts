@@ -279,10 +279,10 @@ async function mergeBot(profile: Profile): Promise<boolean> {
 const running = new Map<string, Promise<boolean>>()
 
 /**
- * Merges these bots' lists now (every bot's when none is named); waits at most a few seconds.
+ * Merges these bots' lists now (every bot's when none is named); waits at most `waitMs`.
  * Says whether every list asked for was answered and merged in that time.
  */
-export async function syncChats(ids?: string[]): Promise<boolean> {
+export async function syncChats(ids?: string[], waitMs = CHATS_MERGE_WAIT_MS): Promise<boolean> {
   const bots = (await db.profiles.toArray()).filter(
     (bot) => !bot.disabled && bot.apiKey && (!ids || ids.includes(bot.id)),
   )
@@ -304,7 +304,7 @@ export async function syncChats(ids?: string[]): Promise<boolean> {
     const merged = await Promise.race([
       Promise.all(passes),
       new Promise<boolean[]>((resolve) => {
-        timer = setTimeout(() => resolve([]), CHATS_MERGE_WAIT_MS)
+        timer = setTimeout(() => resolve([]), waitMs)
       }),
     ])
     return merged.length > 0 && merged.every(Boolean)

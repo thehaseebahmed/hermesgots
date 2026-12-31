@@ -197,6 +197,9 @@ export interface SessionRow {
   row: Row
 }
 
+/** Where a bot with no Main yet keeps its unsent messages: a key no host's session has. */
+export const mainlessKey = (profileId: string) => `no-main:${profileId}`
+
 /** What of a chat this device keeps beside its rows: what the page drew that the host did not. */
 export interface SessionState {
   session: string
@@ -530,7 +533,7 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
       const profile = await db.profiles.get(id)
       const dropped = await db.conversations.where("profileId").equals(id).toArray()
       await db.conversations.where("profileId").equals(id).delete()
-      await forgetSessions(dropped.map((chat) => chat.hermesSessionId))
+      await forgetSessions([...dropped.map((chat) => chat.hermesSessionId), mainlessKey(id)])
       await dropRecordings(
         (await db.meetingRecordings.where("profileId").equals(id).primaryKeys()) as string[],
       )
