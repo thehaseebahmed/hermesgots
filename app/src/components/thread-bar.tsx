@@ -2,8 +2,10 @@
  * An open thread's header, the same for a chat thread and a coding session on every screen: three
  * floating pieces over a fade, as the hub's own header floats, so the log scrolls up under them.
  * Back on the left, the bot's coin and the thread's title in the middle, the thread's menu on the
- * right. A coding session's progress ring wraps its coin; on a phone the pill is a button that
- * opens the work sheet and its line says what is happening.
+ * right. Where the surface hands it `onProfile`, the coin is a button that opens the bot's profile
+ * with the face morph (`data-bot-face`). A coding session's progress ring wraps its coin; on a
+ * phone the pill's title and line are a button that opens the work sheet and its line says what is
+ * happening.
  */
 import { ArrowLeftIcon, EllipsisIcon } from "lucide-react"
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react"
@@ -390,7 +392,8 @@ export function FaceBar({
 
 /**
  * A place's page header coin: where a start page's coin lands when its first send opens the page
- * (`morphCoin`), as a new thread's lands in `ThreadBar`.
+ * (`morphCoin`), as a new thread's lands in `ThreadBar`. With `onProfile` it is a button that
+ * opens the bot's profile with the face morph (`data-bot-face`).
  */
 export function HeadCoin({
   bot,

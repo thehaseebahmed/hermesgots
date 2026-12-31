@@ -121,7 +121,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Opening a card is a forward page change: the detail slides in from the right while the board fades, and Back slides it out to the right.
 - Back from a routine uses the backward slide.
-- A run whose transcript is still being read draws skeleton rows, then fades the run in. Under reduced motion the rows do not pulse and the run appears without a fade.
+- A run whose transcript is still being read draws skeleton rows, then fades the run in. Under reduced motion the rows do not pulse and the run appears without a fade. A run's header coin opens the bot's profile with the face morph.
 
 ### What this needs, honestly
 

@@ -96,7 +96,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### A session, top to bottom
 
-- Header: back to Code, the bot’s coin wearing the session’s progress ring, the title, then the thread’s menu, which holds Resolve and Archive directly. On a phone the second line says what is happening and the pill opens the work sheet; on a tablet or desktop it keeps the project and branch and is not a button.
+- Header: back to Code, the bot’s coin wearing the session’s progress ring, the title, then the thread’s menu, which holds Resolve and Archive directly. The coin is a button that opens the bot’s profile with the face morph. On a phone the second line says what is happening and the pill opens the work sheet; on a tablet or desktop it keeps the project and branch and is not a button.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: + with the session's mode badge for Plan and Accept edits, a plain + on Auto, and Send, which turns into Stop while it works; no work pill sits on top of the box on a desktop, since the work panel holds it. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, centred under the switch with room above and below it; the line keeps two lines of height so switching modes never moves the menu, and the words sit in the top row above + and Send, growing to eight lines before scrolling.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
