@@ -2,12 +2,12 @@
  * Linking a host with its Hermes sign-in (ADR 0363, ADR 0364): ask the host where to sign in, keep
  * one pending sign-in on this device, and trade the code that comes back for the host's key.
  *
- * Its runtime imports are import-free, so `scripts/test-hermes-sign-in.mjs` runs it under
- * `node --experimental-strip-types`.
+ * `scripts/test-hermes-sign-in.mjs` runs it under `node --experimental-strip-types`, so every
+ * runtime import names its `.ts` file and leads to nothing that cannot run there.
  */
 import { toBase64Url } from "./base64url.ts"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "./freshness.ts"
-import { pluginRoot } from "./host-url.ts"
+import { normalizeWebAddress, pluginRoot } from "./host-url.ts"
 import { hostLinkValues, invalidAddressError, normalizeHostAddress } from "./link-host.ts"
 import { readLocal, writeLocal } from "./local.ts"
 
@@ -24,9 +24,10 @@ export const SIGN_IN_WORDS = {
   webapp_off: "Hermes' web interface is off or private. Run `hermes gots link` on the host.",
   webapp_unreachable: "Hermes' web interface does not answer. Restart the gateway.",
   unsupported: "This host cannot sign in with Hermes. Use the QR code or API key.",
-  unreachable: "Couldn’t reach the host.",
-  no_browser: "Couldn’t open the browser.",
-  refused: "The host couldn’t sign you in.",
+  unreachable: "Couldn’t reach the host. Check the address.",
+  no_browser: "Couldn’t open the browser. Try again.",
+  refused: "The host couldn’t sign you in. Try again.",
+  not_kept: "This device couldn’t keep the sign-in. Use the QR code or API key.",
   start_again: "Start the sign-in again on this device.",
   too_many_attempts: "Too many attempts. Try again shortly.",
   no_key: "Run `hermes gots link` on this host, then try again.",
@@ -77,12 +78,32 @@ export interface SignInPage {
 }
 
 let returned = ""
+let linking = false
+
+/** Whether a sign-in of this device's is on its way to a link, or asking where to send its code. */
+const underWay = () => linking || readSignInReturn(returned).kind !== "refused"
+
+/** A stranger's return never takes the place of one of this device's. */
+function holdReturn(params: string) {
+  if (readSignInReturn(params).kind === "refused" && underWay()) return
+  returned = params
+}
+
+/** The trade spends the pending sign-in, so only this says one is still on its way. */
+export function noteLinking(work: Promise<unknown>) {
+  linking = true
+  const done = () => {
+    linking = false
+  }
+  void work.then(done, done)
+}
 
 /** Takes a return's fragment off the address bar, before anything can read or send it. */
 export function takeSignInReturn(): string {
   if (location.pathname === LINK_RETURN_PATH && location.hash) {
-    returned = location.hash.slice(1)
+    const fragment = location.hash.slice(1)
     history.replaceState(history.state, "", location.pathname)
+    holdReturn(fragment)
   }
   return returned
 }
@@ -91,7 +112,7 @@ export function takeSignInReturn(): string {
 export function receiveSignInReturn(link: string): boolean {
   const values = hostLinkValues(link)
   if (!values?.has("code")) return false
-  returned = values.toString()
+  holdReturn(values.toString())
   return true
 }
 
@@ -102,6 +123,8 @@ async function challengeOf(secret: string) {
   return toBase64Url(new Uint8Array(digest))
 }
 
+const forgetPending = () => writeLocal(PENDING_KEY, null)
+
 function readPending(): Pending | undefined {
   try {
     const held = JSON.parse(readLocal(PENDING_KEY) ?? "null") as Partial<Pending> | null
@@ -109,20 +132,21 @@ function readPending(): Pending | undefined {
       typeof held?.address === "string" &&
       typeof held.state === "string" &&
       typeof held.secret === "string" &&
-      typeof held.at === "number" &&
-      Date.now() - held.at < PENDING_MS
-    )
-      return held as Pending
+      typeof held.at === "number"
+    ) {
+      const age = Date.now() - held.at
+      if (age >= 0 && age < PENDING_MS) return held as Pending
+    }
   } catch {
     // An unreadable record is no record.
   }
-  dropPendingSignIn()
+  forgetPending()
   return undefined
 }
 
-/** Forgets the sign-in this device was waiting on. */
-export function dropPendingSignIn() {
-  writeLocal(PENDING_KEY, null)
+/** Gives up the sign-in a claim came from, and no other started since. */
+export function cancelSignIn(claim: SignInClaim) {
+  if (readPending()?.state === claim.state) forgetPending()
 }
 
 async function answerOf(response: Response): Promise<Record<string, unknown>> {
@@ -153,9 +177,10 @@ async function webappOf(address: string): Promise<string> {
   const { url, reason } = await answerOf(response)
   if (url === undefined)
     throw new SignInError(REASONS.find((one) => one === reason) ?? "unsupported")
-  // It is opened in this tab, so nothing but a web address will do.
-  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) throw new SignInError("refused")
-  return url.replace(/\/+$/, "")
+  // It is shown and then opened in this tab, so both get the one address this app would call.
+  const webapp = typeof url === "string" ? normalizeWebAddress(url) : undefined
+  if (!webapp) throw new SignInError("refused")
+  return webapp
 }
 
 /**
@@ -172,7 +197,10 @@ export async function startHermesSignIn(typed: string, returnTo: string): Promis
     state: pending.state,
     challenge: await challengeOf(pending.secret),
   })
-  writeLocal(PENDING_KEY, JSON.stringify(pending))
+  const record = JSON.stringify(pending)
+  writeLocal(PENDING_KEY, record)
+  // A sign-in that isn't kept can't finish, and its return would only ask to start another.
+  if (readLocal(PENDING_KEY) !== record) throw new SignInError("not_kept")
   return { webapp, page: `${webapp}/login?next=${encodeURIComponent(`${PAGE}?${query}`)}` }
 }
 
@@ -199,11 +227,13 @@ export async function tradeSignIn(claim: SignInClaim): Promise<{ url: string; ke
   const pending = readPending()
   if (pending?.state !== claim.state) throw new SignInError("start_again")
   // Gone before the request, so a code is sent once whatever becomes of it.
-  dropPendingSignIn()
+  forgetPending()
   const response = await fetch(`${pluginRoot(`${pending.address}/v1`)}/signin/trade`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code: claim.code, secret: pending.secret }),
+    // The secret goes to the typed address and nowhere it points.
+    redirect: "error",
     signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   }).catch(() => {
     throw new SignInError("unreachable")

@@ -165,7 +165,7 @@ export function ApprovalCard({
                     className="px-1 text-sm leading-relaxed break-words text-muted-foreground"
                     data-slot="approval-why"
                   >
-                    <Said code="text-[0.95em] text-foreground">{whyText}</Said>
+                    <Said codeClassName="text-[0.95em] text-foreground">{whyText}</Said>
                   </p>
                 )}
                 {facts.length > 0 && (

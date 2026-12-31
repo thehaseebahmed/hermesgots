@@ -3,7 +3,7 @@ import test, { afterEach, beforeEach } from "node:test"
 
 import { LinkHostForm } from "@/components/link-host-form"
 import { db } from "@/lib/db"
-import { SIGN_IN_WORDS, takeSignInReturn } from "@/lib/hermes-sign-in"
+import { SIGN_IN_WORDS, startHermesSignIn, takeSignInReturn } from "@/lib/hermes-sign-in"
 import { click, find, mount, until } from "./component-kit"
 import {
   CODE,
@@ -155,6 +155,20 @@ test("a different host address asks first", async () => {
   })
   assert.ok(trades(asked)[0].url.startsWith(`${HOST}/`), "the code goes to the typed address")
   assert.ok(asked.every(({ url }) => !url.includes("elsewhere.example")))
+})
+
+test("Cancel gives up only the sign-in on its screen", async () => {
+  fakeHost()
+  comeBack(await startSignIn(), "https://elsewhere.example")
+
+  await mount(app("/link/return"), async () => {
+    await until(() => Boolean(button("Send code")), "it asks")
+    // Another tab shares this device's storage, and starts a sign-in of its own.
+    await startHermesSignIn("second.example", `${location.origin}/link/return`)
+    await click(button("Cancel"))
+  })
+
+  assert.match(localStorage.getItem("gots-next:hermes-sign-in") ?? "", /second\.example/)
 })
 
 test("a host that refuses the link says why and offers a way on", async () => {

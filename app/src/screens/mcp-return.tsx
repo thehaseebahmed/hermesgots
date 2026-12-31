@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
-import { pillButton } from "@/components/ui/button"
+import { primaryPill } from "@/components/ui/button"
 import { deliverSignIn, handoffFor, type Delivery } from "@/lib/mcp-access"
 import { tell } from "@/lib/tell"
 
@@ -23,8 +23,6 @@ function deliverOnce(address: string) {
   deliveries.set(address, delivery)
   return delivery
 }
-
-const BUTTON = `${pillButton} bg-primary text-primary-foreground`
 
 export function McpReturn() {
   const navigate = useNavigate()
@@ -54,7 +52,7 @@ export function McpReturn() {
         {answer.kind === "unclaimed" ? "Finish signing in in the Gots app." : answer.said}
       </p>
       {answer.kind === "unclaimed" ? (
-        <a href={handoffFor(address)} className={BUTTON}>
+        <a href={handoffFor(address)} className={primaryPill}>
           Open Gots
         </a>
       ) : answer.kind === "unreachable" ? (
@@ -64,7 +62,7 @@ export function McpReturn() {
             setAnswer(undefined)
             setRound((n) => n + 1)
           }}
-          className={BUTTON}
+          className={primaryPill}
         >
           Try again
         </button>
@@ -72,7 +70,7 @@ export function McpReturn() {
         <button
           type="button"
           onClick={() => void navigate("/", { replace: true })}
-          className={BUTTON}
+          className={primaryPill}
         >
           Go to Gots
         </button>

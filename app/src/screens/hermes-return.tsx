@@ -7,10 +7,11 @@ import { useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
 import { Said } from "@/components/said"
-import { pillButton } from "@/components/ui/button"
+import { pillButton, primaryPill } from "@/components/ui/button"
 import {
   SIGN_IN_WORDS,
-  dropPendingSignIn,
+  cancelSignIn,
+  noteLinking,
   readSignInReturn,
   takeSignInReturn,
   tradeSignIn,
@@ -31,6 +32,7 @@ function linkOnce(params: string, claim: SignInClaim | undefined) {
       .then(linkHostFromInput)
       .then(({ bot }) => bot.name)
     links.set(params, running)
+    noteLinking(running)
   }
   return running
 }
@@ -39,8 +41,6 @@ export type ReturnView =
   | { kind: "working" }
   | { kind: "ask"; typed: string; named: string }
   | { kind: "failed"; said: string }
-
-const PRIMARY = `${pillButton} bg-primary text-primary-foreground`
 
 function Address({ label, address }: { label: string; address: string }) {
   return (
@@ -78,7 +78,7 @@ export function HermesReturnView({
             >
               Cancel
             </button>
-            <button type="button" onClick={onSend} className={`${PRIMARY} flex-1`}>
+            <button type="button" onClick={onSend} className={`${primaryPill} flex-1`}>
               Send code
             </button>
           </div>
@@ -88,7 +88,7 @@ export function HermesReturnView({
           <p role="alert" className="m-0 max-w-[360px] text-lg text-balance">
             <Said>{view.said}</Said>
           </p>
-          <button type="button" onClick={onLeave} className={PRIMARY}>
+          <button type="button" onClick={onLeave} className={primaryPill}>
             Go to Gots
           </button>
         </>
@@ -141,7 +141,7 @@ export function HermesReturn() {
       onSend={() => setSending(true)}
       onLeave={() => {
         // Only a Cancel gives up a sign-in: a stranger's return must not end the one waiting.
-        if (view.kind === "ask") dropPendingSignIn()
+        if (view.kind === "ask" && claim) cancelSignIn(claim)
         void navigate("/", { replace: true })
       }}
     />

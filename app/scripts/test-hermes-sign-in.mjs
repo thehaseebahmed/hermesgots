@@ -25,7 +25,8 @@ function fakeHost(answers) {
   const calls = []
   globalThis.fetch = async (url, init = {}) => {
     const request = `${init.method ?? "GET"} ${url}`
-    calls.push({ request, headers: new Headers(init.headers), body: init.body })
+    const { redirect } = init
+    calls.push({ request, headers: new Headers(init.headers), body: init.body, redirect })
     const answer = answers[request]
     if (answer instanceof Error) throw answer
     if (!answer) throw new TypeError(`no answer to ${request}`)
@@ -77,6 +78,7 @@ test("a Hermes sign-in links the host", async () => {
     [false, false],
   )
   assert.equal(items.size, 0, "the pending sign-in is removed once used")
+  assert.equal(calls.at(-1).redirect, "error", "the secret follows no redirect")
 })
 
 test("each reason has its own message", async () => {
@@ -85,6 +87,7 @@ test("each reason has its own message", async () => {
   const healthy = { [health]: [200, { status: "ok" }] }
   const tooOld = "Signing in needs Hermes 1.0 or newer. Use the QR code or API key."
   const unsupported = "This host cannot sign in with Hermes. Use the QR code or API key."
+  const refused = "The host couldn’t sign you in. Try again."
   const cases = [
     [{ [asked]: [200, { reason: "hermes_too_old" }] }, tooOld],
     [
@@ -103,10 +106,17 @@ test("each reason has its own message", async () => {
     // Hermes' API server sends no CORS headers on its 404, so a browser only sees a failed request.
     [healthy, unsupported],
     [{ [asked]: [200, { reason: "a reason from a newer plugin" }] }, unsupported],
-    [{}, "Couldn’t reach the host."],
-    [{ [asked]: timeout, ...healthy }, "Couldn’t reach the host."],
-    [{ [asked]: [500, { error: { message: "/root/.hermes" } }] }, "The host couldn’t sign you in."],
-    [{ [asked]: [200, { url: "javascript:alert(1)" }] }, "The host couldn’t sign you in."],
+    [{}, "Couldn’t reach the host. Check the address."],
+    [{ [asked]: timeout, ...healthy }, "Couldn’t reach the host. Check the address."],
+    [{ [asked]: [500, { error: { message: "/root/.hermes" } }] }, refused],
+    // An address this app would not call is neither shown nor opened.
+    ...[
+      "javascript:alert(1)",
+      "https://someone@evil.example",
+      "https://",
+      "https://evil.example/?a=1",
+      "https://evil.example/#a",
+    ].map((url) => [{ [asked]: [200, { url }] }, refused]),
   ]
   for (const [answers, message] of cases) {
     fakeHost(answers)
@@ -120,6 +130,33 @@ async function startedState(address = HOST) {
   const { page } = await startHermesSignIn(address, RETURN_TO)
   return opened(page).values.get("state")
 }
+
+test("the Webapp address is opened as it is shown", async () => {
+  fakeHost({ [asked]: [200, { url: "HTTPS://Hermes.Example:443/webapp/#" }] })
+
+  const { webapp, page } = await startHermesSignIn(HOST, RETURN_TO)
+
+  assert.equal(webapp, WEBAPP)
+  assert.equal(opened(page).at, `${WEBAPP}/login`)
+})
+
+test("a sign-in this device can't keep is never offered", async (t) => {
+  const refusals = [
+    () => {
+      throw new DOMException("full", "QuotaExceededError")
+    },
+    () => undefined,
+  ]
+  for (const setItem of refusals) {
+    fakeHost(offers)
+    const refusing = t.mock.method(localStorage, "setItem", setItem)
+    await assert.rejects(startHermesSignIn(HOST, RETURN_TO), {
+      code: "not_kept",
+      message: "This device couldn’t keep the sign-in. Use the QR code or API key.",
+    })
+    refusing.mock.restore()
+  }
+})
 
 test("a return the app did not start links nothing", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 })
@@ -140,11 +177,17 @@ test("a return the app did not start links nothing", async (t) => {
   const back = readSignInReturn(returned(state))
   assert.equal(back.kind, "ready", "a stranger's return leaves the sign-in waiting")
 
-  t.mock.timers.tick(15 * 60_000)
+  t.mock.timers.tick(15 * 60_000 - 1000)
+  assert.equal(readSignInReturn(returned(state)).kind, "ready", "it waits for 15 minutes")
+  t.mock.timers.tick(1000)
   assert.deepEqual(readSignInReturn(returned(state)), { kind: "refused" })
   await assert.rejects(tradeSignIn(back.claim), { code: "start_again" })
   assert.equal(items.size, 0)
   assert.equal(calls.length, sent, "nothing was sent for any of them")
+
+  const ahead = await startedState()
+  t.mock.timers.setTime(Date.now() - 60_000)
+  assert.deepEqual(readSignInReturn(returned(ahead)), { kind: "refused" }, "started in the future")
 })
 
 test("a sign-in trades once, and a refused trade says what to do", async () => {

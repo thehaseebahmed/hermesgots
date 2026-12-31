@@ -111,8 +111,7 @@ test("a gots link with a code links the host", async () => {
   )
 })
 
-/** The app being handed a link while it runs. */
-async function open(url: string) {
+async function openWhileRunning(url: string) {
   await act(async () => listeners[0]({ url }))
 }
 
@@ -124,7 +123,7 @@ test("a gots link with a code links the host while the app is open", async () =>
 
   await mount(app(), async () => {
     await until(() => words().includes("Link"), "first run is drawn")
-    await open(returnLink(state))
+    await openWhileRunning(returnLink(state))
     await until(() => words().includes("Open Gots"), "a new device goes on to meet its bot")
   })
 
@@ -153,7 +152,7 @@ test("a gots link with a code links another host once setup is done", async () =
   const state = await startSignIn()
 
   await mount(app(), async () => {
-    await open(returnLink(state))
+    await openWhileRunning(returnLink(state))
     await until(() => trades(asked).length === 1, "the code is traded")
     await until(() => asked.some(({ url }) => url.endsWith("/info")), "the host is checked")
     for (let i = 0; i < 100 && !(await hostBot()); i += 1)
@@ -169,9 +168,9 @@ test("a return handed over twice trades once and still succeeds", async () => {
   const link = returnLink(await startSignIn())
 
   await mount(app(), async () => {
-    await open(link)
+    await openWhileRunning(link)
     await until(() => words().includes("Open Gots"), "the host links")
-    await open(link)
+    await openWhileRunning(link)
     await until(() => words().includes("Open Gots"), "and still has")
     assert.equal(find('[role="alert"]'), null)
   })
@@ -187,12 +186,12 @@ test("a stranger's link links nothing, and the real return still does", async ()
   const strangers = returnLink("s".repeat(43), { url: "https://evil.example", key: "evil-key" })
 
   await mount(app(), async () => {
-    await open(strangers)
+    await openWhileRunning(strangers)
     await until(() => words().includes("Start the sign-in again"), "it is refused")
     assert.equal(asked.length, before, "no request is made")
     assert.equal(await db.profiles.count(), 0)
 
-    await open(returnLink(state))
+    await openWhileRunning(returnLink(state))
     await until(() => words().includes("Open Gots"), "the sign-in this device started goes on")
   })
 
@@ -200,12 +199,74 @@ test("a stranger's link links nothing, and the real return still does", async ()
   assert.ok(asked.every(({ url }) => !url.includes("evil.example")))
 })
 
+/** A host that holds each trade until `answer` is called. */
+function slowTrade() {
+  const asked = fakeHost()
+  const host = globalThis.fetch
+  let answer = () => {}
+  const gate = new Promise<void>((resolve) => (answer = resolve))
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await host(input, init)
+    if (String(input).endsWith("/signin/trade")) await gate
+    return response
+  }) as typeof fetch
+  return { asked, answer: () => answer() }
+}
+
+const strangersLink = () => returnLink("s".repeat(43), { url: "https://evil.example" })
+
+test("a stranger's link leaves a sign-in that is being traded alone", async () => {
+  const { asked, answer } = slowTrade()
+  const link = returnLink(await startSignIn())
+
+  await mount(app(), async () => {
+    await openWhileRunning(link)
+    await until(() => trades(asked).length === 1, "the code is being traded")
+    await openWhileRunning(strangersLink())
+    assert.equal(find('[role="alert"]'), null, "it does not take the screen")
+    answer()
+    await until(() => words().includes("Open Gots"), "the host links")
+  })
+
+  assert.equal((await hostBot())?.apiKey, "host-key")
+})
+
+test("a stranger's link leaves the question on the screen", async () => {
+  const asked = fakeHost()
+  const state = await startSignIn()
+
+  await mount(app(), async () => {
+    await openWhileRunning(returnLink(state, { url: "https://elsewhere.example" }))
+    await until(() => Boolean(button("Send code")), "it asks")
+    await openWhileRunning(strangersLink())
+    await until(() => Boolean(button("Send code")), "it still asks")
+    assert.equal(find('[role="alert"]'), null)
+    await click(button("Send code"))
+    await until(() => words().includes("Open Gots"), "the host links")
+  })
+
+  assert.ok(trades(asked)[0].url.startsWith(`${HOST}/`))
+})
+
+test("a gots link with only a key still links", async () => {
+  fakeHost()
+  const link = `gots://link?${new URLSearchParams({ url: HOST, key: "typed-key" })}`
+
+  await mount(app(), async () => {
+    await openWhileRunning(link)
+    for (let i = 0; i < 100 && !(await hostBot()); i += 1)
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+  })
+
+  assert.equal((await hostBot())?.apiKey, "typed-key")
+})
+
 test("another host address asks first in the app too", async () => {
   const asked = fakeHost()
   const state = await startSignIn()
 
   await mount(app(), async () => {
-    await open(returnLink(state, { url: "https://elsewhere.example" }))
+    await openWhileRunning(returnLink(state, { url: "https://elsewhere.example" }))
     await until(() => Boolean(button("Send code")), "it asks")
     assert.ok(words().includes(HOST) && words().includes("https://elsewhere.example"))
     assert.equal(trades(asked).length, 0)

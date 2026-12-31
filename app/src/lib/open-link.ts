@@ -1,7 +1,7 @@
 /**
- * Opens a page outside the app: a pull request or issue on GitHub, or a file the host signed. The
- * phone's own browser on Android, the Mac's on the desktop shell, a new tab on the web. Answers
- * whether it opened; a new tab doesn't say, so the web answers yes.
+ * Opens a page outside the app: a pull request or issue on GitHub, a file the host signed, or a
+ * host's sign-in page. The phone's own browser on Android, the computer's on the desktop shell, a new
+ * tab on the web. Answers whether it opened; a new tab doesn't say, so the web answers yes.
  */
 import { Browser } from "@capacitor/browser"
 

@@ -281,7 +281,8 @@ test("the runtime fetch runs where it is the entry point, Windows included", asy
 })
 
 test("Windows hands a gots link to the window already open", () => {
-  // Without it Windows starts a second Gots for every link, which holds no pending sign-in.
+  // Without it Windows starts a second Gots for every link, and the window that was waiting never
+  // gets it.
   const windows = cargo.split("[target.'cfg(target_os = \"windows\")'.dependencies]")[1]
   assert.match(
     windows.split("\n[")[0],
