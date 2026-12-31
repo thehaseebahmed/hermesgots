@@ -1,6 +1,6 @@
 /**
- * A simple chat keeps its steps out of the stream: each reply carries the stretch of work that made
- * it, and a tap on the reply reveals it. The rail it opens is the same WorkRow a code session shows
+ * A simple chat keeps its steps out of the stream: each reply carries a pill for the stretch of
+ * work that made it, and the pill opens the rail. The rail is the same WorkRow a code session shows
  * inline.
  */
 import assert from "node:assert/strict"

@@ -499,7 +499,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 answer(s.id, text.trim())
                 setText("")
               }}
-              className="flex h-12 items-center gap-1.5 rounded-3xl bg-muted pr-1 pl-4"
+              className="flex h-12 items-center gap-1.5 rounded-3xl bg-muted pr-1 pl-4 has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/60"
               after={(typed) => <SendButton typed={typed} label="Send the answer" />}
             />
           </SlotCard>

@@ -176,7 +176,7 @@ export function ChatLog({
   cards?: ThreadLaunch[]
   /** Opens a side thread the card names. */
   onOpenThread?: (id: string) => void
-  /** A simple chat: its steps stay out of the stream, behind a tap on the reply they made. */
+  /** A simple chat: its steps stay out of the stream, in a pill under the reply they made. */
   calm?: boolean
   /** Whether a compaction draws its divider: a bot's Main, one long chat by design, draws none. */
   seams?: boolean

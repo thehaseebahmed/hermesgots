@@ -69,7 +69,10 @@ test("the box is two rows from the start: the words above, the controls below", 
     assert.equal(line.nextElementSibling, controls, "the controls have the row under them")
     const end = controls.lastElementChild as HTMLElement
     assert.ok(end.classList.contains("ml-auto"), "Send is pushed to the row's end")
-    assert.ok(controls.classList.contains("flex-wrap"), "the controls wrap when the row is too narrow")
+    assert.ok(
+      controls.classList.contains("flex-wrap"),
+      "the controls wrap when the row is too narrow",
+    )
     assert.ok(end.querySelector('[aria-label="Send"]'), "Send stays below")
     assert.ok(
       controls.querySelector('[aria-label="Add a photo, file or skill. Mode: Auto"]'),
