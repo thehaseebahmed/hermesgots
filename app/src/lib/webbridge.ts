@@ -61,26 +61,26 @@ export const BROWSER_MODES: { id: WebBridgeMode; label: string; short: string; d
   [
     {
       id: "builtin",
-      label: "Built-in browser",
-      short: "Built-in",
+      label: "Hermes’s browser",
+      short: "Hermes",
       detail: "A headless browser on its host",
     },
     {
       id: "alongside",
-      label: "Your Chrome and built-in",
-      short: "Your Chrome and built-in",
-      detail: "Your Chrome for sign-ins, built-in for the rest",
+      label: "Hermes & Your Chrome",
+      short: "Hermes & Your Chrome",
+      detail: "Your Chrome for sign-ins, Hermes for the rest",
     },
     {
       id: "webbridge",
       label: "Your Chrome only",
       short: "Your Chrome",
-      detail: "Built-in browser tools off",
+      detail: "Hermes’s browser tools off",
     },
   ]
 
 export const modeShort = (mode: WebBridgeMode) =>
-  BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Built-in"
+  BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Hermes"
 
 export const usesChrome = (mode: WebBridgeMode) => mode !== "builtin"
 

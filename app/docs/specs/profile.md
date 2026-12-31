@@ -1,6 +1,6 @@
 # The bot profile, in full
 
-Where one bot is set up: its face and name, its files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+Where one bot is set up: its face and name, its files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Devices. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
 
 - **Screen:** `ProfileScreen` in `src/components/profile-screen.tsx`
 - **Stories:** `Redesign/Screens/Bot profile` in `src/components/redesign-screen-profile.stories.tsx`
@@ -61,18 +61,22 @@ unlike its line here fails the tests.
   Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab, and each row opens its routine’s page.
 - **Upcoming, reading** · `upcomingreading` · New in the app
   Skeleton rows while the host’s routines are read, then the rows fade in.
-- **Browser** · `browser` · New in the app
-  One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
+- **Devices** · `devices` · New in the app
+  The bot's devices in one tab: what it browses with, its browser's open tabs and visits, and its phone.
+- **Devices, not joined** · `devicesnone` · New in the app
+  Neither device is joined: the browser asks Hermes to set it up and the phone asks to pair, in the same card with the same button and Learn more under it.
+- **Devices, joining** · `devicesjoining` · New in the app
+  Both devices mid-join: the browser's WebBridge address, and the phone's pairing code with Approve on the phone and Cancel.
+- **Devices, waiting on you** · `deviceswaiting` · New in the app
+  Each device says what it is stuck on in the accent, with the hand mark, and a tab you hold says You’re using it.
+- **Devices, not answering** · `devicesfailed` · New in the app
+  Each device says when it cannot be reached, in the same card: browse stopped on its host, and the phone not answering.
 - **Open tabs** · `tabs` · New in the app
   For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
 - **A tab it is stuck in** · `tab` · New in the app
   The tab over the whole app: one bar with Close, In-app browser, Take over and …, then what the bot needs, then the page to every edge, whole, in the shape the bot sees it. A press on In-app browser turns the bar into the address with back, forward and reload; from 1024px the address stands in the bar in its place. I’m done, in …, sends the bot on when you did it at your computer.
 - **A tab you took over** · `taken` · New in the app
   The page takes the size of your screen, so a phone gets the site’s phone layout. Tap, drag and type in it while the bot stays out of that tab. The typing line shows once a tap lands in a field, or from …, and a password field hides what you type. Hand back gives the page its window’s size again and sends on every chat that was waiting for it.
-- **Its phone** · `phone` · New in the app
-  For a bot with a phone paired through DroidPod: the Phone card above its tabs, the phone’s model and how it is. One it is stuck on says what it needs, in the accent. A press opens the phone.
-- **Pairing a phone** · `phonepair` · New in the app
-  Pair a phone asks for the MCP URL DroidPod shows. The host registers with the phone, and the card shows the code to match, Approve on the phone, which opens DroidPod’s consent page, and Cancel. The card turns into the phone once the owner approves, with the app closed or not.
 - **Its phone, stuck** · `phonestuck` · New in the app
   The phone over the whole app: one bar with Close, the phone’s name, Take over and …, then what the bot needs, then the phone’s screen, whole, a few pictures a second. … holds I’m done, Open in DroidPod, for the apps DroidPod keeps from bots, and Unpair the phone.
 - **The phone you took over** · `phonetaken` · New in the app
@@ -98,8 +102,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Motion
 
 - Opening Profile from the face, or from a non-main-chat header's bot coin, is the container transform: the face stays continuously visible as it grows from the header to its 104 px place. The source page holds under the profile until it has loaded, then leaves; Back brings the source page back before the face shrinks, with the chat greeting face waiting until the face has landed on the main chat. On desktop the sidebar stays still while its active-row highlight fades out and fades back in.
-- Moving between Profile, Upcoming and Browser slides the old tab body 64px out in the tabs' order while fading it out, then slides the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
-- A tab or subpage that waits on a host read — Upcoming, Browser, the profile subpages and the model picker — draws skeleton rows, then fades the content in. A model picker refresh draws the skeleton rows again until the host answers. Under reduced motion the rows do not pulse and content appears without a fade.
+- Moving between Profile, Upcoming and Devices slides the old tab body 64px out in the tabs' order while fading it out, then slides the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
+- A tab or subpage that waits on a host read — Upcoming, Devices, the profile subpages and the model picker — draws skeleton rows, then fades the content in. A model picker refresh draws the skeleton rows again until the host answers. Under reduced motion the rows do not pulse and content appears without a fade.
 
 ### What moved where
 
@@ -109,6 +113,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   also a switch in Notifications.
 - Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.
 - Picture: the fixed set of pictures becomes the Face maker.
+- Browser: its row leaves What it can use for the browser card on the Devices tab.
 
 ### An unlinked bot's connection
 
@@ -128,13 +133,18 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Who it is: Soul, User and Memory as loose tiles with no caption, each with “Not written yet” or the date it changed. A Gots CLI bot (its host names a runtime) has no Soul, so it draws User and Memory alone, two to the row: its host keeps them as Claude Code's CLAUDE.md files, User as `~/.claude/CLAUDE.md` and Memory as the bot's own under `~/.gots`.
 - Models: Model, Fallback model and Speech to text — the model its takes are heard on, through the
   same model chooser, over the host’s own speech providers and their catalogues, Local first.
-- Browser, from What it can use: which browser it browses with. Your Chrome is reached through browse,
-  whose state shows; where it isn’t installed or paired, Ask (its name) to set up opens a chat with the setup
-  written in its box, unsent, and Learn more under it opens browse’s GitHub page. The Browser tab then has one button, Set up a browser, which opens the same
-  chat, over any past visits. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
-- What it can use, Dictation and Providers: Skills, Tools and Browser as single-line rows; Providers lists
+- What it can use, Dictation and Providers: Skills and Tools as single-line rows; Providers lists
   the model and speech-to-text providers it holds, then the plus-icon row Add new provider.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.
+
+### The Devices tab
+
+- Two device cards sit first, Browser then Phone. Each draws one state row: the title is the device’s own name when it is ready (`Chrome`, `Pixel 4`), or its state when it is not (`No Chrome is paired yet`, `No phone paired`, `Waiting for you on the phone`, `Chrome’s extension isn’t connected`, `browse isn’t running on its host`, `The phone isn’t answering`, `Hermes’s host can’t show a browser.`).
+- The accent line under the title holds the state or what you need (`Connected via browse`, the pairing code, the WebBridge address, the wait sentence). The muted line holds what puts it right (`Through Kimi WebBridge`, `Run browse status there`).
+- While a device is not joined, its card holds one full-width primary `h-11` button (`Ask Hermes to set up`, `Pair a phone`) over the centered `Learn more` link. Pairing swaps that block for `Approve on the phone` and `Cancel` in the same place.
+- A row waiting on you wears the hand icon on the accent tile, with the wait sentence in the accent. A row you hold says `You’re using it`.
+- The browser card leads with a `Browser` row carrying the mode (`Hermes & Your Chrome`, `Your Chrome only`) above the `Chrome` state row. A press opens the Browser settings page, with Back returning to Devices; `Reaches it through` and the Kimi WebBridge rows stay on that page. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
+- Open tabs and Visits are the browser’s use sections under the cards: one row a tab with a stuck one first, a cross to close one the bot opened, and one row a visit. A press opens the tab over the app.
 
 ### The Face maker
 
@@ -157,7 +167,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: every row, page, banner, empty sentence and confirm shown here.
-- New in the app: the labelled tabs, the Right now tiles, the Face maker, Mute and Show in Gots in the list, the browser button and the Upcoming count.
+- New in the app: the Devices tab with its shared device card, the labelled tabs, the Right now tiles, the Face maker, Mute and Show in Gots in the list and the Upcoming count.
 - Needs plugin work: nothing in this detail.
 - Future: a super agent’s profile, with one list of what each member bot can use. It would need the host to say which bots it joins.
 - No new plugin route is needed for anything shown here.

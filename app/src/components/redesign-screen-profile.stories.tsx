@@ -187,12 +187,52 @@ export const UpcomingReading: Story = {
   ),
 }
 
-export const Browser: Story = {
-  name: "Browser",
+export const Devices: Story = {
+  name: "Devices",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <ProfileScreen start="browser" />
+      <ProfileScreen start="devices" />
+    </Screen>
+  ),
+}
+
+export const DevicesNone: Story = {
+  name: "Devices, not joined",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="devicesnone" />
+    </Screen>
+  ),
+}
+
+export const DevicesJoining: Story = {
+  name: "Devices, joining",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="devicesjoining" />
+    </Screen>
+  ),
+}
+
+export const DevicesWaiting: Story = {
+  name: "Devices, waiting on you",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="deviceswaiting" />
+    </Screen>
+  ),
+}
+
+export const DevicesFailed: Story = {
+  name: "Devices, not answering",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="devicesfailed" />
     </Screen>
   ),
 }
@@ -223,26 +263,6 @@ export const Taken: Story = {
   render: () => (
     <Screen>
       <ProfileScreen start="taken" />
-    </Screen>
-  ),
-}
-
-export const Phone: Story = {
-  name: "Its phone",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ProfileScreen start="phone" />
-    </Screen>
-  ),
-}
-
-export const PhonePair: Story = {
-  name: "Pairing a phone",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ProfileScreen start="phonepair" />
     </Screen>
   ),
 }

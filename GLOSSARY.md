@@ -861,6 +861,12 @@ _Avoid_: single-bot mode, classic
 The default layout: every bot's work in the same places, with no switcher. Its first place is **Bots**, each bot's main chat as a row.
 _Avoid_: Everyone, all bots, combined view
 
+## Devices
+
+**Bot device**:
+A browser or a phone a bot can drive, listed on its profile's Devices tab. The browser is the bot's own page on its host, or your Chrome through browse or Kimi WebBridge; the phone is paired through DroidPod. A device is named by itself — Browser or Phone — while the app's word device is the reader's own machine.
+_Avoid_: peripheral, gadget, hardware
+
 ## Routines
 
 **Routine**:

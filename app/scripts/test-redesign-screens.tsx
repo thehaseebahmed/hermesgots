@@ -212,6 +212,10 @@ const SAYS = new Map<string, Record<string, string>>([
     "profile",
     {
       nobrowser: "Hermes’s host can’t show a browser.",
+      devicesnone: "Ask Hermes to set up",
+      devicesjoining: "Approve on the phone",
+      deviceswaiting: "Unlock the banking app with your fingerprint.",
+      devicesfailed: "The phone isn’t answering",
       delete: "Delete Hermes?",
       file: "Bins go out on Tuesday evenings.",
       upcoming: "Tuesdays at 19:30",

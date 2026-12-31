@@ -17,7 +17,7 @@ test("a write that didn't ask the daemon keeps the last status", () => {
   const record = webBridgeRecord({ mode: "alongside", url: "http://pc:1", status: null }, last)
   assert.deepEqual(record.status, last)
   assert.equal(record.url, "http://pc:1")
-  assert.equal(modeShort(record.mode), "Your Chrome and built-in")
+  assert.equal(modeShort(record.mode), "Hermes & Your Chrome")
 })
 
 test("the daemon's state reads in plain words", () => {
