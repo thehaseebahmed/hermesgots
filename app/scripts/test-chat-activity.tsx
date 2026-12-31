@@ -8,7 +8,7 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
   ActivityRail,
@@ -256,6 +256,100 @@ test("a reply with no steps is just its words", async () => {
       assert.equal(find("button"), null, "and no button to reach it")
     },
   )
+})
+
+test("a thread's revealed work pill opens the activity panel beside it", async () => {
+  const realFetch = globalThis.fetch
+  const profile: Profile = {
+    id: "p1",
+    name: "Hermes",
+    baseUrl: "https://h.invalid/v1",
+    apiKey: "k",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  const thread: Conversation = {
+    id: "other",
+    profileId: "p1",
+    hermesSessionId: "s-other",
+    title: "Other",
+    createdAt: 1,
+    updatedAt: 1,
+    changedAt: 1,
+  }
+  const rows = [
+    { id: 1, role: "user", content: "Check the build", timestamp: 1 },
+    {
+      id: 2,
+      role: "assistant",
+      content: "",
+      timestamp: 2,
+      tool_calls: [
+        { id: "c1", function: { name: "terminal", arguments: '{"command":"pnpm lint"}' } },
+      ],
+    },
+    { id: 3, role: "tool", tool_call_id: "c1", content: "ok", timestamp: 3 },
+    { id: 4, role: "assistant", content: "All green.", finish_reason: "stop", timestamp: 4 },
+  ]
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/info")) return json({ features: [] })
+    if (url.endsWith("/runs/live")) return json({ sessions: {}, run_ids: {} })
+    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.endsWith("/context") || url.endsWith("/failure") || url.endsWith("/v1/capabilities"))
+      return json({})
+    if (url.includes("/api/plugins/gots/info")) return json({ features: [] })
+    if (url.includes("/api/plugins/gots/general")) return json({})
+    if (url.includes("/api/jobs")) return json({ jobs: [] })
+    if (init?.method === "POST") return json({})
+    return json({}, 404)
+  }) as typeof fetch
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+  await db.profiles.clear()
+  await db.conversations.clear()
+  await db.sessionRows.clear()
+  await db.sessionStates.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(thread)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/other"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => /All green/.test(find('[role="log"]')?.textContent ?? ""), "the thread is read")
+        await click(find("[data-reveal]"))
+        const pill = [...document.querySelectorAll("button")].find((one) =>
+          /Worked for/.test(one.textContent ?? ""),
+        )
+        assert.ok(pill, "the reply reveals its work pill")
+        await click(pill)
+        const panel = find('aside[aria-label="Activity"]')
+        assert.ok(panel, "the activity panel opens beside the thread")
+        assert.match(panel.textContent ?? "", /pnpm lint|Ran a command/, "it shows the work's step")
+        await click(find('[aria-label="Close activity"]'))
+        assert.equal(find('aside[aria-label="Activity"]'), null, "closing it leaves the panel")
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    await db.sessionRows.clear()
+    await db.sessionStates.clear()
+  }
 })
 
 test("a running turn's activity lists its steps as they arrive", async () => {
