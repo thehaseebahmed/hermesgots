@@ -3,7 +3,7 @@
  * quick: the view transition snapshots every drawn row. The log keeps its whole height, so the
  * scrollbar, a fling and a place far up the log are what they are with every row there; a run of
  * rows out of reach stands in at the height it was measured at, or one screenful shared across its
- * rows until it is drawn once. The newest run always stays drawn, so the end is there to pin to and
+ * rows until it is drawn once. The runs holding the newest rows always stay drawn, so the end is there to pin to and
  * a sent message lands at it, and so does a run the keyboard is in.
  *
  * Runs are first cut from the newest row upwards and start at the same rows from then on. A row
@@ -27,35 +27,43 @@ const estimate = (rows: number) => rows * ((window.innerHeight || 844) / RUN) + 
 const NO_HEIGHTS: Record<string, number> = {}
 
 interface Cut {
-  /** The run's first row id. */
+  /** The id of the run's first row that is no day line: an older page can take that line away. */
   key: string
-  /** That row's index in the whole list. */
+  /** Index of the run's first row in the whole list. */
   from: number
   len: number
+  /** Whether a day line stands above the row the run is known by. */
+  day: boolean
 }
 
+type Kind = { id: string; k: string }
+
 /**
- * Cuts `ids` into runs. One that `had` holds starts where it did, and goes on into a new run past
+ * Cuts `rows` into runs. One that `had` holds starts where it did, and goes on into a new run past
  * `RUN` rows; the rows above the first of them are cut from it upwards.
  */
-function cutRuns(ids: readonly string[], had: readonly Cut[]): Cut[] {
-  const keys = new Set(had.map((run) => run.key))
-  const kept = ids.flatMap((id, at) => (keys.has(id) ? [at] : []))
+function cutRuns(rows: readonly Kind[], had: readonly Cut[]): Cut[] {
+  const known = new Map(had.map((run) => [run.key, run]))
+  const isDay = (at: number) => rows[at]?.k === "day"
+  const kept = rows.flatMap(({ id }, at) => {
+    const run = known.get(id)
+    return run ? [run.day && isDay(at - 1) ? at - 1 : at] : []
+  })
   const starts: number[] = []
-  for (let end = kept[0] ?? ids.length; end > 0; end -= RUN) starts.unshift(Math.max(0, end - RUN))
+  for (let end = kept[0] ?? rows.length; end > 0; end -= RUN) starts.unshift(Math.max(0, end - RUN))
   kept.forEach((start, i) => {
-    const end = kept[i + 1] ?? ids.length
+    const end = kept[i + 1] ?? rows.length
     for (let at = start; at < end; at += RUN) starts.push(at)
   })
-  return starts.map((from, i) => ({
-    key: ids[from],
-    from,
-    len: (starts[i + 1] ?? ids.length) - from,
-  }))
+  return starts.map((from, i) => {
+    const len = (starts[i + 1] ?? rows.length) - from
+    const day = len > 1 && isDay(from)
+    return { key: rows[day ? from + 1 : from].id, from, len, day }
+  })
 }
 
 export interface LogRun<T> {
-  /** What tells this run from the next: the id of its first row. */
+  /** What tells this run from the next: the id of its first row that is no day line. */
   key: string
   /** Index of the run's first row in the whole list. */
   from: number
@@ -79,7 +87,7 @@ export interface LogWindow<T> {
   box: (key: string) => (one: HTMLElement | null) => void
 }
 
-export function useLogWindow<T extends { row: { id: string } }>({
+export function useLogWindow<T extends { row: Kind }>({
   chat,
   list,
   keep,
@@ -98,7 +106,7 @@ export function useLogWindow<T extends { row: { id: string } }>({
   let shape = cut.runs
   if (cut.for !== chat || cut.ids !== ids) {
     shape = cutRuns(
-      list.map((one) => one.row.id),
+      list.map((one) => one.row),
       cut.for === chat ? cut.runs : [],
     )
     setCut({ for: chat, ids, runs: shape })

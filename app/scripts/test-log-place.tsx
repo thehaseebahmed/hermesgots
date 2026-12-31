@@ -5,19 +5,20 @@
  */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
-import { act } from "react"
+import { act, useState } from "react"
 
 import type { ChatDriver, ChatSnapshot } from "@/chat-next/driver"
 import type { Turn } from "@/chat-next/fold"
 import { readOnlySnapshot } from "@/chat-next/read-only"
 import { BOTS } from "@/components/bots"
 import { LiveChatLog } from "@/components/chat-log"
-import { FOLD_MS } from "@/lib/motion"
 import { click, find, mount } from "./component-kit"
 import { watchBoxes, type Watched } from "./test-observer"
 
 const VIEW = 600
 const ROW = 100
+/** Longer than the log takes a change in height to be the reader's own tap. */
+const AFTER_TAP = 450
 const noop = () => undefined
 
 let watching: Watched | undefined
@@ -151,6 +152,12 @@ function layout() {
         for (const report of [...watchers]) report()
         if (top !== was) scrolled()
       }),
+    /** Several rows change height in one frame. */
+    growAll: (sizes: Record<string, number>) =>
+      act(async () => {
+        for (const [id, px] of Object.entries(sizes)) extra.set(id, px)
+        for (const report of [...watchers]) report()
+      }),
     /** Where the row `id` stands on screen. */
     at: (id: string) =>
       rows()
@@ -185,9 +192,11 @@ const rowOf = (selector: string) =>
   find(selector)!.closest<HTMLElement>("[data-row]")!.dataset.row!
 const newest = () =>
   [...document.querySelectorAll<HTMLElement>("[data-row]")].at(-1)!.dataset.row!
-/** Waits out a row's fold, after which the log looks at where it left the reader. */
+const ids = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-row]")].map((row) => row.dataset.row!)
+/** Waits until a change in height is no longer put down to the last tap. */
 const folded = () =>
-  act(async () => void (await new Promise((done) => setTimeout(done, FOLD_MS + 50))))
+  act(async () => void (await new Promise((done) => setTimeout(done, AFTER_TAP))))
 
 test("opening a tool row at the end keeps the row in place", async () => {
   const page = layout()
@@ -211,6 +220,7 @@ test("closing a tool row back to the end follows the end again", async () => {
     const work = rowOf(HEAD)
     await click(find(HEAD))
     await page.grow(work, 600)
+    assert.equal(page.fromEnd(), 600, "the open row lets go of the end")
     await folded()
     await click(find(HEAD))
     for (const px of [300, 0]) await page.grow(work, px)
@@ -256,14 +266,12 @@ test("something above the reader changing height leaves their row in place", asy
   await mountLog(chat(12), async () => {
     await page.start()
     await page.scroll(-700)
-    const ids = [...document.querySelectorAll<HTMLElement>("[data-row]")].map(
-      (row) => row.dataset.row!,
-    )
-    const reading = ids.find((id) => page.at(id) >= 0)!
+    const all = ids()
+    const reading = all.find((id) => page.at(id) >= 0)!
     const was = page.at(reading)
-    await page.grow(ids[1], 240)
+    await page.grow(all[1], 240)
     assert.equal(page.at(reading), was, "a picture landing above does not push it down")
-    await page.grow(ids[1], 80)
+    await page.grow(all[1], 80)
     assert.equal(page.at(reading), was, "nor does one shrinking pull it up")
   })
 })
@@ -273,13 +281,84 @@ test("a row above changing height in the middle of a scroll moves the reader by 
   await mountLog(chat(12), async () => {
     await page.start()
     await page.scroll(-700)
-    const ids = [...document.querySelectorAll<HTMLElement>("[data-row]")].map(
-      (row) => row.dataset.row!,
-    )
-    const reading = ids.find((id) => page.at(id) >= 0)!
+    const all = ids()
+    const reading = all.find((id) => page.at(id) >= 0)!
     const was = page.at(reading)
-    await page.grow(ids[1], 240, -10)
+    await page.grow(all[1], 240, -10)
     assert.equal(page.at(reading), was + 10)
+  })
+})
+
+test("a tap inside an open tool row keeps the row in place", async () => {
+  const page = layout()
+  await mountLog(chat(5), async () => {
+    await page.start()
+    const work = rowOf(HEAD)
+    await click(find(HEAD))
+    await folded()
+    await page.scroll(10_000)
+    const was = page.at(work)
+    await click(find(".work-fold button"))
+    await page.grow(work, 300)
+    assert.equal(page.at(work), was)
+  })
+})
+
+test("words arriving while a tool row opens are followed if the row left the end on screen", async () => {
+  const page = layout()
+  await mountLog(chat(1), async () => {
+    await page.start()
+    const work = rowOf(HEAD)
+    await click(find(HEAD))
+    await page.growAll({ [work]: 50, [newest()]: 900 })
+    assert.equal(page.fromEnd(), 0)
+  })
+})
+
+test("a row above shrinking near the end moves the reader by its height once", async () => {
+  const page = layout()
+  await mountLog(chat(12), async () => {
+    await page.start()
+    const above = ids()[1]
+    await page.grow(above, 400)
+    await page.scroll(-100)
+    const reading = ids().find((id) => page.at(id) >= 0)!
+    const was = page.at(reading)
+    await page.grow(above, 250)
+    assert.equal(page.at(reading), was)
+  })
+})
+
+test("another chat opening in its place is not scrolled by the last chat's rows", async () => {
+  const page = layout()
+  const first = chat(12)
+  const next = chat(12)
+  function Page() {
+    const [driver, setDriver] = useState(first)
+    return (
+      <main>
+        <button onClick={() => setDriver(next)} />
+        <LiveChatLog
+          bot={BOTS[0]}
+          driver={driver as unknown as ChatDriver}
+          onOlder={noop}
+          onEarlier={noop}
+          onRetry={noop}
+          onResend={noop}
+          onRemove={noop}
+          onSteerQueued={noop}
+          onRemoveQueued={noop}
+        />
+      </main>
+    )
+  }
+  await mount(<Page />, async () => {
+    await page.start()
+    await page.scroll(-700)
+    const was = page.top()
+    await click(find("main > button"))
+    await page.grow(ids()[1], 240)
+    assert.equal(page.top(), was)
   })
 })
 

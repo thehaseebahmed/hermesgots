@@ -74,8 +74,6 @@ interface WorkRowProps {
    * place rather than folding on screen, since nothing happened while the reader watched.
    */
   still?: boolean
-  /** Your own tap opens or folds it, told before it moves. Keep it the same function. */
-  onToggle?: (open: boolean) => void
 }
 
 function sameWorkRow(a: WorkRowProps, b: WorkRowProps) {
@@ -89,7 +87,6 @@ function sameWorkRow(a: WorkRowProps, b: WorkRowProps) {
     a.defaultOpen === b.defaultOpen &&
     a.bare === b.bare &&
     a.still === b.still &&
-    a.onToggle === b.onToggle &&
     (a.steps === b.steps || (a.steps.length === b.steps.length && equal(a.steps, b.steps)))
   )
 }
@@ -105,7 +102,6 @@ export const WorkRow = memo(function WorkRow({
   defaultOpen,
   bare,
   still,
-  onToggle,
 }: WorkRowProps) {
   // Your own tap wins; until then it is open while at work and folds once the work is over.
   const [chosen, setChosen] = useState<boolean>()
@@ -157,10 +153,7 @@ export const WorkRow = memo(function WorkRow({
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => {
-          onToggle?.(!open)
-          setChosen(!open)
-        }}
+        onClick={() => setChosen(!open)}
         className="-mx-2 flex min-h-12 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent/60"
       >
         <span aria-hidden className="ml-1.5 flex size-7 shrink-0 items-center justify-center">

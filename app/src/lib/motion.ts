@@ -11,9 +11,6 @@ import { flushSync } from "react-dom"
 /** How long a layer takes to leave: `--dur-short4` in `src/index.css`. */
 export const EXIT_MS = 200
 
-/** How long a tool row takes to open, the longer of its two moves: `--dur-medium2` in `src/index.css`. */
-export const FOLD_MS = 300
-
 /** How long the reduced-motion fade takes: `--dur-short2` in `src/index.css`. */
 export const REDUCED_FADE_MS = 100
 
