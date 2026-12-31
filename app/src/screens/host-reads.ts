@@ -174,6 +174,19 @@ function pollTodos(host: HostConnection, id: string, onList: (list: SessionTodos
   }
 }
 
+/** The last list each session's poll read, kept across mounts so a returning row draws its ring at once. */
+const heldTodos = new Map<string, SessionTodos>()
+const KEPT_TODOS = 100
+
+function rememberTodos(key: string, list: SessionTodos) {
+  heldTodos.delete(key)
+  heldTodos.set(key, list)
+  for (const oldest of heldTodos.keys()) {
+    if (heldTodos.size <= KEPT_TODOS) break
+    heldTodos.delete(oldest)
+  }
+}
+
 /**
  * The to-do lists of the sessions running now, by session, for their Code rows' rings. Each session
  * is polled on its own, so a slow host holds up no other row and a session that starts or ends has
@@ -198,9 +211,10 @@ export function useWorkingTodos(groups: WorkingGroup[]) {
       if (!polls.has(key))
         polls.set(
           key,
-          pollTodos(host, id, (list) =>
-            setHeld((was) => (equal(was[id], list) ? was : { ...was, [id]: list })),
-          ),
+          pollTodos(host, id, (list) => {
+            rememberTodos(key, list)
+            setHeld((was) => (equal(was[key], list) ? was : { ...was, [key]: list }))
+          }),
         )
   })
   useEffect(() => follow(), [signature])
@@ -211,7 +225,12 @@ export function useWorkingTodos(groups: WorkingGroup[]) {
     },
     [polls],
   )
-  return held
+  const lists: Record<string, SessionTodos | undefined> = {}
+  for (const [key, { id }] of wanted) {
+    const list = held[key] ?? heldTodos.get(key)
+    if (list) lists[id] = list
+  }
+  return lists
 }
 
 /**
