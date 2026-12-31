@@ -217,6 +217,16 @@ def providers_reason(origin: str) -> Optional[str]:
     return None if offered else "no_sign_in"
 
 
+def private(settings) -> bool:
+    """Whether only the host itself reaches the Webapp these settings describe."""
+    return settings.host in ("127.0.0.1", "::1", "localhost") and not settings.public_url
+
+
+def webapp_off(settings) -> bool:
+    """Whether nobody else can sign in on the Webapp these settings describe."""
+    return not settings.enabled or private(settings)
+
+
 def _find_webapp(home: Path) -> dict:
     """The Webapp's address, its port where only the caller knows the host name, or why neither."""
     try:
@@ -226,8 +236,7 @@ def _find_webapp(home: Path) -> dict:
         return {"reason": "hermes_too_old"}
     try:
         settings = webapp_settings(home)
-        private = settings.host in ("127.0.0.1", "::1", "localhost") and not settings.public_url
-        if not settings.enabled or private:
+        if webapp_off(settings):
             return {"reason": "webapp_off"}
         reason = providers_reason(dial_origin(settings.host, settings.port))
         if reason:
