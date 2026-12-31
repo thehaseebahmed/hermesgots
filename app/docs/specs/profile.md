@@ -139,11 +139,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### The Devices tab
 
-- Two device cards sit first, Browser then Phone. Each draws one state row: the title is the device’s own name when it is ready (`Your Chrome`, `Pixel 4`), or its state when it is not (`No Chrome is paired yet`, `No phone paired`, `Waiting for you on the phone`, `Chrome’s extension isn’t connected`, `browse isn’t running on its host`, `The phone isn’t answering`, `Hermes’s host can’t show a browser.`).
-- The accent line under the title holds the state or what you need (`Connected`, the pairing code, the WebBridge address, the wait sentence). The muted line holds how it reaches you or what puts it right (`Through browse`, `Through Kimi WebBridge`, `Run browse status there`).
+- Two device cards sit first, Browser then Phone. Each draws one state row: the title is the device’s own name when it is ready (`Chrome`, `Pixel 4`), or its state when it is not (`No Chrome is paired yet`, `No phone paired`, `Waiting for you on the phone`, `Chrome’s extension isn’t connected`, `browse isn’t running on its host`, `The phone isn’t answering`, `Hermes’s host can’t show a browser.`).
+- The accent line under the title holds the state or what you need (`Connected via browse`, the pairing code, the WebBridge address, the wait sentence). The muted line holds what puts it right (`Through Kimi WebBridge`, `Run browse status there`).
 - While a device is not joined, its card holds one full-width primary `h-11` button (`Ask Hermes to set up`, `Pair a phone`) over the centered `Learn more` link. Pairing swaps that block for `Approve on the phone` and `Cancel` in the same place.
 - A row waiting on you wears the hand icon on the accent tile, with the wait sentence in the accent. A row you hold says `You’re using it`.
-- The browser card also carries `Browses with` with the mode (`Your Chrome and built-in`, `Your Chrome only`). A press opens the Browser settings page, with Back returning to Devices; `Reaches it through` and the Kimi WebBridge rows stay on that page. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
+- The browser card leads with a `Browser` row carrying the mode (`Your Chrome and built-in`, `Your Chrome only`) above the `Chrome` state row. A press opens the Browser settings page, with Back returning to Devices; `Reaches it through` and the Kimi WebBridge rows stay on that page. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
 - Open tabs and Visits are the browser’s use sections under the cards: one row a tab with a stuck one first, a cross to close one the bot opened, and one row a visit. A press opens the tab over the app.
 
 ### The Face maker

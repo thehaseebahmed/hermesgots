@@ -247,7 +247,7 @@ function JoinBlock({
   )
 }
 
-/** One device on the Devices tab: its state row, its join press and any setting under it. */
+/** One device on the Devices tab: its setting row, state row and join press. */
 function DeviceCard({
   name,
   icon,
@@ -256,7 +256,7 @@ function DeviceCard({
   sub,
   accent,
   action,
-  children,
+  lead,
 }: {
   name: string
   icon: LucideIcon
@@ -265,20 +265,20 @@ function DeviceCard({
   sub?: string
   accent?: boolean
   action?: { label: string; more?: string; cancel?: string }
-  children?: ReactNode
+  lead?: ReactNode
 }) {
   return (
     <SettingsSection title={name}>
+      {lead}
       <SettingsRow icon={icon} title={title} value={value} sub={sub} accent={accent} />
       {action && <JoinBlock {...action} />}
-      {children}
     </SettingsSection>
   )
 }
 
 /** The browser's own setting, showing the mode its card is joined through. */
-function BrowsesWith({ mode }: { mode: string }) {
-  return <SettingsRow icon={SlidersHorizontalIcon} title="Browses with" value={mode} />
+function BrowserRow({ mode }: { mode: string }) {
+  return <SettingsRow icon={SlidersHorizontalIcon} title="Browser" value={mode} />
 }
 
 /** The browser's card on the Devices tab, one state per moment. */
@@ -290,9 +290,8 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         icon={GlobeIcon}
         title="No Chrome is paired yet"
         action={{ label: "Ask Hermes to set up", more: "Learn more" }}
-      >
-        <BrowsesWith mode="Your Chrome and built-in" />
-      </DeviceCard>
+        lead={<BrowserRow mode="Your Chrome and built-in" />}
+      />
     )
   if (start === "devicesjoining")
     return (
@@ -302,9 +301,8 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         title="Chrome’s extension isn’t connected"
         value="http://127.0.0.1:10086"
         sub="Through Kimi WebBridge"
-      >
-        <BrowsesWith mode="Your Chrome only" />
-      </DeviceCard>
+        lead={<BrowserRow mode="Your Chrome only" />}
+      />
     )
   if (start === "devicesfailed")
     return (
@@ -313,9 +311,8 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         icon={GlobeIcon}
         title="browse isn’t running on its host"
         sub="Run browse status there"
-      >
-        <BrowsesWith mode="Your Chrome and built-in" />
-      </DeviceCard>
+        lead={<BrowserRow mode="Your Chrome and built-in" />}
+      />
     )
   if (start === "nobrowser")
     return (
@@ -325,12 +322,10 @@ function BrowserSection({ start }: { start: ProfileStart }) {
     <DeviceCard
       name="Browser"
       icon={GlobeIcon}
-      title="Your Chrome"
-      value="Connected"
-      sub="Through browse"
-    >
-      <BrowsesWith mode="Your Chrome and built-in" />
-    </DeviceCard>
+      title="Chrome"
+      value="Connected via browse"
+      lead={<BrowserRow mode="Your Chrome and built-in" />}
+    />
   )
 }
 
