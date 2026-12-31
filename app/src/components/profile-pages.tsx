@@ -1,5 +1,5 @@
 /**
- * The bot profile's own pieces with a real bot: its bar, and the Upcoming and Browser tabs. One of its
+ * The bot profile's own pieces with a real bot: its bar, and the Upcoming and Devices tabs. One of its
  * files opens in the Previewer. The page that puts them together is `screens/profile-place.tsx`.
  */
 import {

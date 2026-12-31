@@ -132,7 +132,7 @@ export type { ProfileTab }
 const TAB_LABELS: Record<ProfileTab, string> = {
   profile: "Profile",
   upcoming: "Upcoming",
-  browser: "Browser",
+  devices: "Devices",
 }
 
 /**
@@ -199,17 +199,14 @@ export function ProfileTabs({
   upcoming,
   onTab,
   body,
-  labels,
 }: {
   tab: ProfileTab
   upcoming?: number
   onTab?: (t: ProfileTab) => void
   /** The tab body that swaps when the pill moves. */
   body?: RefObject<HTMLElement | null>
-  /** The words the pill draws for a tab, where a design shows a coming name. */
-  labels?: Partial<Record<ProfileTab, string>>
 }) {
-  const tabs = PROFILE_TABS.map((k) => [k, labels?.[k] ?? TAB_LABELS[k]] as const)
+  const tabs = PROFILE_TABS.map((k) => [k, TAB_LABELS[k]] as const)
   const at = tabs.findIndex(([k]) => k === tab)
   const pick = (next: ProfileTab) => {
     if (next === tab) return

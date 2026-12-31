@@ -2848,7 +2848,7 @@ test("a tab of your Chrome is taken over full screen, typed in, handed back, and
       },
     })
   await mount(
-    <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+    <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
@@ -2963,7 +2963,7 @@ test("browse is the way into your Chrome, and one that isn't set up opens a chat
   await db.profiles.clear()
 })
 
-test("a Browser tab with no browser set up is one button, over any past visits", async () => {
+test("the Devices tab says what is missing, with one Ask button, over any past visits", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://unset.invalid/v1", apiKey: "own" },
   ])
@@ -2979,26 +2979,34 @@ test("a Browser tab with no browser set up is one button, over any past visits",
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   const screen = () => (
-    <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+    <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
     </MemoryRouter>
   )
   await mount(screen(), async () => {
-    await until(() => /Set up a browser$/.test(main()), "the button is the tab’s last word")
+    await until(() => /browse isn’t installed on its host/.test(main()), "the card says what is missing")
+    const asks = [...document.querySelectorAll("main button")].filter(
+      (b) => b.textContent === "Ask Hermes to set up",
+    )
+    assert.equal(asks.length, 1, "one join press on the Browser card")
+    assert.equal(
+      find('main a[aria-label="Learn more about browse"]')?.getAttribute("href"),
+      "https://github.com/anomalyco/browse",
+    )
     await settle()
-    assert.doesNotMatch(main(), /Open tabs|hasn’t browsed|installed/)
+    assert.doesNotMatch(main(), /Open tabs|hasn’t browsed/, "nothing under the card while there is nothing to use")
   })
   sessions = [{ id: "s1", title: "Parcel news", url: "https://post.example/", at: "", browser: "builtin" }]
   await mount(screen(), async () => {
-    await until(() => /Set up a browser.*Parcel news/.test(main()), "what it visited stays")
+    await until(() => /Ask Hermes to set up.*Parcel news/.test(main()), "what it visited stays")
   })
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
 
-test("the Browser tab draws one Pair a phone button after two re-renders", async () => {
+test("the Devices tab draws one Pair a phone button after two re-renders", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://phone.invalid/v1", apiKey: "own" },
   ])
@@ -3019,7 +3027,7 @@ test("the Browser tab draws one Pair a phone button after two re-renders", async
     redraw = () => setN((value) => value + 1)
     return (
       <div data-redraw={n}>
-        <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+        <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
           <Routes>
             <Route path="/bot/:botId/*" element={<BotHubScreen />} />
           </Routes>
@@ -3030,15 +3038,265 @@ test("the Browser tab draws one Pair a phone button after two re-renders", async
   const phones = () => ((find("main")?.textContent ?? "").match(/Pair a phone/g) ?? []).length
   await mount(<Screen />, async () => {
     await until(() => phones() > 0, "the Phone card is drawn")
-    assert.equal(phones(), 1, "the Browser tab draws one Pair a phone button")
+    assert.equal(phones(), 1, "the Devices tab draws one Pair a phone button")
     for (let n = 0; n < 2; n += 1) {
       await act(async () => redraw())
       await settle()
-      assert.equal(phones(), 1, "the Browser tab keeps one Pair a phone button")
+      assert.equal(phones(), 1, "the Devices tab keeps one Pair a phone button")
     }
   })
   globalThis.fetch = realFetch
   await db.profiles.clear()
+})
+
+test("the Devices tab leads with Browser and Chrome, and opens the browser settings back to Devices", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://devicetab.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    const json = (body: unknown) => new Response(JSON.stringify(body))
+    if (route === "/info")
+      return json({ features: ["webbridge", "browse", "browser", "browser_sessions", "phone"] })
+    if (route === "/webbridge")
+      return json({
+        mode: "alongside",
+        url: "http://127.0.0.1:10086",
+        scripts: false,
+        default_url: "http://127.0.0.1:10086",
+        status: { state: "ready", version: "1.0.0", update: false },
+      })
+    if (route === "/browse")
+      return json({
+        mode: "alongside",
+        status: "ready",
+        tabs: [
+          {
+            tab: 7,
+            url: "https://post.example/track",
+            title: "Track a parcel",
+            lent: false,
+            control: "bot",
+          },
+        ],
+      })
+    if (route === "/phone")
+      return json({
+        status: "ready",
+        model: "Pixel 4",
+        locked: false,
+        control: "bot",
+        pairing: null,
+        failed: null,
+      })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const main = () => find("main")?.textContent ?? ""
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
+        <Path />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => /Connected via browse/.test(main()), "the browser card reads")
+        assert.match(main(), /BrowserHermes & Your Chrome/, "the Browser row carries the mode")
+        assert.match(main(), /ChromeConnected via browse/, "the Chrome row carries its way in")
+        assert.match(main(), /PhonePixel 4Connected/, "the phone card reads")
+        assert.match(main(), /Open tabs.*Track a parcel/, "its open tabs sit under the cards")
+        const row = [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Browser"),
+        )
+        await click(row ?? null)
+        await until(() => /Browses with/.test(main()), "the browser settings page opens")
+        assert.equal(find("[data-path]")?.textContent, "/bot/p1/profile/web-browser")
+        const back =
+          find('button[aria-label="Back to Devices"]') ?? find('main [aria-label="Back"]')
+        await click(back)
+        await until(() => /Connected via browse/.test(main()), "Back returns to Devices")
+        assert.equal(find("[data-path]")?.textContent, "/bot/p1/profile/devices")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("the old profile/browser address opens the Devices tab", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://olddevice.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info")
+      return json({ features: ["browse", "browser", "browser_sessions"] })
+    if (route === "/browse") return json({ mode: "alongside", status: "ready", tabs: [] })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+        <Path />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => find("[data-path]")?.textContent === "/bot/p1/profile/devices",
+          "the old address lands on Devices",
+        )
+        assert.match(find("main")?.textContent ?? "", /Connected via browse/)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("the Devices tab still draws the built-in Browser when the host offers no WebBridge", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://builtinonly.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info") return json({ features: ["browser", "browser_sessions"] })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const main = () => find("main")?.textContent ?? ""
+        await until(() => /Hermes’s browser/.test(main()), "the built-in browser row shows")
+        await settle()
+        assert.match(main(), /BrowserHermes’s browser/)
+        assert.equal(
+          [...document.querySelectorAll("main button")].filter((b) =>
+            b.textContent?.startsWith("Browser"),
+          ).length,
+          0,
+          "no settings row when the host has no WebBridge page",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("the Devices tab shows the browser joining through WebBridge and the phone's pairing code", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://joining.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info")
+      return json({ features: ["webbridge", "browse", "phone", "browser", "browser_sessions"] })
+    if (route === "/webbridge")
+      return json({
+        mode: "webbridge",
+        url: "http://127.0.0.1:10086",
+        scripts: false,
+        default_url: "http://127.0.0.1:10086",
+        status: { state: "no_extension", version: null, update: false },
+      })
+    if (route === "/browse") return json({ mode: "builtin", status: null, tabs: [] })
+    if (route === "/phone")
+      return json({
+        status: "pairing",
+        pairing: {
+          user_code: "KQ4M-7TXB-2WPA",
+          verify_url: "https://droidpod.example/oauth/device",
+        },
+        failed: null,
+      })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const main = () => find("main")?.textContent ?? ""
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => /Chrome’s extension isn’t connected/.test(main()), "the browser state reads")
+        assert.match(main(), /BrowserYour Chrome only/, "the mode is the Chrome-only one")
+        assert.match(main(), /http:\/\/127\.0\.0\.1:10086/, "the address shows")
+        assert.match(main(), /Through Kimi WebBridge/)
+        assert.match(main(), /Waiting for you on the phone/)
+        assert.match(main(), /KQ4M-7TXB-2WPA/, "the pairing code shows")
+        const labels = [...document.querySelectorAll("main button")].map((b) => b.textContent)
+        assert.ok(labels.includes("Approve on the phone"))
+        assert.ok(labels.includes("Cancel"))
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("the Devices tab says when browse stopped and the phone isn't answering", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://notanswering.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info")
+      return json({ features: ["webbridge", "browse", "phone", "browser", "browser_sessions"] })
+    if (route === "/webbridge")
+      return json({
+        mode: "builtin",
+        url: "http://127.0.0.1:10086",
+        scripts: false,
+        default_url: "http://127.0.0.1:10086",
+        status: { state: "unknown", version: null, update: false },
+      })
+    if (route === "/browse") return json({ mode: "alongside", status: "stopped", tabs: [] })
+    if (route === "/phone") return json({ status: "unreachable", pairing: null, failed: null })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  const main = () => find("main")?.textContent ?? ""
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => /browse isn’t running on its host/.test(main()), "the browser state reads")
+        assert.match(main(), /Run browse status there/)
+        assert.match(main(), /The phone isn’t answering/)
+        assert.match(main(), /BrowserHermes & Your Chrome/)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })
 
 test("with Developer's switch on a bot may reach your Chrome through WebBridge, and may leave it with the switch off", async () => {

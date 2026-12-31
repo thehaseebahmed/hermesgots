@@ -38,8 +38,8 @@ export async function writeWebBridge(
  * the kept answer is older than `WEB_BRIDGE_MS` — or when a retry asks again. Each answer and each
  * write lands here and on this device, so the next visit opens with the settings already in hand.
  */
-export function useWebBridge(host: HostConnection, id: string, name: string) {
-  const key = webBridgeKey(host)
+export function useWebBridge(host: HostConnection, id: string, name: string, enabled = true) {
+  const key = enabled ? webBridgeKey(host) : ""
   const storageKey = `webbridge:${id}`
   const [round, setRound] = useState(0)
   const [state, setState] = useState<{
@@ -49,17 +49,21 @@ export function useWebBridge(host: HostConnection, id: string, name: string) {
     failed?: boolean
     said?: string
   }>(() => {
-    const found = cachedWebBridge(key, { trusted: false }) ?? deviceWebBridge(storageKey, host.baseUrl)
+    const found = enabled
+      ? (cachedWebBridge(key, { trusted: false }) ?? deviceWebBridge(storageKey, host.baseUrl))
+      : undefined
     if (found) keepMemoryWebBridge(key, found)
     return { key, kept: found, answered: Boolean(found) }
   })
   const mine = state.key === key ? state : undefined
   // A failed read is said in its banner even where an old copy stands; a kept copy shows until then.
-  const shown =
-    mine?.kept ??
-    cachedWebBridge(key, { trusted: false }) ??
-    deviceWebBridge(storageKey, host.baseUrl)
+  const shown = enabled
+    ? (mine?.kept ??
+      cachedWebBridge(key, { trusted: false }) ??
+      deviceWebBridge(storageKey, host.baseUrl))
+    : undefined
   useEffect(() => {
+    if (!enabled) return
     if (shown && !cachedWebBridge(key, { trusted: false })) {
       // A device copy restored on another mount stands in for the memory entry this page lost.
       keepMemoryWebBridge(key, shown)

@@ -20,7 +20,7 @@ import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 /**
  * Each tab: where it is read, the field its answer sits under, its name, what it holds (the
  * subtitle), the feature it needs, and the address segment it opens at under the profile
- * (so Browser doesn't meet the profile's own Browser tab).
+ * (so Browser doesn't collide with the profile's browser address).
  */
 export const CONFIG_TABS = {
   general: {

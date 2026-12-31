@@ -1,97 +1,21 @@
 /**
- * A bot's tabs in your own Chrome with its host behind them: the list on its profile's Browser tab,
- * and one tab over the whole app, where you watch it, take it over and hand it back.
+ * One of a bot's tabs in your own Chrome over the whole app, where you watch it, take it over and hand
+ * it back; `devices-page.tsx` lists the tabs on its profile's Devices tab.
  */
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
-import { BrowseStatusCard, OpenTabs } from "@/components/browse-parts"
-import { Button } from "@/components/ui/button"
 import { BrowseScreen } from "@/components/browse-screen"
-import { needsSetup, type BrowseAction, type BrowseField, type BrowseTab } from "@/lib/browse"
+import type { BrowseAction, BrowseField } from "@/lib/browse"
 import {
   closeBrowseTab,
   holdBrowseTab,
   sendBrowse,
-  useBrowse,
   useBrowseFrame,
 } from "@/lib/browse-host"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
-
-/** Open tabs, drawn only for a bot that uses your Chrome through browse. */
-export function OpenTabsHere({
-  name,
-  host,
-  onOpen,
-  onSetUp,
-  visits,
-}: {
-  name: string
-  host: HostConnection
-  onOpen: (tab: number) => void
-  /** Opens a new chat with the setup written in its box. */
-  onSetUp: () => void
-  /** What stands under the tabs, told whether browse is still read or has yet to be set up. */
-  visits: (state: "reading" | "setup" | "shown") => ReactNode
-}) {
-  const browse = useBrowse(host, true, name)
-  const [closing, setClosing] = useState<number>()
-  const record = browse.record
-  if (!record)
-    return browse.failed ? (
-      <>
-        <Banner action={<Retry onRetry={async () => browse.again()} />}>{browse.failed}</Banner>
-        {visits("shown")}
-      </>
-    ) : (
-      visits("reading")
-    )
-  if (record.mode === "builtin") return visits("shown")
-  if (needsSetup(record.status))
-    return (
-      <>
-        <Button
-          className="my-6 h-12 self-center bg-(--hub) px-6 text-base hover:bg-(--hub)/85"
-          onClick={onSetUp}
-        >
-          Set up a browser
-        </Button>
-        {visits("setup")}
-      </>
-    )
-  if (record.status !== "ready")
-    return (
-      <>
-        <BrowseStatusCard bot={name} title="Open tabs" status={record.status} onSetUp={onSetUp} />
-        {visits("shown")}
-      </>
-    )
-  const close = async (tab: BrowseTab) => {
-    setClosing(tab.id)
-    try {
-      await closeBrowseTab(host, tab.id)
-      browse.keep({ ...record, tabs: record.tabs.filter((one) => one.id !== tab.id) })
-    } catch (error) {
-      tell.error(words(error, "The tab didn’t close."))
-    } finally {
-      setClosing(undefined)
-    }
-  }
-  return (
-    <>
-      <OpenTabs
-        name={name}
-        tabs={record.tabs}
-        closing={closing}
-        onOpen={(tab) => onOpen(tab.id)}
-        onClose={(tab) => void close(tab)}
-      />
-      {visits("shown")}
-    </>
-  )
-}
 
 interface Queued {
   action: BrowseAction
