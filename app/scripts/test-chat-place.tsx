@@ -914,8 +914,8 @@ test("a question whose wait ran out sends its question and the answer as a messa
     const run = fake.bodies.run as { input?: { role: string; content: string }[] } | undefined
     assert.deepEqual(
       run?.input,
-      [{ role: "user", content: `${question}\nYes` }],
-      "the answer goes to the bot as a text of the question and the answer",
+      [{ role: "user", content: `Q1. ${question}\nA1. Yes` }],
+      "the answer goes to the bot as a numbered pair of the question and the answer",
     )
     assert.match(log(), /Open the PR/)
     assert.match(
