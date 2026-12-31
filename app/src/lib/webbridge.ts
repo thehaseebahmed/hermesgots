@@ -1,8 +1,8 @@
 /**
  * How a bot browses, as its host's Gots plugin answers it (`/webbridge`): the built-in browser
  * alone, Kimi WebBridge (your own Chrome) beside it, or WebBridge alone, with WebBridge's address,
- * whether page scripts may run, and how its daemon answered. Import-free so a unit test can drive it;
- * the record is `app/src/lib/hermes.ts`'s.
+ * whether page scripts may run, and how its daemon answered. No runtime imports, so a unit test can
+ * drive it; the record is `app/src/lib/hermes.ts`'s.
  */
 import type { BrowseMode } from "./browse"
 

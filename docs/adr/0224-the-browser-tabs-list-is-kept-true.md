@@ -1,5 +1,7 @@
 # The browser tab's list is kept true
 
+**Amended 2026-12-31**: the Browser tab is now the Devices tab, and the list is the Visits section under its device cards; the polling rule stands.
+
 The Browser tab of a bot's profile draws the sessions its host opened a browser for. Two things kept
 it from answering the question a reader asks it — *what has my bot been browsing?*
 

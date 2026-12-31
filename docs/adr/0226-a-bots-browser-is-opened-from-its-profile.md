@@ -1,5 +1,7 @@
 # A bot's browser is opened from its profile, with the bot on the address
 
+**Amended 2026-12-31**: the tab is now the Devices tab at `profile/devices` (the old `profile/browser` address lands there); the browser card's `Browser` row opens the browser settings page. The rest of this record stands.
+
 The browser arrived as a screen of the app's own. `/browser` read the *active* bot and drew the page
 its host was on, and a row of the sidebar beside Routines opened it. Two things were wrong with that.
 A browser is one bot's — a process on its host, driving its page, held by the bot or by the reader —

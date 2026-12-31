@@ -1,6 +1,6 @@
 /**
- * One device on the profile's Devices tab: a card with the device's setting row above or below its
- * state row, and the one press and way in or out a join needs.
+ * One device on the profile's Devices tab: a card with the device's setting row above its state
+ * row, and the one press and way in or out a join needs.
  */
 import { ExternalLinkIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -12,7 +12,6 @@ import { openLink } from "@/lib/open-link"
 export interface DeviceActionProps {
   label: string
   onPress: () => void
-  disabled?: boolean
   /** The page the Learn more link under the press opens. */
   learnMore?: { href: string; about: string }
   /** The way out of a join already started. */
@@ -21,21 +20,16 @@ export interface DeviceActionProps {
 }
 
 /** The press a device shows while it is not joined, and the way out of a join under way. */
-export function DeviceAction({
+function DeviceAction({
   label,
   onPress,
-  disabled,
   learnMore,
   cancel,
   onCancel,
 }: DeviceActionProps) {
   return (
     <div className="flex flex-col gap-1 px-4 py-3">
-      <Button
-        className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85"
-        disabled={disabled}
-        onClick={onPress}
-      >
+      <Button className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85" onClick={onPress}>
         {label}
       </Button>
       {learnMore && (

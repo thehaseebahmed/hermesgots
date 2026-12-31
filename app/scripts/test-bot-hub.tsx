@@ -3162,6 +3162,44 @@ test("the old profile/browser address opens the Devices tab", async () => {
   }
 })
 
+test("the Devices tab still draws the built-in Browser when the host offers no WebBridge", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://builtinonly.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info") return json({ features: ["browser", "browser_sessions"] })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile/devices"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const main = () => find("main")?.textContent ?? ""
+        await until(() => /Hermes’s browser/.test(main()), "the built-in browser row shows")
+        await settle()
+        assert.match(main(), /BrowserHermes’s browser/)
+        assert.equal(
+          [...document.querySelectorAll("main button")].filter((b) =>
+            b.textContent?.startsWith("Browser"),
+          ).length,
+          0,
+          "no settings row when the host has no WebBridge page",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("the Devices tab shows the browser joining through WebBridge and the phone's pairing code", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://joining.invalid/v1", apiKey: "own" },

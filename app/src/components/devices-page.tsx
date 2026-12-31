@@ -146,7 +146,11 @@ export function DevicesTab({
     )
   else if (!chrome)
     browser = showsBrowser ? (
-      <DeviceCard name="Browser" icon={GlobeIcon} lead={lead} />
+      lead ? (
+        <DeviceCard name="Browser" icon={GlobeIcon} lead={lead} />
+      ) : (
+        <DeviceCard name="Browser" icon={GlobeIcon} state={modeLabel("builtin")} />
+      )
     ) : (
       <DeviceCard
         name="Browser"

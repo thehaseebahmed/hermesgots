@@ -22,7 +22,6 @@ All three are plain text files on the host, so you can write whatever you like.
 ## What it can use
 
 - **Skills** and **Tools:** switch them on or off, or [get more](marketplace.md). Fewer tools often means better answers, since there's less to choose from.
-- **Browser:** which web browser it works in. See [Lend a bot your browser or phone](browser-and-phone.md).
 - **Providers:** the companies its models come from. **Add new provider** takes a key.
 
 ## Everything else
@@ -32,4 +31,4 @@ All three are plain text files on the host, so you can write whatever you like.
 - **Advanced settings** has the rest of Hermes's options. The defaults are fine for most people.
 - **Delete** removes the bot, its memory and its settings from the host. It can't be undone.
 
-The **Upcoming** tab lists its [routines](routines.md).
+The **Upcoming** tab lists its [routines](routines.md). The **Devices** tab shows which web browser it works in and its phone. See [Lend a bot your browser or phone](browser-and-phone.md).
