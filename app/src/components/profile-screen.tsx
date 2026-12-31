@@ -276,6 +276,11 @@ function DeviceCard({
   )
 }
 
+/** The browser's own setting, showing the mode its card is joined through. */
+function BrowsesWith({ mode }: { mode: string }) {
+  return <SettingsRow icon={SlidersHorizontalIcon} title="Browses with" value={mode} />
+}
+
 /** The browser's card on the Devices tab, one state per moment. */
 function BrowserSection({ start }: { start: ProfileStart }) {
   if (start === "devicesnone")
@@ -286,11 +291,7 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         title="No Chrome is paired yet"
         action={{ label: "Ask Hermes to set up", more: "Learn more" }}
       >
-        <SettingsRow
-          icon={SlidersHorizontalIcon}
-          title="Browses with"
-          value="Your Chrome and built-in"
-        />
+        <BrowsesWith mode="Your Chrome and built-in" />
       </DeviceCard>
     )
   if (start === "devicesjoining")
@@ -302,7 +303,7 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         value="http://127.0.0.1:10086"
         sub="Through Kimi WebBridge"
       >
-        <SettingsRow icon={SlidersHorizontalIcon} title="Browses with" value="Your Chrome only" />
+        <BrowsesWith mode="Your Chrome only" />
       </DeviceCard>
     )
   if (start === "devicesfailed")
@@ -313,11 +314,7 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         title="browse isn’t running on its host"
         sub="Run browse status there"
       >
-        <SettingsRow
-          icon={SlidersHorizontalIcon}
-          title="Browses with"
-          value="Your Chrome and built-in"
-        />
+        <BrowsesWith mode="Your Chrome and built-in" />
       </DeviceCard>
     )
   if (start === "nobrowser")
@@ -332,11 +329,7 @@ function BrowserSection({ start }: { start: ProfileStart }) {
       value="Connected"
       sub="Through browse"
     >
-      <SettingsRow
-        icon={SlidersHorizontalIcon}
-        title="Browses with"
-        value="Your Chrome and built-in"
-      />
+      <BrowsesWith mode="Your Chrome and built-in" />
     </DeviceCard>
   )
 }
