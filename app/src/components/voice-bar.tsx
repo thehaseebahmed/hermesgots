@@ -22,6 +22,7 @@ export function VoiceBar({
   levels,
   startedAt,
   failure,
+  writing,
   onCancel,
   onStop,
   onSend,
@@ -36,6 +37,8 @@ export function VoiceBar({
   startedAt?: number
   /** Why the take failed: the bar's one line while it is failed. */
   failure?: string
+  /** What is written while the take is finishing, where a local take says "Writing" or "Tidying". */
+  writing?: string
   onCancel: () => void
   onStop: () => void
   onSend: () => void
@@ -90,7 +93,7 @@ export function VoiceBar({
             >
               {hearing ? (
                 <span className="text-sm text-muted-foreground motion-safe:animate-pulse">
-                  Writing down what you said…
+                  {writing ?? "Writing down what you said…"}
                 </span>
               ) : (
                 <Meter levels={levels} />

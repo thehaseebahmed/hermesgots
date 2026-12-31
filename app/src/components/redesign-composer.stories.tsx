@@ -23,6 +23,7 @@ import {
 import { useState, type ReactNode } from "react"
 
 import { BOTS, botById } from "./bots"
+import { landDictation, oldWordsOf, planDictation } from "@/chat-next/composer-dictation"
 import { ChangeBox } from "./canvas-parts"
 import { CoinFace } from "./coin-face"
 import { COMPOSER_SINGLE_ROW, Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
@@ -226,6 +227,11 @@ export const VoiceHosted: Story = {
 /** Local speech-to-text (Dictation Dune) inside the same box: tap the mic or switch states (listening, writing, tidying) to watch it glide open from the two-row height. */
 export const VoiceLocal: Story = {
   render: () => <VoiceLocalDemo />,
+}
+
+/** A take begun on words already in the box: the field stays, the old words are tinted and the new words stream at the caret. */
+export const VoiceOnTypedWords: Story = {
+  render: () => <VoiceWithWordsDemo />,
 }
 
 /** Threads composer: one way in with no choice row, staged files inside top, + and effort meter bottom-left, mic and Send bottom-right. */
@@ -435,6 +441,55 @@ function SkillsDemo() {
               { key: "bot:scout", name: "Scout", sub: "Bot", icon: BotIcon },
             ]}
             onPick={() => {}}
+          />
+        }
+      />
+    </div>
+  )
+}
+
+function VoiceWithWordsDemo() {
+  const [mode, setMode] = useState<"listening" | "writing" | "tidying">("listening")
+  const base = "Before the meeting "
+  const after = "after lunch"
+  const plan = planDictation(`${base}${after}`, base.length)
+  const words = mode === "listening" ? "" : "move the design review"
+  const landed = landDictation(plan, words)
+  const old = oldWordsOf(plan, words)
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-1.5 px-4">
+        {(["listening", "writing", "tidying"] as const).map((next) => (
+          <button
+            key={next}
+            type="button"
+            onClick={() => setMode(next)}
+            className={`h-8 rounded-full px-3 text-xs font-medium capitalize ${
+              mode === next
+                ? "bg-(--hub) text-primary-foreground"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {next}
+          </button>
+        ))}
+      </div>
+      <Composer
+        botName="Hermes"
+        value={landed.text}
+        onChange={() => {}}
+        onTalk={() => setMode("listening")}
+        voiceField={{ keep: true, old }}
+        voice={
+          <VoiceBar
+            state={mode === "listening" ? "listening" : "hearing"}
+            levels={DEMO_LEVELS}
+            startedAt={STORY_NOW - 9000}
+            writing={mode === "tidying" ? "Tidying" : "Writing"}
+            onCancel={() => setMode("listening")}
+            onStop={() => setMode("writing")}
+            onSend={() => setMode("listening")}
+            onRetry={() => setMode("listening")}
           />
         }
       />

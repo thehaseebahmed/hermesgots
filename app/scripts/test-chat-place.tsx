@@ -2006,6 +2006,47 @@ function mic() {
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
 }
 
+/** A fake microphone audio graph whose `speak` pushes one loud chunk through the recorder. */
+function liveAudio() {
+  const real = globalThis.AudioContext
+  let capture: ((event: unknown) => void) | undefined
+  class FakeAudio {
+    sampleRate = 16000
+    destination = {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      return {
+        connect() {},
+        disconnect() {},
+        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
+          capture = fn
+        },
+      }
+    }
+    createAnalyser() {
+      return { fftSize: 512, getByteTimeDomainData() {} }
+    }
+    async close() {}
+    async resume() {}
+  }
+  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  const push = async (level: number) => {
+    await act(async () => {
+      capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4096).fill(level) } })
+    })
+    await settle()
+  }
+  return {
+    speak: () => push(0.1),
+    push,
+    restore: () => {
+      globalThis.AudioContext = real
+    },
+  }
+}
+
 const voiceBar = () => find('[role="group"][aria-label="Talking to the bot"]')
 const inBar = (label: string) => voiceBar()?.querySelector(`[aria-label="${label}"]`) ?? null
 
@@ -2212,7 +2253,10 @@ test("selected live cloud provider uses the real Dune and immediately permits an
         find('[data-slot="local-dictation"]'),
         "cloud gets the Dune before the remote session answers",
       )
-      assert.ok(fake.seen.some((line) => /\/live\/start$/.test(line)))
+      assert.ok(
+        fake.seen.some((line) => /\/live\/start$/.test(line)),
+        fake.seen.join("; "),
+      )
       await act(async () => allowLive())
       await act(async () => {
         capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
@@ -2227,10 +2271,16 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
       await click(find('[aria-label="Talk"]'))
       await settle()
-      assert.ok(find('[data-slot="local-dictation"]'))
+      assert.ok(find("form textarea"), "the words field stays for a take on the landed words")
+      assert.equal(find('[data-slot="local-dictation"]'), null)
       await click(inBar("Cancel"))
       await settle()
       assert.equal(voiceBar(), null)
+      assert.equal(
+        (find("form textarea") as HTMLTextAreaElement).value,
+        "turn the heating down",
+        "Cancel keeps the landed words",
+      )
       assert.equal(fake.seen.filter((line) => /\/live\/start$/.test(line)).length, 2)
       assert.equal(fake.seen.filter((line) => /\/live\/finish$/.test(line)).length, 1)
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 1)
@@ -2275,7 +2325,10 @@ test("words in the box keep the mic beside Send, and Stop lands them at the care
     field.setSelectionRange(7, 7)
     await click(find('[aria-label="Talk"]'))
     await settle()
-    assert.ok(voiceBar(), "the voice bar takes the box's place")
+    const kept = find("form textarea") as HTMLTextAreaElement | null
+    assert.ok(kept, "the words field stays in the box while the take runs")
+    assert.equal(kept.value, "Before after", "the old words stay visible")
+    assert.ok(voiceBar(), "the voice bar sits under the field")
     await click(inBar("Stop"))
     await settle()
     assert.equal(voiceBar(), null, "the box comes back")
@@ -2290,6 +2343,170 @@ test("words in the box keep the mic beside Send, and Stop lands them at the care
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("a live take streams new words into the kept field at the caret and tints the old words", async () => {
+  await db.profiles.put(profile)
+  host({ liveDictation: true })
+  mic()
+  const audio = liveAudio()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Before after")
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(7, 7)
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      const kept = find("form textarea") as HTMLTextAreaElement | null
+      assert.ok(kept, "the field stays while the live take runs")
+      assert.equal(kept.value, "Before after")
+      assert.ok(find("[data-old-words]"), "the words that were there are tinted")
+      assert.ok(kept.className.includes("text-transparent"), "the mirror draws the tinted words")
+      await audio.speak()
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value.includes(
+            "turn the heating",
+          ) ?? false,
+        "streamed words land in the field",
+      )
+      assert.equal(
+        (find("form textarea") as HTMLTextAreaElement).value,
+        "Before turn the heating after",
+        "the streamed words land at the caret",
+      )
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before ", "after"],
+        "only the old words are tinted",
+      )
+      await click(inBar("Stop"))
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value ===
+          "Before turn the heating down after",
+        "the final words land at the caret",
+      )
+      assert.equal(find("[data-old-words]"), null, "the words return to normal once the take lands")
+    })
+  } finally {
+    audio.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("cancelling a take on existing words puts them back where they stood", async () => {
+  await db.profiles.put(profile)
+  host({ liveDictation: true })
+  mic()
+  const audio = liveAudio()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Before after")
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(7, 7)
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      await audio.speak()
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value.includes(
+            "turn the heating",
+          ) ?? false,
+        "the take streamed into the field",
+      )
+      await click(inBar("Cancel"))
+      await settle()
+      assert.equal(voiceBar(), null)
+      const kept = find("form textarea") as HTMLTextAreaElement
+      assert.equal(kept.value, "Before after", "the old words are back as they were")
+      assert.equal(kept.selectionStart, 7, "and the caret is back where the take started")
+      assert.equal(find("[data-old-words]"), null)
+    })
+  } finally {
+    audio.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a local take keeps the field and writes the phone’s words at the caret", async () => {
+  await db.profiles.put(profile)
+  host()
+  mic()
+  const audio = liveAudio()
+  const globalShell = globalThis as { __TAURI_INTERNALS__?: unknown }
+  const realShell = globalShell.__TAURI_INTERNALS__
+  let asks = 0
+  globalShell.__TAURI_INTERNALS__ = {
+    invoke: async (command: string) => {
+      if (command === "dictation_state")
+        return {
+          recommended: "lite",
+          selected: "lite",
+          models: [
+            { id: "lite", phase: "ready" },
+            { id: "smart", phase: "missing" },
+          ],
+          cleanup: "normal",
+        }
+      if (command === "hold_settings")
+        return { enabled: false, key: ["AltRight"], look: "dune", localTranscription: true }
+      if (command === "dictation_transcribe")
+        return { text: asks++ === 0 ? "turn the heating" : "" }
+      if (command === "dictation_set_smart_switch") return undefined
+      throw new Error(command)
+    },
+  }
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Before after")
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(7, 7)
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      const kept = find("form textarea") as HTMLTextAreaElement | null
+      assert.ok(kept, "the field stays while the local take runs")
+      assert.ok(voiceBar(), "the local take uses the compact bar under the field")
+      assert.equal(
+        find('[data-slot="local-dictation"]'),
+        null,
+        "the Dune panel does not hide the field",
+      )
+      for (let i = 0; i < 5; i++) await audio.push(0.1)
+      await audio.push(0)
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value ===
+          "Before turn the heating after",
+        "the phone’s words stream into the field at the caret",
+      )
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before ", "after"],
+      )
+      await click(inBar("Stop"))
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value ===
+          "Before turn the heating after",
+        "the final words stay at the caret",
+      )
+      assert.equal(find("[data-old-words]"), null)
+    })
+  } finally {
+    audio.restore()
+    globalShell.__TAURI_INTERNALS__ = realShell
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("Send on the voice bar sends the words straight to the bot", async () => {
