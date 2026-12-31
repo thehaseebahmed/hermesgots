@@ -126,7 +126,7 @@ export function HoldOverlayView({
           )}
         >
           <DictationDune
-            look="glyphs"
+            look="dots"
             words={words}
             listening={!hearing}
             processing={hearing}

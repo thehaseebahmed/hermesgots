@@ -1061,6 +1061,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         draftGuideAnchor={practising ? "host-stt-draft" : undefined}
         fieldGuideAnchor={practising ? "host-stt-text" : undefined}
         voice={voiceTake.voice}
+        voiceField={voiceTake.field}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         autoFocus={opens === null && onScreen && !practising}
         files={files}

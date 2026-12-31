@@ -438,6 +438,7 @@ export function useRoomsPlace(
       onTalkPress={voice.onTalkPress}
       micOff={voice.micOff}
       voice={voice.voice}
+      voiceField={voice.field}
       edge={
         voice.note ? (
           <EdgeNote>{voice.note}</EdgeNote>
@@ -567,6 +568,7 @@ export function useRoomsPlace(
         onTalkPress={voice.onTalkPress}
         micOff={voice.micOff}
         voice={voice.voice}
+        voiceField={voice.field}
         edge={
           createRefused ? (
             <p role="alert" className="px-1 text-sm font-medium text-destructive-ink">
