@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { mergeChats, mergeReads, type ChatDoc, type ReadsMap } from "../model/merge.ts"
-import { chatForRef, ownMain, type ChatTarget } from "../routines/delivery.ts"
+import { chatForRef, withMain, type ChatTarget } from "../routines/delivery.ts"
 import {
   MAX_SYNC_DOC_BYTES,
   MEMBERS_TIMEOUT_MS,
@@ -352,19 +352,29 @@ export class HostStore {
     return file?.chats ?? {}
   }
 
+  async #withMain(profileName: string, chats: ChatDoc, now: number): Promise<ChatDoc> {
+    return withMain((await this.readConfig())?.url ?? "", profileName, chats, now)
+  }
+
+  /** The list a device is answered with, holding one Main always: the bot's own is made if missing. */
+  async listChats(profileName: string): Promise<ChatDoc> {
+    const chats = await this.readChats(profileName)
+    return chatForRef(chats, "main") ? chats : this.mergeProfileChats(profileName, {})
+  }
+
   async mergeProfileChats(profileName: string, incoming: unknown): Promise<ChatDoc> {
     const target = chatsPath(this.home, profileName)
     return this.#queue.run(target, async () => {
       const existing = (await readSchemaJson<ChatsFile>(target, SCHEMA_VERSION))?.chats ?? {}
-      const merged = mergeChats(existing, incoming)
+      const merged = await this.#withMain(profileName, mergeChats(existing, incoming), Date.now())
       await writeJsonAtomic(target, { schema: SCHEMA_VERSION, chats: merged } satisfies ChatsFile)
       return merged
     })
   }
 
   /**
-   * The chat a routine's answer lands in (`routines/delivery.ts`), making the bot's own Main when it
-   * has no chat at all, so the first answer still has a place to stand.
+   * The chat a routine's answer lands in (`routines/delivery.ts`), making the bot's own Main when
+   * none is flagged, so the first answer still has a place to stand.
    */
   async routineChat(profileName: string, ref: string, now: number): Promise<ChatTarget> {
     const target = chatsPath(this.home, profileName)
@@ -372,13 +382,12 @@ export class HostStore {
       const chats = (await readSchemaJson<ChatsFile>(target, SCHEMA_VERSION))?.chats ?? {}
       const found = chatForRef(chats, ref)
       if (found) return found
-      const main = ownMain(profileName, now)
-      const held = chats[main.chatId]
-      if (!held || held.deleted) {
-        chats[main.chatId] = main.entry
-        await writeJsonAtomic(target, { schema: SCHEMA_VERSION, chats } satisfies ChatsFile)
-      }
-      return { chatId: main.chatId, session: main.entry.value!.hermesSessionId as string }
+      const minted = await this.#withMain(profileName, chats, now)
+      await writeJsonAtomic(target, {
+        schema: SCHEMA_VERSION,
+        chats: minted,
+      } satisfies ChatsFile)
+      return chatForRef(minted, ref)!
     })
   }
 

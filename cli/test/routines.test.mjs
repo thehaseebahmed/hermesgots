@@ -611,6 +611,47 @@ async function putChats(rt, chats) {
   assert.equal(res.status, 200)
 }
 
+test("a chat list with no Main is answered with the host's own", async () => {
+  const rt = await createRuntime()
+  const list = async (init) => (await apiJson(rt, "/api/plugins/gots/chats", init)).body.chats
+  const merge = (chats) => list({ method: "POST", body: JSON.stringify({ chats }) })
+  const mainsOf = (chats) => Object.entries(chats).filter(([, entry]) => entry.value?.main)
+  try {
+    const first = mainsOf(await merge({}))
+    assert.equal(first.length, 1, "the app's first merge is answered with a Main")
+    const [id, made] = first[0]
+    assert.deepEqual(mainsOf(await list()), [[id, made]], "a read answers the same Main")
+    assert.deepEqual(mainsOf(await merge({})), [[id, made]], "and a second merge mints no other")
+
+    // A device's removal, dated ahead of this host's clock, does not leave the bot with none.
+    const removed = Date.now() + 60_000
+    const [[again, back]] = mainsOf(await merge({ [id]: { at: removed, deleted: true } }))
+    assert.equal(again, id)
+    assert.ok(back.at > removed, "dated past the removal, so every device takes it back")
+
+    // A record that lost its flag gets it back with everything else it held.
+    const bare = { ...back.value, main: undefined, thinking: "high" }
+    const [[, kept]] = mainsOf(await merge({ [id]: { at: back.at + 1, value: bare } }))
+    assert.equal(kept.value.thinking, "high")
+  } finally {
+    await rt.cleanup()
+  }
+})
+
+test("a chat list that names a Main is given no other", async () => {
+  const rt = await createRuntime()
+  try {
+    const main = { at: 2, value: { title: "Main", hermesSessionId: "s-main", main: true } }
+    const res = await apiJson(rt, "/api/plugins/gots/chats", {
+      method: "POST",
+      body: JSON.stringify({ chats: { mine: main } }),
+    })
+    assert.deepEqual(res.body.chats, { mine: main })
+  } finally {
+    await rt.cleanup()
+  }
+})
+
 test("R10: a routine's answer lands in the bot's main chat, minted when none is flagged, and the next turn hears it", async () => {
   const rt = await createRuntime()
   try {

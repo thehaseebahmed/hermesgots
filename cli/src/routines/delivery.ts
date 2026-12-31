@@ -45,7 +45,7 @@ function sessionOf(entry: ChatEntry | undefined): string | undefined {
  * The chat a ref names in this bot's list. A ref naming no chat lands in Main, because a lost answer
  * is worse than a wrong chat. Main is the record flagged `main` — the chat the app's own Chat opens
  * too (`mainChat` in `app/src/lib/chats.ts`) — and null when nothing is flagged, so the caller mints
- * the host's own Main (`ownMain`).
+ * the host's own Main (`withMain`).
  */
 export function chatForRef(chats: ChatDoc, ref: string): ChatTarget | null {
   const named = ref.trim()
@@ -66,24 +66,40 @@ export function chatForRef(chats: ChatDoc, ref: string): ChatTarget | null {
 }
 
 /**
- * The main chat this host makes for a bot with none, so a routine's first answer has somewhere to
- * stand: its session id and record id come from the bot's name, never the clock, so a list wiped
- * clean makes the same one again (the plugin's `own_main`).
+ * The main chat this host makes for a bot with none. Its ids come from the host's address and the
+ * bot's name, never the clock, so a list wiped clean makes the same one again (the plugin's
+ * `own_main`), and two hosts with a profile of one name make two: the app keys every bot's chats in
+ * one table and keeps a record with the first bot that brought it.
  */
-export function ownMain(profile: string, now: number): { chatId: string; entry: ChatEntry } {
-  const session = `gots-main-${createHash("sha1").update(profile).digest("hex").slice(0, 12)}`
+function ownMain(
+  hostUrl: string,
+  profile: string,
+  now: number,
+): { chatId: string; session: string; value: Record<string, unknown> } {
+  const digest = createHash("sha1").update(`${hostUrl}:${profile}`).digest("hex").slice(0, 12)
+  const session = `gots-main-${digest}`
   const safe = profile.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 120) || "x"
   return {
     chatId: `main-${safe}-${session}`,
-    entry: {
-      at: now,
-      value: {
-        title: "Main",
-        hermesSessionId: session,
-        createdAt: now,
-        updatedAt: now,
-        main: true,
-      },
+    session,
+    value: { title: "Main", hermesSessionId: session, createdAt: now, updatedAt: now },
+  }
+}
+
+/**
+ * The list with the bot's Main in it: as it came when one is flagged, else with the host's own
+ * (`ownMain`). A record of that Main which was removed or lost its flag is dated past that change, so
+ * every device's merge takes it back.
+ */
+export function withMain(hostUrl: string, profile: string, chats: ChatDoc, now: number): ChatDoc {
+  if (chatForRef(chats, "main")) return chats
+  const { chatId, session, value } = ownMain(hostUrl, profile, now)
+  const held = chats[chatId]
+  return {
+    ...chats,
+    [chatId]: {
+      at: held ? Math.max(held.at + 1, now) : now,
+      value: { ...value, ...valueOf(held), hermesSessionId: session, main: true },
     },
   }
 }

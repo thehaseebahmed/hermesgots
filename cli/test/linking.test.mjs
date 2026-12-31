@@ -146,7 +146,14 @@ test("L1: linkHost links a fresh host as sync server and sync docs/chats/reads w
     assert.equal(chatsRes.status, 200)
     const chatsBody = await chatsRes.json()
     assert.equal(chatsBody.object, "gots.chats")
-    assert.deepEqual(mergeDocs(chatsBody.chats, {}).pull.length, 1)
+    // The device's own chat, and the Main the host makes for a list with none.
+    const { "chat-1": sent, ...made } = chatsBody.chats
+    assert.deepEqual(sent, chatsFixture.chats["chat-1"])
+    assert.deepEqual(
+      Object.values(made).map((entry) => entry.value.main),
+      [true],
+    )
+    assert.equal(mergeDocs(chatsBody.chats, chatsFixture.chats).pull.length, 1)
 
     const readsFixture = await loadFixture("reads.json")
     const readsRes = await pluginRequest(
@@ -464,7 +471,12 @@ test("L5: missing/wrong key gets 401 with CORS headers and profiles are strictly
         headers: { Authorization: `Bearer ${codexKey}` },
       })
     ).json()
-    assert.deepEqual(codexChats.chats, {})
+    assert.equal(codexChats.chats["claude-only"], undefined)
+    assert.deepEqual(
+      Object.values(codexChats.chats).map((entry) => entry.value.main),
+      [true],
+      "only its own Main",
+    )
 
     // Rotate keys invalidates old keys.
     const rotated = await rotateKeys(home)
@@ -481,6 +493,26 @@ test("L5: missing/wrong key gets 401 with CORS headers and profiles are strictly
     await server?.close()
     await rm(home, { recursive: true, force: true })
   }
+})
+
+test("two hosts with a profile of one name mint Mains the app can hold side by side", async () => {
+  const ids = []
+  for (const url of ["https://one.example", "https://two.example"]) {
+    const home = await makeTempHome()
+    try {
+      await runLink({
+        home,
+        url,
+        origins: [],
+        detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+      })
+      const store = await HostStore.open(home)
+      ids.push(...Object.keys(await store.listChats("default")))
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+  assert.equal(new Set(ids).size, 2, "the app keys every bot's chats in one table")
 })
 
 test("L6: sync doc etags, unknown docs, 1 MiB cap, PUT alias, and DELETE 204", async () => {
