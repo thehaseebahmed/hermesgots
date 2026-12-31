@@ -4,6 +4,7 @@ import test from "node:test"
 
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
+import { forgetReach } from "@/lib/reach"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { events as recordedEvents, recorded } from "./chat-next-fixtures.ts"
 
@@ -535,4 +536,40 @@ test("waking the app reopens the stream the chat was following", async () => {
     await db.conversations.clear()
     await db.profiles.clear()
   }
+})
+
+test("a chat closed while opening opens again when it is opened a second time", async () => {
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put({
+    id: "p1",
+    name: "Ada",
+    baseUrl: `${HOST}/v1`,
+    apiKey: "k",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/chats")) {
+      await gate
+      return json({ chats: {} })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
+  const first = driver.open()
+  driver.close()
+  const second = driver.open()
+  release()
+  await Promise.all([first, second])
+  assert.equal(driver.get().thread.status, "ready", "the second open finishes the read")
+  assert.equal(driver.get().noMain, true, "a bot with no Main says so")
+  driver.close()
+  forgetReach()
+  await db.profiles.clear()
 })
