@@ -43,6 +43,7 @@ test("a switch between places draws no chat on its way", async () => {
     id: "c1",
     profileId: "p1",
     title: "Main",
+    main: true,
     hermesSessionId: "s1",
     createdAt: 1,
     updatedAt: 2,
