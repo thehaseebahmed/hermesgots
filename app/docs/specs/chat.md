@@ -72,7 +72,7 @@ unlike its line here fails the tests.
 ### When things go wrong, and the bigger picture
 
 - **Didn’t send** · `failed` · Works today
-  The message stays marked “Not sent”, with Try again under it, as today.
+  The message stays marked “Not sent”, with Try again, a play symbol, and Remove, a trash symbol, under it, as today.
 - **A failed turn** · `failedturn` · New in the app
   A classified provider failure draws a short reason and hint — “Rate limited by the provider — retryable, resets in 12 min, after 2 attempts” — with the host’s words underneath. A failed turn ends on a reply’s own row: Copy, Read it aloud (where the host speaks), Try again as a play symbol where Make it a thread would stand, and how long ago it failed. There is no big Try again button.
 - **What this chat runs on** · `usage` · Needs plugin work
@@ -164,7 +164,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - With an empty box, the send button turns into Stop. Stopped work keeps what it did and says how far it got.
 - Start typing and the choice shows: Next (default, today’s queue) or Right now (today’s /steer). The Steer by default setting flips the default.
-- Queued messages wait as outlined bubbles marked “Next up”, with Send now and Remove, and go one by one.
+- Queued messages wait as outlined bubbles marked “Next up”, with Send now, a play symbol, and Remove, a trash symbol, and go one by one.
 - A message with a photo can’t go right now (a steer carries text only), so the choice hides Right now when one is attached.
 - On a keyboard, Esc with an empty box stops; with words in the box, two Escapes within 0.8 s clear them, and the first stops nothing. An open `/` or `@` menu takes the first Escape. Enter follows the app’s Enter sends setting.
 
@@ -195,7 +195,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### When things go wrong
 
-- A message that didn’t send stays put, marked “Not sent”, with Try again. A failed run shows the host’s own reason: a classified provider failure draws a short reason with its hint (retryable, limit reset, attempts) and the host’s words underneath; a class the app doesn’t know, or an older host with none, shows the host’s words alone.
+- A message that didn’t send stays put, marked “Not sent”, with Try again, a play symbol, and Remove, a trash symbol. A failed run shows the host’s own reason: a classified provider failure draws a short reason with its hint (retryable, limit reset, attempts) and the host’s words underneath; a class the app doesn’t know, or an older host with none, shows the host’s words alone.
 - Offline host: grey face and “Hermes is offline”, or “You’re offline” for your phone. Sends fail rather than wait, because nothing holds them.
 - After a server restart, today’s paused queue becomes the same edge note, with one button to let go of the lost message.
 - The usage limit notice sits on that edge too, so warnings always come from the same place.
