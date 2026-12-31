@@ -4,6 +4,7 @@
  * can't take stays in the thread as not sent, and Try again sends it.
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
@@ -13,9 +14,11 @@ import { getSettings, saveSettings } from "@/lib/device-settings"
 import { forgetModelMenus } from "@/lib/use-model-menu"
 import { refreshRuns } from "@/lib/live-runs"
 import { forgetReach, noteAnswer } from "@/lib/reach"
+import { LIFT_MS } from "@/lib/send-lift"
+import { REDUCED_FADE_MS } from "@/lib/motion"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, leave, mount, paste, settle } from "./component-kit"
+import { click, find, leave, mount, paste, settle, watchLifts } from "./component-kit"
 
 const HOST = "https://h.invalid"
 
@@ -3990,6 +3993,129 @@ test("a bot's Chat with no Main says it couldn't open while the bot is offline, 
       assert.equal(main?.hermesSessionId, "s-main", "the Chat opened the host's Main")
     })
   } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a sent message lifts from the box once", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  const watch = watchLifts()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Is the backup done?")
+      await submit()
+      assert.deepEqual(watch.lifts, [{ words: "Is the backup done?", ms: LIFT_MS }])
+      await type("And the videos")
+      await submit()
+      assert.equal(watch.lifts.length, 2, "a message queued behind the reply lifts too")
+      assert.equal(watch.lifts[1].words, "And the videos")
+      await fake.event({ event: "message.delta", seq: 0, delta: "Yes, at 3:12." })
+      fake.setRows([
+        { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+        { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+      ])
+      await fake.event({ event: "run.completed", seq: 1 })
+      await fake.end()
+      assert.equal(watch.lifts.length, 2, "the host's copy takes its place without moving")
+    })
+  } finally {
+    watch.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a sent message only fades in under reduced motion", async () => {
+  await db.profiles.put(profile)
+  host()
+  const watch = watchLifts()
+  const env = globalThis as { __reducedMotion?: boolean }
+  env.__reducedMotion = true
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Is the backup done?")
+      await submit()
+      assert.deepEqual(watch.lifts, [{ words: "Is the backup done?", ms: REDUCED_FADE_MS }])
+    })
+  } finally {
+    delete env.__reducedMotion
+    watch.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("history and other devices' messages stay still", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Bot Chat",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+  } as Conversation)
+  host({
+    rows: [
+      { id: 1, role: "user", content: "Sent from the laptop", timestamp: 1 },
+      { id: 2, role: "assistant", content: "Done.", finish_reason: "stop", timestamp: 2 },
+    ],
+  })
+  const watch = watchLifts()
+  try {
+    await mount(screen, async () => {
+      await until(() => log().includes("Sent from the laptop"), "the history is drawn")
+      assert.deepEqual(watch.lifts, [])
+      await type("Sent from here")
+      await submit()
+      assert.deepEqual(watch.lifts, [{ words: "Sent from here", ms: LIFT_MS }])
+    })
+  } finally {
+    watch.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the first message travels with the coin", async () => {
+  await db.profiles.put(profile)
+  host()
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const names = /([^{}]*)\{\s*view-transition-name:\s*sent-words;/.exec(css)?.[1]
+  const selector = names?.replace(/\/\*[\s\S]*?\*\//g, "").trim()
+  const named = () =>
+    selector ? [...document.querySelectorAll<HTMLElement>(selector)].map((one) => one.dataset.slot) : []
+  const doc = document as Document & { startViewTransition?: unknown }
+  const snapshots: (string | undefined)[][] = []
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    snapshots.push(named())
+    void update()
+    snapshots.push(named())
+    return { finished: new Promise<void>(() => undefined) }
+  }
+  const watch = watchLifts()
+  try {
+    await mount(atRoute("/bot/p1/threads/new"), async () => {
+      await settle()
+      await type("Is the backup done?")
+      await submit()
+      assert.deepEqual(
+        snapshots,
+        [["composer-box"], ["my-bubble"]],
+        "the box is the message's start and its bubble the end, one of each",
+      )
+      assert.match(log(), /Is the backup done\?/)
+      assert.deepEqual(watch.lifts, [], "the page change carries it, so the row doesn't lift as well")
+    })
+  } finally {
+    watch.restore()
+    delete doc.startViewTransition
+    delete document.documentElement.dataset.morph
     await db.conversations.clear()
     await db.profiles.clear()
   }

@@ -302,13 +302,23 @@ export function morphFace(change: () => void | Promise<void>, dir: "forward" | "
   morph("face", change, dir)
 }
 
+/** The box on screen a message is sent from: the last drawn, since a dialog's stands over a page's. */
+export const sendingBox = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-slot="composer-box"]')].at(-1)
+
 /**
  * The first send of a new session: the start page's own coin flies into the thread header the send
- * creates, and the page behind fades through (`data-morph="coin"` in `src/index.css`). Where the
- * browser can't, the page just changes.
+ * creates, the message goes from its box (`data-sent-from`) to its bubble, and the page behind fades
+ * through (`data-morph="coin"` in `src/index.css`). Where the browser can't, the page just changes.
  */
 export function morphCoin(change: () => void | Promise<void>) {
-  morph("coin", change)
+  const box = sendingBox()
+  box?.setAttribute("data-sent-from", "")
+  morph("coin", () => {
+    // The start's box can stand on in the thread, where the bubble takes the shared name.
+    box?.removeAttribute("data-sent-from")
+    return change()
+  })
 }
 
 /**

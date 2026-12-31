@@ -64,6 +64,7 @@ import { useSkillNames } from "@/lib/skill-list"
 import { cn } from "@/lib/utils"
 import { useLogWindow } from "./log-window"
 import { useRoutineRuns } from "./use-routine-runs"
+import { useSendLift } from "./use-send-lift"
 
 /** The canvas's rotating words: while the bot works, then while it writes. */
 const MOOD = ["Untangling", "Weighing", "Squinting", "Plotting", "Mapping"]
@@ -430,6 +431,18 @@ export function ChatLog({
     watch.observe(scroller)
     return () => watch.disconnect()
   }, [hasRows])
+
+  const sent = useMemo(
+    () =>
+      rows.flatMap((row) =>
+        row.k === "me" || row.k === "unsent" || row.k === "queued"
+          ? [{ id: row.id, words: row.t }]
+          : [],
+      ),
+    [rows],
+  )
+  // Ahead of the effects that follow the end, so the lift sees how far the log jumps to its row.
+  useSendLift({ chat, log, sent, toEnd: () => jumpToEnd() })
 
   // Sending a message brings the log to it, even from part-way up: your own message at the end is
   // worth leaving the older rows you were reading for.

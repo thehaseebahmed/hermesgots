@@ -86,6 +86,7 @@ import { XIcon, FileIcon } from "lucide-react"
 import { afterPageMoves, morphCoin, useHoldPage } from "@/lib/motion"
 import { useOnline, useReach } from "@/lib/use-reach"
 import { Draft, useDraftWith } from "@/lib/draft"
+import { keepPress } from "@/lib/send-lift"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useChat, useProfile } from "@/lib/shared-records"
@@ -671,6 +672,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       launchThread(prompt)
       return
     }
+    keepPress(driver, words)
     if (own && waiting) {
       draft.set("")
       void driver
