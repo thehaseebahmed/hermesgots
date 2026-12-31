@@ -274,20 +274,6 @@ interface Draft {
   words: string
 }
 
-/** The card's Send: a lone question draws it beside its field, a set at its end. */
-function SendButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground disabled:opacity-50"
-    >
-      Send
-    </button>
-  )
-}
-
 /**
  * The question as it reads once this card sent an answer for it: a pick fills its choice and the
  * words are quoted under the question, the shape an answered question already draws.
@@ -313,10 +299,6 @@ function QuestionBlock({
   draft,
   onDraft,
   answerable,
-  showSend,
-  canSend,
-  sending,
-  onSend,
 }: {
   question: ReceiptQuestion
   at: number
@@ -329,12 +311,6 @@ function QuestionBlock({
   onDraft: (draft: Draft) => void
   /** True while the question waits without an answer and the card can send one. */
   answerable: boolean
-  /** A lone question keeps Send beside its own words control; a set shares one at its end. */
-  showSend: boolean
-  canSend: boolean
-  sending: boolean
-  /** Sends every answer the card holds as one text. */
-  onSend: () => void
 }) {
   const [typing, setTyping] = useState(false)
   const picks = draft?.picks ?? []
@@ -398,23 +374,15 @@ function QuestionBlock({
               onChange={(e) => onDraft({ picks, words: e.target.value })}
             />
           )}
-          {(!typing || showSend) && (
+          {!typing && (
             <div className="flex items-center gap-2">
-              {!typing && (
-                <button
-                  type="button"
-                  onClick={() => setTyping(true)}
-                  className="h-11 rounded-full px-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-                >
-                  Answer in my own words
-                </button>
-              )}
-              {showSend && (
-                <>
-                  <span className="flex-1" />
-                  <SendButton disabled={!canSend || sending} onClick={onSend} />
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() => setTyping(true)}
+                className="h-11 rounded-full px-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+              >
+                Answer in my own words
+              </button>
             </div>
           )}
         </div>
@@ -513,18 +481,23 @@ export function AskedCard({
             draft={drafts[at]}
             onDraft={(draft) => setDrafts((was) => ({ ...was, [at]: draft }))}
             answerable={answerable(at)}
-            showSend={single}
-            canSend={Boolean(text)}
-            sending={sending}
-            onSend={() => void send()}
           />
         ))}
       </div>
-      {!single && entries.length > 0 && (
-        <div className="flex items-center gap-2">
-          <span className="flex-1" />
-          <SendButton disabled={!text || sending} onClick={() => void send()} />
-        </div>
+      {entries.length > 0 && (
+        <button
+          type="button"
+          disabled={!text || sending}
+          onClick={() => void send()}
+          className={cn(
+            "h-11 w-full rounded-full border px-5 font-semibold whitespace-nowrap transition-colors",
+            text
+              ? "border-(--hub)/25 bg-(--hub-soft) text-(--hub-fg)"
+              : "border-transparent bg-muted text-muted-foreground",
+          )}
+        >
+          {single ? "Send" : "Send answers"}
+        </button>
       )}
     </figure>
   )

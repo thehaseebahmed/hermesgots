@@ -228,7 +228,7 @@ export const AnswerItNow: Story = {
   ),
 }
 
-/** A set whose wait ran out: one Send at the end sends every answered pair as a numbered text. */
+/** A set whose wait ran out: one full-width Send answers bar sends every answered pair as numbered text. */
 export const AnswerSetNow: Story = {
   name: "Answer a set now",
   render: () => (

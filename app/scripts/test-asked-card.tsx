@@ -181,8 +181,10 @@ test("a timed-out set sends one numbered message from one Send", async () => {
     />,
     async () => {
       const sends = () =>
-        [...document.querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Send")
-      assert.equal(sends().length, 1, "the set has one Send, at the end of the card")
+        [...document.querySelectorAll("button")].filter(
+          (one) => one.textContent?.trim() === "Send answers",
+        )
+      assert.equal(sends().length, 1, "the set has one Send answers button, at the end of the card")
       assert.equal(sends()[0]?.hasAttribute("disabled"), true, "nothing picked is nothing to send")
       await click(button("Yes, as a draft"))
       assert.equal(sends()[0]?.hasAttribute("disabled"), false, "one pick alone makes Send live")
@@ -225,7 +227,7 @@ test("a set with one answered question sends only the timed-out one under its ow
     />,
     async () => {
       await click(button("Tests"))
-      await click(button("Send"))
+      await click(button("Send answers"))
       assert.deepEqual(sent, [`Q2. ${second}\nA2. Tests`])
     },
   )
