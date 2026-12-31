@@ -463,6 +463,7 @@ export function ChatLog({
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!hasRows || !scroller) return
     const onScroll = () => {
+      const following = pinned.current
       const top = scroller.scrollTop
       // A chat that got shorter can leave its end on screen too; only the reader's own scroll down
       // to it asks to follow it.
@@ -481,6 +482,9 @@ export function ChatLog({
         setShowScrollToEnd(offEnd(scroller))
       }
       if (!pinned.current) {
+        // A row above can have changed height since the last scroll, and this comes before the
+        // watcher below reports it.
+        if (!following) keepHold(scroller)
         fromBottom.current = logEnd() ?? fromBottom.current
         markPlace()
         markHold()

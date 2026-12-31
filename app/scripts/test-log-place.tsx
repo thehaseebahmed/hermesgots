@@ -124,10 +124,15 @@ function layout() {
         top = clamp(top + px)
         scrolled()
       }),
-    /** The row `id` stands `px` taller than the rest from now on. */
-    grow: (id: string, px: number) =>
+    /** The row `id` stands `px` taller than the rest from now on, the reader scrolling by `by` in the
+     * same frame: a browser tells of the scroll first. */
+    grow: (id: string, px: number, by = 0) =>
       act(async () => {
         extra.set(id, px)
+        if (by) {
+          top = clamp(top + by)
+          scrolled()
+        }
         const was = top
         top = clamp(top)
         for (const report of [...watchers]) report()
@@ -247,5 +252,20 @@ test("something above the reader changing height leaves their row in place", asy
     assert.equal(page.at(reading), was, "a picture landing above does not push it down")
     await page.grow(ids[1], 80)
     assert.equal(page.at(reading), was, "nor does one shrinking pull it up")
+  })
+})
+
+test("a row above changing height in the middle of a scroll moves the reader by the scroll alone", async () => {
+  const page = layout()
+  await mountLog(chat(12), async () => {
+    await page.start()
+    await page.scroll(-700)
+    const ids = [...document.querySelectorAll<HTMLElement>("[data-row]")].map(
+      (row) => row.dataset.row!,
+    )
+    const reading = ids.find((id) => page.at(id) >= 0)!
+    const was = page.at(reading)
+    await page.grow(ids[1], 240, -10)
+    assert.equal(page.at(reading), was + 10)
   })
 })
