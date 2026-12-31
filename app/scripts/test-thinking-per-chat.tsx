@@ -11,7 +11,7 @@ import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings } from "@/lib/device-settings"
 import { EFFORT_WORDS, THINKING_LEVELS } from "@/lib/thinking-level"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, mount, settle, until } from "./component-kit"
+import { click, find, mount, until } from "./component-kit"
 
 const HOST = "https://h.invalid"
 const CHIP = 'button[aria-label^="Effort:"]'
@@ -148,12 +148,17 @@ async function type(text: string) {
   })
 }
 
-async function submit() {
+/** Waits for the host to hold `count` runs: a send reads the device's store before it goes out. */
+const sent = (fake: ReturnType<typeof host>, count = 1) =>
+  until(() => fake.runs.length >= count, "the run reached the host")
+
+async function submit(fake: ReturnType<typeof host>) {
+  const before = fake.runs.length
   const form = find("form") as HTMLFormElement
   await act(async () => {
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
   })
-  await settle()
+  await sent(fake, before + 1)
 }
 
 async function row(id: string, want: (chat: Conversation) => boolean): Promise<Conversation> {
@@ -179,7 +184,7 @@ test("a pick in one chat leaves another chat on the bot's own level", async () =
     await row("c-a", (one) => one.thinking === "low")
     assert.equal("thinking" in (await getSettings()), false, "the device keeps no level of its own")
     await type("Hello A")
-    await submit()
+    await submit(fake)
     assert.deepEqual(
       (fake.runs.at(-1) as { model_options?: unknown } | undefined)?.model_options,
       { reasoning_effort: "low" },
@@ -189,7 +194,7 @@ test("a pick in one chat leaves another chat on the bot's own level", async () =
   await mount(atRoute("/bot/p1/threads/c-b"), async () => {
     await until(() => chip().includes("High"), "chat B still shows the bot's own level")
     await type("Hello B")
-    await submit()
+    await submit(fake)
     const run = fake.runs.at(-1) as { session_id?: string; model_options?: unknown } | undefined
     assert.equal(run?.session_id, "s-b", "chat B's run went out")
     assert.equal(run?.model_options, undefined, "with no level of its own")
@@ -207,7 +212,7 @@ test("a coding session keeps its own level, apart from a chat", async () => {
     await pickLevel("Ultra")
     await row("c-s", (one) => one.thinking === "ultra")
     await type("Hello session")
-    await submit()
+    await submit(fake)
     assert.deepEqual(
       (fake.runs.at(-1) as { model_options?: unknown } | undefined)?.model_options,
       { reasoning_effort: "ultra" },
@@ -246,6 +251,7 @@ test("a code start box's pick rides the session it starts", async () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
     }
     assert.equal(made?.thinking, "max", "the new session takes the start box's pick")
+    await sent(fake)
     assert.deepEqual(
       (fake.runs.at(-1) as { model_options?: unknown } | undefined)?.model_options,
       { reasoning_effort: "max" },
