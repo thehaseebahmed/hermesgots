@@ -49,8 +49,23 @@ named profile with `Only the default profile links to Gots.` (exit 2), leaving i
   `plugins.enabled`, `platforms.gots.enabled` and `GOTS_HOME_CHANNEL`. A profile that lists `gots`
   in `plugins.disabled` is left alone, and the profiles it armed are printed above the restart
   hint, which is what loads them.
+- On Hermes 1.0 or newer it then looks at the host's Hermes sign-in (`plugin/link_sign_in.py`, ADR 0363).
+  With no password set it asks to set one, default Yes, or No where another login exists, and runs
+  `hermes webapp password`, so Gots never reads the password. With a sign-in and the Webapp off or
+  loopback-only it asks, default No, to run `hermes webapp`, which opens the Webapp to the network and
+  restarts the gateway. `--yes` and a run without a terminal ask nothing and print the commands; inside
+  the gateway it never offers the restart. Nothing here can fail a link that already worked.
 
 New bot rows from creation, discovery or later host links reserve an unused drawn coin type against all device profiles (including hidden and legacy fallback faces), inside the same database transaction. The face is synced with the row. Pulling a known face never reallocates it; the first link leaves the initial onboarding choice available. Concurrent creations across devices use each device's observed synced roster; a local reservation does not impose a new server-side global lock.
+
+**Linking with a Hermes sign-in** (ADR 0363, ADR 0364; routes in `plugin/ROUTES.md`). **Sign in with
+Hermes** on `LinkHostForm` asks the typed host `GET signin/webapp`, keeps one pending sign-in on the
+device for 15 minutes (`app/src/lib/hermes-sign-in.ts`), and opens Hermes' login page. The plugin's page
+on the Webapp sends a one-use code back to `/link/return`, or to `gots://link` for the Android, Mac and
+Windows apps. The app takes only a return whose `state` it kept, asks first when the host names another
+address than the one typed, and trades the code at the typed address for the API key. From there it is
+the link below. The device holds the same key a QR code gives, so ending its access means changing the
+key. A Gots CLI host has no Hermes sign-in.
 
 **What the app does with a link.** `linkHost` (`app/src/lib/link-host.ts`) normalizes the
 address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`) and
