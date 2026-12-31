@@ -125,7 +125,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   coin with the canvas mark at its corner and the title in a pill, History, and the … menu, which
   holds Widget. Wider, it is a page's row: back, the bot's coin with the canvas mark at its corner
   and the title, Widget, History and the … menu, with words on a desktop alone; the menu leaves
-  Widget to that button. The coin opens the bot's profile with the face morph.
+  Widget to that button. The coin opens the bot's profile with the face morph. On a phone the
+  pill's title side fills the pill's height and rounded right end and opens the bot's profile too,
+  so its press lights the whole title side out to the border.
 - Under the title it says only when it was last updated, its page or its data, whichever is newer,
   and nothing before its first version.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the
