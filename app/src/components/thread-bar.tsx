@@ -392,10 +392,30 @@ export function FaceBar({
  * A place's page header coin: where a start page's coin lands when its first send opens the page
  * (`morphCoin`), as a new thread's lands in `ThreadBar`.
  */
-export function HeadCoin({ bot, size = 36 }: { bot: Bot; size?: number }) {
-  return (
-    <span data-thread-coin className="inline-flex shrink-0">
+export function HeadCoin({
+  bot,
+  size = 36,
+  onProfile,
+}: {
+  bot: Bot
+  size?: number
+  /** Opens the bot's profile from the coin; left out where the page header cannot. */
+  onProfile?: () => void
+}) {
+  const face = (
+    <span data-bot-face data-thread-coin className="inline-flex shrink-0">
       <CoinFace coin={bot} size={size} />
     </span>
+  )
+  if (!onProfile) return face
+  return (
+    <button
+      type="button"
+      aria-label={`${bot.name}’s profile`}
+      onClick={onProfile}
+      className="relative inline-flex shrink-0 items-center justify-center rounded-full before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      {face}
+    </button>
   )
 }

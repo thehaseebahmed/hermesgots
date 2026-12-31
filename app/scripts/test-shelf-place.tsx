@@ -12,7 +12,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 
-import { click, find, mount, settle, until } from "./component-kit"
+import { click, find, installViewTransitions, mount, settle, until } from "./component-kit"
 
 const T = Date.now()
 const profile = (base: string): Profile => ({
@@ -232,6 +232,29 @@ test("an item's page shows why it was saved, its parts and the chat it was used 
       )
     })
   })
+})
+
+test("an item header's coin opens the bot profile with the face morph", async () => {
+  const vt = installViewTransitions()
+  try {
+    await withHost("coin", ["shelf"], async () => {
+      await on("/bot/p1/shelf/a1", async () => {
+        await settled()
+        const coin = find('button[aria-label="Hermes’s profile"]')
+        assert.ok(coin, "the item header's coin is a profile button")
+        assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
+        await click(coin)
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+        assert.equal(document.documentElement.dataset.morphDir, "forward", "forward opens it")
+        await vt.endAll()
+        assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears")
+      })
+    })
+  } finally {
+    vt.restore()
+  }
 })
 
 test("saved words have nothing to open, so their page has no Open", async () => {

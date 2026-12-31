@@ -684,6 +684,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     onStart: (projectId, words) => {
       openThread("new", { quote: words, projectId })
     },
@@ -698,6 +699,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
@@ -713,6 +715,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     inPlaces: (id) => order.includes(canvasPlaceId(bot.id, id)),
     onPlaces: placeIt,
   })
@@ -727,6 +730,7 @@ function BotHubFor({
     onBack: () => backPage("top"),
     onSearch: openSearch,
     answerId: page === "shelf" ? new URLSearchParams(location.search).get("ask") ?? undefined : undefined,
+    onProfile: () => go("profile"),
     onAnswer: (id) => turnPage(() => navigate(`${shelfPath}?ask=${encodeURIComponent(id)}`), "forward"),
     onOpen: boardOpener(shelfPath),
     onChat: (words) => {

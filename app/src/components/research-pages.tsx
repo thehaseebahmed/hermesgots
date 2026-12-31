@@ -161,6 +161,8 @@ export interface MissionActions {
   onExternalLink?: (url: string) => void
   /** Opens the … menu from its button. */
   onMenu: (button: HTMLElement) => void
+  /** Opens the bot's profile from its header coin. */
+  onProfile?: () => void
 }
 
 /** What the sheets over a mission can do. */
@@ -203,7 +205,7 @@ export function MissionPage({
   const device = useDevice()
   const references = useResearchReferences()
   const { tab, revs, made, making, picked } = view
-  const { onTab, onPick, onMake, onSource, onBack, onSheet, onClaim, onRetry, backTo } = act
+  const { onTab, onPick, onMake, onSource, onBack, onSheet, onClaim, onRetry, onProfile, backTo } = act
   const phone = device === "phone"
   const K = KINDS[m.kind]
   const bot = coin ?? botById(m.who)
@@ -319,7 +321,7 @@ export function MissionPage({
       ) : (
         <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
           <BackButton to={backTo ?? "Research"} onClick={onBack} />
-          <HeadCoin bot={bot} />
+          <HeadCoin bot={bot} onProfile={onProfile} />
           <span className="flex-1" aria-hidden />
           {isDone && signedIn && (
             <HeadAction icon={Share2Icon} onClick={() => onSheet("share")}>

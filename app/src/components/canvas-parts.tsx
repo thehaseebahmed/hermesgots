@@ -798,6 +798,7 @@ export function CanvasHead({
   hue,
   backLabel,
   onBack,
+  onProfile,
   onWidget,
   historyOpen,
   onHistory,
@@ -813,6 +814,8 @@ export function CanvasHead({
   hue: number
   backLabel?: string
   onBack?: () => void
+  /** Opens the bot's profile from its coin. */
+  onProfile?: () => void
   /** Left out where the host has no widgets; a phone keeps Widget in the menu. */
   onWidget?: () => void
   historyOpen?: boolean
@@ -823,7 +826,7 @@ export function CanvasHead({
   const headMark = (coin: number, solo: number, corner: number) =>
     bot ? (
       <span className="relative inline-flex shrink-0">
-        <HeadCoin bot={bot} size={coin} />
+        <HeadCoin bot={bot} size={coin} onProfile={onProfile} />
         <CanvasMark
           mark={mark}
           hue={hue}
