@@ -2947,6 +2947,49 @@ test("a Browser tab with no browser set up is one button, over any past visits",
   await db.profiles.clear()
 })
 
+test("the Browser tab draws one Pair a phone button after two re-renders", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://phone.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    const json = (body: unknown) => new Response(JSON.stringify(body))
+    if (route === "/info")
+      return json({ features: ["phone", "browse", "browser", "browser_sessions"] })
+    if (route === "/phone") return json({ status: "not_paired", pairing: null, failed: null })
+    if (route === "/browse") return json({ mode: "alongside", status: "not_installed", tabs: [] })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  let redraw = () => undefined
+  function Screen() {
+    const [n, setN] = useState(0)
+    redraw = () => setN((value) => value + 1)
+    return (
+      <div data-redraw={n}>
+        <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </div>
+    )
+  }
+  const phones = () => ((find("main")?.textContent ?? "").match(/Pair a phone/g) ?? []).length
+  await mount(<Screen />, async () => {
+    await until(() => phones() > 0, "the Phone card is drawn")
+    assert.equal(phones(), 1, "the Browser tab draws one Pair a phone button")
+    for (let n = 0; n < 2; n += 1) {
+      await act(async () => redraw())
+      await settle()
+      assert.equal(phones(), 1, "the Browser tab keeps one Pair a phone button")
+    }
+  })
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
 test("with Developer's switch on a bot may reach your Chrome through WebBridge, and may leave it with the switch off", async () => {
   await saveSettings({ developer: true, kimiWebBridge: true })
   await db.profiles.bulkPut([
