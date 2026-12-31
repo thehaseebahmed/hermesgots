@@ -10,7 +10,7 @@ Why it moves when nothing else does is [ADR 0360](../../../docs/adr/0360-first-r
 - **Welcome in the Mac app** · `mac-welcome` · New in the app · desktop
   The Mac app can also set up the computer it runs on.
 - **Linking a host** · `link` · New in the app
-  The threads gather into a cable that stops short of the card. The command is written once; under it, what to do with what it prints: scan it on a phone or tablet, paste it on a computer.
+  The threads gather into a cable that stops short of the card. The command is written once; under it, what to do with what it prints: scan it on a phone or tablet, paste it on a computer (a screen with a mouse, whatever its width).
 - **Waiting for the host** · `linking` · New in the app
   The cable plugs in and light runs down it.
 - **A refused key** · `wrong` · New in the app
@@ -44,7 +44,8 @@ Why it moves when nothing else does is [ADR 0360](../../../docs/adr/0360-first-r
 ## Layout
 
 - One card holds the step's words and controls. On a phone it is a sheet at the foot of the
-  page. From 768px it floats there, 460px wide. From 1024px it stands in the middle of the page while
+  page. From 768px it floats there: 460px wide while linking and with the bots, and as wide as its
+  headline on the welcome. From 1024px it stands in the middle of the page while
   linking, with the cable coming in from both sides. With the bots it is a single row from 1280px.
 - The headline is one line each for its two halves on a phone and one line across from 768px, up to
   72px.

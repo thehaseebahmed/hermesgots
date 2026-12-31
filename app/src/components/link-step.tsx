@@ -7,7 +7,7 @@ import { CheckIcon, CopyIcon } from "lucide-react"
 
 import { LinkHostForm } from "@/components/link-host-form"
 import { isDesktop } from "@/lib/desktop"
-import { useXLarge } from "@/lib/media"
+import { useHover } from "@/lib/media"
 import type { LinkState } from "@/lib/setup-threads"
 import { play } from "@/lib/sounds"
 import { tell } from "@/lib/tell"
@@ -34,8 +34,9 @@ export function LinkStep({
   form?: ReactNode
 }) {
   const commands = LINK_COMMANDS.filter(({ cli }) => showGotsCli || !cli)
-  // A computer has no camera to scan with, but it can paste the link the command prints.
-  const pastes = useXLarge() || isDesktop()
+  // A computer has no camera to scan with, but it can paste the link the command prints. Its mouse
+  // tells it from a tablet, which can be just as wide.
+  const pastes = useHover() || isDesktop()
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-[18px] bg-terminal font-mono text-terminal-foreground ring-1 ring-terminal-foreground/15 ring-inset">

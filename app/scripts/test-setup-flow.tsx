@@ -230,6 +230,49 @@ test("a new bot gets a free face to start from, kept when Gots opens", async () 
   })
 })
 
+test("the first bot's coin grows in once, and only a new look turns it over", async () => {
+  await firstRun([profile("p1", "Hermes")], async () => {
+    await until(() => words().includes("Make it yours"), "the bot is shown")
+    const coin = find('[data-threads="coin"]')
+    assert.ok(coin?.classList.contains("setup-grow"), "it grows out of the cable")
+    await type('input[aria-label="Name"]', "Ada")
+    await settle()
+    assert.equal(find('[data-threads="coin"]') === coin, true, "a new name leaves the coin be")
+    const other = find('div[aria-label="Face"] [role="radio"][aria-checked="false"]')
+    await click(other)
+    assert.ok(
+      find('[data-threads="coin"]')?.classList.contains("setup-turn"),
+      "a new face turns it",
+    )
+  })
+})
+
+test("coins inside a control that names its bot say nothing of their own", async () => {
+  await firstRun([profile("p1", "Hermes")], async () => {
+    await until(() => words().includes("Make it yours"), "the bot is shown")
+    const coins = [...document.querySelectorAll('[role="radio"] svg.bc')]
+    assert.equal(coins.length, READY_FACES.length)
+    assert.ok(
+      coins.every((one) => one.getAttribute("aria-hidden") === "true" && !one.hasAttribute("role")),
+    )
+  })
+})
+
+test("a touch screen is told to scan the code, however wide it is", async () => {
+  await mount(<LinkStep />, async () => {
+    assert.match(words(), /scan the code/)
+  })
+  const wide = Object.getOwnPropertyDescriptor(window, "innerWidth")
+  Object.defineProperty(window, "innerWidth", { value: 1366, configurable: true })
+  try {
+    await mount(<LinkStep />, async () => {
+      assert.match(words(), /scan the code/, "a tablet on its side still has a camera")
+    })
+  } finally {
+    if (wide) Object.defineProperty(window, "innerWidth", wide)
+  }
+})
+
 test("a face picked for one bot and then another saves both", async () => {
   await firstRun(
     [profile("p1", "Hermes"), { ...profile("p2", "Scout"), createdAt: 2, face: readyFace(4) }],

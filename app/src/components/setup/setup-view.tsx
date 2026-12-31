@@ -177,10 +177,12 @@ function Bots({
   onSelect,
   onName,
 }: SetupViewProps & { bot: SetupBot; others: SetupBot[] }) {
-  // The first coin grows out of the cable; one picked after that turns over instead.
-  const [first] = useState(bot.id)
-  const [face] = useState(bot.face)
-  const turned = first !== bot.id || face !== bot.face
+  // The first coin grows out of the cable; from the first change on, each one turns over instead.
+  // Faces are compared by what they hold, since `setup.tsx` makes a new object on every render.
+  const look = JSON.stringify([bot.id, bot.face])
+  const [first] = useState(look)
+  const [turned, setTurned] = useState(false)
+  if (!turned && look !== first) setTurned(true)
   return (
     <div className="flex flex-1 flex-col items-center px-4 pt-[max(12px,var(--safe-top))] pb-4 lg:pb-6">
       <p role="status" className="sr-only">
@@ -190,7 +192,7 @@ function Bots({
       </p>
       <div className="my-auto flex max-w-full flex-col items-center">
         <span
-          key={turned ? JSON.stringify([bot.id, bot.face]) : "first"}
+          key={look}
           data-threads="coin"
           data-bot-face
           className={cn(

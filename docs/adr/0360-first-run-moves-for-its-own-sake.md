@@ -41,5 +41,6 @@ linked, and ring the bots that joined. Of four playable directions, the owner pi
 
 - Setup is the only screen this covers. Anything else that wants to move for show needs its own
   decision.
-- The canvas can't be tested without a browser: the component tests draw setup without it, and its
-  look is checked in Storybook (`Redesign/Screens/Setup`).
+- The component tests hold that the threads start, keep moving and stop with setup, on a stand-in
+  canvas (`scripts/test-setup-threads.tsx`). Their look needs a browser, so it is checked in Storybook
+  (`Redesign/Screens/Setup`).
