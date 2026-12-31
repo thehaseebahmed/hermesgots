@@ -16,8 +16,9 @@ linked, and ring the bots that joined. Of four playable directions, the owner pi
 
 - **They carry the state, so nothing else has to.** A gap in the cable is waiting, light running down
   it is asking, red and sprung back is refused. That is what let the drawings and half the words go.
-- **They fill the page at any size.** The lines, the coin and the headline grow with the display, so a
-  desktop gets a bigger picture and not a phone's column with space round it.
+- **They fill the page at any size.** Only the lines grow with the display. The card, the coins and the
+  headline stop at one size, since growing with it made first run feel too big on a large screen; the
+  threads fill the space round them.
 - **They hold nothing up.** The canvas is behind the page, takes no press from a control and is hidden
   from screen readers. The command, the scan and both fields work from the first frame. The one wait
   is the half second between a host joining and its bots coming out of the cable.

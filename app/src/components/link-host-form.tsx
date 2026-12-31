@@ -13,7 +13,7 @@ import { play } from "@/lib/sounds"
 import { cn } from "@/lib/utils"
 
 const ROW =
-  "flex h-[52px] items-center pl-4 focus-within:ring-[3px] focus-within:ring-ring/60 focus-within:ring-inset"
+  "flex h-12 items-center pl-4 focus-within:ring-[3px] focus-within:ring-ring/60 focus-within:ring-inset"
 const FIELD =
   "h-full flex-1 rounded-none border-0 bg-transparent px-0 pr-4 text-base focus-visible:ring-0 md:text-base dark:bg-transparent"
 
@@ -89,14 +89,14 @@ export function HostFields({
         </label>
       </div>
       {error && (
-        <p role="alert" className="m-0 text-[15px] leading-snug font-medium text-destructive-ink">
+        <p role="alert" className="m-0 text-sm leading-snug font-medium text-destructive-ink">
           {error}
         </p>
       )}
       <button
         type="submit"
         disabled={!can}
-        className="flex h-[52px] items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
+        className="flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
       >
         {busy ? (
           <>

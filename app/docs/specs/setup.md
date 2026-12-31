@@ -44,14 +44,15 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 ## Layout
 
 - One card holds the step's words and controls. On a phone it is a sheet at the foot of the
-  page. From 768px it floats there: 460px wide while linking and with the bots, and as wide as its
-  headline on the welcome. From 1024px it stands in the middle of the page while
-  linking, with the cable coming in from both sides. With the bots it is a single row from 1280px.
-- The headline is one line each for its two halves on a phone and one line across from 768px, up to
-  72px.
+  page. From 768px it floats there, 460px wide on every step. From 1024px it stands in the middle of
+  the page, under the mark or the bots, with the cable coming in from both sides while linking.
+- **Only the threads grow with the display.** The card, the coins and the words keep one size from
+  1024px up.
+- The headline is one line each for its two halves on a phone and one line across at 26px from
+  768px.
 - The bot in the middle is as large as fits: up to 76% of the width or 40% of the
-  height on a phone, whichever is less, and up to 600px on a big display. It gives up some of that when
-  other bots joined with it. The others stand in a row below at 72px, or 104px from 1024px.
+  height on a phone, whichever is less, giving up some of that when other bots joined with it. From
+  768px it is at most 240px, as is the app mark. The others stand in a row below at 72px.
 - Nothing is said twice. A bot's name is written only under its coin, which is also where it is typed.
 
 ## Motion

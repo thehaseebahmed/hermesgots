@@ -50,7 +50,7 @@ export function LinkStep({
           />
         ))}
       </div>
-      <p className="m-0 text-[15px] leading-[1.4] text-muted-foreground">
+      <p className="m-0 text-sm leading-[1.4] text-muted-foreground">
         {pastes
           ? "Run it on your computer, then paste the link it prints."
           : "Run it on your computer, then scan the code it prints with your camera."}
@@ -93,7 +93,7 @@ function Command({
       aria-label={`Copy ${command}`}
       data-sound="none"
       onClick={() => void copy()}
-      className={`flex h-[60px] w-full items-center gap-3 pr-2 pl-[18px] text-left text-[15px] whitespace-nowrap ${line ? "border-t border-terminal-foreground/15" : ""}`}
+      className={`flex h-14 w-full items-center gap-3 pr-2 pl-4 text-left text-[13px] whitespace-nowrap ${line ? "border-t border-terminal-foreground/15" : ""}`}
     >
       <span className="min-w-0 flex-1 truncate">
         {label && (
