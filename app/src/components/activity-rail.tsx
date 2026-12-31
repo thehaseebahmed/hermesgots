@@ -1,12 +1,12 @@
 /**
- * What a simple chat's finished reply hides, and how it is opened. A calm reply is prose; tapping it
- * reveals one quiet pill — how long the bot worked — and the pill opens the rail: the steps as a
+ * What a simple chat's finished reply carries, and how it opens. A calm reply is prose, with one
+ * quiet pill under it — how long the bot worked — and the pill opens the rail: the steps as a
  * list, the way a code session's work panel lists what it touched, in a sheet on a phone and in a
  * panel beside the chat on a bigger screen. A code session is not calm: its work block is in the
  * stream, where a developer reads it.
  */
 import { ChevronRightIcon, SparklesIcon, XIcon } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { type ReactNode } from "react"
 
 import type { ChatRow } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
@@ -85,7 +85,7 @@ function subtitleOf(work: ActivityWork) {
   return `${work.title} - ${stepsOf(work)}`
 }
 
-/** A finished reply: prose, and the one pill its tap reveals until the next tap elsewhere. */
+/** A finished reply: prose, and the pill that says how long the bot worked and opens its steps. */
 export function ActivityReveal({
   work,
   onOpen,
@@ -96,69 +96,23 @@ export function ActivityReveal({
   onOpen?: (work: ActivityWork) => void
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  // A tap anywhere else puts the reply back. A click rather than a press, so scrolling the chat
-  // leaves it open, and caught on the way down, so a control that keeps its click still counts.
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener("click", outside, true)
-    return () => document.removeEventListener("click", outside, true)
-  }, [open])
   if (!work) return children
+  const line = subtitleOf(work)
   return (
-    <div ref={root} className="flex flex-col gap-1.5">
-      {/* A plain tap on the reply's words, never on its own buttons or links, and never a drag
-          that selects text. Not a button itself: the reply holds real ones. The reply's markdown
-          carries its own data-slot, so guard only the actions row and the real controls. */}
-      <div
-        data-reveal=""
-        data-press=""
-        data-open={open || undefined}
-        onClick={(event) => {
-          if (
-            (event.target as Element).closest(
-              'button, a, input, textarea, [data-slot="reply-actions"]',
-            )
-          )
-            return
-          if (window.getSelection()?.toString()) return
-          setOpen((was) => !was)
-        }}
-        className={cn(
-          "-mx-2 cursor-pointer rounded-2xl px-2 py-1 transition-colors hover:bg-muted/50",
-          open && "bg-muted/60",
-        )}
-      >
-        {children}
-      </div>
-      {(
-        // The keyboard's way to the same pill: hidden until it holds focus.
+    <div className="flex flex-col gap-1.5">
+      {children}
+      <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
         <button
           type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((was) => !was)}
-          className="sr-only self-start rounded-full px-3 text-xs font-medium focus-visible:not-sr-only focus-visible:inline-flex focus-visible:h-11 focus-visible:items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label={`${line}. Show how it worked`}
+          onClick={() => onOpen?.(work)}
+          className="inline-flex h-11 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-border hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {open ? "Hide how it worked" : "Show how it worked"}
+          <SparklesIcon className="size-3.5 shrink-0 text-(--hub-fg)" aria-hidden />
+          <span className="truncate">{line}</span>
+          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         </button>
-      )}
-      {open && (
-        <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
-          <button
-            type="button"
-            onClick={() => onOpen?.(work)}
-            className="inline-flex h-11 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-border hover:bg-accent"
-          >
-            <SparklesIcon className="size-3.5 shrink-0 text-(--hub-fg)" aria-hidden />
-            <span className="truncate">{subtitleOf(work)}</span>
-            <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          </button>
-        </div>
-      )}
+      </div>
     </div>
   )
 }
