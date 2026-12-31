@@ -994,6 +994,44 @@
   overflow: clip;
   overflow-clip-margin: 0.5rem;
 }
+/* A working Code row's picture in Lineup (`WorkMark`): the bot's coin and the working spinner trade
+ * places once a to-do list is read. The one in the corner is the 44px one at 20px, 4px past the edge;
+ * the spinner grows out of it into the step ring as the coin shrinks into it. */
+.work-mark {
+  --corner: translate(16px, 16px) scale(calc(20 / 44));
+}
+/* The spinner stays in front while it starts to grow; the coin passes it part way to the corner. */
+.work-mark > * {
+  z-index: 0;
+  transition:
+    transform var(--dur-medium2) var(--ease-standard),
+    background-color var(--dur-medium2) var(--ease-standard),
+    box-shadow var(--dur-medium2) var(--ease-standard),
+    z-index var(--dur-short3) linear;
+}
+/* Whichever sits in the corner is cut out of the one behind it, by 2px once it is scaled. */
+.work-mark[data-work-mark="coin"] > [data-work-part="loader"],
+.work-mark[data-work-mark="ring"] > [data-work-part="coin"] {
+  z-index: 1;
+  transform: var(--corner);
+  background-color: var(--background);
+  box-shadow: 0 0 0 4.4px var(--background);
+}
+.work-mark [data-slot="spinner"] {
+  transition:
+    opacity var(--dur-short4) var(--ease-standard),
+    visibility var(--dur-short4);
+}
+.work-mark[data-work-mark="ring"] [data-slot="spinner"] {
+  opacity: 0;
+  visibility: hidden;
+}
+.work-mark [data-work-part="ring"] {
+  animation: m-fade-in var(--dur-medium2) var(--ease-standard) both;
+}
+.work-mark [data-step-arc] {
+  transition: stroke-dasharray var(--dur-medium2) var(--ease-standard);
+}
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
   transform-origin: top center;
@@ -1561,6 +1599,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .work-mark [data-work-part="ring"] {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
   .m-scrim,
   .m-fade,
   .m-sheet,

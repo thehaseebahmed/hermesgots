@@ -704,6 +704,100 @@ test("Lineup's Code rows merge their two lines under the title", async () => {
   })
 })
 
+const listed = (...items: [content: string, status: string][]) => {
+  const todos = items.map(([content, status], i) => ({ id: String(i + 1), content, status }))
+  const call = { name: "todo_list", arguments: JSON.stringify({ todos }) }
+  return [
+    { id: 1, role: "assistant", content: "", tool_calls: [{ id: "c1", type: "function", function: call }] },
+    {
+      id: 2,
+      role: "tool",
+      content: JSON.stringify({ revision: 1, todos }),
+      tool_call_id: "c1",
+      tool_name: "todo_list",
+    },
+  ]
+}
+const workingRow = (title: string) => button(new RegExp(`Coding session, ${title}`))
+
+/** Two bots on two hosts, each with one session at work in the project both know as Site. */
+async function twoAtWork(a: string, b: string, messages: (bot: string) => typeof answer) {
+  await db.profiles.bulkPut([
+    profile(a, "Ring Ada", `${a}-host`, 3),
+    profile(b, "Ring Ben", `${b}-host`, 4),
+  ])
+  features = ["projects", "sessions"]
+  const site = { id: "site", name: "Site", status: "ready", folders: [] }
+  answer = (bot, path, method) => {
+    if (path.endsWith("/projects")) return json({ projects: [site] })
+    if (path.endsWith("/runs/live"))
+      return json({
+        sessions: { [`s-${bot}-run`]: "running" },
+        subagents: bot === a ? { [`s-${bot}-run`]: 2 } : {},
+      })
+    if (path.endsWith("/messages")) return messages(bot)(bot, path, method)
+    return undefined
+  }
+  await db.conversations.bulkPut([
+    chat(`${a}-run`, a, "Draw the ring", { projectId: "site" }),
+    chat(`${b}-run`, b, "Keep the coin", { projectId: "site" }),
+  ])
+}
+
+test("a working Lineup row trades its coin for the step ring once its list is read", async () => {
+  let send = () => {}
+  const read = new Promise<void>((resolve) => (send = resolve))
+  await twoAtWork("ring-a", "ring-b", (bot) => async () => {
+    await read
+    return json({
+      data:
+        bot === "ring-a"
+          ? listed(["Plan it", "completed"], ["Build it", "in_progress"], ["Ship it", "pending"])
+          : [],
+    })
+  })
+  await mount(app("/all/code"), async () => {
+    await until(() => Boolean(workingRow("Draw the ring")), "the working row draws")
+    const mark = () => workingRow("Draw the ring")?.querySelector("[data-work-mark]")
+    assert.equal(mark()?.getAttribute("data-work-mark"), "coin", "the coin leads until a list is read")
+    assert.ok(mark()?.querySelector("[data-slot=spinner]"), "with the spinner on it")
+    const before = mark()
+    send()
+    await until(
+      () => mark()?.getAttribute("data-work-mark") === "ring",
+      "the ring takes the coin's place",
+    )
+    assert.equal(mark(), before, "the same mark changes, so the trade can move")
+    assert.match(mark()?.textContent ?? "", /1\/3/)
+    const row = workingRow("Draw the ring")
+    assert.equal(row?.querySelector("[data-code-line]")?.textContent, "Site - Build it")
+    assert.match(row?.getAttribute("aria-label") ?? "", /^Ring Ada’s Coding session, /)
+    assert.match(row?.getAttribute("aria-label") ?? "", /1 of 3 steps done\. 2 sub-agents\./)
+    const other = workingRow("Keep the coin")
+    assert.equal(
+      other?.querySelector("[data-work-mark]")?.getAttribute("data-work-mark"),
+      "coin",
+      "a session with no list keeps its coin",
+    )
+    assert.equal(other?.querySelector("[data-code-line]")?.textContent, "Site - Working")
+  })
+})
+
+test("a host that never answers holds up no other bot's ring", async () => {
+  await twoAtWork("slow-a", "slow-b", (bot) => () =>
+    bot === "slow-a"
+      ? new Promise<Response>(() => {})
+      : json({ data: listed(["Build it", "in_progress"]) }),
+  )
+  await mount(app("/all/code"), async () => {
+    await until(
+      () => Boolean(workingRow("Keep the coin")?.querySelector('[data-work-mark="ring"]')),
+      "the answering host's row draws its ring",
+    )
+    assert.ok(workingRow("Draw the ring")?.querySelector('[data-work-mark="coin"]'))
+  })
+})
+
 test("Code's box picks a project's repositories, kept as its bot's own start keeps them", async () => {
   await db.profiles.put(profile("ada", "Ada", "repos", 1))
   features = ["projects", "sessions"]

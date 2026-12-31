@@ -5,7 +5,9 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { MapIcon, ShieldAlertIcon } from "lucide-react"
+import { useState } from "react"
 
+import { botById } from "./bots"
 import { SESSIONS } from "./code-data"
 import {
   NeedCard,
@@ -57,6 +59,46 @@ export const Working: Story = {
       />
     </div>
   ),
+}
+
+/** Tap the first row to move its list on: with no list it wears the coin, then the ring takes over. */
+function LineupRows() {
+  const [done, setDone] = useState(-1)
+  return (
+    <div className="flex max-w-[560px] flex-col gap-0.5">
+      <WorkingRow
+        title="Trade the coin for the ring"
+        project="Gots app"
+        step={done < 0 ? "Working" : "Draw the ring"}
+        steps={done < 0 ? undefined : { done, total: 4 }}
+        when="14:24"
+        bot={botById("hermes")}
+        onOpen={() => setDone(done >= 4 ? -1 : done + 1)}
+      />
+      <WorkingRow
+        title="Move the backups to the new disk"
+        project="Homelab"
+        step="Copy the snapshots"
+        steps={{ done: 3, total: 5 }}
+        helpers={2}
+        when="14:18"
+        unread
+        bot={botById("homelab")}
+      />
+      <WorkingRow
+        title="Rename the settings keys"
+        project="Parcel tracker"
+        step="Working"
+        when="11:05"
+        bot={botById("courier")}
+      />
+    </div>
+  )
+}
+
+export const LineupWorking: Story = {
+  name: "Working rows in Lineup",
+  render: () => <LineupRows />,
 }
 
 export const Rows: Story = {

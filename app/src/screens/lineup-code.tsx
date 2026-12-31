@@ -6,10 +6,12 @@
 import { ArchiveIcon, CheckCheckIcon, CodeXmlIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 
+import { stepsOf } from "@/chat-next/todos"
 import type { Bot } from "@/components/bots"
 import { allAway, LineupPage, LineupSub, liveParts, useFaceChoice } from "@/components/lineup-parts"
 import { PageTitle, SectionHead } from "@/components/page-frame"
 import { CodeArchiveConfirm } from "@/components/code-archive-confirm"
+import { WorkingRow } from "@/components/code-parts"
 import { BarButton, SelectionBar, SelectionScope, useSelection } from "@/components/selection"
 import { NearRows } from "@/components/near-rows"
 import { ThreadRow } from "@/components/thread-row"
@@ -28,10 +30,10 @@ import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { branchOf } from "@/lib/session-host"
 import {
   codeBoardOf,
-  codeLine,
   DONE_FIRST,
   DONE_PAGE,
   startsCode,
+  workingStep,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
@@ -39,11 +41,10 @@ import { byBot, pickKey, refusedWords } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isThread, titleOf, whenOf } from "@/lib/threads"
-import { jobWords } from "@/lib/words"
 import { readLocal, writeLocal } from "@/lib/local"
 import { useMinute } from "@/lib/use-minute"
 import type { LineupWork } from "@/lib/use-lineup-work"
-import { useProjectList, useSessionPrsGroups } from "@/screens/host-reads"
+import { useProjectList, useSessionPrsGroups, useWorkingTodos } from "@/screens/host-reads"
 
 const PROJECT_KEY = "lineup-project"
 
@@ -118,6 +119,19 @@ export function useLineupCode(
     [onScreen, profiles, reads, sessions],
   )
   const prs = useSessionPrsGroups(groups, onScreen, now)
+  const todos = useWorkingTodos(
+    onScreen
+      ? profiles
+          .filter((p) => bots.find((b) => b.id === p.id)?.presence !== "offline")
+          .map((p) => ({
+            host: { baseUrl: p.baseUrl, apiKey: p.apiKey },
+            sessions: sessions
+              .filter((c) => c.profileId === p.id)
+              .map((c) => c.hermesSessionId)
+              .filter((id) => work.runs.get(p.id)?.running.has(id)),
+          }))
+      : [],
+  )
 
   const projects = useMemo(() => {
     const all = new Map<string, LineupProject>()
@@ -153,6 +167,7 @@ export function useLineupCode(
       helpers,
       jobs: away ? undefined : jobs,
       prs: prs.held[session] ?? prsIn(c.prs),
+      steps: stepsOf(todos[session]),
     }
   })
   const [chip, setChip] = useState("all")
@@ -191,6 +206,27 @@ export function useLineupCode(
         onOpen={() => onOpen(chat)}
         pickKey={pickKey(chat.profileId, chat.id)}
       />
+    )
+  }
+
+  const workingRow = (card: CodeCard) => {
+    const chat = byId.get(card.id)
+    return (
+      chat && (
+        <WorkingRow
+          key={card.id}
+          title={card.title}
+          project={card.project}
+          step={workingStep(card)}
+          steps={card.steps}
+          helpers={card.helpers}
+          when={whenOf(card.at, now)}
+          unread={card.unread}
+          bot={bots.find((b) => b.id === chat.profileId)}
+          onOpen={() => onOpen(chat)}
+          pickKey={pickKey(chat.profileId, chat.id)}
+        />
+      )
     )
   }
 
@@ -353,20 +389,7 @@ export function useLineupCode(
           {board.needs.map((c) => row(c, "waiting", c.where))}
         </Band>
         <Band name="Working" dot={GREEN_FILL} count={board.working.length}>
-          {board.working.map((c) =>
-            row(
-              c,
-              "working",
-              codeLine(
-                c.project,
-                c.helpers
-                  ? `${c.helpers} ${c.helpers === 1 ? "sub-agent" : "sub-agents"} at work`
-                  : c.jobs
-                    ? jobWords(c.jobs)
-                    : "Working",
-              ),
-            ),
-          )}
+          {board.working.map(workingRow)}
         </Band>
         <Band name="Ready" dot={GREEN_FILL} count={board.ready.length}>
           {board.ready.map((c) => row(c, "ready", c.where))}
