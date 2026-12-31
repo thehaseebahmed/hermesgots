@@ -2761,7 +2761,7 @@ test("Browser asks before handing the bot your Chrome, then shows WebBridge's ro
     async () => {
       await settle()
       const main = () => find("main")?.textContent ?? ""
-      assert.match(main(), /Browses withBuilt-in/)
+      assert.match(main(), /Browses withHermes/)
       assert.doesNotMatch(main(), /Kimi WebBridge/)
       await click(
         [...document.querySelectorAll("main button")].find((b) =>
@@ -2942,7 +2942,7 @@ test("browse is the way into your Chrome, and one that isn't set up opens a chat
       </Routes>
     </MemoryRouter>,
     async () => {
-      await until(() => /Browses withBuilt-in/.test(main()), "the page reads")
+      await until(() => /Browses withHermes/.test(main()), "the page reads")
       await press("main button", "Browses with")
       await press('[role="radio"]', "Your Chrome only")
       await press('[role="alertdialog"] button', "Use Chrome")
@@ -3085,7 +3085,7 @@ test("with Developer's switch on a bot may reach your Chrome through WebBridge, 
       </Routes>
     </MemoryRouter>,
     async () => {
-      await until(() => /Browses withBuilt-in/.test(main()), "the page reads")
+      await until(() => /Browses withHermes/.test(main()), "the page reads")
       await press("main button", "Browses with")
       await press('[role="radio"]', "Your Chrome only")
       await press('[role="alertdialog"] button', "Use Chrome")
@@ -3505,7 +3505,7 @@ test("Browser settings show a skeleton while loading, then open from the cache n
     await mount(screen(), async () => {
       await settle()
       assert.ok(find('[data-skeleton="web-browser"]'), "the browser page skeleton while its settings load")
-      assert.doesNotMatch(find("main")?.textContent ?? "", /Your Chrome and built-in/, "nothing loaded drawn before the answer")
+      assert.doesNotMatch(find("main")?.textContent ?? "", /Hermes & Your Chrome/, "nothing loaded drawn before the answer")
       release()
       await until(() => !document.querySelector('[data-skeleton="web-browser"]'), "browser settings draw")
       assert.equal(reads, 1)
