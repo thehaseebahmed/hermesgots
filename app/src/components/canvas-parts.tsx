@@ -82,7 +82,7 @@ export function CanvasMark({
     <span
       aria-hidden
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[30%] bg-(--cv-pale) text-(--cv-ink)",
+        "pointer-events-none inline-flex shrink-0 items-center justify-center rounded-[30%] bg-(--cv-pale) text-(--cv-ink)",
         CANVAS_HUE_CLASS,
         className,
       )}

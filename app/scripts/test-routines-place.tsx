@@ -169,6 +169,32 @@ test("a wider next-up card caps what it said at three lines", async () => {
   }
 })
 
+test("a routine page header's coin opens the bot profile with the face morph", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(["cron_runs"], [])
+  const vt = installViewTransitions()
+  try {
+    await db.profiles.bulkPut([profile("routinecoin")])
+    await on("/bot/p1/routines/brief", async () => {
+      for (let i = 0; i < 4; i++) await settle()
+      const coin = find('button[aria-label="Hermes’s profile"]')
+      assert.ok(coin, "the routine page's coin is a profile button")
+      assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
+      await click(coin)
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+      assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+      assert.equal(document.documentElement.dataset.morphDir, "forward", "forward opens it")
+      await vt.endAll()
+      assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears")
+    })
+  } finally {
+    vt.restore()
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("a routine's page shows its runs, and pausing it tells the host", async () => {
   const wrote: { url: string; body: unknown }[] = []
   const realFetch = globalThis.fetch

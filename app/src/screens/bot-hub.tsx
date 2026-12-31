@@ -1000,6 +1000,7 @@ function BotHubFor({
   const detailed =
     newCode ||
     (page === "routines" && Boolean(runId)) ||
+    (page === "shelf" && Boolean(new URLSearchParams(location.search).get("ask"))) ||
     (Boolean(thread) &&
       (page === "meetings" ||
         page === "rooms" ||

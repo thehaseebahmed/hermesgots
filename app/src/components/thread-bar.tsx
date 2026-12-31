@@ -49,10 +49,9 @@ export const PILL_RESIZE_MS = 200
 /**
  * The header pill keeps its own width, sized to its coin, title and line. When a new title, line or
  * progress line changes that width, it glides from the old width to the new one on the standard
- * curve instead of snapping. A remounted pill (the phone pill swaps between a div and a button
- * while the coin flies) starts from its own width, and reduced motion snaps.
+ * curve instead of snapping, and reduced motion snaps.
  */
-function usePillResize(key: string, flying: boolean) {
+function usePillResize(key: string) {
   const pill = useRef<HTMLElement | null>(null)
   const last = useRef<{ el: HTMLElement; key: string; width: number } | null>(null)
   const running = useRef<Animation | null>(null)
@@ -79,7 +78,7 @@ function usePillResize(key: string, flying: boolean) {
       [{ width: `${before.width}px` }, { width: `${width}px` }],
       { duration: PILL_RESIZE_MS, easing },
     )
-  }, [key, flying])
+  }, [key])
   return useCallback((el: HTMLElement | null) => {
     pill.current = el
   }, [])
@@ -175,11 +174,11 @@ export function ThreadBar({
   phone?: boolean
   children?: ReactNode
 }) {
-  // While the start's coin flies into this header, the pill stays one element so the coin the
-  // transition is travelling to is never swapped out from under it.
+  // While the start's coin flies into this header, the pill hides the work button so the header
+  // arriving around the named coin keeps its shape while the coin lands.
   const flying = useCoinFlying()
   const widthKey = `${title}\u0000${line ?? ""}\u0000${phone && progress ? progress.line : ""}\u0000${phone ? "phone" : "wide"}`
-  const pillRef = usePillResize(widthKey, flying)
+  const pillRef = usePillResize(widthKey)
   const pill = cn(
     "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md",
     phone && progress && "text-left",
@@ -219,29 +218,14 @@ export function ThreadBar({
       )}
     </div>
   )
-  const coin = onProfile ? (
-    <button
-      type="button"
-      aria-label={`${bot.name}’s profile`}
-      onClick={onProfile}
-      className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-1 before:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    >
-      <span data-bot-face data-thread-coin className="inline-flex shrink-0">
-        {progress ? (
-          <ProgressRing progress={progress} bot={bot} />
-        ) : (
-          <CoinFace coin={bot} size={36} />
-        )}
-      </span>
-    </button>
-  ) : (
-    <span data-bot-face data-thread-coin className="inline-flex shrink-0">
+  const coin = (
+    <CoinButton bot={bot} onProfile={onProfile} hit="size-9 before:-inset-1">
       {progress ? (
         <ProgressRing progress={progress} bot={bot} />
       ) : (
         <CoinFace coin={bot} size={36} />
       )}
-    </span>
+    </CoinButton>
   )
   return (
     <div data-thread-head className="relative pb-2">
@@ -276,7 +260,7 @@ export function ThreadBar({
               type="button"
               aria-label={progress.label}
               onClick={progress.open}
-              className="relative flex min-w-0 flex-1 items-center text-left after:absolute after:-inset-y-1 after:right-0 after:left-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="relative flex min-w-0 flex-1 items-center text-left after:absolute after:-inset-y-1.5 after:right-0 after:left-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {text}
             </button>
@@ -405,9 +389,29 @@ export function HeadCoin({
   /** Opens the bot's profile from the coin; left out where the page header cannot. */
   onProfile?: () => void
 }) {
+  return (
+    <CoinButton bot={bot} onProfile={onProfile} hit="before:-inset-1.5">
+      <CoinFace coin={bot} size={size} />
+    </CoinButton>
+  )
+}
+
+/** The header's coin, marked as the face morph's source and wrapped in its profile press. */
+function CoinButton({
+  bot,
+  onProfile,
+  hit,
+  children,
+}: {
+  bot: Bot
+  onProfile?: () => void
+  /** The press's outward reach, so a small coin still meets the 44 px floor. */
+  hit: string
+  children: ReactNode
+}) {
   const face = (
     <span data-bot-face data-thread-coin className="inline-flex shrink-0">
-      <CoinFace coin={bot} size={size} />
+      {children}
     </span>
   )
   if (!onProfile) return face
@@ -416,7 +420,10 @@ export function HeadCoin({
       type="button"
       aria-label={`${bot.name}’s profile`}
       onClick={onProfile}
-      className="relative inline-flex shrink-0 items-center justify-center rounded-full before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center rounded-full before:absolute before:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        hit,
+      )}
     >
       {face}
     </button>

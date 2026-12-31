@@ -142,6 +142,22 @@ function host(features: string[], wrote: Wrote) {
         }),
       )
     if (path === "/shelf/a1") return new Response(JSON.stringify({ item: DETAIL }))
+    if (path === "/shelf/asks/q1")
+      return new Response(
+        JSON.stringify({
+          ask: {
+            id: "q1",
+            question: "What did I save on sync?",
+            state: "ready",
+            answer: {
+              text: "Keep the data on the device.",
+              used: [{ id: "a1", title: "Local-first software", kind: "read", source: "", part: 0 }],
+              searched: 3,
+            },
+            error: null,
+          },
+        }),
+      )
     if (path === "/shelf/x1") return new Response(JSON.stringify({ item: FAILED }))
     if (path === "/shelf/w1") return new Response(JSON.stringify({ item: { ...WORDS, parts: [] } }))
     return new Promise(() => undefined)
@@ -242,6 +258,37 @@ test("an item header's coin opens the bot profile with the face morph", async ()
         await settled()
         const coin = find('button[aria-label="Hermes’s profile"]')
         assert.ok(coin, "the item header's coin is a profile button")
+        assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
+        await click(coin)
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+        assert.equal(document.documentElement.dataset.morphDir, "forward", "forward opens it")
+        await vt.endAll()
+        assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears")
+      })
+    })
+  } finally {
+    vt.restore()
+  }
+})
+
+test("a phone Shelf answer header keeps one face and its coin opens the profile", async () => {
+  const vt = installViewTransitions()
+  try {
+    await withHost("answer", ["shelf", "shelf_ask"], async () => {
+      await on("/bot/p1/shelf?ask=q1", async () => {
+        await until(
+          () => /Keep the data on the device/.test(main()),
+          "the answer page draws its answer",
+        )
+        assert.equal(
+          document.querySelectorAll("[data-bot-face]").length,
+          1,
+          "the phone answer page draws one face for the morph",
+        )
+        const coin = find('button[aria-label="Hermes’s profile"]')
+        assert.ok(coin, "the answer header's coin is a profile button")
         assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
         await click(coin)
         await settle()

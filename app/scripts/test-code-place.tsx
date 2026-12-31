@@ -2355,7 +2355,7 @@ test("a phone code session's pill carries the ring and line, opens the work shee
         )
         await click(pill)
         const sheet = find('[role="dialog"][aria-label="The work"]')
-        assert.ok(sheet, "a tap anywhere on the pill opens the work sheet")
+        assert.ok(sheet, "a tap on the pill's text opens the work sheet")
         assert.equal(sheet.querySelector("h2")?.textContent, "The work")
         const sub = sheet.querySelector("header p")
         assert.equal(sub?.textContent, "Gots · feat/smoother-drawer")

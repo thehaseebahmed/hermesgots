@@ -47,7 +47,7 @@ const bar = (props: Partial<Parameters<typeof ThreadBar>[0]> = {}) => (
   />
 )
 
-test("on a phone the pill with progress is a button that opens the work and shows the line", async () => {
+test("on a phone the work button with progress opens the work and shows the line", async () => {
   opened = 0
   await mount(bar({ progress: progress(), onMenu: () => {} }), async () => {
     const pill = document.querySelector('[data-thread-head] button[aria-label^="Smoother drawer."]')
@@ -79,7 +79,7 @@ test("on a phone the pill with progress is a button that opens the work and show
     await act(async () => {
       ;(pill as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }))
     })
-    assert.equal(opened, 1, "a tap anywhere on the pill opens the work sheet")
+    assert.equal(opened, 1, "a tap on the pill's text opens the work sheet")
   })
 })
 
@@ -115,6 +115,7 @@ test("a phone code session keeps the coin and the work press as separate buttons
       const work = head.querySelector<HTMLElement>('button[aria-label^="Smoother drawer."]')
       const coin = head.querySelector<HTMLElement>('button[aria-label="Hermes’s profile"]')
       assert.ok(work, "the work sheet is a button")
+      assert.match(work.className, /after:-inset-y-1\.5/, "its press reaches 44 px")
       assert.ok(coin, "the coin is its own button")
       assert.ok(coin.contains(work) === false, "the two buttons do not nest")
       assert.ok(work.contains(coin) === false, "neither one wraps the other")

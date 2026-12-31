@@ -355,6 +355,8 @@ test("a canvas header's coin opens the bot profile with the face morph", async (
         )
         const coin = find('button[aria-label="Hermes’s profile"]')
         assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
+        const mark = coin.parentElement?.querySelector("span.absolute")
+        assert.match(mark?.className ?? "", /pointer-events-none/, "the canvas mark lets presses through")
         await click(coin)
         await settle()
         assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")

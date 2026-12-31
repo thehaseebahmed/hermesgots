@@ -34,7 +34,6 @@ import {
 import type { Bot } from "@/components/bots"
 import type { Part } from "@/components/lineup-gather"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
-import { CoinFace } from "@/components/coin-face"
 import { AskBox, PageSheet, PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -49,7 +48,7 @@ import {
   useSelectionScope,
 } from "@/components/selection"
 import { SheetRow } from "@/components/sheets"
-import { ThreadBar } from "@/components/thread-bar"
+import { HeadCoin, ThreadBar } from "@/components/thread-bar"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readSkills, type Connection } from "@/chat-next/api"
 import { ChatDriver } from "@/chat-next/driver"
@@ -697,7 +696,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             name={r.name}
             backLabel={backTo}
             sub={words(r)}
-            face={<CoinFace coin={bot} size={phone ? 32 : 36} />}
+            face={<HeadCoin bot={bot} size={phone ? 32 : 36} onProfile={onProfile} />}
             bot={bot.name}
             standing={st}
             why={failWords(streakOf(r, runsOf(r)), r.lastStatus === "delivery_failed")}
