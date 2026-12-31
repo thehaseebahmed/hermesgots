@@ -10,6 +10,25 @@ import { randomId } from "@/lib/utils"
 /** What a chat is called until it has a title of its own. */
 export const NEW_CHAT_TITLE = "New chat"
 
+/** A chat that is a bot's own conversation: never a room, a project's session, a canvas or a routine. */
+const isOwnChat = (chat: Conversation) =>
+  !chat.room && !chat.projectId && !chat.canvasId && !chat.routine && !chat.hidden
+
+/**
+ * The words a bot's row shows: its Main's own last line when it has one, else the newest line of
+ * the bot's other own chats. A Main that has said nothing leaves the bot's words in its chats.
+ */
+export function botWords(chats: readonly Conversation[], profileId: string): string | undefined {
+  const own = chats.filter((chat) => chat.profileId === profileId && isOwnChat(chat))
+  const main = own.find((chat) => chat.main === true)
+  const line = main?.lastLine as string | undefined
+  if (line) return line
+  const said = own
+    .filter((chat) => Boolean(chat.lastLine))
+    .sort((a, b) => a.updatedAt - b.updatedAt)
+  return said.at(-1)?.lastLine as string | undefined
+}
+
 /**
  * The chat a bot opens — its Chat, the row Lineup draws for it, and the one its press lands on.
  *

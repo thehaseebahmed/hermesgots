@@ -36,7 +36,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "chat",
     kind: "place",
     contract: "cached",
-    note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you.",
+    note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you. A bot with no Main yet shows its empty start, and its box says its host couldn't make the chat until the host answers.",
   },
   {
     item: "threads",

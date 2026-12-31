@@ -11,9 +11,21 @@ the call's transcript instead of the Bot Chat.
 
 When a bot has no Main on the device, the app opens no other chat. It asks the host's list, and the
 plugin mints a Main: the gateway's Bot Chat when the host can mint one, else Gots's own Main (ADR
-0160). A bot with no Main and an away host stays on no chat until the host answers. The Gots CLI
-host keeps the same rule for routine answers: a ref naming no chat lands in the flagged Main, and the
-host mints its own Main (`ownMain`) when nothing is flagged.
+0160). The Gots CLI host keeps the same rule for routine answers: a ref naming no chat lands in the
+flagged Main, and the host mints its own Main (`ownMain`) when nothing is flagged.
+
+**A bot's row says the bot's newest words.** Lineup's row for a bot opens its Main, so its line used to
+be the Main's own `lastLine`; a silent Main then drew `No messages yet` over a bot whose words were in
+its threads. The row's line now comes from `botWords`: the Main's own last line when it has one, else
+the newest line of the bot's other own chats (rooms, project sessions, canvases and routines left
+out). The press still opens the Main.
+
+**A bot with no Main on an away host says so.** Where the host did not answer with a Main, the Chat
+shows its empty start and, in the box's place, a card for a chat that cannot go on: an error mark,
+*This bot’s host couldn’t make a chat.* and *Try again*, which asks the host once more. There is no
+composer while there is no chat to send into, since the app does not make one. The Chat opens the Main
+on its own when the host answers again: the screen watches the host's reach and asks the list once
+more.
 
 ## Considered options
 
@@ -22,11 +34,16 @@ host mints its own Main (`ownMain`) when nothing is flagged.
   place of a Bot Chat the official apps always open.
 - **Have the app write a Main record itself when none arrived.** Rejected: the plugin is Main's only
   writer, and a client-invented record can collide with a Main the host mints.
+- **Keep the bot row's line the Main's own.** Rejected: a silent Main read as a bot with no messages
+  over threads full of its words.
+- **Show a skeleton while the host is away.** Rejected: the skeleton said the chat was loading when
+  there was no chat to open, and gave the reader no way to ask again.
 
 ## Consequences
 
-- The Lineup bot row shows `No messages yet` for a bot whose Main is silent, even when the bot has
-  threads with words. The row and the Chat press still land on the same chat.
-- `botChat` returns the flagged Main or nothing; the newest-chat fallback is gone.
+- `botChat` returns the flagged Main or nothing; the newest-chat fallback is gone. `botWords` gives a
+  bot row's line: the Main's own last line, else the newest line of the bot's other own chats.
+- A bot with no Main on an away host shows its empty start, the card and no composer; it opens the
+  Main when its host answers, or after *Try again*.
 - A routine answer for a bot with nothing flagged goes to the host's minted Main, not to its newest
   plain chat.

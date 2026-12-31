@@ -108,6 +108,11 @@ export interface ChatSnapshot {
   origin: number
   /** The host could not be reached on the last try. */
   away: boolean
+  /**
+   * The bot's Chat has no Main on this device yet: the chat list was asked and its host did not
+   * answer with one (ADR 0361). The Chat opens no other chat and shows what to do about it.
+   */
+  noMain: boolean
   /** This device has a copy of this chat's thread, even when it holds no rows of it yet. */
   hasCopy: boolean
   /**
@@ -313,6 +318,7 @@ export class ChatDriver {
       stopped: new Set<number>(),
       origin: 0,
       away: false,
+      noMain: false,
       hasCopy: false,
       answers: [],
     }
@@ -753,6 +759,9 @@ export class ChatDriver {
 
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
+    // An open already under way is doing this same work: a retry press and the host's answer can
+    // both ask at once, and one read answers for both.
+    if (this.opening) return
     this.opening += 1
     try {
       await this.readChat()
@@ -775,9 +784,10 @@ export class ChatDriver {
     if (signal.aborted) return
     if (!chat) {
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
-      this.set({ read: true })
+      this.set({ read: true, noMain: this.opens === undefined })
       return this.apply({ type: "transcript", rows: [], more: false })
     }
+    this.set({ noMain: false })
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
