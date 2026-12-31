@@ -2,6 +2,9 @@
 
 **Amends [ADR 0122](0122-a-canvas-is-designed-by-its-user-first.md)** (2026-11-19; not built yet).
 
+**Amended by [ADR 0357](0357-a-canvas-carries-the-words-for-its-routine.md)** (2026-12-30): the skill also
+holds the block a canvas copies when it needs a routine.
+
 The canvas guide spent its 4,000 characters on what a page may and may not do, and none on how to
 work. **The guide section becomes the user's design first, the floor, and the method every build
 follows** — file a plan, break the work into slices, write to the draft, test, read the screenshots,

@@ -80,8 +80,8 @@ test("the guide keeps the length it shipped with", () => {
   // legitimate edit updates this pin on purpose, the way a version's tests hold their literal.
   assert.equal(
     rendered.length,
-    2_940,
-    "the canvas's guide is 2,940 characters and stays that way",
+    3_066,
+    "the canvas's guide is 3,066 characters and stays that way",
   )
 })
 
