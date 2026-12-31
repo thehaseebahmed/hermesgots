@@ -9,7 +9,10 @@
  */
 import { useEffect, useEffectEvent, useState } from "react"
 
+import { readTodos } from "@/chat-next/api"
+import type { SessionTodos } from "@/chat-next/todos"
 import type { Conversation } from "@/lib/db"
+import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -22,6 +25,7 @@ import { useOnline } from "@/lib/use-reach"
 const CLONING_MS = 3_000
 const LIST_MS = 30_000
 const PRS_MS = 60_000
+const TODOS_MS = 20_000
 
 /**
  * A count of this device's network coming back, for a read that should be made again when it does.
@@ -140,6 +144,93 @@ export function useSessionPrs(
   now: number,
 ) {
   return useSessionPrsGroups(host ? [{ host, sessions }] : [], offered, now)
+}
+
+export interface WorkingGroup {
+  host: HostConnection
+  /** The Hermes sessions running on it now. */
+  sessions: string[]
+}
+
+/** Reads one session's to-do list now and then, until the function it returns is called. */
+function pollTodos(host: HostConnection, id: string, onList: (list: SessionTodos) => void) {
+  const connection = { server: host.baseUrl, key: host.apiKey }
+  const controller = new AbortController()
+  const { signal } = controller
+  // Older pages are searched once; after that a new list is on the newest page.
+  let scanned = false
+  const read = async () => {
+    let list = await readTodos(connection, id, signal)
+    if (!list && !scanned) list = await readTodos(connection, id, signal, { allPages: true })
+    if (signal.aborted) return
+    scanned = true
+    if (list) onList(list)
+  }
+  void read()
+  const timer = setInterval(() => void read(), TODOS_MS)
+  return () => {
+    controller.abort()
+    clearInterval(timer)
+  }
+}
+
+/** The last list each session's poll read, kept across mounts so a returning row draws its ring at once. */
+const heldTodos = new Map<string, SessionTodos>()
+const KEPT_TODOS = 100
+
+function rememberTodos(key: string, list: SessionTodos) {
+  heldTodos.delete(key)
+  heldTodos.set(key, list)
+  for (const oldest of heldTodos.keys()) {
+    if (heldTodos.size <= KEPT_TODOS) break
+    heldTodos.delete(oldest)
+  }
+}
+
+/**
+ * The to-do lists of the sessions running now, by session, for their Code rows' rings. Each session
+ * is polled on its own, so a slow host holds up no other row and a session that starts or ends has
+ * no other list read again.
+ */
+export function useWorkingTodos(groups: WorkingGroup[]) {
+  const [held, setHeld] = useState<Record<string, SessionTodos | undefined>>({})
+  const [polls] = useState(() => new Map<string, () => void>())
+  const wanted = new Map(
+    groups.flatMap(({ host, sessions }) =>
+      sessions.map((id) => [[host.baseUrl, host.apiKey, id].join("\n"), { host, id }] as const),
+    ),
+  )
+  const signature = [...wanted.keys()].sort().join("\n\n")
+  const follow = useEffectEvent(() => {
+    for (const [key, stop] of polls)
+      if (!wanted.has(key)) {
+        stop()
+        polls.delete(key)
+      }
+    for (const [key, { host, id }] of wanted)
+      if (!polls.has(key))
+        polls.set(
+          key,
+          pollTodos(host, id, (list) => {
+            rememberTodos(key, list)
+            setHeld((was) => (equal(was[key], list) ? was : { ...was, [key]: list }))
+          }),
+        )
+  })
+  useEffect(() => follow(), [signature])
+  useEffect(
+    () => () => {
+      for (const stop of polls.values()) stop()
+      polls.clear()
+    },
+    [polls],
+  )
+  const lists: Record<string, SessionTodos | undefined> = {}
+  for (const [key, { id }] of wanted) {
+    const list = held[key] ?? heldTodos.get(key)
+    if (list) lists[id] = list
+  }
+  return lists
 }
 
 /**

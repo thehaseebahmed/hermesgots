@@ -1,7 +1,7 @@
 /** The line each place wears in Lineup's sidebar, rail and dock: every bot's, added up. */
 import { NO_LINES, type PlaceLine } from "@/components/menu-data"
 import type { HubPlaceId } from "@/lib/place-order"
-import type { Thread } from "@/components/threads-data"
+import { isClosed, type Thread } from "@/components/threads-data"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 
 /**
@@ -15,7 +15,7 @@ export function lineupLines(
   today = false,
 ): Record<HubPlaceId, PlaceLine> {
   const lineOf = (of: Thread[], listed = today): PlaceLine => {
-    const live = of.filter((r) => !r.archived && r.state !== "resolved")
+    const live = of.filter((r) => !isClosed(r))
     const waits = live.filter((r) => r.state === "waiting").length
     if (waits && !listed)
       return { line: `${waits} ${waits === 1 ? "needs" : "need"} you`, tone: "info", dot: true }

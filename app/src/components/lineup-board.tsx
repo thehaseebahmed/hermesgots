@@ -52,6 +52,7 @@ import { SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
 import { EffortPicker } from "./thinking-meter"
 import { FaceBar } from "./thread-bar"
+import { WorkingRow } from "./code-parts"
 import { ThreadRow } from "./thread-row"
 import { THREADS, dateGroup, type Thread } from "./threads-data"
 import { LeadParts } from "./work-marks"
@@ -484,6 +485,22 @@ export function LineupCode({
       }
     >
       <div className="flex flex-col gap-0.5">
+        <WorkingRow
+          title="Storybook for the redesign"
+          project="Gots app"
+          step="Write the Atoms stories"
+          steps={{ done: 3, total: 5 }}
+          helpers={2}
+          when="14:24"
+          bot={botById("hermes")}
+        />
+        <WorkingRow
+          title="Move the backups"
+          project="Homelab"
+          step="Working"
+          when="14:20"
+          bot={botById("homelab")}
+        />
         {CODE_ROWS.map((t, i) => (
           <ThreadRow key={t.id} thread={t} bot={botById(CODE_WHO[i])} />
         ))}

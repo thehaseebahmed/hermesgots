@@ -129,6 +129,14 @@ function readResult(content: unknown): SessionTodos | null {
   }
 }
 
+/** A working Code row's steps: the list's progress and the item in progress, or none without items. */
+export function stepsOf(todos: Pick<SessionTodos, "items" | "progress"> | undefined) {
+  if (!todos) return undefined
+  const progress = progressOf(todos)
+  if (!progress.total) return undefined
+  return { ...progress, now: todos.items.find((item) => item.status === "in_progress")?.content }
+}
+
 /** A list's progress: how many are done of those that still count, cancelled items leaving both. */
 export function progressOf(todos: Pick<SessionTodos, "items" | "progress">): TodoProgress {
   if (todos.progress) return todos.progress

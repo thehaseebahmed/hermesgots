@@ -154,6 +154,7 @@ export function StepRing({
       <svg viewBox="0 0 52 52" className="absolute inset-0 size-full! -rotate-90">
         <circle cx="26" cy="26" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
         <circle
+          data-step-arc
           cx="26"
           cy="26"
           r={r}
