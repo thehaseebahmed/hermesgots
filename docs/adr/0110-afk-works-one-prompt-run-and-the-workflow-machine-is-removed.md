@@ -1,5 +1,7 @@
 # AFK works one prompt run, and the workflow machine is removed
 
+**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin and its prompt with it.
+
 Status: accepted 2026-11-06.
 
 AFK Workflows grew a second machine beside AFK: a bot-held library of named workflows and presets, a

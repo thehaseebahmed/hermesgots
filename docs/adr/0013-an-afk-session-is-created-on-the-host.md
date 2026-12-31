@@ -1,5 +1,7 @@
 # An AFK session is created on the host, chat record and all
 
+**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin and host-created AFK sessions with it.
+
 The plugin creates an AFK session end to end: it calls the same `sessions.ensure` the app's workspace route
 calls — which is what makes the worktree, the branch name, the session's cwd override and its
 `project_sessions` row — starts the run itself through `outbox.post`, and writes a chat record into its own

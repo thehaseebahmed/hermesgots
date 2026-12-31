@@ -1,5 +1,7 @@
 # An AFK claim is given back when its session stops
 
+**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK claims are gone from the plugin and its stored state is removed.
+
 **Superseded in part**: a restart no longer adopts a session and leaves it waiting. A
 staged task records the run each stage posts, so a run that ended with nobody to settle it is a host
 that died rather than a user who stopped, and the sweep resumes it once. Everything else here stands:

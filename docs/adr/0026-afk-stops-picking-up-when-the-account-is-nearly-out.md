@@ -1,5 +1,7 @@
 # AFK stops picking tasks up when the account is nearly out
 
+**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin, and the usage threshold with it.
+
 **Superseded in part by [ADR 0059](./0059-a-chats-model-is-fixed-at-its-first-send.md)**: a run of an
 AFK session with a record carries that session's pinned model, and so does each of its stages, so "AFK's
 runs carry no model" below holds only for a session that has no record yet — its first run takes the

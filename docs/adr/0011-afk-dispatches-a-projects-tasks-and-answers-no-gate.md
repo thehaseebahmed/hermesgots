@@ -1,5 +1,7 @@
 # AFK dispatches a project's tasks; it answers no gate on the user's behalf
 
+**Superseded by ADR 0361** ([AFK is removed](0361-afk-is-removed.md)): AFK is gone from the plugin and its stored state is removed.
+
 The AFK switch works the ready tasks of a project's GitHub issues while the user is away, and it does
 exactly that: it claims a task, starts a session for it, and leaves a draft pull request. It decides
 nothing in the user's place. An approval, a plan approval and a clarify question all still wait for the

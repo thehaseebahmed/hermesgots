@@ -471,37 +471,17 @@ _Avoid_: subagent line, working line, count chip, running count, agent badge
 The sheet a **Subagent count** opens: the session's subagent cards, grouped Running then Finished, each running one stoppable there.
 _Avoid_: agent list, delegation sheet, subagent drawer
 
-**AFK**:
-A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**.
-_Avoid_: autopilot, unattended mode, auto mode, yolo
-
 **Host prompt**:
 Everything Hermes tells a session before Gots's own words: the profile's identity from its `SOUL.md`, its system prompt, and the project's context files, the `AGENTS.md` chain above the worktree. The host tells it and Gots never copies it, so editing `SOUL.md` changes what a session is told without touching Gots.
 _Avoid_: system prompt, persona, injected prompt
-
-**Prompt**:
-How a project's AFK work is carried out, told to the run beside AFK's fixed rules: the words the user writes for it, or the ones they pick from the **prompt library**. It lives on the host with the project, starts as the bot's default method, and an empty one means that default again.
-_Avoid_: instructions, system prompt, template, playbook
-
-**Prompt library**:
-The prompts kept for AFK work, one library per account: named pieces of text shared by every bot, project and signed-in device, from which a project picks the words its **prompt** runs with.
-_Avoid_: snippet library, template library, prompt bank, presets
 
 **Ready task**:
 A task the user has marked for an agent to work, by the tracker's `ready-for-agent` mark.
 _Avoid_: approved, agent-ready, todo, queued
 
-**Task**:
-One specified piece of work on a project, carried by one of that project's GitHub issues. AFK works one task per session.
-_Avoid_: ticket, work item, card, job
-
 **Blocker**:
 A task that has to be closed before another one can start.
 _Avoid_: dependency, prerequisite, upstream
-
-**Stalled**:
-An AFK session nothing is working any more: its run failed, was interrupted by the user, or stopped without finishing. It keeps its task, its claim and its transcript, and waits for the user beside the questions and approvals waiting sessions are shown with. A run the host lost rather than one the user stopped is not a stall: the host resumes it once.
-_Avoid_: stuck, broken, paused, aborted
 
 **Frontier**:
 The ready tasks that can be started now: their blockers are all closed, and nobody has claimed them.
@@ -510,26 +490,6 @@ _Avoid_: backlog, queue, ready list, board
 **Claim**:
 Taking a task so nothing else picks it up. A claimed task is out of the frontier.
 _Avoid_: assign, lock, pickup; and claim for what research checks or records, which is a **checked claim** or an **evidence claim**
-
-**Hold**:
-One of the tasks a project's AFK switch has claimed, with the session working it: the host's own record, one row per task in flight, kept until the task's work is in review. A finished task lets go of its hold and leaves the claim, and a session the user closes gives both back. Lowering a project's **pick count** takes no hold back: the tasks it already has finish, and the sheet draws the count's places in **Working** and the rest in **Queued**.
-_Avoid_: lock, lease, slot
-
-**Pick count**:
-How many tasks a project's AFK will hold at once, from one to five, set in its AFK pop-up. It is the number of places the sheet draws: a hold past a lowered count is still AFK's work and still claimed, and it waits in **Queued** rather than being drawn against a count it no longer fits.
-_Avoid_: concurrency, parallelism, workers, slots
-
-**Pick budget**:
-How many tasks one bot's AFK may hold at once across all of its projects, from one to ten, set in its bot's Coding settings under Away From Keyboard. Each project is still held to its own **pick count**, so the bot works the lower of the two.
-_Avoid_: concurrency, parallelism, cap, quota, limit
-
-**Refusal**:
-Why a project's sweep claimed nothing, in the host's own words: GitHub's answer, the account being over its usage threshold, or the bot's pick budget being full.
-_Avoid_: error, failure, block
-
-**Usage threshold**:
-The share of the bot's account usage at which AFK stops picking tasks up: a used percent from 50 to 100, one number for the bot and off until it is set, set in its Coding tab. Judged afresh at every pickup, so a task already claimed runs to the end of its work; a **refusal** names the deciding window and its percent against it.
-_Avoid_: cap, quota, budget, limit
 
 **Deciding window**:
 The usage window that answers whether a bot's account can still run: a balance with room left is capacity, and otherwise the window with the least left.
@@ -542,10 +502,6 @@ _Avoid_: pending, awaiting merge, PR open
 **Watermark**:
 The one line Gots leaves at the bottom of every pull request description it writes, naming Gots, its site, and that it is a Hermes plugin. The tool writes it, not the model.
 _Avoid_: footer, signature, attribution block, branding, co-author line, byline
-
-**gots-got-it**:
-The mark Gots leaves on a task it has claimed.
-_Avoid_: claimed, in-progress, assigned, taken
 
 **Bar**:
 A child screen's top bar: the leading control, the head (a bot's 40px picture, a door onto that bot's profile, drawn at every width on a chat's and a code session's bar — ADR 0228), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. A chat's bar leads with its way back to the list that holds its row — the app's **Chat** list, or **Code** for a project session — and a screen a list starts leads with its way back to that list. A bot's **Main** is no row of **Chat**: it opens from the bot's own address, draws as a chat with **Chat** standing beside it, draws the context ring and no menu, and its title presses onto the bot's settings rather than an Edit sheet (ADR 0182, ADR 0205, ADR 0213). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198). The screens a reader starts something on — New chat, New room and New session — stand at that same step, since they are their list's item rather than a page one rung down (ADR 0230).
