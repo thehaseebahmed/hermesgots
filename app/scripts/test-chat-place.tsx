@@ -3663,7 +3663,7 @@ test("a place's box keeps the app's column on a tablet's 768 px", async () => {
   await db.profiles.clear()
 })
 
-test("a bot's Chat with no Main says its host couldn't make one, and opens it when the host answers", async () => {
+test("a bot's Chat with no Main says it couldn't open while the bot is offline, and opens when the host answers", async () => {
   await db.profiles.put(profile)
   const fake = host()
   fake.setRows([
@@ -3697,10 +3697,10 @@ test("a bot's Chat with no Main says its host couldn't make one, and opens it wh
     return answer(input, init)
   }) as typeof fetch
   const text = () => document.body.textContent ?? ""
-  const card = () => text().includes("This bot’s host couldn’t make a chat.")
+  const card = () => text().includes("Chat couldn’t be opened because the bot is offline.")
   try {
     await mount(screen, async () => {
-      await until(() => card(), "the Chat says the host couldn't make a chat")
+      await until(() => card(), "the Chat says it couldn't open because the bot is offline")
       assert.equal(find("form textarea"), null, "no field: there is nothing to send into")
       assert.equal(text().includes("isn’t on your device yet"), false, "no endless skeleton")
       // A press asks again, and the screen stays up while the host still cannot answer.

@@ -22,7 +22,7 @@ out). The press still opens the Main.
 
 **A bot with no Main on an away host says so.** Where the host did not answer with a Main, the Chat
 shows its empty start and, in the box's place, a card for a chat that cannot go on: an error mark,
-*This bot’s host couldn’t make a chat.* and *Try again*, which asks the host once more. There is no
+*Chat couldn’t be opened because the bot is offline.* and *Try again*, which asks the host once more. There is no
 composer while there is no chat to send into, since the app does not make one. The Chat opens the Main
 on its own when the host answers again: the screen watches the host's reach and asks the list once
 more.

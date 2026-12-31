@@ -11,7 +11,7 @@ export function NoMainCard({ onRetry }: { onRetry: () => Promise<void> | void })
     <div className="mx-3 flex items-center justify-between gap-3 rounded-3xl bg-muted p-4">
       <p className="flex items-center gap-2 text-sm">
         <CircleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />
-        This bot’s host couldn’t make a chat.
+        Chat couldn’t be opened because the bot is offline.
       </p>
       <button
         type="button"
