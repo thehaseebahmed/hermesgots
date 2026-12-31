@@ -474,7 +474,8 @@ Three rules carry most of it.
   `{colors.primary}` everywhere else.
 - **Motion answers "is something happening".** A bot's coin moves with what the bot is doing and
   keeps still when it is idle. A sheet, the menu, Roster or a page moves as it comes and goes, so
-  you see where it came from. Nothing else animates for show, but for the weather a place's home
+  you see where it came from, and a message you send leaves the box for its place in the chat. Nothing
+  else animates for show, but for the weather a place's home
   screen has now and then (**Weather**, under Chat) and the threads behind setup (**Setup**).
 - **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
   interface.
@@ -800,6 +801,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Phone drawer (menu) | Enter and exit (beyond: slide) | Have | `.m-drawer` runs `m-slide-in` on `--dur-medium2` decelerate and `m-slide-out` on `--dur-short4` accelerate from the left. |
 | Previewer panel | Enter and exit (beyond: slide from the right) | Have | `.m-panel` runs `m-panel-in` on `--dur-medium2` decelerate and `m-panel-out` on `--dur-short4` accelerate from the right; a phone uses `.m-sheet`. |
 | Lists and details that wait on a host read | Skeleton loaders | Have | `Skeleton` in `src/components/skeleton.tsx` draws rows or cards that pulse from top left to bottom right on the M3 tokens and stay still under reduced motion; content fades in when the read lands. Used in profile tabs and subpages, the model picker, meeting notes, a routine run, the sub-agent sheet, Shelf, Canvas, the Previewer and the project picker. |
+| A sent message, from the box into the chat | Container transform | Have | `keepPress` in `src/lib/send-lift.ts` keeps where the box stood, `useSendLift` (`src/components/use-send-lift.ts`) claims it once for the row the send draws, and `liftRow` runs it on `LIFT_MS` (`--dur-medium2`) with the Web Animations API, gliding the log by however far its scroller jumps. `scripts/test-chat-place.tsx` pins that it runs once and that history keeps still. |
 | Inline action spinners and the boot mark | State motion | Have, left alone | `Spinner` and `LoaderCircleIcon` use `motion-safe:animate-spin`. `bot-hub.tsx` draws `<Mark />` until the bot list loads. |
 | Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions (including same-element `[data-closing].m-scrim`/`.m-roster`), and stops the group transforms. The status pill snaps away and back, and the Roster drop snaps rather than transitions. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
 | Motion tokens | All patterns | Have | `:root` in `src/index.css` sets the M3 legacy duration and easing tokens; `EXIT_MS` matches `--dur-short4`. |
@@ -841,6 +843,14 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   left. Each goes the way it came. The motion is in `src/index.css` under `.m-*`, and `Presence`
   (`src/components/presence.tsx`) keeps a layer drawn while it leaves (`EXIT_MS` in
   `src/lib/motion.ts`).
+- **A sent message lifts out of the box.** Pressing Send moves the words from the box into the chat as
+  one thing: the bubble starts at the box's place and width and narrows into its own over
+  `--dur-medium2` with `--ease-emphasized-decelerate`, its words never wrapping afresh on the way, while
+  the older rows glide up by the room it takes. It passes behind the box, which stands over the page's
+  end. Only a message sent from this box moves, and once: history, another device's message and the
+  host's copy of yours take their places still. A message waiting in the queue lifts when the
+  host has it. A reader who scrolls takes over at once, and reduced motion only fades the bubble in
+  (`src/lib/send-lift.ts`).
 - **A work row folds its steps.** When the reply's words come or a tap closes the row, the steps
   collapse into the header over `--dur-short4` with `--ease-emphasized-accelerate` and unfold over
   `--dur-medium2` with `--ease-emphasized-decelerate`, fading and blurring as the panel's track
