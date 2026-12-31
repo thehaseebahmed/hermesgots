@@ -74,13 +74,21 @@ class Host:
             resolve_unknown_as_owner = FakeAuthority.resolve_unknown_as_owner
 
         authority.SessionAuthority = SessionAuthority
+        persistence = types.ModuleType("gateway.session_persistence")
+        store = types.ModuleType("persistence.sqlite.authority.admissions")
         return {
             "hermes_state_runtime": runtime,
+            "persistence.sqlite.authority._admission_store": runtime,
             "gateway": types.ModuleType("gateway"),
             "gateway.session_contract": contract,
             "gateway.session_api": api,
             "gateway.session_authorities": authorities,
             "gateway.session_authority": authority,
+            "gateway.session_persistence": persistence,
+            "persistence": types.ModuleType("persistence"),
+            "persistence.sqlite": types.ModuleType("persistence.sqlite"),
+            "persistence.sqlite.authority": types.ModuleType("persistence.sqlite.authority"),
+            "persistence.sqlite.authority.admissions": store,
         }
 
     def list_session_admissions(self, db, *, session_id):
@@ -109,6 +117,119 @@ class FakeAuthority:
                 row["status"] = "terminal"
                 row["outcome"] = "interrupted"
         return SimpleNamespace(status="terminal", outcome="interrupted")
+
+
+class Status(str):
+    """An AdmissionStatus: the store hands back an enum that equals its word and has a value."""
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+
+class StoreRecord:
+    """One admission as the current Hermes store hands it back: attributes, never a dict."""
+
+    def __init__(
+        self,
+        admission_id: str,
+        status: str,
+        text: str = "",
+        *,
+        target_session_id: str = "s1",
+        generation: int = 3,
+    ) -> None:
+        self.admission_id = admission_id
+        self.target_session_id = target_session_id
+        self.status = Status(status)
+        self.payload = {"text": text}
+        self.generation = generation
+
+
+class StoreAdmissions:
+    """The authority's persistence repository: list(session_id=...) and get(admission_id=...)."""
+
+    def __init__(self, host: "Host") -> None:
+        self.host = host
+
+    def list(self, *, session_id: str, pending_only: bool = True):
+        self.host.reads.append(session_id)
+        return list(self.host.rows)
+
+    def get(self, *, admission_id: str):
+        for row in self.host.rows:
+            if row.admission_id == admission_id:
+                return row
+        return None
+
+
+class StoreAuthority:
+    """A current Hermes authority: the ledger on its own persistence store, and no ``.db``."""
+
+    def __init__(self, host: "Host") -> None:
+        self.host = host
+        self.profile_id = "default"
+        self.persistence = SimpleNamespace(admissions=StoreAdmissions(host))
+        self.sessions = set()
+
+    async def resolve_unknown_as_owner(self, ref, admission_id, generation, **_):
+        self.host.resolved.append((ref.session_id, admission_id, generation))
+        for row in self.host.rows:
+            if row.admission_id == admission_id:
+                row.status = Status("terminal")
+        return SimpleNamespace(status="terminal", outcome="interrupted")
+
+
+class StoreHost(Host):
+    """A host on the Hermes whose authority carries its ledger on its persistence store."""
+
+    def __init__(self, rows=()) -> None:
+        super().__init__(rows)
+        self.authority = StoreAuthority(self)
+
+    def modules(self):
+        found = super().modules()
+        found["gateway.session_authorities"].authority_for_home = lambda runner, home: self.authority
+        found["gateway.session_authority"].SessionAuthority = StoreAuthority
+        found["gateway.session_persistence"].authority_persistence = lambda authority: authority.persistence
+        found["persistence.sqlite.authority.admissions"].SQLiteAdmissionRepository = StoreAdmissions
+        return found
+
+
+class StoreTest(unittest.TestCase):
+    """The store door a current Hermes offers: the authority's persistence repository."""
+
+    def test_a_store_host_reads_its_pending_rows(self) -> None:
+        host = StoreHost([StoreRecord("a", "unknown"), StoreRecord("b", "queued", "older")])
+        with mock.patch.dict(sys.modules, host.modules()):
+            found = pending.read_for(SimpleNamespace(gateway_runner=object()), Path("/home"), "s1")
+        self.assertEqual(host.reads, ["s1"])
+        self.assertEqual(found["lost"], "a")
+        self.assertEqual([item["id"] for item in found["items"]], ["a", "b"])
+        self.assertEqual(found["items"][1]["text"], "older")
+
+    def test_a_store_host_discards_at_the_generation_the_owner_stamped(self) -> None:
+        host = StoreHost([StoreRecord("a", "unknown", generation=7), StoreRecord("b", "queued", "older")])
+        with mock.patch.dict(sys.modules, host.modules()):
+            found = asyncio.run(pending.discard_for(
+                SimpleNamespace(gateway_runner=object()), Path("/home"), "s1", "a"
+            ))
+        self.assertEqual(host.resolved, [("s1", "a", 7)])
+        self.assertIsNone(found["lost"])
+
+    def test_a_store_host_refuses_a_turn_that_moved_on(self) -> None:
+        host = StoreHost([StoreRecord("a", "terminal")])
+        with mock.patch.dict(sys.modules, host.modules()):
+            with self.assertRaises(pending.PendingError) as raised:
+                asyncio.run(pending.discard_for(
+                    SimpleNamespace(gateway_runner=object()), Path("/home"), "s1", "a"
+                ))
+        self.assertEqual(raised.exception.status, 409)
+
+    def test_a_store_host_advertises_the_door(self) -> None:
+        host = StoreHost([])
+        with mock.patch.dict(sys.modules, host.modules()):
+            self.assertIsNone(pending.available())
 
 
 class ViewTest(unittest.TestCase):
@@ -184,7 +305,13 @@ class AvailableTest(unittest.TestCase):
     def test_a_host_without_an_importable_module_advertises_nothing(self) -> None:
         host = Host([])
         modules = host.modules()
-        del modules["hermes_state_runtime"]
+        # None in sys.modules makes the import raise, as a host without those modules does.
+        for name in (
+            *pending.LEDGER,
+            "gateway.session_persistence",
+            "persistence.sqlite.authority.admissions",
+        ):
+            modules[name] = None
         with mock.patch.dict(sys.modules, modules):
             self.assertIn("no session admission ledger", pending.available() or "")
 

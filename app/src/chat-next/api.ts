@@ -9,6 +9,7 @@ import type { FailureDetail } from "../lib/turn-failure.ts"
 
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
+import type { PendingInput, PendingQueue } from "./pending"
 import { isLast, newestRead, PAGE, repeats, uniq } from "./pages.ts"
 import { todosOf, type SessionTodos } from "./todos.ts"
 import type { Waiting } from "./state"
@@ -644,6 +645,66 @@ export async function actOnQueued(
     { method: "POST", headers: headers(connection), signal: within() },
   )
   ensure(response)
+}
+
+/** One answer of `sessions/{id}/pending`, or undefined when it carries no list to draw. */
+function pendingOf(body: unknown): PendingQueue | undefined {
+  const raw = (body ?? {}) as { items?: unknown; lost?: unknown; running?: unknown }
+  if (!Array.isArray(raw.items)) return undefined
+  const items: PendingInput[] = []
+  for (const one of raw.items) {
+    const item = (one ?? {}) as { id?: unknown; text?: unknown }
+    if (typeof item.id !== "string" || !item.id) continue
+    items.push({ id: item.id, text: typeof item.text === "string" ? item.text : "" })
+  }
+  return {
+    items,
+    lost: typeof raw.lost === "string" && raw.lost ? raw.lost : null,
+    running: raw.running === true,
+  }
+}
+
+/**
+ * The queue Hermes itself keeps for this session (`plugin/pending.py`): the inputs in line, the row
+ * a restart fenced `unknown`, and whether the host runs a turn there. Undefined where the host can't
+ * say — no route, a refused read or an answer without a list — so no card is drawn from a guess.
+ */
+export async function readPending(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<PendingQueue | undefined> {
+  try {
+    const response = await callHost(
+      connection,
+      `${plugin(connection)}/sessions/${encodeURIComponent(session)}/pending`,
+      { headers: headers(connection), signal: within(signal) },
+    )
+    if (!response.ok) return undefined
+    return pendingOf(await response.json())
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Acknowledges the lost turn the host named, so the messages behind it run, and answers what waits
+ * now. Refused with the host's own words (a 409 for a row that moved on), which the card draws.
+ */
+export async function discardPending(
+  connection: Connection,
+  session: string,
+  admissionId: string,
+): Promise<PendingQueue> {
+  const response = await callHost(
+    connection,
+    `${plugin(connection)}/sessions/${encodeURIComponent(session)}/pending/${encodeURIComponent(admissionId)}/discard`,
+    { method: "POST", headers: headers(connection), signal: within() },
+  )
+  await said(response)
+  const next = pendingOf(await response.json())
+  if (!next) throw new Error("The host answered without its queue.")
+  return next
 }
 
 /**

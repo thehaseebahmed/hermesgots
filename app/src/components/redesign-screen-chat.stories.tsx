@@ -106,6 +106,16 @@ export const Question: Story = {
   ),
 }
 
+export const Paused: Story = {
+  name: "A held queue",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="paused" />
+    </Screen>
+  ),
+}
+
 export const Asked: Story = {
   name: "Answered question",
   tags: ["new-in-the-app"],
