@@ -29,6 +29,7 @@ import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { branchOf } from "@/lib/session-host"
 import {
+  atWork,
   codeBoardOf,
   DONE_FIRST,
   DONE_PAGE,
@@ -128,7 +129,7 @@ export function useLineupCode(
             sessions: sessions
               .filter((c) => c.profileId === p.id)
               .map((c) => c.hermesSessionId)
-              .filter((id) => work.runs.get(p.id)?.running.has(id)),
+              .filter((id) => atWork(work.runs.get(p.id) ?? NO_RUNS, id)),
           }))
       : [],
   )
@@ -162,7 +163,7 @@ export function useLineupCode(
       at: c.updatedAt,
       resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
       wait: away ? undefined : runs.waiting[session],
-      running: !away && (runs.running.has(session) || helpers > 0 || jobs > 0),
+      running: !away && atWork(runs, session),
       unread: unreadOf(c, runs),
       helpers,
       jobs: away ? undefined : jobs,

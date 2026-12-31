@@ -76,10 +76,20 @@ const SCROLL_TO_END_SHARE = 0.25
 /** How many rows down from the top of the view are looked for when the archive lands. */
 const ANCHORS = 8
 
+/** How long after a tap its row changing height is put down to it: a little past a row's own move. */
+const PRESS_MS = 400
+
+/** What a tap opens or folds in a row: a button that says so, or anything inside open work. */
+const EXPANDS = "[aria-expanded], .work-fold"
+
 /** Whether more than a quarter of the visible chat sits below the log's end. */
 const offEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
   scroller.clientHeight * SCROLL_TO_END_SHARE
+
+/** Whether the scroller stands at its end, give or take a few px. */
+const atEnd = (scroller: HTMLElement) =>
+  scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
 
 /** The log with the reply's words as they arrive: the one part of the page that draws for each. */
 export function LiveChatLog({
@@ -282,7 +292,13 @@ export function ChatLog({
     [rows, words],
   )
   const place = finding && places[places.length - 1 - finding.back]
-  const { runs, drawn, windowed, offsetOf, box: runBox } = useLogWindow({
+  const {
+    runs,
+    drawn,
+    windowed,
+    offsetOf,
+    box: runBox,
+  } = useLogWindow({
     chat,
     list: all,
     keep: place,
@@ -340,9 +356,8 @@ export function ChatLog({
     if (drawn && drawn.height > 0) return drawn.top - column.getBoundingClientRect().top
     return offsetOf(at)
   }
-  const markPlace = useEffectEvent(() => {
-    const boxes = drawnRows()
-    // The rows stand in order, so the last to start at or above the edge is found by halving.
+  /** Which drawn row the top of the view cuts through. They stand in order, so halving finds it. */
+  const rowAtEdge = (boxes: Element[]) => {
     let from = 0
     let to = boxes.length - 1
     while (from < to) {
@@ -350,6 +365,95 @@ export function ChatLog({
       if ((topOf(boxes[at]) ?? Infinity) <= 0) from = at
       else to = at - 1
     }
+    return from
+  }
+  /** Whether a row starts in the upper half of the view, so it is the one being read. */
+  const startsInView = (scroller: HTMLElement, top: number) =>
+    top >= 0 && top < scroller.clientHeight / 2
+  /**
+   * What is kept still while the rest changes height: a row, or the part of it at the top of the
+   * view where one row fills it. Each has where it stood in the log's column.
+   */
+  const hold = useRef<{
+    row: Element
+    place: number
+    part?: { box: Element; place: number }
+    /** Where the scroller stood, for a chat grown too short to stand there. */
+    top: number
+  }>(undefined)
+  /** The row last tapped to open or fold something, with its height and the log's at the tap. */
+  const pressed = useRef<{ row: Element; until: number; tall: number; log: number }>(undefined)
+  const tallOf = (box: Element | null | undefined) => box?.getBoundingClientRect().height ?? 0
+  const pressNow = () => {
+    const press = pressed.current
+    return press && press.until > Date.now() && press.row.isConnected ? press : undefined
+  }
+  const columnTop = (box: Element | null | undefined) => {
+    if (!box?.isConnected || !log.current) return undefined
+    return box.getBoundingClientRect().top - log.current.getBoundingClientRect().top
+  }
+  /** The innermost part of `row` that the top of the view cuts through or that starts under it. */
+  const partAtEdge = (scroller: HTMLElement, row: Element) => {
+    const edge = scroller.getBoundingClientRect().top
+    let part: Element | undefined
+    let within = row.firstElementChild
+    while (within) {
+      const next = [...within.children].find((one) => {
+        const box = one.getBoundingClientRect()
+        return box.height > 0 && box.bottom > edge
+      })
+      if (!next) break
+      part = next
+      if (next.getBoundingClientRect().top >= edge) break
+      within = next
+    }
+    return part
+  }
+  const markHold = (scroller: HTMLElement, boxes = drawnRows(), from = rowAtEdge(boxes)) => {
+    let row = pressNow()?.row
+    let part: Element | undefined
+    if (!row) {
+      // A few, since a row can draw nothing.
+      row = boxes
+        .slice(from, from + ANCHORS)
+        .find((one) => startsInView(scroller, topOf(one) ?? -1))
+      if (!row && boxes[from]) {
+        row = boxes[from]
+        part = partAtEdge(scroller, row)
+      }
+    }
+    const place = columnTop(row?.firstElementChild)
+    const partPlace = columnTop(part)
+    hold.current =
+      row && place !== undefined
+        ? {
+            row,
+            place,
+            part: part && partPlace !== undefined ? { box: part, place: partPlace } : undefined,
+            top: scroller.scrollTop,
+          }
+        : undefined
+  }
+  /** Scrolls for the reader, noted so that it never reads as their own scroll to the end. */
+  const shift = (scroller: HTMLElement, to: number) => {
+    scroller.scrollTop = to
+    lastTop.current = scroller.scrollTop
+  }
+  /** What stands above the held row changed height: the page moves by as much, so it stays put. */
+  const keepHold = (scroller: HTMLElement) => {
+    const held = hold.current
+    if (!held) return
+    const part = columnTop(held.part?.box)
+    const now = part ?? columnTop(held.row.firstElementChild)
+    if (now === undefined) return
+    const was = part !== undefined && held.part ? held.part.place : held.place
+    // A chat grown shorter pulls the reader up to its new end, which is no scroll of theirs.
+    const top = scroller.scrollTop
+    const pulled = top < held.top && scroller.scrollHeight - top - scroller.clientHeight < 1
+    const to = (pulled ? held.top : top) + now - was
+    if (Math.abs(to - top) >= 0.5) shift(scroller, to)
+  }
+  const markPlace = useEffectEvent((scroller: HTMLElement, boxes: Element[], from: number) => {
     // A few, since the first can be one the archive leaves out.
     const held = drawn.slice(from, from + ANCHORS).flatMap(({ at: rowAt, entry: { row } }, at) => {
       if (row.k !== "me" && row.k !== "bot") return []
@@ -361,11 +465,18 @@ export function ChatLog({
     })
     // A turn put in right under a message whose end is all that shows would push down what is being
     // read: one that starts in the upper half of the view is held before it.
-    const half = (end.current?.closest("main")?.clientHeight ?? 0) / 2
-    const starts = ({ top }: { top: number }) => top >= 0 && top < half
+    const starts = ({ top }: { top: number }) => startsInView(scroller, top)
     anchors.current = [...held.filter(starts), ...held.filter((one) => !starts(one))].map(
       ({ row, below, place }) => ({ row, below, place }),
     )
+  })
+  /** Notes where a reader scrolled away stands, for whatever changes around them next. */
+  const remember = useEffectEvent((scroller: HTMLElement) => {
+    const boxes = drawnRows()
+    const from = rowAtEdge(boxes)
+    fromBottom.current = logEnd() ?? fromBottom.current
+    markPlace(scroller, boxes, from)
+    markHold(scroller, boxes, from)
   })
   // Settled a beat after the host's first read: the render that brings the device's copy up to date
   // is still "opening", so a work row it finds over folds in place rather than on screen.
@@ -386,12 +497,46 @@ export function ChatLog({
     scroller.scrollTop = max
     lastTop.current = scroller.scrollTop
   }
+  /**
+   * Whether the row the reader just opened has pushed the end off screen by its own growth. Words
+   * that arrived meanwhile don't count: those are followed.
+   */
+  const outgrown = (scroller: HTMLElement) => {
+    const press = pressNow()
+    if (!press || atEnd(scroller)) return false
+    const grown = tallOf(press.row.firstElementChild) - press.tall
+    const before = scroller.scrollHeight - (tallOf(log.current) - press.log)
+    return grown > 0 && grown > scroller.clientHeight - before
+  }
+  /** The log or its scroller changed height: follows the end, or keeps the reader's row in place. */
+  const settle = useEffectEvent((scroller: HTMLElement) => {
+    if (pinned.current && !outgrown(scroller)) return follow(scroller)
+    pinned.current = false
+    keepHold(scroller)
+    // The reader folded a row back to the end, so they are at it again.
+    const press = pressNow()
+    if (press && tallOf(press.row.firstElementChild) < press.tall && atEnd(scroller)) {
+      pinned.current = true
+      setShowScrollToEnd(false)
+      return follow(scroller)
+    }
+    remember(scroller)
+    setShowScrollToEnd(offEnd(scroller))
+  })
+  // Rows' ids repeat in the next chat, so nothing held or tapped in this one carries over.
+  useLayoutEffect(() => {
+    hold.current = undefined
+    pressed.current = undefined
+  }, [chat])
   useLayoutEffect(() => {
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!hasRows || !scroller) return
     const onScroll = () => {
+      const following = pinned.current
       const top = scroller.scrollTop
-      const at = scroller.scrollHeight - top - scroller.clientHeight < 8
+      // A chat that got shorter can leave its end on screen too; only the reader's own scroll down
+      // to it asks to follow it.
+      const at = atEnd(scroller) && (pinned.current || top > lastTop.current + 0.5)
       if (at) {
         lastTop.current = top
         pinned.current = true
@@ -399,15 +544,17 @@ export function ChatLog({
       } else if (pinned.current && Math.abs(top - lastTop.current) < 0.5) {
         // A programmatic follow() queues an asynchronous scroll event; if new content arrived
         // before it fired (or the viewport shrank while pinned), scrollTop itself did not move.
-        follow(scroller)
+        settle(scroller)
       } else {
         lastTop.current = top
         pinned.current = false
         setShowScrollToEnd(offEnd(scroller))
       }
       if (!pinned.current) {
-        fromBottom.current = logEnd() ?? fromBottom.current
-        markPlace()
+        // A row above can have changed height since the last scroll, and this comes before the
+        // watcher below reports it.
+        if (!following) keepHold(scroller)
+        remember(scroller)
       }
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -419,14 +566,7 @@ export function ChatLog({
     if (!hasRows || !box || !scroller) return
     if (pinned.current) follow(scroller)
     if (typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(() => {
-      if (pinned.current) follow(scroller)
-      else {
-        fromBottom.current = logEnd() ?? fromBottom.current
-        markPlace()
-        setShowScrollToEnd(offEnd(scroller))
-      }
-    })
+    const watch = new ResizeObserver(() => settle(scroller))
     watch.observe(box)
     watch.observe(scroller)
     return () => watch.disconnect()
@@ -466,7 +606,7 @@ export function ChatLog({
   useLayoutEffect(() => {
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!hasRows || !scroller || !pinned.current) return
-    follow(scroller)
+    settle(scroller)
   }, [hasRows, rows, drawn, working, waiting])
 
   /** Returns a chat scrolled away to its newest message, and follows it again. */
@@ -489,7 +629,8 @@ export function ChatLog({
       const at = row ? all.findIndex((one) => one.row === row) : -1
       const now = at >= 0 ? placeAt(at) : undefined
       if (now === undefined) continue
-      scroller.scrollTop += now - held.place
+      shift(scroller, scroller.scrollTop + now - held.place)
+      markHold(scroller)
       fromBottom.current = logEnd() ?? fromBottom.current
       return
     }
@@ -513,11 +654,12 @@ export function ChatLog({
       const held = anchors.current[0]
       const at = held ? all.findIndex((one) => one.row.id === held.row.id) : -1
       const now = windowed && at >= 0 ? placeAt(at) : undefined
-      if (held && now !== undefined) scroller.scrollTop += now - held.place
+      if (held && now !== undefined) shift(scroller, scroller.scrollTop + now - held.place)
       else if (fromBottom.current !== undefined) {
         const end = logEnd()
-        if (end !== undefined) scroller.scrollTop += end - fromBottom.current
+        if (end !== undefined) shift(scroller, scroller.scrollTop + end - fromBottom.current)
       }
+      markHold(scroller)
       const end = logEnd()
       if (end !== undefined) fromBottom.current = end
     } else {
@@ -597,6 +739,8 @@ export function ChatLog({
       stood.current = { words, back }
       pinned.current = false
       now.firstElementChild.scrollIntoView?.({ block: "center" })
+      const scroller = box.closest("main")
+      if (scroller) markHold(scroller)
       fromBottom.current = logEnd() ?? fromBottom.current
     }
     return lightWords(box, words, now)
@@ -812,7 +956,21 @@ export function ChatLog({
       ref={log}
       role="log"
       aria-live="polite"
-      className="relative mx-auto flex max-w-[672px] flex-col gap-4"
+      onClickCapture={(press) => {
+        const target = press.target as Element
+        const row = target.closest(EXPANDS)?.closest("[data-row]")
+        const scroller = target.closest("main")
+        if (!row || !scroller) return
+        pressed.current = {
+          row,
+          until: Date.now() + PRESS_MS,
+          tall: tallOf(row.firstElementChild),
+          log: tallOf(log.current),
+        }
+        markHold(scroller)
+      }}
+      // The log keeps the reader's row in place itself; the browser doing it too moves it twice.
+      className="relative mx-auto flex max-w-[672px] flex-col gap-4 [overflow-anchor:none]"
     >
       <div ref={top} aria-hidden className="h-px" />
       {snap.earlier === "failed" && (

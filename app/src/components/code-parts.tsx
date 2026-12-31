@@ -256,8 +256,16 @@ export function WorkingCard({
  */
 function WorkMark({ bot, steps }: { bot: Bot; steps?: { done: number; total: number } }) {
   const ring = Boolean(steps?.total)
+  // A mark that mounts already holding its steps has no trade to play: only one that starts on its
+  // coin does. Returning from a session keeps the ring, so its fade does not replay.
+  const [startedWithRing] = useState(ring)
+  const traded = ring && !startedWithRing
   return (
-    <span data-work-mark={ring ? "ring" : "coin"} className="work-mark relative block size-11">
+    <span
+      data-work-mark={ring ? "ring" : "coin"}
+      data-work-trade={traded ? "ring" : undefined}
+      className="work-mark relative block size-11"
+    >
       <span data-work-part="loader" className="absolute inset-0 rounded-full">
         <WorkSpinner className="absolute inset-0 m-auto size-9" />
         {ring && steps && (

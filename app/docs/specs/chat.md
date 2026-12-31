@@ -139,6 +139,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Scrolling
 
 - A chat follows new content while you sit at its end and stays where you are while scrolled away. Sending your own message brings the chat to it.
+- Only you bring a chat back to following: scrolling down to its end, Scroll to end or a message of your own. Its end reaching you because something above folded does not.
+- Opening a work row keeps its title where you tapped it, and the steps open below. The chat follows its end again only if the end is still on screen once the row has moved, or once you fold the row back to it.
+- The row you are reading stays in place when something above it changes height, such as a picture loading or a work row folding. Only a chat too short to hold it there moves it.
 - Scrolled away so more than 25% of the visible chat sits below the end, a 24 px round Scroll to end button floats centred above the box with a 44 px hit area; a tap returns the chat to its end and hides the button.
 
 ### A reply, start to finish
