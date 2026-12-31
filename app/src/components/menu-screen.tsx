@@ -44,6 +44,7 @@ export type MenuStart =
   | "edit"
   | "settings"
   | "settings-mac"
+  | "settings-android"
   | "signin"
   | "full"
   | "more"
@@ -82,6 +83,7 @@ const DRAWN: Record<MenuStart, Device> = {
   edit: "phone",
   settings: "phone",
   "settings-mac": "phone",
+  "settings-android": "phone",
   signin: "phone",
   "phone-super": "phone",
   rail: "tablet",
@@ -111,6 +113,7 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   edit: "edit",
   settings: "full",
   "settings-mac": "full",
+  "settings-android": "full",
   signin: "full",
   "phone-super": "desktop-super",
 }
@@ -123,7 +126,8 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />
-    if (moment === "settings-mac") return <PhoneSettings mac />
+    if (moment === "settings-mac") return <PhoneSettings updates />
+    if (moment === "settings-android") return <PhoneSettings updates phone />
     if (moment === "signin") return <PhoneSignIn />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
@@ -162,12 +166,12 @@ function PhoneMenu({ start }: { start: MenuStart }) {
 }
 
 /** Settings as its own screen on a phone: a bare hub page with a back header and its groups. */
-/** The Mac shell's answers, for the Updates row the Mac app adds (ADR 0311). */
+/** The Mac shell's and Android bridge's answers, for the Updates row the native apps add. */
 const readStable = async () => "stable" as const
 const writeNothing = async () => undefined
 const upToDate = async () => undefined
 
-function PhoneSettings({ mac = false }: { mac?: boolean }) {
+function PhoneSettings({ updates = false, phone = false }: { updates?: boolean; phone?: boolean }) {
   const [tour, setTour] = useState(false)
   const account = [
     { icon: UserIcon, title: "Account", sub: "ada@example.com" },
@@ -202,7 +206,14 @@ function PhoneSettings({ mac = false }: { mac?: boolean }) {
         </div>
         <SettingsSection title="This device">
           {rows(device)}
-          {mac && <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />}
+          {updates && (
+            <UpdateChannelRow
+              read={readStable}
+              write={writeNothing}
+              check={upToDate}
+              phone={phone}
+            />
+          )}
         </SettingsSection>
         <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />
         <SettingsSection title="Account">{rows(account)}</SettingsSection>

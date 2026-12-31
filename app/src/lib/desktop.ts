@@ -126,12 +126,16 @@ export function handleDesktop() {
   openLinksOutside()
 }
 
-/** Which builds the Mac app updates to: Stable, the releases, or Latest, every merge (ADR 0311). */
+/**
+ * Which builds the native apps update to: Stable, the releases, or Latest, every merge (ADR 0311,
+ * ADR 0360). The Mac app's commands are below; the Android app's channel lives in `updates.ts`.
+ */
 export type UpdateChannel = "stable" | "latest"
 
 /**
- * The channel the Mac app follows, or nothing where there is none to pick: a browser, the Android
- * app, or a Mac build made without the updater's key, which doesn't update itself.
+ * The channel the Mac app follows, or nothing where there is none to pick: a browser, or a Mac
+ * build made without the updater's key, which doesn't update itself. The Android app's channel is
+ * `updates.ts`'s.
  */
 export async function updateChannel(runtime = shell()): Promise<UpdateChannel | undefined> {
   if (!runtime) return undefined
