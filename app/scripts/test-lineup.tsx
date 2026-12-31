@@ -646,6 +646,64 @@ test("a project names the bots it has, whichever bot's host listed it", async ()
   })
 })
 
+test("Lineup's Code rows merge their two lines under the title", async () => {
+  await db.profiles.bulkPut([
+    profile("row-ada", "Row Ada", "row-a", 3),
+    profile("row-ben", "Row Ben", "row-b", 4),
+  ])
+  features = ["projects", "sessions"]
+  const site = {
+    id: "site",
+    name: "Site",
+    status: "ready",
+    folders: [{ path: "/w/app", git: true, repo: "o/app", branch: "main" }],
+  }
+  answer = (_, path) => {
+    if (path.endsWith("/projects")) return json({ projects: [site] })
+    if (path.endsWith("/runs/live"))
+      return json({
+        sessions: { "s-c-working": "running", "s-c-wait": "waiting_for_approval" },
+        waiting: { "s-c-wait": { kind: "approval", command: "npm install" } },
+      })
+    return undefined
+  }
+  await db.conversations.bulkPut([
+    chat("c-working", "row-ada", "Ship the row", {
+      projectId: "site",
+      worktree: { branch: "feat/row" },
+    }),
+    chat("c-wait", "row-ben", "Allow the install", {
+      projectId: "site",
+      worktree: { branch: "feat/wait" },
+    }),
+    chat("c-idle", "row-ada", "Rest the row", {
+      projectId: "site",
+      worktree: { branch: "feat/rest" },
+    }),
+    chat("c-done", "row-ada", "Finish the row", {
+      projectId: "site",
+      worktree: { branch: "feat/done" },
+      resolvedAt: T - 3e5,
+    }),
+  ])
+  await mount(app("/all/code"), async () => {
+    await until(() => Boolean(button(/Coding session, Ship the row/)), "the working row draws")
+    const row = (title: string) =>
+      button(new RegExp(`Coding session, ${title}`))?.textContent ?? ""
+    await until(
+      () => /Site - Working/.test(row("Ship the row")),
+      `the working row names its status: ${row("Ship the row")}`,
+    )
+    assert.doesNotMatch(row("Ship the row"), /feat\/row/, "the working row drops the worktree")
+    await until(
+      () => /Site - feat\/wait/.test(row("Allow the install")),
+      "the waiting row names its worktree",
+    )
+    assert.match(row("Rest the row"), /Site - feat\/rest/)
+    assert.match(row("Finish the row"), /Site - feat\/done/)
+  })
+})
+
 test("Code's box picks a project's repositories, kept as its bot's own start keeps them", async () => {
   await db.profiles.put(profile("ada", "Ada", "repos", 1))
   features = ["projects", "sessions"]
