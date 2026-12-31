@@ -39,7 +39,10 @@ def address_line(url: str) -> str:
 
 
 def unanswered_line(url: str) -> str:
-    return f"Note: {url}, this host's webapp.public_url, doesn't answer, so signing in there fails."
+    return (
+        f"Note: {url}, this host's webapp.public_url, doesn't answer here as a working Hermes"
+        " sign-in, so signing in from Gots may fail."
+    )
 
 
 def many_accounts_line(names: List[str]) -> str:
@@ -173,7 +176,7 @@ def _warn_many_accounts() -> None:
 def _warn_unanswered(public_url: str) -> None:
     from .signin import providers_reason
 
-    if public_url and providers_reason(public_url) == "webapp_unreachable":
+    if public_url and providers_reason(public_url):
         print(unanswered_line(public_url))
 
 

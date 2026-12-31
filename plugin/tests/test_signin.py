@@ -86,6 +86,44 @@ class CodeStoreTest(unittest.TestCase):
         self.assertNotIn(code, held)
         self.assertNotIn(secret, held)
 
+    def test_the_code_is_gone_before_the_secret_is_compared(self) -> None:
+        secret, challenge = new_secret()
+        code = signin.save_code(self.home, challenge)
+        there_at_the_compare: list = []
+
+        def compare(*args) -> bool:
+            there_at_the_compare.append(signin._code_path(self.home, code).exists())
+            return True
+
+        with patch.object(signin.hmac, "compare_digest", compare):
+            signin.take_code(self.home, code, secret)
+
+        self.assertEqual(there_at_the_compare, [False])
+
+    INCOMPLETE = (
+        "{}", "[]", "7", "null", '{"ends": "9"}', '{"ends": 9e18}', '{"ends": true, "challenge": "c"}',
+        '{"challenge": 7, "ends": 9e18}', json.dumps({"challenge": "\u00e9" * 43, "ends": 9e18}),
+    )
+
+    def test_an_incomplete_record_is_an_unknown_code_and_is_removed(self) -> None:
+        for held in self.INCOMPLETE:
+            code = signin.save_code(self.home, new_secret()[1])
+            path = signin._code_path(self.home, code)
+            path.write_text(held)
+
+            self.assertFalse(signin.take_code(self.home, code, new_secret()[0]), held)
+            self.assertFalse(path.exists(), held)
+
+    def test_saving_a_code_removes_the_incomplete_records(self) -> None:
+        signin.save_code(self.home, new_secret()[1])
+        folder = self.home / "plugin-data" / "gots" / "signin"
+        for held in self.INCOMPLETE:
+            (folder / "junk").write_text(held)
+
+            signin.save_code(self.home, new_secret()[1])
+
+            self.assertFalse((folder / "junk").exists(), held)
+
     def test_saving_a_code_clears_the_ended_ones(self) -> None:
         with patch.object(signin.time, "time", return_value=1000.0):
             signin.save_code(self.home, new_secret()[1])
@@ -114,6 +152,18 @@ APP_RETURN = "https://app.hermesgots.dev/link/return"
 STATE = "s" * 43
 
 
+def gateway_config(case: unittest.TestCase, extra: dict) -> None:
+    """``gateway.config`` as far as the grant reads it, resolving the API server to ``extra``."""
+    module = ModuleType("gateway.config")
+    module.Platform = SimpleNamespace(API_SERVER="api_server")
+    module.load_gateway_config = lambda: SimpleNamespace(
+        platforms={"api_server": SimpleNamespace(extra=extra)}
+    )
+    planted = patch.dict(sys.modules, {"gateway.config": module})
+    planted.start()
+    case.addCleanup(planted.stop)
+
+
 def saved_codes(home) -> list:
     return [path for path in (home / "plugin-data" / "gots" / "signin").glob("*")]
 
@@ -127,10 +177,32 @@ class GrantTest(unittest.TestCase):
                 (*link.APP_ORIGINS, "http://my.example:5173", "null")
             )
         }
-        agent = make_fake_agent(lambda name: self.env.get(name, ""))
-        agent.start()
-        self.addCleanup(agent.stop)
+        self.extra: dict = {}
+        gateway_config(self, self.extra)
+        environment = patch.dict(os.environ, self.env)
+        environment.start()
+        self.addCleanup(environment.stop)
         self.secret, self.challenge = new_secret()
+
+    def allow(self, origins: str) -> None:
+        os.environ["API_SERVER_CORS_ORIGINS"] = origins
+
+    def test_the_origins_hermes_resolved_for_the_api_server_are_allowed(self) -> None:
+        for listed in (["https://own.example"], "https://a.example, https://own.example"):
+            self.extra["cors_origins"] = listed
+
+            self.assertEqual(self.refused("https://own.example/link/return"), 200, listed)
+            self.assertEqual(self.refused(APP_RETURN), 400, "what Hermes resolved replaces the env")
+
+    def test_the_code_store_never_holds_the_api_key(self) -> None:
+        os.environ["API_SERVER_KEY"] = API_KEY
+        self.extra["key"] = API_KEY
+        (self.home / ".env").write_text(f"API_SERVER_KEY={API_KEY}\n")
+
+        self.grant(APP_RETURN)
+
+        [saved] = saved_codes(self.home)
+        self.assertNotIn(API_KEY, saved.read_text())
 
     def grant(self, return_to: str) -> str:
         return signin.grant(self.home, return_to, STATE, self.challenge)
@@ -162,7 +234,7 @@ class GrantTest(unittest.TestCase):
         return 200
 
     def test_the_host_refuses_a_return_address_it_does_not_allow(self) -> None:
-        self.env["API_SERVER_CORS_ORIGINS"] += ",*"
+        self.allow(f"{self.env['API_SERVER_CORS_ORIGINS']},*")
         refused = [
             "https://evil.example/link/return",
             *(f"{origin}/link/return" for origin in link.SHELL_ORIGINS),
@@ -181,9 +253,9 @@ class GrantTest(unittest.TestCase):
         self.assertEqual(saved_codes(self.home), [])
 
     def test_the_web_app_is_refused_where_the_host_does_not_allow_it(self) -> None:
-        self.env["API_SERVER_CORS_ORIGINS"] = "https://localhost"
+        self.allow("https://localhost")
         self.assertEqual(self.refused(APP_RETURN), 400)
-        self.env["API_SERVER_CORS_ORIGINS"] = "*"
+        self.allow("*")
         self.assertEqual(self.refused(APP_RETURN), 200)
 
     def test_a_host_with_no_saved_address_gives_no_code(self) -> None:
@@ -217,21 +289,18 @@ class WhoMayGrantTest(unittest.TestCase):
             return refusal.status
         return 200
 
-    def admitted(self, isolation: str = "in_process", **state) -> int:
-        return self.status(signin.require_admitted, SimpleNamespace(**state), isolation)
+    def admitted(self, **state) -> int:
+        return self.status(signin.require_admitted, SimpleNamespace(**state))
 
-    def test_only_a_request_hermes_admitted_may_grant(self) -> None:
+    def test_only_a_request_with_a_hermes_session_may_grant(self) -> None:
         self.assertEqual(self.admitted(session=object()), 200)
-        self.assertEqual(self.admitted("host", hosted_http_authenticated=True), 200)
-        for state in ({}, {"session": None}, {"hosted_http_authenticated": False},
-                      {"hosted_http_authenticated": "yes"}, {"token_authenticated": True}):
-            self.assertEqual(self.admitted("host", **state), 401, state)
+        for state in ({}, {"session": None}, {"token_authenticated": True}):
+            self.assertEqual(self.admitted(**state), 401, state)
 
-    def test_a_forwarded_admission_counts_only_where_plugins_run_in_a_host(self) -> None:
-        # Hermes also forwards a named profile's Webapp to the default profile's plugin host, with
-        # the profile it selected taken off the request.
-        self.assertEqual(self.admitted("in_process", hosted_http_authenticated=True), 401)
-        self.assertEqual(self.admitted("", hosted_http_authenticated=True), 401)
+    def test_a_request_forwarded_to_a_plugin_host_never_grants(self) -> None:
+        for mark in (True, False):
+            for state in ({}, {"session": object()}):
+                self.assertEqual(self.admitted(hosted_http_authenticated=mark, **state), 403, mark)
 
     def test_only_the_default_profile_may_grant(self) -> None:
         root, named = Path("/srv/hermes"), Path("/srv/hermes/profiles/alpha")
@@ -282,13 +351,10 @@ class Body:
 class TradeRouteTest(unittest.TestCase):
     def setUp(self) -> None:
         self.home = temp_hermes_home(self)
-        self.env = {"API_SERVER_KEY": API_KEY}
-        agent = make_fake_agent(lambda name: self.env.get(name, ""))
-        agent.start()
-        self.addCleanup(agent.stop)
-        adapter = RouteAdapter()
-        adapter.denied = {"status": 401, "payload": {}}
-        self.app = wire(self, adapter)
+        self.adapter = RouteAdapter()
+        self.adapter.denied = {"status": 401, "payload": {}}
+        self.adapter._api_key = API_KEY
+        self.app = wire(self, self.adapter)
         self.secret, self.challenge = new_secret()
 
     def trade(
@@ -366,26 +432,87 @@ class TradeRouteTest(unittest.TestCase):
 
         self.assertEqual(answer["payload"], {"key": API_KEY})
 
-    def test_attempts_from_one_address_are_limited(self) -> None:
-        saved = self.saved()
+    GUESS = {"code": "c" * 43, "secret": "s" * 43}
+
+    def guess(self, remote: str = "10.0.0.1") -> int:
+        return self.trade(self.GUESS, remote=remote)["status"]
+
+    def test_refused_trades_from_one_address_are_limited(self) -> None:
         with patch.object(signin.time, "monotonic", return_value=50.0):
-            guesses = [
-                self.trade({"code": "c" * 43, "secret": "s" * 43})["status"] for _ in range(10)
-            ]
-            limited = self.trade(saved)
-            elsewhere = self.trade({"code": "c" * 43, "secret": "s" * 43}, remote="10.0.0.2")
+            guesses = [self.guess() for _ in range(10)]
+            limited = self.trade(self.GUESS)
+            malformed = self.trade(raw=b"junk")
+            elsewhere = self.guess("10.0.0.2")
         with patch.object(signin.time, "monotonic", return_value=111.0):
-            later = self.trade(self.saved())
+            later = self.guess()
 
         self.assertEqual(guesses, [403] * 10)
         self.assertEqual(limited["status"], 429)
-        self.assertEqual(elsewhere["status"], 403)
-        self.assertEqual(later["status"], 200)
+        self.assertEqual(limited["payload"]["error"]["code"], "too_many_attempts")
+        self.assertEqual(malformed["status"], 429)
+        self.assertEqual((elsewhere, later), (403, 403))
+
+    def test_a_code_and_its_secret_work_however_many_trades_were_refused(self) -> None:
+        for _ in range(12):
+            self.guess()
+
+        self.assertEqual(self.trade(self.saved())["payload"], {"key": API_KEY})
+
+    def test_trades_that_work_are_not_counted(self) -> None:
+        for _ in range(10):
+            self.trade(self.saved())
+
+        self.assertEqual(self.guess(), 403)
+
+    def test_only_so_many_addresses_are_held(self) -> None:
+        with patch.object(signin, "MAX_ADDRESSES", 2):
+            for _ in range(10):
+                self.guess("10.0.0.1")
+            self.assertEqual(self.guess("10.0.0.1"), 429)
+            self.guess("10.0.0.2")
+            self.guess("10.0.0.3")
+
+            self.assertEqual(self.guess("10.0.0.1"), 403, "the oldest was let go")
+
+    def test_addresses_with_no_recent_refusal_are_swept_out(self) -> None:
+        refusals = signin.Refusals()
+        with patch.object(signin.time, "monotonic", return_value=50.0):
+            refusals.count("10.0.0.1")
+            refusals.count("10.0.0.2")
+        with patch.object(signin.time, "monotonic", return_value=111.0):
+            refusals.count("10.0.0.3")
+
+        self.assertEqual(list(refusals._seen), ["10.0.0.3"])
+
+    def test_the_key_is_the_one_the_running_server_accepts(self) -> None:
+        agent = make_fake_agent(lambda name: "another-key-the-server-refuses")
+        agent.start()
+        self.addCleanup(agent.stop)
+
+        self.assertEqual(self.trade(self.saved())["payload"], {"key": API_KEY})
 
     def test_a_host_with_no_key_answers_without_one(self) -> None:
-        self.env["API_SERVER_KEY"] = ""
+        self.adapter._api_key = ""
 
         self.assertEqual(self.trade(self.saved())["status"], 503)
+
+    def test_a_body_that_cannot_be_decoded_is_a_bad_request(self) -> None:
+        class Undecodable:
+            ended = False
+
+            async def read(self, size: int = -1) -> bytes:
+                raise ValueError("Can not decode content-encoding: gzip")
+
+            def feed_eof(self) -> None:
+                self.ended = True
+
+        body = Undecodable()
+
+        answer = self.trade(body=body)
+
+        self.assertTrue(body.ended)
+        self.assertEqual(answer["status"], 400)
+        self.assertEqual(answer["payload"]["error"]["code"], "bad_request")
 
     def test_a_named_profile_gets_no_key(self) -> None:
         named = self.home / "profiles" / "alpha"
@@ -439,11 +566,32 @@ class Providers:
         self.origin = f"http://127.0.0.1:{server.server_port}"
 
 
+class HermesLogins:
+    """The sign-ins Hermes holds: its registry of providers, and what config has set since."""
+
+    def __init__(self, case: unittest.TestCase) -> None:
+        self.registered, self.basic, self.client = [object()], {}, None
+        names = (
+            "hermes_cli", "hermes_cli.config", "hermes_cli.dashboard_auth",
+            "hermes_cli.dashboard_auth.registry", "hermes_cli.webapp_access",
+        )
+        modules = {name: ModuleType(name) for name in names}
+        modules["hermes_cli.config"].load_config_readonly = lambda: {
+            "dashboard": {"basic_auth": self.basic}
+        }
+        modules["hermes_cli.dashboard_auth.registry"].list_session_providers = lambda: self.registered
+        modules["hermes_cli.webapp_access"].sign_in_client = lambda home: self.client
+        planted = patch.dict(sys.modules, modules)
+        planted.start()
+        case.addCleanup(planted.stop)
+
+
 class WhereToSignInRouteTest(unittest.TestCase):
     def setUp(self) -> None:
         self.home = temp_hermes_home(self)
         self.providers = Providers(self)
         self.listener = WebappListener(self, self.providers.origin)
+        HermesLogins(self)
         adapter = RouteAdapter()
         adapter.denied = {"status": 401, "payload": {}}
         self.app = wire(self, adapter)
@@ -505,11 +653,34 @@ class WhereToSignInRouteTest(unittest.TestCase):
         public = "https://hermes.example"
         self.assertEqual(self.fresh(public_url=public), {"url": public})
 
-    def test_a_webapp_with_no_login_says_so(self) -> None:
+    def test_a_webapp_that_offers_no_login_says_so(self) -> None:
+        self.providers.body = b'{"providers": []}'
+        self.assertEqual(self.fresh(), {"reason": "no_sign_in"})
+
+    def test_a_silent_webapp_has_no_sign_in_where_hermes_holds_none(self) -> None:
         self.providers.status = 503
-        self.assertEqual(self.fresh(), {"reason": "no_sign_in"})
-        self.providers.status, self.providers.body = 200, b'{"providers": []}'
-        self.assertEqual(self.fresh(), {"reason": "no_sign_in"})
+        hermes = HermesLogins(self)
+        cases = {
+            "none registered or set": ([], {}, None, "no_sign_in"),
+            "one registered": ([object()], {}, None, "webapp_unreachable"),
+            "a password set since the start": (
+                [], {"username": "a", "password_hash": "h"}, None, "webapp_unreachable",
+            ),
+            "a plain password set since the start": (
+                [], {"username": "a", "password": "p"}, None, "webapp_unreachable",
+            ),
+            "half a password": ([], {"username": "a"}, None, "no_sign_in"),
+            "a Nous client since the start": ([], {}, ("agent:1", "url"), "webapp_unreachable"),
+        }
+        for name, (registered, basic, client, reason) in cases.items():
+            hermes.registered, hermes.basic, hermes.client = registered, basic, client
+            self.assertEqual(self.fresh(), {"reason": reason}, name)
+
+    def test_a_silent_webapp_is_unreachable_where_the_logins_cannot_be_read(self) -> None:
+        self.providers.status = 503
+        with patch.dict(sys.modules, {"hermes_cli.dashboard_auth.registry": None}):
+            with self.assertLogs(signin.logger, "WARNING"):
+                self.assertEqual(self.fresh(), {"reason": "webapp_unreachable"})
 
     def test_a_webapp_that_does_not_answer_says_so(self) -> None:
         self.providers.status = 500

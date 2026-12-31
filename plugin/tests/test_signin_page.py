@@ -42,7 +42,8 @@ class SignInPageTest(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
 
     def setUp(self) -> None:
-        self.check = (200, {"return_to": ASKED["return_to"]})
+        self.check = (200, dict(ASKED))
+        self.grant: tuple | None = None
         self.location = ASKED["return_to"] + "#code=abc"
         self.asked: list = []
         self.page = self.browser.new_page(viewport={"width": 390, "height": 700})
@@ -56,8 +57,11 @@ class SignInPageTest(unittest.TestCase):
             self.asked.append((request.method, url.query, request.post_data))
             status, body = self.check
             if request.method == "POST":
-                body = {"location": self.location}
-            route.fulfill(status=status, json=body)
+                status, body = self.grant or (200, {"location": self.location})
+            if isinstance(body, str):
+                route.fulfill(status=status, content_type="text/html", body=body)
+            else:
+                route.fulfill(status=status, json=body)
         elif url.path == PAGE:
             route.fulfill(content_type="text/html", body=SOURCE.read_text(encoding="utf-8"))
         elif url.netloc == "evil.example":
@@ -66,8 +70,8 @@ class SignInPageTest(unittest.TestCase):
         else:
             route.fulfill(content_type="text/html", body="<!doctype html>")
 
-    def open(self) -> None:
-        self.page.goto(f"{HOST}{PAGE}?{QUERY}")
+    def open(self, query: str = QUERY) -> None:
+        self.page.goto(f"{HOST}{PAGE}?{query}")
         self.page.wait_for_load_state("networkidle")
 
     def test_the_page_names_where_the_code_goes_and_waits_for_the_press(self) -> None:
@@ -80,6 +84,48 @@ class SignInPageTest(unittest.TestCase):
         self.assertEqual(self.page.url, self.location)
         method, _, body = self.asked[1]
         self.assertEqual((method, json.loads(body)), ("POST", ASKED))
+
+    def test_the_code_goes_only_where_the_page_says(self) -> None:
+        """The server and the page read a repeated value differently, so the page posts what was
+        checked and shown, whatever its own address holds."""
+        other = urllib.parse.urlencode(
+            {"return_to": "gots://link", "state": "o" * 43, "challenge": "o" * 43}
+        )
+        self.open(f"{other}&{QUERY}")
+
+        self.assertEqual(self.page.inner_text("#return-to"), ASKED["return_to"])
+        with self.page.expect_navigation():
+            self.page.click("#link")
+        self.assertEqual(json.loads(self.asked[1][2]), ASKED)
+
+    def test_a_failure_the_plugin_did_not_word_is_not_shown_raw(self) -> None:
+        for answer in (
+            (500, "<h1>Internal Server Error</h1>"),
+            (403, {"detail": "Cross-origin request refused"}),
+            (502, {"error": "bad_gateway"}),
+            (200, "<html>"),
+        ):
+            with self.subTest(answer=answer):
+                self.check = answer
+                self.open()
+
+                self.assertEqual(
+                    self.page.inner_text("#status"), "Couldn’t link. Reload and try again."
+                )
+
+    def test_a_failed_press_says_what_the_plugin_says_or_to_reload(self) -> None:
+        for answer, said in (
+            ((409, {"error": {"message": "Run the link first.", "code": "no_address"}}),
+             "Run the link first."),
+            ((500, "boom"), "Couldn’t link. Reload and try again."),
+        ):
+            with self.subTest(said):
+                self.grant = answer
+                self.open()
+                self.page.click("#link")
+                self.page.wait_for_selector("#status:not(:empty)")
+
+                self.assertEqual(self.page.inner_text("#status"), said)
 
     def test_a_refused_return_address_gets_no_button(self) -> None:
         self.check = (400, {"error": {"message": "No.", "code": "return_not_allowed"}})

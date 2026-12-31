@@ -6,6 +6,7 @@ Skips where Hermes is not installed, as in the plugin's CI suite. Run it with He
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import json
 import os
@@ -34,7 +35,7 @@ class Host:
 
     def __init__(
         self, profile: str = "default", isolation: str = "in_process",
-        root_isolation: str | None = None,
+        root_isolation: str | None = None, login: bool = True,
     ) -> None:
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.folder.name)
@@ -50,7 +51,7 @@ class Host:
         with self.output.open("w") as output:
             self.process = subprocess.Popen(
                 [sys.executable, "-m", "plugin.tests.signin_host", str(self.root), profile,
-                 isolation, root_isolation or isolation],
+                 isolation, root_isolation or isolation, "login" if login else "no-login"],
                 env=env, stdout=subprocess.PIPE, stderr=output, text=True,
             )
         line = self.process.stdout.readline()
@@ -147,56 +148,6 @@ class SignInContract:
         for value in values:
             self.assertNotIn(value, logs)
 
-    def test_a_password_sign_in_links_the_host(self) -> None:
-        browser = Browser(self.host, "127.0.0.2")
-        page = browser.http.get(browser.page())
-        self.assertEqual(page.status_code, 200)
-        self.assertEqual(browser.check().status_code, 401)
-        self.assertEqual(browser.grant().status_code, 401)
-
-        self.assertEqual(browser.password("wrong-password-1").status_code, 401)
-        self.assertEqual(browser.grant().status_code, 401)
-        self.assertEqual(self.host.codes(), [])
-
-        signed_in = browser.password(PASSWORD)
-        self.assertEqual(signed_in.status_code, 200)
-        self.assertTrue(signed_in.json()["next"].startswith(PAGE))
-        checked = browser.check()
-        self.assertEqual((checked.status_code, checked.json()), (200, {"return_to": RETURN}))
-        self.assertEqual(self.host.codes(), [], "looking saves no code")
-
-        self.assertEqual(browser.grant(origin="https://evil.example").status_code, 403)
-        refused = browser.grant(return_to="https://evil.example/link/return")
-        self.assertEqual(refused.status_code, 400)
-        self.assertEqual(refused.json()["error"]["code"], "return_not_allowed")
-        self.assertEqual(self.host.codes(), [])
-
-        granted = browser.grant()
-        self.assertEqual(granted.status_code, 200)
-        self.assertEqual(granted.headers["cache-control"], "no-store")
-        location = granted.json()["location"]
-        self.assertEqual(location.partition("#")[0], RETURN)
-        values = dict(urllib.parse.parse_qsl(location.partition("#")[2]))
-        self.assertEqual((values["state"], values["url"]), (browser.state, HOST_URL))
-
-        code = self.redeem(browser, location)
-        self.assert_logs_hold_no(
-            PASSWORD, "wrong-password-1", code, browser.secret, API_KEY
-        )
-
-    def test_a_redirect_sign_in_links_the_host(self) -> None:
-        browser = Browser(self.host)
-        landed = browser.redirect_sign_in()
-        self.assertEqual((landed.status_code, landed.url.path), (200, PAGE))
-        landed_with = dict(urllib.parse.parse_qsl(landed.url.query.decode()))
-        self.assertEqual(landed_with, browser.values())
-
-        granted = browser.grant()
-        self.assertEqual(granted.status_code, 200)
-        code = self.redeem(browser, granted.json()["location"])
-
-        self.assert_logs_hold_no(code, browser.secret, API_KEY)
-
     def test_a_request_that_selects_a_profile_gets_no_code(self) -> None:
         browser = Browser(self.host)
         browser.redirect_sign_in()
@@ -226,6 +177,101 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
         self.assertEqual(traded.headers["access-control-allow-origin"], APP_ORIGIN)
         self.assertEqual(browser.trade(location)[1].status_code, 403)
         return code
+
+    def test_a_password_sign_in_links_the_host(self) -> None:
+        browser = Browser(self.host, "127.0.0.2")
+        page = browser.http.get(browser.page())
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(browser.check().status_code, 401)
+        self.assertEqual(browser.grant().status_code, 401)
+
+        self.assertEqual(browser.password("wrong-password-1").status_code, 401)
+        self.assertEqual(browser.grant().status_code, 401)
+        self.assertEqual(self.host.codes(), [])
+
+        signed_in = browser.password(PASSWORD)
+        self.assertEqual(signed_in.status_code, 200)
+        self.assertTrue(signed_in.json()["next"].startswith(PAGE))
+        checked = browser.check()
+        self.assertEqual((checked.status_code, checked.json()), (200, browser.values()))
+        self.assertEqual(self.host.codes(), [], "looking saves no code")
+
+        self.assertEqual(browser.grant(origin="https://evil.example").status_code, 403)
+        refused = browser.grant(return_to="https://evil.example/link/return")
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(refused.json()["error"]["code"], "return_not_allowed")
+        self.assertEqual(self.host.codes(), [])
+
+        granted = browser.grant()
+        self.assertEqual(granted.status_code, 200)
+        self.assertEqual(granted.headers["cache-control"], "no-store")
+        location = granted.json()["location"]
+        self.assertEqual(location.partition("#")[0], RETURN)
+        values = dict(urllib.parse.parse_qsl(location.partition("#")[2]))
+        self.assertEqual((values["state"], values["url"]), (browser.state, HOST_URL))
+
+        [saved] = self.host.codes()
+        self.assertNotIn(API_KEY, saved.read_text())
+        code = self.redeem(browser, location)
+        self.assert_logs_hold_no(
+            PASSWORD, "wrong-password-1", code, browser.secret, API_KEY
+        )
+
+    def test_a_redirect_sign_in_links_the_host(self) -> None:
+        browser = Browser(self.host)
+        landed = browser.redirect_sign_in()
+        self.assertEqual((landed.status_code, landed.url.path), (200, PAGE))
+        landed_with = dict(urllib.parse.parse_qsl(landed.url.query.decode()))
+        self.assertEqual(landed_with, browser.values())
+
+        granted = browser.grant()
+        self.assertEqual(granted.status_code, 200)
+        code = self.redeem(browser, granted.json()["location"])
+
+        self.assert_logs_hold_no(code, browser.secret, API_KEY)
+
+    def test_a_repeated_value_gets_no_check(self) -> None:
+        browser = Browser(self.host)
+        browser.redirect_sign_in()
+        for name, value in browser.values().items():
+            repeated = [*browser.values().items(), (name, "gots://link" if name == "return_to" else value)]
+
+            answer = browser.http.get(GRANT, params=repeated)
+
+            self.assertEqual(answer.status_code, 400, name)
+            self.assertEqual(answer.json()["error"]["code"], "bad_request", name)
+
+    def test_a_declared_length_past_the_cap_is_refused_before_the_body_arrives(self) -> None:
+        browser = Browser(self.host)
+        browser.redirect_sign_in()
+        address = urllib.parse.urlsplit(self.host.web)
+        sending = http.client.HTTPConnection(address.hostname, address.port, timeout=10)
+        self.addCleanup(sending.close)
+        sending.putrequest("POST", GRANT)
+        sending.putheader("Cookie", "; ".join(f"{k}={v}" for k, v in browser.http.cookies.items()))
+        sending.putheader("Origin", self.host.web)
+        sending.putheader("Content-Type", "application/json")
+        sending.putheader("Content-Length", "10000000")
+        sending.endheaders()
+
+        answer = sending.getresponse()
+
+        self.assertEqual(answer.status, 400)
+        self.assertEqual(json.loads(answer.read())["error"]["code"], "bad_request")
+
+    def test_a_body_that_cannot_be_decoded_is_a_bad_request_without_a_traceback(self) -> None:
+        import httpx
+
+        before = self.host.logs().count("Traceback")
+
+        answer = httpx.post(
+            self.host.api + TRADE, content=b"notgzip", headers={"Content-Encoding": "gzip"}
+        )
+
+        self.assertEqual(answer.status_code, 400)
+        self.assertEqual(answer.json()["error"]["code"], "bad_request")
+        time.sleep(0.5)
+        self.assertEqual(self.host.logs().count("Traceback"), before)
 
     def test_the_trade_route_refuses_another_site_and_has_no_profile_address(self) -> None:
         import httpx
@@ -277,17 +323,48 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
 
 
 class HostIsolationSignInTest(SignInContract, unittest.TestCase):
+    """Hermes loads none of the plugin's API server half in this mode, which needs
+    register_platform_handler, so no code could be traded and none is given."""
+
     isolation = "host"
 
-    def redeem(self, browser: Browser, location: str) -> str:
-        # Hermes loads none of the plugin's API server half in this mode, which needs
-        # register_platform_handler, so the code the plugin host saved is taken from the store.
-        values = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(location).fragment))
-        self.assertTrue(signin.take_code(self.host.home, values["code"], browser.secret))
-        return values["code"]
+    def test_no_sign_in_gets_a_code(self) -> None:
+        password, redirected = Browser(self.host, "127.0.0.2"), Browser(self.host)
+        self.assertEqual(password.password(PASSWORD).status_code, 200)
+        self.assertEqual(redirected.redirect_sign_in().url.path, PAGE)
+
+        for browser in (password, redirected):
+            for answer in (browser.check(), browser.grant()):
+                self.assertEqual(answer.status_code, 403)
+                self.assertEqual(answer.json()["error"]["message"], signin.NOT_HERE)
+        self.assertEqual(self.host.codes(), [])
+        self.assert_logs_hold_no(PASSWORD, password.secret, redirected.secret, API_KEY)
 
     def test_the_plugin_ran_in_a_host_of_its_own(self) -> None:
         self.assertIn("Mounted plugin API routes via the plugin host", self.host.logs())
+
+
+@unittest.skipUnless(HERMES, "Hermes is not installed")
+class NoLoginTest(unittest.TestCase):
+    """Hermes serves no Webapp that needs a sign-in and has none."""
+
+    def test_the_app_is_told_there_is_no_sign_in_until_a_password_is_set(self) -> None:
+        import httpx
+        import yaml
+
+        host = Host(login=False)
+        self.addCleanup(host.close)
+
+        self.assertEqual(httpx.get(host.api + WEBAPP, timeout=30).json(), {"reason": "no_sign_in"})
+
+        config = host.home / "config.yaml"
+        changed = yaml.safe_load(config.read_text())
+        changed["dashboard"] = {"basic_auth": {"username": "admin", "password": PASSWORD}}
+        config.write_text(yaml.safe_dump(changed))
+        time.sleep(signin.WEBAPP_SECONDS + 0.5)
+        self.assertEqual(
+            httpx.get(host.api + WEBAPP, timeout=30).json(), {"reason": "webapp_unreachable"}
+        )
 
 
 @unittest.skipUnless(HERMES, "Hermes is not installed")
@@ -308,6 +385,9 @@ class NamedProfileWebappTest(unittest.TestCase):
 
     def test_a_named_profile_webapp_with_a_plugin_host_gives_no_code(self) -> None:
         self.refuses("host")
+
+    def test_a_named_profile_webapp_beside_a_default_profile_with_a_plugin_host(self) -> None:
+        self.refuses("in_process", root_isolation="host")
 
 
 if __name__ == "__main__":

@@ -4222,13 +4222,17 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         setattr(handle, "gots_mirror", False)
         return handle
 
-    trade_attempts = signin.Attempts()
+    refused_trades = signin.Refusals()
 
     async def trade_sign_in(request: "web.Request", home: Path) -> Dict[str, str]:
         # The code and its secret are what let a request in.
-        trade_attempts.count(request.remote or "")
-        raw = await signin.receive_body(request)
-        return {"key": await asyncio.to_thread(signin.trade, home, raw)}
+        try:
+            raw = await signin.receive_body(request)
+            own_key = str(getattr(adapter, "_api_key", "") or "")
+            return {"key": await asyncio.to_thread(signin.trade, home, raw, own_key)}
+        except signin.Refused:
+            refused_trades.count(request.remote or "")
+            raise
 
     app.router.add_post(f"{PREFIX}/signin/trade", keyless(trade_sign_in))
 

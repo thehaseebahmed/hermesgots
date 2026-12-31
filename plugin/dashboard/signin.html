@@ -93,7 +93,12 @@
   const status = document.getElementById('status')
   const link = document.getElementById('link')
 
-  // Answers null when Hermes wants a sign-in first, which brings the person back here.
+  const failed = 'Couldn’t link. Reload and try again.'
+  // What the server checked and the page shows. The press posts this, never the address bar's.
+  let checked = null
+
+  // Answers null when Hermes wants a sign-in first, which brings the person back here. Throws only
+  // words fit to show: the plugin's own, or ours in place of another server's.
   async function ask(url, options) {
     const answer = await fetch(url, options)
     if (answer.status === 401) {
@@ -102,12 +107,12 @@
       return null
     }
     const body = await answer.json()
-    if (!answer.ok) throw new Error(body.error?.message ?? body.detail)
+    if (!answer.ok) throw body.error?.message ?? failed
     return body
   }
 
   async function show() {
-    const checked = await ask(api + location.search)
+    checked = await ask(api + location.search)
     if (!checked) return
     document.getElementById('return-to').textContent = checked.return_to
     destination.hidden = false
@@ -115,21 +120,16 @@
   }
 
   async function press() {
-    const query = new URLSearchParams(location.search)
     const granted = await ask(api, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        return_to: query.get('return_to'),
-        state: query.get('state'),
-        challenge: query.get('challenge'),
-      }),
+      body: JSON.stringify(checked),
     })
     if (granted) location.assign(granted.location)
   }
 
-  function say(error) {
-    status.textContent = error.message
+  function say(thrown) {
+    status.textContent = typeof thrown === 'string' ? thrown : failed
   }
 
   link.addEventListener('click', async () => {

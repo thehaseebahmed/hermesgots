@@ -39,7 +39,11 @@ def free_port() -> int:
         return held.getsockname()[1]
 
 
-def prepare(root: Path, home: Path, isolation: str, root_isolation: str, web_port: int) -> None:
+def prepare(
+    root: Path, home: Path, isolation: str, root_isolation: str, web_port: int, api_port: int,
+    login: bool,
+) -> None:
+    """The throwaway homes. The API server is set up in config.yaml alone, key and origins too."""
     from plugins.dashboard_auth.basic import hash_password
     import yaml
 
@@ -47,14 +51,25 @@ def prepare(root: Path, home: Path, isolation: str, root_isolation: str, web_por
         # A sandbox terminal, so loading Gots starts no Chromium download.
         "terminal": {"backend": "docker"},
         "webapp": {"enabled": True, "host": "0.0.0.0", "port": web_port},
-        "dashboard": {
+        "platforms": {
+            "api_server": {
+                "enabled": True,
+                "extra": {
+                    "key": API_KEY,
+                    "port": api_port,
+                    "cors_origins": [APP_ORIGIN, "https://localhost"],
+                },
+            }
+        },
+    }
+    if login:
+        config["dashboard"] = {
             "basic_auth": {
                 "username": "admin",
                 "password_hash": hash_password(PASSWORD),
                 "secret": "s" * 40,
             }
-        },
-    }
+        }
     plugin = Path(__file__).resolve().parents[1]
     for one in {root, home}:
         (one / "plugins").mkdir(parents=True, exist_ok=True)
@@ -62,9 +77,6 @@ def prepare(root: Path, home: Path, isolation: str, root_isolation: str, web_por
         mode = isolation if one == home else root_isolation
         plugins = {"enabled": ["gots"], "isolation": mode}
         (one / "config.yaml").write_text(yaml.safe_dump({"plugins": plugins, **config}))
-        (one / ".env").write_text(
-            f"API_SERVER_KEY={API_KEY}\nAPI_SERVER_CORS_ORIGINS={APP_ORIGIN},https://localhost\n"
-        )
         link_state = one / "plugin-data" / "gots" / "link.json"
         link_state.parent.mkdir(parents=True, exist_ok=True)
         link_state.write_text(json.dumps({"url": HOST_URL}))
@@ -156,17 +168,22 @@ def serve_webapp(home: Path, port: int) -> str:
     return base
 
 
-async def serve(home: Path, web: str) -> None:
-    from gateway.config import PlatformConfig
+def refused_webapp(port: int) -> str:
+    """Hermes's own gate refusing a Webapp with no sign-in: the gateway then serves it nowhere."""
+    from hermes_cli import web_server as web
+
+    try:
+        web._configure_auth_gate("0.0.0.0", False, None, None)
+    except web.DashboardAuthRefusal:
+        return f"http://127.0.0.1:{port}"
+    raise SystemExit("Hermes would serve this Webapp")
+
+
+async def serve(web: str, port: int) -> None:
+    from gateway.config import Platform, load_gateway_config
     from gateway.platforms.api_server import APIServerAdapter
 
-    port = free_port()
-    adapter = APIServerAdapter(
-        PlatformConfig(
-            enabled=True,
-            extra={"key": API_KEY, "port": port, "cors_origins": [APP_ORIGIN]},
-        )
-    )
+    adapter = APIServerAdapter(load_gateway_config().platforms[Platform.API_SERVER])
     if not await adapter.connect():
         raise SystemExit("the API server did not start")
     print(json.dumps({"web": web, "api": f"http://127.0.0.1:{port}"}), flush=True)
@@ -174,13 +191,13 @@ async def serve(home: Path, web: str) -> None:
 
 
 def main() -> None:
-    root, profile, isolation, root_isolation = Path(sys.argv[1]), *sys.argv[2:5]
+    root, profile, isolation, root_isolation, login = Path(sys.argv[1]), *sys.argv[2:6]
     home = root if profile == "default" else root / "profiles" / profile
     home.mkdir(parents=True, exist_ok=True)
     os.environ["HERMES_HOME"] = str(home)
     logging.basicConfig(level=logging.DEBUG, stream=sys.stderr)
-    web_port = free_port()
-    prepare(root, home, isolation, root_isolation, web_port)
+    web_port, api_port = free_port(), free_port()
+    prepare(root, home, isolation, root_isolation, web_port, api_port, login == "login")
 
     from hermes_logging import setup_logging
 
@@ -188,8 +205,12 @@ def main() -> None:
     from hermes_cli.plugins import discover_plugins
 
     discover_plugins()
-    redirect_provider()
-    asyncio.run(serve(home, serve_webapp(home, web_port)))
+    if login == "login":
+        redirect_provider()
+        web = serve_webapp(home, web_port)
+    else:
+        web = refused_webapp(web_port)
+    asyncio.run(serve(web, api_port))
 
 
 if __name__ == "__main__":

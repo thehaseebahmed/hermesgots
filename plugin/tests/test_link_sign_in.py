@@ -19,12 +19,12 @@ from plugin.tests.test_link_cli import parser
 URL = "https://host.example:8642"
 
 
-def serve(case: unittest.TestCase, status: int) -> str:
+def serve(case: unittest.TestCase, status: int, body: bytes = b'{"providers": [{"name": "basic"}]}') -> str:
     class Answer(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             self.send_response(status)
             self.end_headers()
-            self.wfile.write(b'{"providers": [{"name": "basic"}]}')
+            self.wfile.write(body)
 
         def log_message(self, *args: object) -> None:
             pass
@@ -269,13 +269,23 @@ class LinkSignInTest(unittest.TestCase):
 
     def test_link_says_nothing_about_a_public_address_that_answers(self) -> None:
         self.host.providers = [provider("basic", password=True)]
-        for status in (200, 503):
-            with self.subTest(status):
-                self.host.public_url = serve(self, status)
+        self.host.public_url = serve(self, 200)
+
+        _, output = self.host.link()
+
+        self.assertNotIn(self.host.public_url, output)
+
+    def test_link_names_a_public_address_that_answers_as_no_working_sign_in(self) -> None:
+        self.host.providers = [provider("basic", password=True)]
+        for status, body in ((502, b""), (503, b""), (200, b"<html>"), (200, b'{"providers": []}')):
+            with self.subTest(status=status, body=body):
+                self.host.public_url = serve(self, status, body)
 
                 _, output = self.host.link()
 
-                self.assertNotIn(self.host.public_url, output)
+                self.assertIn(
+                    link_sign_in.unanswered_line(self.host.public_url), output.splitlines()
+                )
 
     def test_link_warns_about_a_login_that_admits_more_than_one_account(self) -> None:
         self.host.providers = [
@@ -338,7 +348,10 @@ class LinkSignInTest(unittest.TestCase):
         code, output = self.host.link()
 
         self.assertEqual(code, 0, output)
-        self.assertEqual(self.host.questions[-1], f"{link_sign_in.WEBAPP_QUESTION} [y/N]: ")
+        asked = self.host.questions[-1]
+        self.assertEqual(asked, f"{link_sign_in.WEBAPP_QUESTION} [y/N]: ")
+        for told in ("to the network", "gateway restarts"):
+            self.assertIn(told, asked)
         self.assertEqual(len(self.host.commands), 1, output)
         argv, kwargs = self.host.commands[0]
         self.assertEqual(argv[-6:], ["-p", "default", "webapp", "--no-open", "--host", "0.0.0.0"])

@@ -15,7 +15,6 @@ from typing import Any, Callable, Dict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from hermes_cli.config import load_config_readonly
 from hermes_constants import get_hermes_home
 
 _PACKAGE = "gots_dashboard"
@@ -31,13 +30,6 @@ signin = importlib.import_module(f"{_PACKAGE}.signin")
 router = APIRouter()
 
 
-def _isolation() -> str:
-    """This profile's ``plugins.isolation``, read from its config: inside a plugin host Hermes's own
-    ``isolation_mode`` always answers in-process."""
-    plugins = (load_config_readonly() or {}).get("plugins") or {}
-    return str(plugins.get("isolation") or "").strip().lower()
-
-
 async def _answer(request: Request, make: Callable[[Path], Dict[str, Any]]) -> JSONResponse:
     """``make``'s answer for a person Hermes admitted, its file and config work off the loop."""
     state = request.state
@@ -45,10 +37,9 @@ async def _answer(request: Request, make: Callable[[Path], Dict[str, Any]]) -> J
     webapp_home = getattr(request.app.state, "webapp_home", None)
 
     def admitted() -> Dict[str, Any]:
-        signin.require_admitted(state, _isolation())
+        signin.require_admitted(state)
         home = Path(get_hermes_home())
-        # A plugin host serves whichever profile a request names and cannot see whose Webapp
-        # forwarded it, so a request that names one at all is refused.
+        # Which profile's Webapp a named one came from can't be told, so none that names one grants.
         if names_profile:
             raise signin.not_default_profile()
         signin.require_default_profile(home, webapp_home)
@@ -69,17 +60,22 @@ async def check_grant(request: Request) -> JSONResponse:
     query = request.query_params
 
     def make(home: Path) -> Dict[str, Any]:
-        return_to = query.get("return_to")
-        signin.check(home, return_to, query.get("state"), query.get("challenge"))
-        return {"return_to": return_to}
+        asked = {}
+        for name in ("return_to", "state", "challenge"):
+            if len(query.getlist(name)) > 1:
+                raise signin.Refused(400, "bad_request", f"Invalid {name}.")
+            asked[name] = query.get(name)
+        signin.check(home, **asked)
+        return asked
 
     return await _answer(request, make)
 
 
 @router.post("/signin/grant")
 async def grant(request: Request) -> JSONResponse:
-    """The Link press."""
-    raw = await request.body()
+    declared = int(request.headers.get("content-length") or 0)
+    # An over-long body is left unread, and refused as any bad one is.
+    raw = b"" if declared > signin.MAX_BODY_BYTES else await request.body()
 
     def make(home: Path) -> Dict[str, Any]:
         body = signin.read_body(raw)

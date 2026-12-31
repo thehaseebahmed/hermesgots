@@ -40,6 +40,7 @@ hermes gots status
 | "This host cannot sign in with Hermes" | Run `hermes plugins update gots`, then `hermes gateway restart`. A Gots CLI host has no Hermes sign-in, so use its key. |
 | "This device couldn’t keep the sign-in" | The browser's storage is full or blocked. Free it, or link with the QR code or key. |
 | The sign-in page never loads | The address Gots showed is wrong or out of reach. Correct it with `hermes config set webapp.public_url`, then restart the gateway. |
+| "Gots can't link from this Hermes page" | This Hermes page can't give a sign-in code. Link with the QR code or API key. |
 | "Start the sign-in again on this device" | The sign-in was started somewhere else, or took too long. Start it again here. On an iPhone, a Gots you added to the Home Screen may not get the sign-in back: use the key. |
 
 ## A bot is offline
