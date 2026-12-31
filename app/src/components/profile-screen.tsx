@@ -290,7 +290,7 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         icon={GlobeIcon}
         title="No Chrome is paired yet"
         action={{ label: "Ask Hermes to set up", more: "Learn more" }}
-        lead={<BrowserRow mode="Your Chrome and built-in" />}
+        lead={<BrowserRow mode="Hermes & Your Chrome" />}
       />
     )
   if (start === "devicesjoining")
@@ -311,7 +311,7 @@ function BrowserSection({ start }: { start: ProfileStart }) {
         icon={GlobeIcon}
         title="browse isn’t running on its host"
         sub="Run browse status there"
-        lead={<BrowserRow mode="Your Chrome and built-in" />}
+        lead={<BrowserRow mode="Hermes & Your Chrome" />}
       />
     )
   if (start === "nobrowser")
@@ -324,7 +324,7 @@ function BrowserSection({ start }: { start: ProfileStart }) {
       icon={GlobeIcon}
       title="Chrome"
       value="Connected via browse"
-      lead={<BrowserRow mode="Your Chrome and built-in" />}
+      lead={<BrowserRow mode="Hermes & Your Chrome" />}
     />
   )
 }
