@@ -135,7 +135,11 @@ test("a question whose wait ran out answers in place and sends the question and 
       )
       assert.equal(find('[data-choice="Yes"]')?.tagName, "BUTTON")
       await click(send())
-      assert.deepEqual(sent, [`${question}\nYes`], "the question, then the answer on its own line")
+      assert.deepEqual(
+        sent,
+        [`Q1. ${question}\nA1. Yes`],
+        "the question and the answer carry their number",
+      )
       assert.equal(
         find('[data-choice="Yes"]')?.getAttribute("data-picked"),
         "true",
@@ -147,6 +151,82 @@ test("a question whose wait ran out answers in place and sends the question and 
         "an answered card stops saying the wait ran out",
       )
       assert.equal(send(), null, "the form goes once the answer is sent")
+    },
+  )
+})
+
+test("a timed-out set sends one numbered message from one Send", async () => {
+  const first = "Open it as a draft?"
+  const second = "Which checks should run on it?"
+  const model = card(
+    [
+      { question: first, choices: ["Yes, as a draft", "No, ready for review"] },
+      { question: second, choices: ["Lint", "Tests", "Build"], multi_select: true },
+    ],
+    [
+      replied(first, ["Yes, as a draft", "No, ready for review"], "unanswered", null),
+      replied(second, ["Lint", "Tests", "Build"], "unanswered", null),
+    ],
+    "timed_out",
+  )
+  const sent: string[] = []
+  await mount(
+    <AskedCard
+      bot={BOTS[0]}
+      model={model}
+      onAnswer={async (text) => {
+        sent.push(text)
+        return true
+      }}
+    />,
+    async () => {
+      const sends = () =>
+        [...document.querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Send")
+      assert.equal(sends().length, 1, "the set has one Send, at the end of the card")
+      assert.equal(sends()[0]?.hasAttribute("disabled"), true, "nothing picked is nothing to send")
+      await click(button("Yes, as a draft"))
+      assert.equal(sends()[0]?.hasAttribute("disabled"), true, "one pick alone waits for Send")
+      await click(button("Tests"))
+      await click(button("Build"))
+      await click(sends()[0]!)
+      assert.deepEqual(
+        sent,
+        [`Q1. ${first}\nA1. Yes, as a draft\n\nQ2. ${second}\nA2. Tests, Build`],
+        "the set goes as one text with a numbered pair per question",
+      )
+      assert.equal(sends().length, 0, "the form goes once the set is sent")
+    },
+  )
+})
+
+test("a set with one answered question sends only the timed-out one under its own number", async () => {
+  const first = "Open it as a draft?"
+  const second = "Which checks should run on it?"
+  const model = card(
+    [
+      { question: first, choices: ["Yes, as a draft", "No, ready for review"] },
+      { question: second, choices: ["Lint", "Tests", "Build"] },
+    ],
+    [
+      replied(first, ["Yes, as a draft", "No, ready for review"], "answered", "Yes, as a draft"),
+      replied(second, ["Lint", "Tests", "Build"], "unanswered", null),
+    ],
+    "timed_out",
+  )
+  const sent: string[] = []
+  await mount(
+    <AskedCard
+      bot={BOTS[0]}
+      model={model}
+      onAnswer={async (text) => {
+        sent.push(text)
+        return true
+      }}
+    />,
+    async () => {
+      await click(button("Tests"))
+      await click(button("Send"))
+      assert.deepEqual(sent, [`Q2. ${second}\nA2. Tests`])
     },
   )
 })
@@ -169,7 +249,7 @@ test("a refused answer keeps the form, and a pick beside words sends both", asyn
     async () => {
       await click(button("Tests"))
       await click(button("Send"))
-      assert.deepEqual(sent, [`${question}\nTests`])
+      assert.deepEqual(sent, [`Q1. ${question}\nA1. Tests`])
       assert.ok(button("Send"), "a refusal hands the form back rather than claiming it went")
 
       await click(button("Answer in my own words"))
@@ -192,7 +272,7 @@ test("a refused answer keeps the form, and a pick beside words sends both", asyn
       await click(button("Send"))
       assert.equal(
         sent.at(-1),
-        `${question}\nTests\nLint and tests, but not the build`,
+        `Q1. ${question}\nA1. Tests\nLint and tests, but not the build`,
         "the pick and the words both go, nothing given is dropped",
       )
       assert.match(
