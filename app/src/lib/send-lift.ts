@@ -29,8 +29,8 @@ let presses: Press[] = []
 export function keepPress(chat: unknown, words: string) {
   const box = sendingBox()
   if (!box) return
-  const press = { chat, words: words.trim(), at: performance.now(), box }
-  presses.push({ ...press, from: box.getBoundingClientRect() })
+  const from = box.getBoundingClientRect()
+  presses.push({ chat, words: words.trim(), at: performance.now(), box, from })
 }
 
 /** Where the message saying `words` in `chat` lifts from, once; nothing where none was just sent. */
@@ -89,12 +89,16 @@ function narrow(bubble: Element, from: DOMRect) {
 /** What a reader scrolls with. The `scroll` event can't tell theirs from the browser's own jumps. */
 const SCROLL_INPUTS = ["wheel", "touchmove", "keydown"] as const
 
+/** Ends the watch the last lift left running: two on one log would each glide it for the same jump. */
+let stopGliding = () => {}
+
 /**
  * Glides the log by however far its scroller jumps while the lift runs: a box that shrinks as it
  * empties, or a reply's first words, moves the end the log is pinned to under the moving rows. A
  * reader who starts to scroll takes over.
  */
 function glideThroughJumps(log: Element, scroller: Element) {
+  stopGliding()
   if (typeof ResizeObserver === "undefined") return
   let top = scroller.scrollTop
   const watch = new ResizeObserver(() => {
@@ -110,6 +114,7 @@ function glideThroughJumps(log: Element, scroller: Element) {
   }
   for (const input of SCROLL_INPUTS) scroller.addEventListener(input, stop, { passive: true })
   window.setTimeout(stop, LIFT_MS)
+  stopGliding = stop
 }
 
 /**
