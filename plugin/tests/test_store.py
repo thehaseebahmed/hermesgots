@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 import plugin
-from plugin import builds, canvases, takes
+from plugin import builds, canvases, sessions, takes
 from plugin.store import READING_COUNTS, SCHEMA_VERSION, connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
@@ -692,6 +692,47 @@ class AfkIsGone(unittest.TestCase):
             self.assertNotIn("task", columns)
         finally:
             conn.close()
+
+
+class ANewerSchemaStoreKeepsItsSessionColumns(unittest.TestCase):
+    def test_a_newer_schema_version_keeps_its_session_columns(self) -> None:
+        path = db_path(temp_hermes_home(self))
+        connect(path).close()
+        # A build ahead of this one can leave the store at a higher version with a project_sessions
+        # row missing a column ``sessions.FIELDS`` reads; connect must still answer ``sessions.read``.
+        raw = sqlite3.connect(path)
+        try:
+            raw.execute("ALTER TABLE project_sessions RENAME TO project_sessions_future")
+            raw.execute(
+                """CREATE TABLE project_sessions (
+                       session_id TEXT PRIMARY KEY,
+                       project_id TEXT NOT NULL,
+                       repo_root TEXT NOT NULL,
+                       path TEXT,
+                       branch TEXT,
+                       mode TEXT NOT NULL DEFAULT 'auto',
+                       plan_pending INTEGER NOT NULL DEFAULT 0,
+                       created_at INTEGER NOT NULL,
+                       repos TEXT,
+                       plan_file TEXT,
+                       theseus TEXT
+                   )"""
+            )
+            raw.execute(
+                "INSERT INTO project_sessions (session_id, project_id, repo_root, path, branch,"
+                " mode, plan_pending, created_at)"
+                " VALUES ('s1', 'p1', '/r', '/w', 'hermes/x', 'auto', 0, 1)"
+            )
+            raw.execute("DROP TABLE project_sessions_future")
+            raw.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+            raw.commit()
+        finally:
+            raw.close()
+
+        found = sessions.read(path, "s1")
+        self.assertEqual(found["session_id"], "s1")
+        sessions.set_mode(path, "s1", "plan")
+        self.assertEqual(sessions.read(path, "s1")["mode"], "plan")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,14 @@ import {
 } from "react"
 
 import type { Draft } from "@/lib/draft"
+import {
+  landDictation,
+  oldWordsOf,
+  planDictation,
+  type DictationField,
+  type DictationPlan,
+  type TextSpan,
+} from "@/chat-next/composer-dictation"
 import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
@@ -82,6 +90,8 @@ export interface VoiceTake {
   micOff: boolean
   /** Why the mic can't hear you, said on the box's edge; cleared once the host can hear you. */
   note?: string
+  /** Keeps the words field while a take runs on words already there, tinting those old words. */
+  field?: DictationField
 }
 
 /** Readiness belongs to the actual selected STT route, never to the absence of an error.
@@ -186,17 +196,49 @@ export function useVoiceTake({
   const [localWords, setLocalWords] = useState<string[]>([])
   /** Whether a finishing local take is writing the words down or cleaning them up. */
   const [localStage, setLocalStage] = useState<LocalTakeStage>("writing")
+  /** A take begun on words already in the box keeps the field and writes its words at the caret. */
+  const [fieldMode, setFieldMode] = useState(false)
+  /** The words that were already in the box, at their places in the field while the take runs. */
+  const [fieldOld, setFieldOld] = useState<TextSpan[]>([])
+  const fieldPlan = useRef<
+    | {
+        draft: Draft
+        plan: DictationPlan
+        /** The last words this take wrote into the draft, so cancel restores only its own. */
+        written: string
+        /** The take runs in the Dune panel, which draws the old words itself. */
+        dune: boolean
+      }
+    | undefined
+  >(undefined)
   const take = useRef<Take | LocalTake>(undefined)
   const starting = useRef(false)
   const generation = useRef(0)
   const finishing = useRef<Take | LocalTake>(undefined)
   const release = useRef<Promise<void>>(Promise.resolve())
+  /** Drops the field take, putting the words that were there before it back where they stood. */
+  const restoreField = () => {
+    const held = fieldPlan.current
+    fieldPlan.current = undefined
+    if (held && held.draft.get() === held.written) {
+      held.draft.place(`${held.plan.before}${held.plan.after}`, held.plan.at, fieldRef?.current)
+      caretAfter.current = held.plan.at
+    }
+    setFieldMode(false)
+    setFieldOld([])
+  }
+  const clearField = () => {
+    fieldPlan.current = undefined
+    setFieldMode(false)
+    setFieldOld([])
+  }
   const retire = () => {
     generation.current++
     starting.current = false
     const old = take.current
     take.current = undefined
     finishing.current = undefined
+    restoreField()
     if (old)
       release.current = Promise.all([release.current, old.cancel()])
         .then(() => {})
@@ -217,6 +259,8 @@ export function useVoiceTake({
     setLive(false)
     setLocalWords([])
     setLocalStage("writing")
+    setFieldMode(false)
+    setFieldOld([])
   }
   useEffect(
     () => () => {
@@ -295,6 +339,20 @@ export function useVoiceTake({
     [draft],
   )
 
+  /** The words as they arrive: into the field at the caret when it is kept, otherwise into the panel. */
+  const heardWords = (v: string[]) => {
+    const held = fieldPlan.current
+    if (!held || held.dune) {
+      setLocalWords(v)
+      return
+    }
+    const words = v.join(" ")
+    const landed = landDictation(held.plan, words)
+    held.written = landed.text
+    held.draft.place(landed.text, landed.caret, fieldRef?.current)
+    setFieldOld(oldWordsOf(held.plan, words))
+  }
+
   /** A tap starts a take and the bar ends it. */
   const startTake = async () => {
     const link = connection
@@ -305,7 +363,11 @@ export function useVoiceTake({
     const active = () => generation.current === attempt
     await release.current
     if (!active()) return
-    dictationAt.current = fieldRef?.current?.selectionStart ?? null
+    const baseText = draft.get()
+    const openedAt = fieldRef?.current?.selectionStart ?? baseText.length
+    const at = Math.min(Math.max(openedAt, 0), baseText.length)
+    dictationAt.current = at
+    const plan = baseText.trim() ? planDictation(baseText, at) : undefined
     const setup =
       practice?.route === "host"
         ? { local: false, problem: undefined }
@@ -319,6 +381,7 @@ export function useVoiceTake({
     if (!link && !setup.local) return onNoHost?.()
     heardBy.current = { botId, connection }
     let next: Take | LocalTake
+    let usesDune = setup.local
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
       // sentence says what is missing rather than the mic quietly going to the host.
@@ -330,7 +393,7 @@ export function useVoiceTake({
           if (active()) setLevels(v)
         },
         (v) => {
-          if (active()) setLocalWords(v)
+          if (active()) heardWords(v)
         },
         (v) => {
           if (active()) setLocalStage(v)
@@ -359,6 +422,7 @@ export function useVoiceTake({
       // The selected provider determines the first recording frame, not the later live
       // session acknowledgement. Only an actual streaming failure switches to upload.
       setLive(Boolean(can.live))
+      usesDune = Boolean(can.live)
       next = new Take(
         link,
         can.waitMs,
@@ -369,7 +433,7 @@ export function useVoiceTake({
           ? {
               provider: can.live.provider,
               onWords: (v) => {
-                if (active()) setLocalWords(v)
+                if (active()) heardWords(v)
               },
               onLive: (v) => {
                 if (active()) setLive(v)
@@ -377,6 +441,15 @@ export function useVoiceTake({
             }
           : undefined,
       )
+    }
+    if (plan) {
+      fieldPlan.current = { draft, plan, written: baseText, dune: usesDune }
+      setFieldMode(true)
+      setFieldOld(usesDune ? [] : oldWordsOf(plan, ""))
+    } else {
+      fieldPlan.current = undefined
+      setFieldMode(false)
+      setFieldOld([])
     }
     take.current = next
     setFailure(undefined)
@@ -393,6 +466,7 @@ export function useVoiceTake({
         setLive(false)
         setLocalWords([])
         setLocalStage("writing")
+        restoreField()
       }
       if (active()) {
         if (practice) setMicNote(micError(error))
@@ -441,19 +515,42 @@ export function useVoiceTake({
       setLocalWords([])
       setLocalStage("writing")
       const heard = result.text.trim()
+      const held = fieldPlan.current
       if (!heard) {
+        if (held) restoreField()
         if (practice) setMicNote("Nothing was heard. Try again.")
         else tell("Nothing was heard. Try again.", "warning")
         return
       }
       if (!practice) keepTake(result, current instanceof LocalTake)
-      const typed = draft.get()
       if (sendIt) {
+        if (held) {
+          const landed = landDictation(held.plan, heard)
+          held.written = landed.text
+          draft.place(landed.text, landed.caret, fieldRef?.current)
+          caretAfter.current = landed.caret
+          clearField()
+          play("send")
+          sendNow.current(landed.text)
+          if (practice) onPracticeResult?.(heard)
+          return
+        }
+        const typed = draft.get()
         play("send")
         sendNow.current(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)
         return
       }
+      if (held) {
+        const landed = landDictation(held.plan, heard)
+        held.written = landed.text
+        draft.place(landed.text, landed.caret, fieldRef?.current)
+        caretAfter.current = landed.caret
+        clearField()
+        if (practice) onPracticeResult?.(heard)
+        return
+      }
       // The words land where the caret stood when the take started, with a space either side.
+      const typed = draft.get()
       const at = Math.min(dictationAt.current ?? typed.length, typed.length)
       const before = typed.slice(0, at)
       const after = typed.slice(at)
@@ -467,6 +564,13 @@ export function useVoiceTake({
       if (practice) onPracticeResult?.(heard)
     } catch (error) {
       if (take.current !== current) return
+      const held = fieldPlan.current
+      if (held) {
+        const base = `${held.plan.before}${held.plan.after}`
+        held.written = base
+        draft.place(base, held.plan.at, fieldRef?.current)
+        setFieldOld(oldWordsOf(held.plan, ""))
+      }
       const said =
         error instanceof HostSaid
           ? error.message
@@ -489,6 +593,7 @@ export function useVoiceTake({
     setLocalWords([])
     setLocalStage("writing")
   }
+
   const cancelBar = () => {
     if (!onCancelFirst?.()) cancelTake()
   }
@@ -529,12 +634,19 @@ export function useVoiceTake({
   // Not until the mic is really on: asking for it can still be refused.
   useMicSounds(mic === "listening" && startedAt !== undefined)
 
+  const duneActive = Boolean(mic) && (local || live) && mic !== "failed"
+  const plan = fieldMode ? fieldPlan.current?.plan : undefined
+  const beforeWords = plan?.before.split(/\s+/).filter(Boolean)
+  const afterWords = plan?.after.split(/\s+/).filter(Boolean)
+
   return {
     voice: mic ? (
-      (local || live) && mic !== "failed" ? (
+      duneActive ? (
         <LocalVoiceBar
           state={mic}
           words={localWords}
+          beforeWords={beforeWords}
+          afterWords={afterWords}
           hosted={live}
           levels={levels}
           cleaning={localStage === "cleaning"}
@@ -542,6 +654,22 @@ export function useVoiceTake({
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
           end={end ?? (practice ? <span aria-hidden /> : undefined)}
+          stopGuideAnchor={stopGuideAnchor}
+        />
+      ) : fieldMode ? (
+        <VoiceBar
+          under
+          state={mic}
+          levels={levels}
+          startedAt={startedAt}
+          failure={failure}
+          writing={local ? (localStage === "cleaning" ? "Tidying" : "Writing") : undefined}
+          onCancel={cancelBar}
+          onStop={() => void endTake(false)}
+          onSend={() => void endTake(true)}
+          onRetry={() => void endTake(sendsTake.current)}
+          retryGuideAnchor={retryGuideAnchor}
+          end={practice ? <span aria-hidden /> : undefined}
           stopGuideAnchor={stopGuideAnchor}
         />
       ) : (
@@ -569,5 +697,6 @@ export function useVoiceTake({
     onStopTake: () => void endTake(false),
     micOff: hears !== undefined && !hears.ready,
     note: micNote,
+    field: fieldMode && !duneActive ? { keep: true, old: fieldOld } : undefined,
   }
 }

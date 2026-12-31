@@ -2,9 +2,9 @@
 // 330 more hand-made React components at https://studios.lou15.com/?ref=21st-code
 //
 // Adapted for Gots: sized to the composer box, the canvas effect steps aside when a test DOM has
-// no 2d context, the transcript scrolls with the words, and a footer slot carries the app's own
-// controls. The animation itself (the mound, the grains and the words sharpening into text) is
-// the shared component's.
+// no 2d context, the transcript scrolls with the words, the dot look matches Android's Dune, and a
+// footer slot carries the app's own controls. The animation itself (the mound, the grains and the
+// words sharpening into text) is the shared component's.
 
 import * as React from "react"
 
@@ -30,7 +30,7 @@ export interface DictationDuneHandle {
 }
 
 export interface DictationDuneProps {
-  /** What the mound is built from: "glyphs" (small text characters) or "dots" (a grid of round dots). */
+  /** What the mound is built from: "dots" (a grid of round dots, as Android's Dune draws it) or "glyphs" (small text characters). Defaults to "dots". */
   look?: DictationDuneLook
   /** Controlled transcript text. Words you append fly in from the mound; pair it with onTranscript. */
   value?: string
@@ -38,6 +38,10 @@ export interface DictationDuneProps {
   defaultValue?: string
   /** Streaming alternative to value: the recognised words so far. Every word you add to the end triggers a grain flight into that word. */
   words?: string[]
+  /** Words already in the composer before the take: drawn muted before the streaming words, unflying. */
+  beforeWords?: string[]
+  /** Words already in the composer after the caret: drawn muted after the streaming words, unflying. */
+  afterWords?: string[]
   /** Controlled listening state. Leave it unset and the mic button toggles it by itself. Defaults to false. */
   listening?: boolean
   /** Whether the control starts out listening when listening is uncontrolled. Defaults to false. */
@@ -195,10 +199,12 @@ function planDemo(text: string) {
 export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDuneProps>(
   function DictationDune(
     {
-      look = "glyphs",
+      look = "dots",
       value,
       defaultValue = "",
       words,
+      beforeWords,
+      afterWords,
       listening,
       defaultListening = false,
       processing,
@@ -1391,7 +1397,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
     const s = geo.s
     const c = `lsdd${uid}`
     const mode = isListening ? "listening" : isProcessing ? "processing" : "idle"
-    const empty = shown.length === 0
+    const empty = shown.length === 0 && !beforeWords?.length && !afterWords?.length
     const mm = Math.floor(secs / 60),
       ss = secs % 60
     const css = `
@@ -1432,6 +1438,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
         data-mode={mode}
+        data-look={look}
       >
         <style>{css}</style>
         <div
@@ -1468,18 +1475,33 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
             aria-live="polite"
             aria-label="Transcript"
           >
-            {shown.map((it, i) => (
-              <React.Fragment key={it.id}>
+            {[
+              ...(beforeWords ?? []).map((text, i) => ({
+                key: `old-before-${i}`,
+                id: undefined,
+                text,
+              })),
+              ...shown.map((it) => ({ key: it.id, id: it.id, text: it.text })),
+              ...(afterWords ?? []).map((text, i) => ({
+                key: `old-after-${i}`,
+                id: undefined,
+                text,
+              })),
+            ].map((it, i, all) => (
+              <React.Fragment key={it.key}>
                 <span
                   className={`${c}-w`}
+                  data-old-words={it.id === undefined ? "" : undefined}
+                  style={it.id === undefined ? { color: muted } : undefined}
                   ref={(el) => {
+                    if (it.id === undefined) return
                     if (el) wordEls.current.set(it.id, el)
                     else wordEls.current.delete(it.id)
                   }}
                 >
                   {it.text}
                 </span>
-                {i < shown.length - 1 ? " " : null}
+                {i < all.length - 1 ? " " : null}
               </React.Fragment>
             ))}
           </p>

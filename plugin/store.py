@@ -172,6 +172,37 @@ def current_path() -> Path:
     return db_path(Path(get_hermes_home()))
 
 
+_SESSION_COLUMNS = ("repos", "plan_file", "theseus", "files_dir")
+
+
+def _ensure_session_columns(conn: sqlite3.Connection) -> None:
+    """Adds each project_sessions column ``sessions.FIELDS`` reads that the store lacks.
+
+    A store a newer build migrated keeps its version number, so ``connect`` skips ``_migrate`` and
+    the fixed ``SELECT`` in ``sessions.read`` fails on every route; this runs on each open and adds
+    only what is missing, leaving the store's version alone.
+    """
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
+    if not columns or set(_SESSION_COLUMNS) <= columns:
+        return
+    # Read and add under one lock, as _migrate does: two requests opening a store that lacks a
+    # column would otherwise both add it and one would answer `duplicate column name`.
+    wrapped = not conn.in_transaction
+    if wrapped:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
+        for column in _SESSION_COLUMNS:
+            if column not in columns:
+                conn.execute(f"ALTER TABLE project_sessions ADD COLUMN {column} TEXT")
+        if wrapped:
+            conn.execute("COMMIT")
+    except BaseException:
+        if wrapped and conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=5, isolation_level=None)
@@ -187,6 +218,7 @@ def connect(path: Path) -> sqlite3.Connection:
                 conn.execute("ROLLBACK")
             conn.close()
             raise
+    _ensure_session_columns(conn)
     return conn
 
 
@@ -576,10 +608,7 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         # session's Theseus settings, kept so old rows and this schema agree (nothing reads it since
         # Theseus became Auto). v15: the folder its generated files go to.
         # v28's stage record went with the stage machine in v58, below.
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
-        for column in ("repos", "plan_file", "theseus", "files_dir"):
-            if column not in columns:
-                conn.execute(f"ALTER TABLE project_sessions ADD COLUMN {column} TEXT")
+        _ensure_session_columns(conn)
         # v20: token counts per UTC day, model and mode, for the community leaderboard.
         conn.execute(
             """CREATE TABLE IF NOT EXISTS community_usage (

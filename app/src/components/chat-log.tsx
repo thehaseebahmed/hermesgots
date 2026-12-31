@@ -618,6 +618,9 @@ export function ChatLog({
   }, [card?.agent, card?.t, card?.sub, card?.working])
 
   if (!rows.length && !cards?.length) {
+    // A bot with no Main yet on an away host shows its empty start; the dock says its host couldn't
+    // make the chat.
+    if (snap.noMain && snap.away) return <StartEmpty bot={bot} />
     if (snap.away && !snap.hasCopy)
       return <ChatSkeleton label="This chat isn’t on your device yet." />
     return <StartEmpty bot={bot} failed={thread.error} />

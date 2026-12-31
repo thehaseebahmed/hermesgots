@@ -27,7 +27,9 @@ import { awayHolds, awaySince, deviceHasNoNetwork, onReconnect } from "@/lib/rea
 import { retryText } from "@/lib/retry-message"
 import { promptOf } from "@/lib/run-prompt"
 import { getSettings } from "@/lib/device-settings"
+import { CHAT_IDLE_MS } from "@/lib/freshness"
 import { composerModelPickerShown } from "@/lib/developer-settings"
+import { hasFeature } from "@/lib/plugin-info"
 import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
@@ -40,9 +42,11 @@ import {
   ARCHIVE_PAGE,
   HostRefused,
   actOnQueued,
+  discardPending,
   postRun,
   queueMessage,
   readAgents,
+  readPending,
   readLiveRun,
   readLiveWork,
   readNewest,
@@ -65,6 +69,7 @@ import {
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
 import { sentFileOf, uncoveredKey, type Turn } from "./fold"
+import type { PendingQueue } from "./pending"
 import { originOf, PAGE } from "./pages"
 import type { AnswerMark } from "./rows"
 import { saveFile, type Staged } from "./attach"
@@ -108,6 +113,11 @@ export interface ChatSnapshot {
   origin: number
   /** The host could not be reached on the last try. */
   away: boolean
+  /**
+   * The bot's Chat has no Main on this device yet: the chat list was asked and its host did not
+   * answer with one (ADR 0361). The Chat opens no other chat and shows what to do about it.
+   */
+  noMain: boolean
   /** This device has a copy of this chat's thread, even when it holds no rows of it yet. */
   hasCopy: boolean
   /**
@@ -122,6 +132,13 @@ export interface ChatSnapshot {
   thinking?: Thinking
   /** What you answered the bot's prompts with on this page, under the turn that asked. */
   answers: AnswerNote[]
+  /**
+   * The queue Hermes itself keeps for the session: the inputs in line and the turn a restart lost
+   * (`plugin/pending.py`, ADR 0108). Undefined until the host answers that this plugin has the route.
+   */
+  pending?: PendingQueue
+  /** Two reads in a row did not answer: the card stays, saying why it can't act. */
+  pendingStale?: boolean
 }
 
 /** The quiet line a prompt's answer leaves in the log: "You allowed it once". */
@@ -222,6 +239,10 @@ export class ChatDriver {
   private chatId?: string
   private todoTimers: number[] = []
   private agentsTimer?: number
+  /** The idle-pace re-read of the host's own pending queue while this chat is open. */
+  private pendingTimer?: number
+  /** Reads of the pending queue that went unanswered in a row. */
+  private pendingMisses = 0
   /** When the followed run last said anything, so a quiet one has its status read. */
   private lastEvent = 0
   /** One status read at a time while the followed run is quiet. */
@@ -313,6 +334,7 @@ export class ChatDriver {
       stopped: new Set<number>(),
       origin: 0,
       away: false,
+      noMain: false,
       hasCopy: false,
       answers: [],
     }
@@ -730,7 +752,8 @@ export class ChatDriver {
 
   /**
    * The chat this opens, as `opens` names it. A thread or Main not here yet (a first load, or an
-   * address opened before the list has merged) waits once on the host's list.
+   * address opened before the list has merged) waits once on the host's list — which mints the
+   * bot's Main for a bot that has none.
    */
   private async chatToOpen() {
     if (this.opens === null) return undefined
@@ -742,7 +765,7 @@ export class ChatDriver {
       return db.conversations.get(this.opens)
     }
     const main = await mainChat(this.profileId)
-    if (main?.main) return main
+    if (main) return main
     await syncChats([this.profileId])
     return mainChat(this.profileId)
   }
@@ -752,6 +775,11 @@ export class ChatDriver {
 
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
+    // An open already under way is doing this same work: a retry press and the host's answer can
+    // both ask at once, and one read answers for both. An open whose page was closed is not: it
+    // gives way, so a mount that closed its driver and opened it again (a strict double render)
+    // still opens the chat.
+    if (this.opening && !this.alive.signal.aborted) return
     this.opening += 1
     try {
       await this.readChat()
@@ -761,6 +789,7 @@ export class ChatDriver {
   }
 
   private async readChat() {
+    this.stopPending()
     this.alive = new AbortController()
     this.reconciled = undefined
     this.answered = undefined
@@ -774,11 +803,16 @@ export class ChatDriver {
     if (signal.aborted) return
     if (!chat) {
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
-      this.set({ read: true })
+      this.set({ read: true, noMain: this.opens === undefined })
       return this.apply({ type: "transcript", rows: [], more: false })
     }
+    this.set({ noMain: false })
     this.chatId = chat.id
+    const wasSession = this.session
     this.session = chat.hermesSessionId
+    if (wasSession !== undefined && wasSession !== this.session)
+      this.set({ pending: undefined, pendingStale: false })
+    this.pendingMisses = 0
     this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
     this.picked = chat.modelChoice !== undefined
     this.set({ pick: this.pick })
@@ -839,6 +873,8 @@ export class ChatDriver {
     void this.readBeside()
     void this.readFailure()
     void this.readCompactions()
+    void this.readPendingQueue()
+    this.startPending()
     const { run, ended } = (await live) ?? {}
     if (
       run &&
@@ -878,6 +914,7 @@ export class ChatDriver {
     this.todoTimers = []
     window.clearTimeout(this.agentsTimer)
     this.agentsTimer = undefined
+    this.stopPending()
     this.stopWanted?.(false)
     this.stopWanted = undefined
   }
@@ -1354,7 +1391,11 @@ export class ChatDriver {
       ...(this.thinking ? { thinking: this.thinking } : {}),
     })
     this.chatId = chat.id
+    const wasSession = this.session
     this.session = chat.hermesSessionId
+    if (wasSession !== undefined && wasSession !== this.session)
+      this.set({ pending: undefined, pendingStale: false })
+    this.pendingMisses = 0
     this.copy = new SessionCopy(this.session)
     await this.copy.load()
     this.copy.confirm()
@@ -1569,6 +1610,60 @@ export class ChatDriver {
     if (signal.aborted) return
     if (agents) this.landAgents(agents)
     if (queue) this.apply({ type: "queue", ...queue })
+  }
+
+  /**
+   * Reads the queue Hermes itself keeps for this chat (`plugin/pending.py`, ADR 0108) when the plugin
+   * advertises `pending`: a turn a restart lost and the messages fenced behind it. A read the host
+   * didn't answer twice in a row marks the card stale, so its control is not promised to work.
+   */
+  private async readPendingQueue() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    const host = { baseUrl: this.connection.server, apiKey: this.connection.key }
+    if (!(await hasFeature(host, "pending"))) return
+    const next = await readPending(this.connection, session, signal)
+    if (signal.aborted) return
+    if (next === undefined) {
+      this.pendingMisses += 1
+      if (this.pendingMisses >= 2 && !this.snap.pendingStale) this.set({ pendingStale: true })
+      return
+    }
+    this.pendingMisses = 0
+    const stale = Boolean(this.snap.pendingStale)
+    if (!equal(this.snap.pending, next) || stale) this.set({ pending: next, pendingStale: false })
+  }
+
+  /** Re-reads the pending queue at the chat's idle pace while this chat is open and in view. */
+  private startPending() {
+    this.stopPending()
+    const tick = () => {
+      this.pendingTimer = window.setTimeout(() => {
+        const visible = typeof document === "undefined" || document.visibilityState === "visible"
+        if (!this.alive.signal.aborted && visible && !this.snap.busy) void this.readPendingQueue()
+        tick()
+      }, CHAT_IDLE_MS)
+    }
+    tick()
+  }
+
+  private stopPending() {
+    if (this.pendingTimer !== undefined) window.clearTimeout(this.pendingTimer)
+    this.pendingTimer = undefined
+  }
+
+  /**
+   * Acknowledges the lost turn the host named, so the messages behind it run, and takes what the
+   * host answers now. Throws with the host's own words on a refusal, which the card draws.
+   */
+  async discardLost(admissionId: string): Promise<boolean> {
+    const session = this.session
+    if (!session) return false
+    const next = await discardPending(this.connection, session, admissionId)
+    this.pendingMisses = 0
+    this.set({ pending: next, pendingStale: false })
+    return true
   }
 }
 

@@ -188,6 +188,7 @@ const SAYS = new Map<string, Record<string, string>>([
     "chat",
     {
       copy: "restic backup ~/Pictures --limit-upload 2048",
+      paused: "Discard lost turn",
       usage: "This chat’s context",
       low: "Claude has 12% left",
       switched: "On fallback OpenRouter until",

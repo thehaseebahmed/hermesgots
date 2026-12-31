@@ -483,27 +483,31 @@ export function useThreadStart({
       : "Start a new thread"
   const voice =
     talkInPlace && take.voice && faces ? (
-      // The face stands over the bar rather than in it: the local bar clips its own edges, and the
-      // fan reaches far past them.
-      <form
-        className="relative"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (take.listening) take.onSendTake()
-        }}
-      >
-        {take.voice}
-        {take.listening && (
-          <div
-            className={cn(
-              "pointer-events-none absolute inset-0 z-10 flex items-end justify-end",
-              COMPOSER_CONTROLS_PAD,
-            )}
-          >
-            <span className="pointer-events-auto inline-flex">{sendFace.face(true, onFace)}</span>
-          </div>
-        )}
-      </form>
+      take.field?.keep ? (
+        take.voice
+      ) : (
+        // The face stands over the bar rather than in it: the local bar clips its own edges, and the
+        // fan reaches far past them.
+        <form
+          className="relative"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (take.listening) take.onSendTake()
+          }}
+        >
+          {take.voice}
+          {take.listening && (
+            <div
+              className={cn(
+                "pointer-events-none absolute inset-0 z-10 flex items-end justify-end",
+                COMPOSER_CONTROLS_PAD,
+              )}
+            >
+              <span className="pointer-events-auto inline-flex">{sendFace.face(true, onFace)}</span>
+            </div>
+          )}
+        </form>
+      )
     ) : talkInPlace ? (
       take.voice
     ) : undefined
@@ -722,6 +726,7 @@ export function useThreadStart({
       onTalkPress={talkInPlace && (!faces || connection) ? take.onTalkPress : undefined}
       micOff={talkInPlace ? take.micOff : undefined}
       voice={voice}
+      voiceField={take.field}
       edge={talkInPlace && take.note ? <EdgeNote>{take.note}</EdgeNote> : sendFace.edge}
       after={sendTyped}
     />

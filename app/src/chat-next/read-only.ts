@@ -18,6 +18,7 @@ export function readOnlySnapshot(rows: Row[]): ChatSnapshot {
     stopped: new Set<number>(),
     origin: 0,
     away: false,
+    noMain: false,
     hasCopy: false,
     answers: [],
   }
