@@ -1108,3 +1108,44 @@ test("the fan leads with the last picked, then the last opened", () => {
     ["c", "d", "a", "b"],
   )
 })
+
+test("returning keeps the ring without a coin trade", async () => {
+  await twoAtWork("return-a", "return-b", (bot) => () =>
+    json({
+      data:
+        bot === "return-a"
+          ? listed(["Plan it", "completed"], ["Build it", "in_progress"], ["Ship it", "pending"])
+          : [],
+    }),
+  )
+  await mount(app("/all/code"), async () => {
+    const mark = () => workingRow("Draw the ring")?.querySelector("[data-work-mark]")
+    await until(() => mark()?.getAttribute("data-work-mark") === "ring", "first ring")
+    const firstTrade = mark()?.getAttribute("data-work-trade")
+    await click(workingRow("Draw the ring"))
+    await at("/bot/return-a/threads/return-a-run")
+    const seen: string[] = []
+    const watch = new MutationObserver(() => {
+      const state = mark()?.getAttribute("data-work-mark")
+      if (state && seen.at(-1) !== state) seen.push(state)
+    })
+    watch.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-work-mark"],
+    })
+    await act(async () => back())
+    await at("/all/code")
+    await until(
+      () => mark()?.getAttribute("data-work-mark") === "ring",
+      "the ring returns after coming back",
+    )
+    await settle()
+    watch.disconnect()
+    assert.deepEqual(seen, ["ring"], "the row draws its ring at once on return")
+    assert.equal(mark()?.getAttribute("data-work-trade"), null, "no trade plays on return")
+    assert.equal(firstTrade, "ring", "the first read plays the trade")
+    assert.match(mark()?.textContent ?? "", /1\/3/)
+  })
+})
