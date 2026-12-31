@@ -1,4 +1,4 @@
-"""What ``hermes gots link`` does about the host's Hermes sign-in (ADR 0363).
+"""What ``hermes gots link`` does about the host's Hermes sign-in (ADR 0364).
 
 Hermes' own command takes the password, so Gots never reads, sees or keeps it.
 """

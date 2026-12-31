@@ -1,5 +1,5 @@
 /**
- * Linking a host with its Hermes sign-in (ADR 0363, ADR 0364): ask the host where to sign in, keep
+ * Linking a host with its Hermes sign-in (ADR 0364, ADR 0365): ask the host where to sign in, keep
  * one pending sign-in on this device, and trade the code that comes back for the host's key.
  *
  * `scripts/test-hermes-sign-in.mjs` runs it under `node --experimental-strip-types`, so every

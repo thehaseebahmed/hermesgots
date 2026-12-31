@@ -68,7 +68,7 @@ Windows row naming it (ADR 0347).
 
 `gots://` links come the other way. `tauri.conf.json` registers the scheme, and `onDesktopLink` hands
 each address to `onAppLink` (`app/src/lib/native.ts`), the one listener the Android app uses too. A
-server's sign-in comes back through one (ADR 0324), and so does a Hermes sign-in (ADR 0364). macOS
+server's sign-in comes back through one (ADR 0324), and so does a Hermes sign-in (ADR 0365). macOS
 reads the scheme from the installed bundle, so `desktop:dev` never receives one; it hands a link to
 the app already running. Windows starts a second process for a link, so `tauri-plugin-single-instance`,
 registered first and on Windows alone, hands it to the open window and brings that forward. The NSIS

@@ -1,4 +1,4 @@
-"""Links a host with its Hermes sign-in (ADR 0363, ADR 0364).
+"""Links a host with its Hermes sign-in (ADR 0364, ADR 0365).
 
 Hermes admits the person on its Webapp, the plugin's page there gets a one-use code, and the app
 trades that code and its secret for the host's key on the API server. The two servers may be

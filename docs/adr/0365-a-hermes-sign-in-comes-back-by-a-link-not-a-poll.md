@@ -4,7 +4,7 @@ status: accepted
 
 # A Hermes sign-in comes back by a link, not a poll
 
-After a Hermes sign-in ([ADR 0363](0363-a-hermes-sign-in-is-traded-for-the-hosts-key.md)) the browser
+After a Hermes sign-in ([ADR 0364](0364-a-hermes-sign-in-is-traded-for-the-hosts-key.md)) the browser
 is on the host's page and the app still needs the code. The page sends it back by a link: to the return
 screen on the web app's own origin, or to `gots://link` for the Android, Mac and Windows apps. Polling
 the host would work the same everywhere, and would skip every platform's trouble with return links. It
