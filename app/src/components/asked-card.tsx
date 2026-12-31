@@ -274,6 +274,20 @@ interface Draft {
   words: string
 }
 
+/** The card's Send: a lone question draws it beside its field, a set at its end. */
+function SendButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground disabled:opacity-50"
+    >
+      Send
+    </button>
+  )
+}
+
 /**
  * The question as it reads once this card sent an answer for it: a pick fills its choice and the
  * words are quoted under the question, the shape an answered question already draws.
@@ -398,14 +412,7 @@ function QuestionBlock({
               {showSend && (
                 <>
                   <span className="flex-1" />
-                  <button
-                    type="button"
-                    disabled={!canSend || sending}
-                    onClick={onSend}
-                    className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground disabled:opacity-50"
-                  >
-                    Send
-                  </button>
+                  <SendButton disabled={!canSend || sending} onClick={onSend} />
                 </>
               )}
             </div>
@@ -516,14 +523,7 @@ export function AskedCard({
       {!single && entries.length > 0 && (
         <div className="flex items-center gap-2">
           <span className="flex-1" />
-          <button
-            type="button"
-            disabled={!text || sending}
-            onClick={() => void send()}
-            className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground disabled:opacity-50"
-          >
-            Send
-          </button>
+          <SendButton disabled={!text || sending} onClick={() => void send()} />
         </div>
       )}
     </figure>

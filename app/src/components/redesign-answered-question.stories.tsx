@@ -228,6 +228,39 @@ export const AnswerItNow: Story = {
   ),
 }
 
+/** A set whose wait ran out: one Send at the end sends every answered pair as a numbered text. */
+export const AnswerSetNow: Story = {
+  name: "Answer a set now",
+  render: () => (
+    <AskedCard
+      bot={BOTS[0]}
+      model={receipt(
+        [
+          {
+            question: "Open it as a draft?",
+            choices: ["Yes, as a draft (Recommended)", "No, ready for review"],
+          },
+          {
+            question: "Which checks should run on it?",
+            choices: ["Lint", "Tests", "Build"],
+          },
+        ],
+        [
+          replied(
+            "Open it as a draft?",
+            ["Yes, as a draft", "No, ready for review"],
+            "unanswered",
+            null,
+          ),
+          replied("Which checks should run on it?", ["Lint", "Tests", "Build"], "unanswered", null),
+        ],
+        "timed_out",
+      )}
+      onAnswer={async () => true}
+    />
+  ),
+}
+
 /** One card, numbered; a skip inside a set gets its own tag. */
 export const SetOfQuestions: Story = {
   name: "A set of questions",
