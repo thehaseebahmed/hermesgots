@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { LegacyLink } from "@/screens/legacy-links"
-import { absent, click, find, mount, settle } from "./component-kit"
+import { absent, click, find, installViewTransitions, mount, settle } from "./component-kit"
 
 const T = Date.now()
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -169,6 +169,32 @@ test("a wider next-up card caps what it said at three lines", async () => {
   }
 })
 
+test("a routine page header's coin opens the bot profile with the face morph", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(["cron_runs"], [])
+  const vt = installViewTransitions()
+  try {
+    await db.profiles.bulkPut([profile("routinecoin")])
+    await on("/bot/p1/routines/brief", async () => {
+      for (let i = 0; i < 4; i++) await settle()
+      const coin = find('button[aria-label="Hermes’s profile"]')
+      assert.ok(coin, "the routine page's coin is a profile button")
+      assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
+      await click(coin)
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+      assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+      assert.equal(document.documentElement.dataset.morphDir, "forward", "forward opens it")
+      await vt.endAll()
+      assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears")
+    })
+  } finally {
+    vt.restore()
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
 test("a routine's page shows its runs, and pausing it tells the host", async () => {
   const wrote: { url: string; body: unknown }[] = []
   const realFetch = globalThis.fetch
@@ -301,6 +327,31 @@ test("a bot's run route opens the run as a page and its back returns to Main cha
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "back lands on Main chat, with its full box")
     })
   } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a run header's coin opens the bot profile with the face morph", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(["cron_runs"], [])
+  const vt = installViewTransitions()
+  try {
+    await db.profiles.bulkPut([profile("runcoin")])
+    await on("/bot/p1/routines/run/s-brief", async () => {
+      for (let i = 0; i < 6; i++) await settle()
+      const coin = find('button[aria-label="Hermes’s profile"]')
+      assert.ok(coin, "the run header's coin is a profile button")
+      await click(coin)
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+      assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+      assert.equal(document.documentElement.dataset.morphDir, "forward", "forward opens the profile")
+      await vt.endAll()
+      assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears when it ends")
+    })
+  } finally {
+    vt.restore()
     globalThis.fetch = realFetch
     await db.profiles.clear()
   }

@@ -26,7 +26,7 @@ import { LINEUP_ID, setLayout } from "@/lib/layout-choice"
 import { act, useState } from "react"
 import { CanvasPage } from "@/components/canvas-frame"
 
-import { click, find, mount, paste, settle, until } from "./component-kit"
+import { click, find, installViewTransitions, mount, paste, settle, until } from "./component-kit"
 
 const T = Date.now()
 /** A page as the host keeps one: a document with a head, which is what a frame can draw. */
@@ -340,6 +340,37 @@ test("Canvas draws the host's canvases, the one waiting on a plan included", asy
       assert.doesNotMatch(main(), /doesn’t have Canvas yet/)
     },
   )
+})
+
+test("a canvas header's coin opens the bot profile with the face morph", async () => {
+  const vt = installViewTransitions()
+  try {
+    await onCanvas(
+      "canvas-coin",
+      ["canvas"],
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label="Hermes’s profile"]')),
+          "the canvas header draws its profile coin",
+        )
+        const coin = find('button[aria-label="Hermes’s profile"]')
+        assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
+        const mark = coin.parentElement?.querySelector("span.absolute")
+        assert.match(mark?.className ?? "", /pointer-events-none/, "the canvas mark lets presses through")
+        await click(coin)
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+        assert.equal(document.documentElement.dataset.morphDir, "forward", "forward opens it")
+        await vt.endAll()
+        assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears")
+      },
+      [RECORD],
+      { at: "/bot/p1/canvas/c1", extra: pageRead(RECORD) },
+    )
+  } finally {
+    vt.restore()
+  }
 })
 
 test("a host without Canvas says to update its plugin", async () => {

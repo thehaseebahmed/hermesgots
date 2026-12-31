@@ -672,6 +672,7 @@ function BotHubFor({
     },
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
   })
   const meetingsPath = botPath(bot.id, "meetings")
   const useMeetingsRun = () => useMeetingsPlace(bot, {
@@ -683,6 +684,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     onStart: (projectId, words) => {
       openThread("new", { quote: words, projectId })
     },
@@ -697,6 +699,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
@@ -712,6 +715,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     inPlaces: (id) => order.includes(canvasPlaceId(bot.id, id)),
     onPlaces: placeIt,
   })
@@ -726,6 +730,7 @@ function BotHubFor({
     onBack: () => backPage("top"),
     onSearch: openSearch,
     answerId: page === "shelf" ? new URLSearchParams(location.search).get("ask") ?? undefined : undefined,
+    onProfile: () => go("profile"),
     onAnswer: (id) => turnPage(() => navigate(`${shelfPath}?ask=${encodeURIComponent(id)}`), "forward"),
     onOpen: boardOpener(shelfPath),
     onChat: (words) => {
@@ -995,6 +1000,7 @@ function BotHubFor({
   const detailed =
     newCode ||
     (page === "routines" && Boolean(runId)) ||
+    (page === "shelf" && Boolean(new URLSearchParams(location.search).get("ask"))) ||
     (Boolean(thread) &&
       (page === "meetings" ||
         page === "rooms" ||
@@ -1118,6 +1124,7 @@ function BotHubFor({
             ? (button) => threads.openMenu(openChat.id, session?.actions, button)
             : undefined
         }
+        onProfile={() => go("profile")}
       />
     ) : market && thread && device === "phone" ? (
       <StartBack phone backTo={backTo} onBack={() => backPage()} />
