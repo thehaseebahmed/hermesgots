@@ -343,6 +343,22 @@ export function codeBoardOf(sessions: CodeSession[], now: number): CodeBoard {
   return board
 }
 
+/** Whether a session is at work now: its own run, its sub-agents, or its background jobs. */
+export function atWork(
+  runs: {
+    running: { has(id: string): boolean }
+    subagents: Record<string, number>
+    jobs: Record<string, readonly unknown[]>
+  },
+  session: string,
+): boolean {
+  return (
+    runs.running.has(session) ||
+    (runs.subagents[session] ?? 0) > 0 ||
+    (runs.jobs[session]?.length ?? 0) > 0
+  )
+}
+
 /** A Code row's one line under its title: `<project> - <detail>`, or the project alone. */
 export function codeLine(project: string, detail?: string): string {
   return detail ? `${project} - ${detail}` : project

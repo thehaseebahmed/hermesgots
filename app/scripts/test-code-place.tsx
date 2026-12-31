@@ -1406,6 +1406,58 @@ test("a Code working tile shows steps from the transcript", async () => {
   }
 })
 
+test("a Code working row keeps its step ring while a sub-agent still runs", async () => {
+  const realFetch = globalThis.fetch
+  const todo = {
+    revision: 1,
+    todos: [
+      { id: "1", content: "Open the drawer", status: "completed" },
+      { id: "2", content: "Compare the cover", status: "in_progress" },
+    ],
+  }
+  const rows = [
+    {
+      id: 1,
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        {
+          id: "c1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+        },
+      ],
+    },
+    { id: 2, role: "tool", content: JSON.stringify(todo), tool_call_id: "c1", tool_name: "todo_list" },
+  ]
+  const base = host(FEATURES, PROJECTS, [], rows)
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/runs/live"))
+      return new Response(JSON.stringify({ sessions: {}, subagents: { "s-solo": 1 } }))
+    return base(input, init)
+  }) as typeof fetch
+  try {
+    await db.conversations.clear()
+    await db.profiles.bulkPut([profile("solo")])
+    await db.conversations.bulkPut([session("solo", "Only a helper")])
+    await onCode(async () => {
+      await until(
+        () =>
+          Boolean(
+            find('section[aria-label="Working"] [role="img"][aria-label="1 of 2 steps done"]'),
+          ),
+        "the working row keeps its step ring while a sub-agent runs",
+      )
+      const row = find('section[aria-label="Working"] button[aria-label^="Coding session"]')
+      assert.equal(row?.querySelector("[data-code-line]")?.textContent, "Gots - Compare the cover")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("a Code working row reads its project and step on one line, on the phone too", async () => {
   const realFetch = globalThis.fetch
   const todo = {

@@ -798,6 +798,45 @@ test("a host that never answers holds up no other bot's ring", async () => {
   })
 })
 
+test("a working Lineup row keeps its step ring while a sub-agent still runs", async () => {
+  await db.profiles.bulkPut([
+    profile("sub-a", "Sub Ada", "sub-host", 3),
+    profile("sub-b", "Sub Ben", "sub-host2", 4),
+  ])
+  features = ["projects", "sessions"]
+  const site = { id: "site", name: "Site", status: "ready", folders: [] }
+  answer = (bot, path) => {
+    if (path.endsWith("/projects")) return json({ projects: [site] })
+    if (path.endsWith("/runs/live"))
+      return json({ sessions: {}, subagents: bot === "sub-a" ? { "s-sub-a-run": 1 } : {} })
+    if (path.endsWith("/messages"))
+      return json({
+        data:
+          bot === "sub-a"
+            ? listed(["Plan it", "completed"], ["Build it", "in_progress"], ["Ship it", "pending"])
+            : [],
+      })
+    return undefined
+  }
+  await db.conversations.bulkPut([
+    chat("sub-a-run", "sub-a", "Keep the ring", { projectId: "site" }),
+    chat("sub-b-run", "sub-b", "Keep the coin", { projectId: "site" }),
+  ])
+  await mount(app("/all/code"), async () => {
+    const row = () => button(/Coding session, Keep the ring/)
+    await until(() => Boolean(row()), "the working row draws")
+    await until(
+      () => row()?.querySelector("[data-work-mark]")?.getAttribute("data-work-mark") === "ring",
+      "the row keeps its step ring while a sub-agent runs",
+    )
+    assert.match(row()?.getAttribute("aria-label") ?? "", /1 of 3 steps done\. 1 sub-agent\./)
+    await until(
+      () => row()?.querySelector("[data-code-line]")?.textContent === "Site - Build it",
+      "the row names its project and step",
+    )
+  })
+})
+
 test("a session starting on one host has no other host read its lists again", async () => {
   await twoAtWork("poll-a", "poll-b", () => () => json({ data: [] }))
   const reads = (bot: string) => asked.filter((one) => one === `GET ${bot} messages`).length
