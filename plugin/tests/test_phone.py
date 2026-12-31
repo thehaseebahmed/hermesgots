@@ -1,6 +1,6 @@
 """A bot's phone through DroidPod: pairing by Device Flow, the tools, the hold, the phone drawn and
 driven, and a chat that waited for the phone sent on. DroidPod is a small HTTP server in the test that
-answers its OAuth and MCP endpoints as the phone does.
+answers its OAuth and MCP endpoints with DroidPod 1.3.1's recorded tool list and answers.
 
 Run: python3 -m unittest plugin.tests.test_phone -v
 """
@@ -23,10 +23,13 @@ from plugin.tests._helpers import make_fake_agent, temp_hermes_home
 
 JPEG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 32).decode()
 CHAT = "gots-chat-1"
+TREE = ('screen: package=com.android.calculator2 screen_on=true is_locked=false ime_visible=false truncated=false nodes=2\n'
+        '[1] Button "7" #digit_7 clickable [0,1200,360,1400]\n'
+        '[2] EditText "Search" editable [40,100,1040,200]')
 
 
 class DroidPod:
-    """Answers as DroidPod does: discovery, registration, Device Flow, refresh and ``/mcp``."""
+    """Answers as DroidPod 1.3.1 does: discovery, registration, Device Flow, refresh and ``/mcp``."""
 
     def __init__(self, test: unittest.TestCase) -> None:
         self.calls: List[Dict[str, Any]] = []
@@ -36,6 +39,7 @@ class DroidPod:
         self.sessions: List[str] = []
         self.unauthorized: List[str] = []
         self.results: Dict[str, Dict[str, Any]] = {}
+        self.tools = json.loads(phone_tools.CONTRACT.read_text(encoding="utf-8"))["result"]["tools"]
         pod = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -96,11 +100,14 @@ class DroidPod:
                         self.end_headers()
                         return
                     if message["method"] == "initialize":
-                        return self.send(200, {"jsonrpc": "2.0", "id": message["id"], "result": {}},
-                                         {"Mcp-Session-Id": "s-1"})
-                    name, args = message["params"]["name"], message["params"]["arguments"]
+                        return self.send(200, {"jsonrpc": "2.0", "id": message["id"], "result": {
+                            "protocolVersion": "2025-06-18", "serverInfo": {"name": "droidpod", "version": "1.3.1"},
+                        }}, {"Mcp-Session-Id": "s-1"})
+                    if message["method"] == "tools/list":
+                        return self.send(200, {"jsonrpc": "2.0", "id": message["id"], "result": {"tools": pod.tools}})
+                    name, args = message["params"]["name"], message["params"].get("arguments") or {}
                     pod.calls.append({"tool": name, "arguments": args})
-                    return self.send(200, {"jsonrpc": "2.0", "id": message["id"], "result": pod.tool(name)})
+                    return self.send(200, {"jsonrpc": "2.0", "id": message["id"], "result": pod.tool(name, args)})
                 self.send(404, {})
 
             def log_message(self, *_args: Any) -> None:
@@ -112,26 +119,69 @@ class DroidPod:
         test.addCleanup(self.server.shutdown)
         self.origin = f"http://127.0.0.1:{self.server.server_address[1]}"
 
-    def tool(self, name: str) -> Dict[str, Any]:
+    def text(self, payload: Dict[str, Any], is_error: bool = False) -> Dict[str, Any]:
+        answer: Dict[str, Any] = {"content": [{"type": "text", "text": json.dumps(payload)}]}
+        if is_error:
+            answer["isError"] = True
+        return answer
+
+    def tool(self, name: str, args: Dict[str, Any] = None) -> Dict[str, Any]:
         if name in self.results:
             return self.results[name]
-        if name == "phone_screenshot":
+        if name.startswith("phone_"):
+            # DroidPod 1.x answers a removed 0.x tool with a preflight legacy_tool result; nothing runs.
+            return self.text({"ok": False, "stage": "preflight", "executed": False, "calls": 0,
+                              "mutating_calls": 0, "outcome": "not_sent", "error_code": "legacy_tool",
+                              "error": "Removed 0.x tool.",
+                              "hint": "DroidPod 1.0 uses run, help, screenshot, status, scripts, release."}, True)
+        if name == "status":
+            return self.text({"api_version": "1.0", "screen_on": True, "is_locked": True,
+                              "foreground_package": "launcher", "model": "Pixel 4",
+                              "screen_size": [1080, 2340],
+                              "issues": [{"code": "battery_optimized", "user_action": "x"}], "last_actions": []})
+        if name == "screenshot":
             meta = {"image_width": 360, "image_height": 780, "screen_width": 1080, "screen_height": 2340,
                     "screenshot_id": "shot-1", "package": "com.android.calculator2"}
             return {"content": [{"type": "image", "data": JPEG, "mimeType": "image/jpeg"},
                                 {"type": "text", "text": json.dumps(meta)}]}
-        if name == "phone_status":
-            body = {"screen_on": True, "is_locked": True, "foreground_package": "launcher", "model": "Pixel 4",
-                    "issues": [{"code": "battery_optimized", "user_action": "x"}]}
-            return {"content": [{"type": "text", "text": json.dumps(body)}]}
-        if name == "phone_request_control":
-            return {"content": [{"type": "text", "text": json.dumps({"url": f"{self.origin}/take?i=1"})}]}
-        return {"content": [{"type": "text", "text": json.dumps({"outcome": "sent"})
-                             + "\n[1] Button \"7\" #digit_7 clickable [0,1200,360,1400]"
-                             + "\n[2] EditText \"Search\" editable [40,100,1040,200]"}]}
+        if name == "request_control":
+            return self.text({"outcome": "sent", "state": "pending", "url": f"{self.origin}/take#invite-1",
+                              "expires_in": 300, "message": "Share this link."})
+        if name == "release":
+            return self.text({"released": True})
+        if name == "help":
+            return self.text({"namespaces": ["phone"], "guides": ["guide:phone"]})
+        if name == "run":
+            code = str((args or {}).get("code") or "")
+            mutating = any(method in code for method in (
+                "phone.click", "phone.type", "phone.scroll", "phone.drag", "phone.pinch", "phone.key",
+                "phone.globalAction", "phone.openApp", "phone.openUrl", "phone.notificationAction",
+                "phone.replyNotification", "phone.clipboard",
+            ))
+            if mutating:
+                result: Dict[str, Any] = {"outcome": "sent",
+                                          "screen": {"format": "compact", "tree": TREE,
+                                                     "package": "com.android.calculator2", "screen_on": True,
+                                                     "is_locked": False, "ime_visible": False, "truncated": False,
+                                                     "node_count": 2, "windows": []}}
+            elif "phone.read" in code:
+                result = {"package": "com.android.calculator2", "screen_on": True, "is_locked": False,
+                          "nodes": [{"node_id": 1, "class": "Button", "text": "7", "bounds": [0, 1200, 360, 1400],
+                                     "enabled": True}],
+                          "truncated": False, "node_count": 1, "windows": []}
+            else:
+                result = {"outcome": "not_sent"}
+            return self.text({"ok": True, "stage": "execute", "executed": True, "calls": 1 if mutating else 0,
+                              "mutating_calls": 1 if mutating else 0,
+                              "outcome": "sent" if mutating else "not_sent",
+                              "result": result, "logs": [], "outputs": {}})
+        return self.text({"ok": False, "error_code": "unknown_tool"})
 
     def sent(self, name: str) -> List[Dict[str, Any]]:
         return [one["arguments"] for one in self.calls if one.get("tool") == name]
+
+    def wire_calls(self) -> List[str]:
+        return [str(one["tool"]) for one in self.calls if "tool" in one]
 
 
 class PhoneCase(unittest.TestCase):
@@ -234,38 +284,57 @@ class PairingTest(PhoneCase):
 
 class ToolsTest(PhoneCase):
     def test_a_bot_with_no_phone_has_no_phone_tools(self) -> None:
-        self.assertEqual(phone_tools.before_tool("phone_click")["code"], phone.NOT_PAIRED)
+        self.assertEqual(phone_tools.before_tool("phone_run")["code"], phone.NOT_PAIRED)
         self.assertEqual(self.tool("phone_status")["code"], phone.NOT_PAIRED)
         self.pair()
-        self.assertIsNone(phone_tools.before_tool("phone_click"))
+        self.assertIsNone(phone_tools.before_tool("phone_run"))
 
-    def test_the_schemas_are_droidpods_trimmed_for_every_provider(self) -> None:
+    def test_the_schemas_come_from_droidpods_recorded_contract(self) -> None:
+        self.assertEqual(phone_tools.TOOLS, {"phone_run", "phone_help", "phone_status", "phone_screenshot",
+                                             "phone_release", "phone_handoff"})
+        listed = {tool["name"] for tool in self.pod.tools}
+        self.assertTrue(set(phone_tools.WIRE.values()) <= listed)
         self.assertNotIn("phone_update", phone_tools.TOOLS)
-        self.assertNotIn("phone_script", phone_tools.TOOLS)
-        self.assertNotIn("phone_request_control", phone_tools.TOOLS)
-        self.assertIn("phone_handoff", phone_tools.TOOLS)
-        click = phone_tools.SCHEMAS["phone_click"]["parameters"]
-        self.assertNotIn("return_screenshot", click["properties"])
+        self.assertNotIn("phone_files", phone_tools.TOOLS)
+        self.assertNotIn("phone_click", phone_tools.TOOLS)
+        run = phone_tools.SCHEMAS["phone_run"]["parameters"]
+        self.assertNotIn("target", run["properties"])
+        self.assertNotIn("name", run["properties"])
+        self.assertNotIn("task_id", run["properties"])
+        self.assertEqual(run["required"], ["code"])
+        self.assertNotIn("target", phone_tools.SCHEMAS["phone_screenshot"]["parameters"]["properties"])
+        self.assertNotIn("page", phone_tools.SCHEMAS["phone_screenshot"]["parameters"]["properties"])
+        self.assertNotIn("target", phone_tools.SCHEMAS["phone_release"]["parameters"]["properties"])
         flat = json.dumps(phone_tools.SCHEMAS)
         self.assertNotIn('"if"', flat)
         self.assertNotIn('"pattern"', flat)
-        self.assertGreaterEqual(len(phone_tools.TOOLS), 15)
+        self.assertIn("phone_handoff", phone_tools.TOOLS)
 
-    def test_a_call_goes_to_the_phone_in_one_session_as_the_bot_sent_it(self) -> None:
+    def test_a_bot_tap_travels_in_a_phone_run(self) -> None:
         self.pair()
-        answer = self.tool("phone_click", text="7", return_screenshot=True)
+        answer = self.tool("phone_run", code='return phone.click("7")', args={"label": "7"})
         self.assertEqual(answer["outcome"], "sent")
-        self.assertIn('Button "7"', answer["screen"])
-        self.assertEqual(self.pod.sent("phone_click"), [{"text": "7"}])
+        self.assertTrue(answer["ok"])
+        self.assertEqual(self.pod.sent("run"), [{"target": "phone", "code": 'return phone.click("7")',
+                                                 "args": {"label": "7"}}])
+        self.assertEqual(self.pod.sent("status"), [])
         self.tool("phone_status")
+        self.assertEqual(self.pod.sent("status"), [{}])
+        self.assertEqual(self.pod.wire_calls(), ["run", "status"])
         self.assertEqual(self.pod.sessions[-1], "s-1")
+
+    def test_a_phone_status_call_uses_the_status_tool(self) -> None:
+        self.pair()
+        self.assertEqual(self.tool("phone_status")["model"], "Pixel 4")
+        self.assertEqual(self.pod.wire_calls(), ["status"])
 
     def test_a_screenshot_is_kept_on_the_host(self) -> None:
         self.pair()
         answer = self.tool("phone_screenshot")
         self.assertTrue(answer["path"].endswith(".jpg"))
         self.assertEqual(answer["screenshot_id"], "shot-1")
-        self.pod.results["phone_screenshot"] = {"content": [{"type": "image", "data": "bm90IGEganBlZw=="}]}
+        self.assertEqual(self.pod.sent("screenshot")[-1]["target"], "phone")
+        self.pod.results["screenshot"] = {"content": [{"type": "image", "data": "bm90IGEganBlZw=="}]}
         self.assertEqual(self.tool("phone_screenshot")["code"], "bad_capture")
 
     def test_an_expired_token_is_refreshed_once(self) -> None:
@@ -281,9 +350,9 @@ class ToolsTest(PhoneCase):
 
     def test_the_owners_take_control_is_its_own_code(self) -> None:
         self.pair()
-        self.pod.results["phone_click"] = {"isError": True, "content": [
-            {"type": "text", "text": json.dumps({"error_code": "owner_control"})}]}
-        self.assertEqual(self.tool("phone_click", x=1, y=1)["code"], phone.OWNER)
+        self.pod.results["run"] = {"isError": True, "content": [
+            {"type": "text", "text": json.dumps({"ok": False, "outcome": "unknown", "error_code": "owner_control"})}]}
+        self.assertEqual(self.tool("phone_run", code='return phone.click("7")')["code"], phone.OWNER)
 
 
 class HoldTest(PhoneCase):
@@ -293,8 +362,8 @@ class HoldTest(PhoneCase):
 
     def test_a_held_phone_refuses_the_bot_and_sends_it_on_when_given_back(self) -> None:
         phone_view.control(self.path, self.home, "human")
-        self.assertEqual(self.tool("phone_click", x=1, y=1)["code"], "phone_held")
-        self.assertEqual(self.pod.sent("phone_click"), [])
+        self.assertEqual(self.tool("phone_run", code='return phone.click("7")')["code"], "phone_held")
+        self.assertEqual(self.pod.sent("run"), [])
         resumed = phone_view.control(self.path, self.home, "bot")["resumed"]
         self.assertEqual(resumed, [CHAT])
         self.assertEqual(self.queued(), ["I’m done on the phone. Carry on."])
@@ -314,8 +383,13 @@ class HoldTest(PhoneCase):
         self.tool("phone_handoff", message="Sign in.")
         self.tool("phone_screenshot")
         self.assertIsNotNone(phone.shown(self.path)["waiting"])
-        self.tool("phone_click", x=1, y=1)
+        self.tool("phone_run", code='return phone.click("7")')
         self.assertIsNone(phone.shown(self.path)["waiting"])
+
+    def test_a_read_only_phone_run_keeps_the_ask(self) -> None:
+        self.tool("phone_handoff", message="Sign in.")
+        self.tool("phone_run", code="return phone.read()")
+        self.assertIsNotNone(phone.shown(self.path)["waiting"])
 
 
 class ViewTest(PhoneCase):
@@ -328,11 +402,18 @@ class ViewTest(PhoneCase):
         self.assertEqual((state["status"], state["model"], state["control"]), (phone.READY, "Pixel 4", "bot"))
         self.assertIs(state["locked"], True)
         self.assertEqual(state["issues"], ["battery_optimized"])
+        self.assertEqual(self.pod.wire_calls()[-1], "status")
+
+    def test_owner_control_arrives_on_a_plain_status_answer(self) -> None:
+        self.pod.results["status"] = self.pod.text({"owner_control": True})
+        state = phone_view.state(self.path, self.home)
+        self.assertEqual(state["status"], phone.OWNER)
 
     def test_a_frame_carries_both_sizes_and_is_not_sent_twice(self) -> None:
         drawn = phone_view.frame(self.path, self.home)
         self.assertEqual((drawn["width"], drawn["screen_width"], drawn["image"]), (360, 1080, JPEG))
         self.assertIsNone(phone_view.frame(self.path, self.home, drawn["id"])["image"])
+        self.assertEqual(self.pod.sent("screenshot")[-1]["target"], "phone")
 
     def test_a_tap_is_taken_only_while_held_and_sent_in_screen_pixels(self) -> None:
         tap = {"type": "tap", "x": 180, "y": 390, "width": 360, "height": 780, "screen_width": 1080,
@@ -342,40 +423,54 @@ class ViewTest(PhoneCase):
         self.assertEqual(caught.exception.code, "not_held")
         phone_view.control(self.path, self.home, "human")
         self.assertEqual(phone_view.act(self.path, self.home, tap)["outcome"], "sent")
-        self.assertEqual(self.pod.sent("phone_click"),
-                         [{"x": 540, "y": 1170, "long_click": False, "return_tree": False}])
+        sent = self.pod.sent("run")[-1]
+        self.assertEqual(sent["target"], "phone")
+        self.assertEqual(sent["args"], {"x": 540, "y": 1170, "long_click": False})
+        self.assertIn("phone.click", sent["code"])
+        self.assertIn("return_tree: false", sent["code"])
         phone_view.act(self.path, self.home, {"type": "nav", "action": "home"})
-        self.assertEqual(self.pod.sent("phone_global_action"), [{"action": "home", "return_tree": False}])
+        self.assertEqual(self.pod.sent("run")[-1]["args"], {"action": "home"})
+        self.assertIn("phone.globalAction", self.pod.sent("run")[-1]["code"])
+
+    def test_focus_learns_the_screen_size_from_a_status_call(self) -> None:
+        phone_view.state(self.path, self.home)
+        self.tool("phone_run", code="return phone.click({x: args.x, y: args.y})", args={"x": 540, "y": 1170})
+        self.assertEqual(phone_focus.focus(self.path)["x"], 0.5)
+        self.assertEqual(phone_focus.focus(self.path)["y"], 0.5)
 
     def test_a_frame_says_where_the_bot_last_touched(self) -> None:
         self.assertIsNone(phone_view.frame(self.path, self.home)["focus"])
-        self.tool("phone_click", x=540, y=1170)
+        self.tool("phone_run", code="return phone.click({x: args.x, y: args.y})", args={"x": 540, "y": 1170})
         focus = phone_view.frame(self.path, self.home)["focus"]
         self.assertEqual((focus["x"], focus["y"]), (0.5, 0.5))
-        # A node of the screen it was sent last, by its id or by what it says.
-        self.tool("phone_click", node_id=1)
+        # A node of the compact tree DroidPod sent last, by its id or by what it says.
+        self.tool("phone_run", code="return phone.click({node_id: 1})")
         self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["y"], round(1300 / 2340, 4))
-        self.tool("phone_type", target={"text": "Search"}, text="pizza")
+        self.tool("phone_run", code='return phone.type(args.text, {target: {text: args.label}})',
+                  args={"text": "pizza", "label": "Search"})
         self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["x"], 0.5)
         # A point in a screenshot's own pixels is scaled to the screen it was taken of.
-        self.tool("phone_click", x=90, y=195, coord_space="screenshot", screenshot_id="shot-1")
+        self.tool("phone_run", code='return phone.click({x: args.x, y: args.y, coord_space: "screenshot", screenshot_id: args.id})',
+                  args={"x": 90, "y": 195, "id": "shot-1"})
         focus = phone_view.frame(self.path, self.home)["focus"]
         self.assertEqual((focus["x"], focus["y"]), (0.25, 0.25))
         # A capture of part of the screen maps some other way: its pixels name no place.
         for part in ({"center_x": 540, "center_y": 1170, "zoom": 4}, {"crop": {"x": 0, "y": 0, "width": 9, "height": 9}}):
             phone_focus._shots.clear()
             self.tool("phone_screenshot", **part)
-            self.tool("phone_click", x=180, y=390, coord_space="screenshot", screenshot_id="shot-1")
+            self.tool("phone_run", code='return phone.click({x: args.x, y: args.y, coord_space: "screenshot", screenshot_id: args.id})',
+                      args={"x": 180, "y": 390, "id": "shot-1"})
             self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["x"], 0.25)
         # A call that names no place keeps the last one.
-        self.tool("phone_key", key="back")
+        self.tool("phone_run", code='return phone.key("back")')
         self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["x"], 0.25)
         phone.unpair(self.path, self.home)
         self.assertIsNone(phone_focus.focus(self.path))
 
     def test_take_control_is_the_phones_own_page(self) -> None:
-        self.assertEqual(phone_view.owner(self.path, self.home)["url"], f"{self.pod.origin}/take?i=1")
-        self.pod.results["phone_request_control"] = {"content": [
+        self.assertEqual(phone_view.owner(self.path, self.home)["url"], f"{self.pod.origin}/take#invite-1")
+        self.assertEqual(self.pod.sent("request_control")[-1], {"target": "phone"})
+        self.pod.results["request_control"] = {"content": [
             {"type": "text", "text": json.dumps({"url": "https://evil.example/take"})}]}
         with self.assertRaises(phone.Refused):
             phone_view.owner(self.path, self.home)

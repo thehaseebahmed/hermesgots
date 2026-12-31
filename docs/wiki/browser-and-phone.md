@@ -24,7 +24,7 @@ While it works, you see the page in the chat. **Take over** stops the bot and gi
 
 A bot can also tap and type on a real Android phone, using an app called **DroidPod**. A spare phone is best.
 
-1. Install [DroidPod](https://github.com/HyunSeob/droidpod) on that phone and set it up. It uses [Tailscale](reach-your-host.md#tailscale), so the host needs that too.
+1. Install [DroidPod](https://github.com/HyunSeob/droidpod) 1.0 or newer on that phone and set it up. It uses [Tailscale](reach-your-host.md#tailscale), so the host needs that too.
 2. DroidPod shows an address called the **MCP URL**. Copy it.
 3. In the bot's profile, open **Devices**, tap **Pair a phone** on the **Phone** card, and paste the address.
 4. Tap **Approve on the phone**, and say yes there.

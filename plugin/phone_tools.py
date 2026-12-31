@@ -1,6 +1,6 @@
 """The ``phone_*`` tools: a bot's Android phone, through DroidPod (``phone.py``).
 
-Each tool is DroidPod's own, by its own name, with the input schema DroidPod publishes. The schemas
+Each tool is DroidPod 1.x's, by its own name, with the input schema DroidPod publishes. The schemas
 are its recorded ``tools/list`` answer (``phone_contract/mcp-tools.json``, copied from the DroidPod
 repository's ``contract/`` folder), so an update there is a copy of one file; ``schema_of`` trims
 them to what every model provider takes. A call goes to the phone as the bot sent it: DroidPod checks
@@ -8,14 +8,13 @@ its own inputs and answers ``invalid_args`` with a hint.
 
 Gots adds ``phone_handoff`` and leaves some out:
 
-- ``phone_handoff`` replaces DroidPod's ``phone_request_control``. That one hands the bot a link for
+- ``phone_handoff`` replaces DroidPod's ``request_control``. That one hands the bot a link for
   the owner and leaves it to the bot to pass it on; ours records what the bot needs, pushes it as a
   question and has the bot end its turn, and the chat is sent on when the user gives the phone back
   in Gots (``phone_view.resume``), however long that took.
-- Not offered: updating DroidPod, its scripts, files and the clipboard. Updates and the script policy
-  are the owner's on the phone; files and the clipboard reach what the user keeps outside the screen.
-- ``return_screenshot`` is dropped from the inputs: a picture comes back through
-  ``phone_screenshot``, kept on the host as a file the bot can look at, as ``browse_screenshot`` does.
+- Not offered: updating DroidPod, its saved scripts and its files. Updates and scripts are the
+  owner's on the phone; files reach what the user keeps outside the screen.
+- A run and a screenshot always target the phone: ``target`` is fixed here and not shown to the bot.
 
 Every tool is refused ``phone_held`` while the user holds the phone in Gots, and a bot with no phone
 is not given them at all.
@@ -35,35 +34,43 @@ logger = logging.getLogger(__name__)
 
 CONTRACT = Path(__file__).with_name("phone_contract") / "mcp-tools.json"
 
-OFFERED = (
-    "phone_status",
-    "phone_get_tree",
-    "phone_screenshot",
-    "phone_wait",
-    "phone_click",
-    "phone_type",
-    "phone_scroll",
-    "phone_drag",
-    "phone_pinch",
-    "phone_key",
-    "phone_global_action",
-    "phone_list_apps",
-    "phone_open_app",
-    "phone_open_url",
-    "phone_notifications",
-    "phone_notification_action",
-    "phone_reply_notification",
-    "phone_read_list",
-    "phone_release",
-)
-DROPPED_INPUTS = frozenset({"return_screenshot"})
+# The bot's tool name and the DroidPod tool each one calls.
+WIRE = {
+    "phone_run": "run",
+    "phone_help": "help",
+    "phone_status": "status",
+    "phone_screenshot": "screenshot",
+    "phone_release": "release",
+}
+OFFERED = tuple(WIRE)
+DROPPED_INPUTS = frozenset({"name", "target", "task_id", "page", "return_screenshot"})
+FORCED = {
+    "run": {"target": "phone"},
+    "screenshot": {"target": "phone"},
+    "release": {"target": "phone"},
+}
+DESCRIPTIONS = {
+    "phone_run": (
+        "Checked synchronous TypeScript body run on the phone. Call phone_help for the phone.* API. "
+        "Use return. Inputs report sent, not_sent or unknown: never repeat an uncertain step."
+    ),
+    "phone_help": "List the phone namespaces and workflow guides, or inspect a topic such as phone.click or phone.read.",
+    "phone_screenshot": (
+        "One screenshot of the phone's screen. Optional grid, centered zoom (center_x/center_y/zoom) "
+        "or crop. The picture is kept on this host and its path is answered."
+    ),
+    "phone_release": (
+        "Give up the phone's screen lease when the task is done, so another client can use it at once. "
+        "Not needed between steps."
+    ),
+}
+REQUIRED = {"phone_run": ["code"]}
 # The parts of a JSON schema every provider reads. DroidPod's carry conditionals (`if`, `allOf`) and
 # patterns that some providers refuse outright; it checks those itself.
 KEPT_KEYS = frozenset({"type", "description", "enum", "minimum", "maximum", "default", "items", "properties",
                        "required", "minLength", "maxLength", "minItems", "maxItems"})
 # A bot often looks once more after asking for help: a look is no sign the ask is settled.
-READS = frozenset({"phone_status", "phone_get_tree", "phone_screenshot", "phone_wait", "phone_list_apps",
-                   "phone_notifications"})
+READS = frozenset({"phone_status", "phone_help", "phone_screenshot"})
 
 _REAL = (
     " This is the user's real phone, signed in as them: act only on what the task asks, and never buy, "
@@ -92,16 +99,14 @@ def _trim(node: Any) -> Any:
     return kept
 
 
-def schema_of(tool: Dict[str, Any]) -> Dict[str, Any]:
+def schema_of(name: str, tool: Dict[str, Any]) -> Dict[str, Any]:
     """One DroidPod tool as a function schema a provider takes."""
     inputs = _trim(tool.get("inputSchema") or {})
     properties = inputs.get("properties") if isinstance(inputs.get("properties"), dict) else {}
-    description = str(tool.get("description") or "")
-    if tool["name"] not in READS:
+    description = DESCRIPTIONS.get(name, str(tool.get("description") or ""))
+    if name not in READS:
         description += _REAL
-    if tool["name"] == "phone_screenshot":
-        description += " The picture is kept on this host and its path is answered."
-    return tool_schema(tool["name"], description, properties, inputs.get("required") or [])
+    return tool_schema(name, description, properties, REQUIRED.get(name, []))
 
 
 def _contract() -> Dict[str, Dict[str, Any]]:
@@ -110,12 +115,13 @@ def _contract() -> Dict[str, Dict[str, Any]]:
     except (OSError, ValueError, KeyError, TypeError):
         logger.warning("gots: couldn't read DroidPod's tool list", exc_info=True)
         return {}
-    return {tool["name"]: tool for tool in listed if isinstance(tool, dict) and tool.get("name") in OFFERED}
+    wanted = set(WIRE.values())
+    return {tool["name"]: tool for tool in listed if isinstance(tool, dict) and tool.get("name") in wanted}
 
 
 def _schemas() -> Dict[str, Dict[str, Any]]:
     found = _contract()
-    schemas = {name: schema_of(found[name]) for name in OFFERED if name in found}
+    schemas = {name: schema_of(name, found[wire]) for name, wire in WIRE.items() if wire in found}
     schemas["phone_handoff"] = tool_schema(
         "phone_handoff",
         "Ask the user to do something on the phone that only they can do: unlock it, sign in, a two-factor "
@@ -171,6 +177,15 @@ def _handoff(path: Path, home: Path, args: Dict[str, Any], session: Optional[str
     }
 
 
+def _settles(name: str, found: phone.Result) -> bool:
+    """Whether this call moved the bot's work on, so a waiting handoff ask is settled."""
+    if found.failed:
+        return False
+    if name == "phone_run":
+        return bool(found.data.get("mutating_calls")) or found.data.get("outcome") == "sent"
+    return name not in READS
+
+
 def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
     path, home = _path(), _home()
     if not phone.paired(path):
@@ -182,11 +197,13 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
         raise phone.Refused(HELD, "phone_held")
     if name == "phone_handoff":
         return _handoff(path, home, args, session)
-    if name not in SCHEMAS:
+    wire = WIRE.get(name)
+    if wire is None or name not in SCHEMAS:
         raise phone.Refused(f"{name} isn't a phone tool.", "bad_request")
     sent = {key: value for key, value in args.items() if key not in DROPPED_INPUTS}
+    sent.update(FORCED.get(wire, {}))
     phone_focus.aim(path, name, sent)
-    found = phone.call(path, home, name, sent)
+    found = phone.call(path, home, wire, sent)
     phone_focus.seen(path, sent, found.data, found.text)
     answer: Dict[str, Any] = dict(found.data)
     if found.image is not None:
@@ -195,7 +212,7 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
             raise phone.Refused("The phone sent no picture.", "bad_capture")
     if found.text:
         answer["screen"] = found.text
-    if name not in READS and not found.failed:
+    if _settles(name, found):
         chat = chat_of(path, home, session)
         if chat:
             phone.moved_on(path, chat)
