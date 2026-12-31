@@ -1054,7 +1054,7 @@ tokens in `src/components/composer-weather.css`. Six more weathers wait in Story
 ### Setup
 
 First run has threads behind it: lines that run into the app mark, gather into a cable while a host
-is linked and ring the bots that joined, in the first bot's colour (ADR 0360). They say where the link
+is linked and ring the bots that joined, in the first bot's colour (ADR 0361). They say where the link
 stands, so no words or drawing repeat it. `--thread-from`, `--thread-mid` and `--thread-to` are the app
 mark's sweep, lighter in dark mode, and `--thread-light` is what runs along them; no other screen uses
 these. Every control works from its first frame, and reduced motion draws one still picture a step.

@@ -1,7 +1,7 @@
 # Setup
 
 First run, until this device has a bot and Gots opens. Storybook: `Redesign/Screens/Setup`.
-Why it moves when nothing else does is [ADR 0360](../../../docs/adr/0360-first-run-moves-for-its-own-sake.md).
+Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-run-moves-for-its-own-sake.md).
 
 ## Moments
 
