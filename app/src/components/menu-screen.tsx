@@ -155,7 +155,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
                   <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <BotCard bot={hermes} others={1} superAgent={superAgent} />
                   </div>
-                  <SearchGhost className="my-1.5" />
+                  <SearchGhost className="my-1.5" onClick={() => undefined} />
                 </div>
                 <ThreadGroups groups={TODAY} superAgent={superAgent} />
               </div>

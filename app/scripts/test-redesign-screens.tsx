@@ -861,7 +861,7 @@ test("on a wide screen a tank pressed swaps the one card below, however many the
     })
 })
 
-test("the menu puts Usage beside Settings, after New", async () => {
+test("the menu puts Usage before Settings, after New", async () => {
   await mount(<UsageScreen start="menu" />, async () => {
     const usage = document.querySelector('[aria-label="Usage"][aria-current]')
     assert.equal(

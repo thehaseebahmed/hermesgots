@@ -243,7 +243,7 @@ export function LineupChats({
                   <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <GotsHead />
                   </div>
-                  <SearchGhost className="my-1.5" />
+                  <SearchGhost className="my-1.5" onClick={() => undefined} />
                 </div>
                 <ThreadGroups groups={TODAY} superAgent />
               </div>

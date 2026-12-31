@@ -180,7 +180,7 @@ function SidebarFrameWith({
         <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
       </div>
       <div className={cn("flex flex-col gap-3", over && "opacity-40")} inert={!!over}>
-        <PlaceList {...chrome.list} />
+        <PlaceList {...chrome.list} onSearch={() => undefined} />
         <ThreadGroups groups={TODAY} />
       </div>
       {over && (
@@ -219,7 +219,7 @@ function RailFrame({
   })
   return (
     <div className="relative z-30 h-full shrink-0">
-      <Rail bot={bot} {...chrome.list} onFace={onFace} faceOpen={open} />
+      <Rail bot={bot} {...chrome.list} onSearch={() => undefined} onFace={onFace} faceOpen={open} />
       {roster && (
         <>
           <button
@@ -262,7 +262,7 @@ function PhoneMenu({
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
             </div>
-            <SearchGhost className="my-1.5" />
+            <SearchGhost className="my-1.5" onClick={() => undefined} />
           </div>
           <div className={cn(roster && "opacity-40")} inert={!!roster}>
             <ThreadGroups groups={TODAY} />

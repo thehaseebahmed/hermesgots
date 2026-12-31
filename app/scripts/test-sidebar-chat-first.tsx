@@ -165,7 +165,7 @@ test("Search sits beside Edit places in the sidebar header", async () => {
   )
 })
 
-test("the rail stacks Search beside Edit places, then New, Usage and Settings", async () => {
+test("the rail stacks Edit places, Search, New, Usage and Settings", async () => {
   await mount(
     <DeviceProvider device="tablet">
       <Rail

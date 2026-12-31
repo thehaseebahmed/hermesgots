@@ -59,7 +59,7 @@ unlike its line here fails the tests.
 ### On a tablet
 
 - **The rail** · `rail` · New in the app · tablet
-  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places and Search beside each other, then New with its plus and word, then Usage and Settings stacked at its foot.
+  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places, Search, New, Usage and Settings stacked at its foot.
 
 ### Later
 
@@ -95,7 +95,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What’s already in the app
 
-- The drawer, the docked sidebar, the 80 px rail. On the rail Search sits beside Edit places, above New.
+- The drawer, the docked sidebar, the 80 px rail. On the rail Search is a ghost button next to Edit places, above New.
 - Waiting for input across every bot, Offline on a bot, the red dot on a failing routine.
 - Chat, Canvas, Research and Meetings screens, rooms, projects, code sessions and routines.
 - Alt+1 to Alt+9 for bots, and Settings exactly as it is.

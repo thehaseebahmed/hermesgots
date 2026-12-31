@@ -141,7 +141,7 @@ line here fails the tests.
 - From 1024 px: 88 px wide tanks, 188 px tall, bots 50 px, or 42 px past five accounts. The page
   stops at 880 px. The card’s limits sit side by side, at least 170 px each.
 - Tank corners 18 px. Meters 6 px. Play and the track are 44 px tall.
-- The sidebar’s button is a 44 px square between Settings and Search, and over Settings on the rail.
+- The sidebar’s button is a 44 px square before Settings, after New, and over Settings on the rail.
 
 ### Adding a provider
 
