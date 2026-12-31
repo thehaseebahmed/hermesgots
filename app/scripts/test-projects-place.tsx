@@ -127,7 +127,7 @@ function host(
   }) as typeof fetch
 }
 
-const ALL = ["projects", "prs_batch", "afk", "library", "project_usage", "project_repos", "github"]
+const ALL = ["projects", "prs_batch", "project_tasks", "library", "project_usage", "project_repos", "github"]
 
 /** Projects at an address with this host and these sessions; the host and rows go when it ends. */
 async function onProjects(
@@ -312,6 +312,23 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       await click(find('button[aria-label="Back to Projects"]'))
       await leave()
       assert.ok(find('section[aria-label="Needs you"]'), "and Back is the board again")
+    },
+  )
+})
+
+test("the ready issues lane draws when the host advertises project_tasks", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: ALL,
+      sessions: [session("ready", "Roster on tablet")],
+    },
+    async () => {
+      assert.match(
+        find('section[aria-label="To do"]')?.textContent ?? "",
+        /#231Dark mode for Canvas/,
+        "the project's ready issues draw in the To do lane",
+      )
     },
   )
 })

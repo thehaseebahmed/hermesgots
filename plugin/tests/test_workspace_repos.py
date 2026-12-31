@@ -60,7 +60,7 @@ class WorkspaceReposTest(unittest.TestCase):
 
     def ensure(self, session_id: str, repos: list[str] | None = None, mode: object = None) -> dict:
         return sessions.ensure(
-            self.db, self.home, session_id, "p1", None, mode, repos=repos
+            self.db, self.home, session_id, "p1", mode, repos=repos
         )
 
     def repository_roots(self, session_id: str) -> list[str]:

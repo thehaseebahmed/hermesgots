@@ -143,6 +143,26 @@ test("cleanup with the Smart model reads Tidying and hides the time", async () =
   )
 })
 
+test("a hosted live take reads Tidying while the host tidies and keeps its words", async () => {
+  withoutCanvas()
+  await mount(
+    <LocalVoiceBar
+      state="hearing"
+      hosted
+      words={["hello", "there"]}
+      onCancel={() => undefined}
+      onStop={() => undefined}
+      onSend={() => undefined}
+    />,
+    async () => {
+      const stage = panel()?.querySelector('[data-status="stage"]')
+      assert.equal(stage?.getAttribute("data-on"), "1")
+      assert.equal(stage?.textContent?.trim(), "Tidying", "the host cleanup names itself")
+      assert.match(panel()?.textContent ?? "", /hello\s+there/, "the streamed words stay")
+    },
+  )
+})
+
 test("the transcript keeps four whole lines above the composer's controls", async () => {
   withoutCanvas()
   await mount(

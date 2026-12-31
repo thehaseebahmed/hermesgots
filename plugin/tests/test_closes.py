@@ -4,7 +4,7 @@ report that outlives the session row (closes.py, ADR 0080)."""
 import unittest
 from unittest.mock import patch
 
-from plugin import afk, closes, events, sessions, ship, store
+from plugin import closes, events, sessions, ship, store
 from plugin.tests._helpers import temp_hermes_home
 
 RECORD = {
@@ -40,7 +40,6 @@ class CloseTests(unittest.TestCase):
         with (
             patch.object(sessions, "record_for", return_value=RECORD),
             patch.object(closes, "spawn", side_effect=lambda *a: asked.append(a)),
-            patch.object(afk, "release_session") as release,
             patch.object(ship, "close") as closed,
         ):
             row = closes.start(self.path, self.home, "s-1")
@@ -48,14 +47,11 @@ class CloseTests(unittest.TestCase):
         # The snapshot the report is read from, taken while the session row is still there.
         self.assertEqual(row["repos"], RECORD["repos"])
         self.assertEqual(len(asked), 1)
-        self.assertFalse(release.called)
         self.assertFalse(closed.called)
 
     def test_a_finished_close_is_its_report(self):
         self.start(spawned=[])
         with (
-            patch.object(afk, "release_session", return_value=True),
-            patch.object(afk, "wake"),
             patch.object(
                 sessions,
                 "remove",
@@ -83,7 +79,6 @@ class CloseTests(unittest.TestCase):
     def test_a_removal_that_failed_is_reported(self):
         self.start(spawned=[])
         with (
-            patch.object(afk, "release_session", return_value=False),
             patch.object(
                 sessions, "remove", side_effect=sessions.WorkspaceError("git refused to remove")
             ),

@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-The desktop sidebar and tablet rail show the same Places shortcuts and More as the phone dock. The desktop sidebar and phone drawer also show the bot card, Pinned and Today, and a foot for Settings and new work. The Places Bar order and pin count follow each bot across linked devices.
+The desktop sidebar and tablet rail show the same Places shortcuts and More as the phone dock. The desktop sidebar and phone drawer also show the bot card, Pinned and Today, and a foot for New, Usage and Settings. The Places Bar order and pin count follow each bot across linked devices.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. Four shortcuts and More stay in the dock under the box.
 - **The menu** · `open` · New in the app · phone
-  The bot card, Pinned and Today with this bot’s threads, then Settings and the new-work plus. Destinations stay in the dock.
+  The bot card with Search beside it, Pinned and Today with this bot’s threads, then New on the left and Usage and Settings on the right. Destinations stay in the dock.
 - **More and Less** · `push` · New in the app · phone
   On a phone, More raises the whole page to reveal the remaining places in matching five-column dock rows, with visible labels. The rail shows an up chevron when open; desktop text changes from More to Less. On both, further places reveal above the toggle.
 - **Edit the places** · `edit` · New in the app · phone
@@ -59,7 +59,7 @@ unlike its line here fails the tests.
 ### On a tablet
 
 - **The rail** · `rail` · New in the app · tablet
-  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with the plus, Search and Settings stacked at its foot.
+  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places, Search, the plus, Usage and Settings stacked at its foot.
 
 ### Later
 
@@ -77,7 +77,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 300 ms and out in 200 ms, and its bot card starts 12 px under the status bar.
 - Anchored menus (the … dropdown, the + menu and the composer's `/` and `@` menu) expand along y from the anchor edge with `clip-path`, not scale, keeping their shadow visible; a wide centred card fades. Both enter in 200 ms and leave in 150 ms on the M3 emphasized curves, and under reduced motion they fade briefly.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. The card's and the rail's face move as the bot works but wear no ring or arc, since the header's face carries this bot's state; Roster's faces keep their rings (ADR 0305). Places: 44 px rows. Threads: 48 px rows. The foot's Settings and plus are 44 px squares, and its search field is 44 px tall.
+- Bot card: 56 px with a 44 px Coin. The card's and the rail's face move as the bot works but wear no ring or arc, since the header's face carries this bot's state; Roster's faces keep their rings (ADR 0305). Places: 44 px rows. Threads: 48 px rows. The foot's New is a 44 px tall pill on the sidebar and phone menu and a 44 px circle on the rail, Usage and Settings are 44 px squares, and Search and Edit places are 44 px ghost buttons.
 - A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
 - Every destination home keeps the hub header and Places dock. Nested pages retain their Back header.
 
@@ -91,11 +91,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - **Needs you** runs soonest first. A question or an approval with a limit shows what is left at its end, `4m left`, `1h left`; with no limit, or a plugin too old to say, it shows nothing.
 - **A prompt that ran out stays in Needs you until its thread is opened.** An approval reads `Timed out` with **Ask again**, which sends the bot a new message, since Hermes can’t reopen the old one. A question reads `Went ahead without you` and offers nothing: the bot chose for itself and carried on.
 - **Done** is a check at the end of an idle row on hover or focus, and a swipe to the right on touch, since a swipe to the left closes the phone’s menu. It resolves a session and archives a chat, and **Undo** stands for five seconds. A row that waits or works has no Done.
-- The footer keeps Settings, Usage ([usage.md](usage.md)), Search and New. The phone drawer shows threads and account actions rather than duplicating destinations.
+- The footer keeps New on the left, then Usage ([usage.md](usage.md)) and Settings on the right. Search is a ghost button beside Edit places, and beside the bot card in the phone menu. The phone drawer shows threads and account actions rather than duplicating destinations.
 
 ### What’s already in the app
 
-- The drawer, the docked sidebar, the 80 px rail. On the rail Search is an icon, stacked between the plus and Settings at the bottom.
+- The drawer, the docked sidebar, the 80 px rail. On the rail Search is a ghost button next to Edit places, above New.
 - Waiting for input across every bot, Offline on a bot, the red dot on a failing routine.
 - Chat, Canvas, Research and Meetings screens, rooms, projects, code sessions and routines.
 - Alt+1 to Alt+9 for bots, and Settings exactly as it is.
@@ -106,7 +106,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The ten destinations share two to four pinned shortcuts and More.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
 - Today’s Waiting for input becomes the blue count and the Needs you group.
-- Search in the foot is new: it opens the search page.
+- Search beside Edit places is new: it opens the search page.
 - Rooms get a row; today they only show in the Home tree.
 
 ### Many bots

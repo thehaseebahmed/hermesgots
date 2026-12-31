@@ -51,6 +51,7 @@ const profile: Profile = {
 function host({
   liveDictation = false,
   liveStart,
+  holdFinish = false,
   refuse = false,
   refuseSteer = false,
   delivered = false,
@@ -66,6 +67,8 @@ function host({
 }: {
   liveDictation?: boolean
   liveStart?: () => Promise<boolean>
+  /** Hold the live finish answer until the test lets it go, so the tidying wait can be read. */
+  holdFinish?: boolean
   refuse?: boolean
   refuseSteer?: boolean
   delivered?: boolean
@@ -94,6 +97,7 @@ function host({
   let end: (() => void) | undefined
   let releaseHeld: (() => void) | undefined
   let releaseRun: (() => void) | undefined
+  let releaseFinish: (() => void) | undefined
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -131,7 +135,8 @@ function host({
         index: Number(new URL(url).searchParams.get("index")),
         text: "turn the heating",
       })
-    if (method === "POST" && url.endsWith("/live/finish"))
+    if (method === "POST" && url.endsWith("/live/finish")) {
+      if (holdFinish) await new Promise<void>((resolve) => (releaseFinish = resolve))
       return json({
         text: "turn the heating down",
         heard: "turn the heating down",
@@ -141,6 +146,7 @@ function host({
         level: "none",
         cleaned: false,
       })
+    }
     if (method === "POST" && /\/dictation\/[^/]+\/piece\?/.test(url)) return json({ ok: true })
     if (method === "POST" && /\/dictation\/[^/]+\/confirm$/.test(url)) {
       bodies.confirm = JSON.parse(String(init?.body))
@@ -270,6 +276,10 @@ function host({
     releaseRun: () => {
       releaseRun?.()
       releaseRun = undefined
+    },
+    releaseFinish: () => {
+      releaseFinish?.()
+      releaseFinish = undefined
     },
     event: async (event: Record<string, unknown>) => {
       await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
@@ -2006,9 +2016,15 @@ function mic() {
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
 }
 
-/** A fake microphone audio graph whose `speak` pushes one loud chunk through the recorder. */
+/** The audio context a live take reads samples from, with one frame the test can feed. */
 function liveAudio() {
-  const real = globalThis.AudioContext
+  const realAudio = globalThis.AudioContext
+  const realGetContext = window.HTMLCanvasElement.prototype.getContext
+  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  })
   let capture: ((event: unknown) => void) | undefined
   class FakeAudio {
     sampleRate = 16000
@@ -2032,17 +2048,19 @@ function liveAudio() {
     async resume() {}
   }
   globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
-  const push = async (level: number) => {
+  const push = async (level: number, samples = 4096) => {
     await act(async () => {
-      capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4096).fill(level) } })
+      capture?.({ inputBuffer: { getChannelData: () => new Float32Array(samples).fill(level) } })
     })
     await settle()
   }
   return {
+    feed: () => push(0.1, 4000),
     speak: () => push(0.1),
-    push,
+    push: (level: number) => push(level),
     restore: () => {
-      globalThis.AudioContext = real
+      globalThis.AudioContext = realAudio
+      window.HTMLCanvasElement.prototype.getContext = realGetContext
     },
   }
 }
@@ -2214,36 +2232,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
     },
   })
   mic()
-  const realAudio = globalThis.AudioContext
-  const realGetContext = window.HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
-    configurable: true,
-    writable: true,
-    value: () => null,
-  })
-  let capture: ((event: unknown) => void) | undefined
-  class FakeAudio {
-    sampleRate = 16000
-    destination = {}
-    createMediaStreamSource() {
-      return { connect() {}, disconnect() {} }
-    }
-    createScriptProcessor() {
-      return {
-        connect() {},
-        disconnect() {},
-        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
-          capture = fn
-        },
-      }
-    }
-    createAnalyser() {
-      return { fftSize: 512, getByteTimeDomainData() {} }
-    }
-    async close() {}
-    async resume() {}
-  }
-  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  const audio = liveAudio()
   try {
     await mount(screen, async () => {
       await settle()
@@ -2258,10 +2247,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
         fake.seen.join("; "),
       )
       await act(async () => allowLive())
-      await act(async () => {
-        capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
-      })
-      await settle()
+      await audio.feed()
       assert.ok(
         voiceBar()?.textContent?.includes("heating"),
         "partial transcript appears before Stop",
@@ -2311,8 +2297,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 2)
     })
   } finally {
-    globalThis.AudioContext = realAudio
-    window.HTMLCanvasElement.prototype.getContext = realGetContext
+    audio.restore()
     await db.conversations.clear()
     await db.profiles.clear()
   }
@@ -2535,6 +2520,37 @@ test("Send on the voice bar sends the words straight to the bot", async () => {
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the host tidies a live take and the corner reads Tidying", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ liveDictation: true, holdFinish: true })
+  mic()
+  const audio = liveAudio()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      await audio.feed()
+      assert.ok(voiceBar()?.textContent?.includes("heating"), "the streamed words are on screen")
+      await click(inBar("Send"))
+      await until(() => fake.seen.some((line) => /\/live\/finish$/.test(line)), "the host tidies the take")
+      const box = find('[data-slot="local-dictation"]')
+      const stage = box?.querySelector('[data-status="stage"]')
+      assert.equal(stage?.getAttribute("data-on"), "1")
+      assert.equal(stage?.textContent?.trim(), "Tidying", "the wait names the tidy")
+      assert.match(box?.textContent ?? "", /heating/, "the streamed words stay")
+      await act(async () => fake.releaseFinish())
+      await settle()
+      await until(() => fake.seen.some((line) => line === "POST /v1/runs"), "the words went as a message")
+      assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
+    })
+  } finally {
+    audio.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("Cancel drops the take on the host and asks it for no words", async () => {

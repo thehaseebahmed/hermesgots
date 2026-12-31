@@ -1,5 +1,7 @@
 # An AFK task is shipped when GitHub has a pull request for its branch
 
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin and its task shipping with it.
+
 The design that added workflows asked for a stricter rule: a task is shipped only if the
 `pull_request` tool was successfully used to open its draft, so that a run which reached GitHub some
 other way — `gh pr create`, a `git push` and a pull request opened by hand — could not pass as

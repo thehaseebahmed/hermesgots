@@ -349,6 +349,91 @@ test("a bot's own list pages send you to Lineup's", async () => {
   })
 })
 
+test("Lineup's start screens fly the coin into the thread header", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const was = doc.startViewTransition
+  const root = document.documentElement
+  const ends: (() => void)[] = []
+  const seen: { morph?: string; heads: number; startCoins: number; threadCoins: number }[] = []
+  const site = {
+    id: "site",
+    name: "Site",
+    status: "ready",
+    folders: [{ path: "/w/app", git: true, repo: "o/app", branch: "main" }],
+  }
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    profile("coin-ada", "Ada", "coin-ada", 1),
+    profile("coin-ben", "Ben", "coin-ben", 2),
+  ])
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    chat("c1", "coin-ada", "Clean the disk"),
+    chat("c2", "coin-ben", "Weekend in Porto"),
+  ])
+  features = ["projects", "sessions"]
+  answer = (bot, path) =>
+    bot === "coin-ben" && path.endsWith("/projects") ? json({ projects: [site] }) : undefined
+  const send = async (words: string) => {
+    if (button("Send to…")) {
+      await click(button("Send to…"))
+      await pick("Ben")
+    }
+    await until(() => Boolean(button(/^Send to Ben/)), "the send goes to Ben")
+    await until(() => Boolean(find("[data-start-coin]")), "the start draws the bot's coin")
+    await type(words)
+    seen.length = 0
+    doc.startViewTransition = (update: () => void | Promise<void>) => {
+      seen.push({
+        morph: root.dataset.morph,
+        heads: document.querySelectorAll("[data-thread-head]").length,
+        startCoins: document.querySelectorAll("[data-start-coin]").length,
+        threadCoins: document.querySelectorAll("[data-thread-coin]").length,
+      })
+      void update()
+      return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+    }
+    await click(button(/^Send to/))
+  }
+  try {
+    for (const [start, words] of [
+      ["/all/threads", "Is the backup done?"],
+      ["/all/code", "Build a feature"],
+    ] as const) {
+      await mount(app(start), async () => {
+        await openPlaceWriter()
+        await send(words)
+        await until(
+          () => Boolean(find("[data-thread-head] [data-thread-coin]")),
+          "the header is created with its coin",
+        )
+        assert.equal(seen.length, 1, "the send runs one view transition")
+        assert.equal(seen[0].morph, "coin", "the coin morph flag is on before the snapshot")
+        assert.deepEqual(
+          { heads: seen[0].heads, startCoins: seen[0].startCoins, threadCoins: seen[0].threadCoins },
+          { heads: 0, startCoins: 1, threadCoins: 0 },
+          "the old snapshot holds the start coin and no thread header",
+        )
+        assert.equal(find("[data-start-coin]"), null, "the start's coin gives way to the log")
+        await act(async () => {
+          while (ends.length) ends.shift()?.()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        assert.equal(root.dataset.morph, undefined, "the flag clears when the transition ends")
+      })
+    }
+  } finally {
+    while (ends.length) ends.shift()?.()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    if (was === undefined) delete doc.startViewTransition
+    else doc.startViewTransition = was
+    delete root.dataset.morph
+    delete root.dataset.morphDir
+    delete root.dataset.page
+    root.style.removeProperty("--page-dir")
+  }
+})
+
 test("words go to the bot let go on, whose start then has them", async () => {
   await mount(app("/all/research"), async () => {
     await says("How passkeys work")

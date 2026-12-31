@@ -6,6 +6,7 @@
  */
 import { PlusIcon } from "lucide-react"
 import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import { useLocation, useNavigate, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
@@ -26,7 +27,7 @@ import { canvasOfPlace, isCanvasPlace } from "@/lib/place-order"
 import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { SidebarFoot } from "@/components/sidebar"
+import { SearchGhost, SidebarFoot } from "@/components/sidebar"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
 import type { ThreadsSend } from "@/components/thread-start"
@@ -41,7 +42,7 @@ import { useHubNavigation } from "@/lib/hub-navigation"
 import { LINEUP_ID, lineupPath, useLineup } from "@/lib/layout-choice"
 import { lineupLines } from "@/lib/lineup-lines"
 import { marketAt } from "@/lib/market-features"
-import { changePage, type PagePattern } from "@/lib/motion"
+import { changePage, morphCoin, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { openSearch } from "@/lib/search-open"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -219,9 +220,17 @@ function LineupFor({
     const bot = work.laterBot.get(r.id)
     if (bot) openIn(bot, `routines/${encodeURIComponent(r.id.slice(bot.length + 1))}`)
   }
-  /** What a first message starts with, handed to the bot's own new thread. */
+  /** What a first message starts with, handed to the bot's own new thread: the start's coin flies
+   * into the header the bot's page creates, so the dialog closes inside that same transition. */
   const start = (bot: Bot, words: string, extra: object = {}) =>
-    openIn(bot.id, "threads/new", { send: words, ...extra })
+    morphCoin(() => {
+      const leaving = leaveOverlays(true)
+      const commit = () =>
+        flushSync(() =>
+          visit(botPath(bot.id, "threads/new"), { state: { send: words, ...extra } }),
+        )
+      return leaving ? leaving.then(commit) : commit()
+    })
 
   const waits = (rows: Thread[]) => rows.filter((r) => r.state === "waiting" && !r.archived).length
   // A bot's row can stand for one of its chats, which Threads lists too: the badge counts it once.
@@ -435,7 +444,18 @@ function LineupFor({
             {drawer && phone && (
               <PhoneMenuDrawer onClose={() => setDrawer(false)}>
                 <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-                  <GotsHead onHome={() => go("chat")} />
+                  <div className="flex items-start justify-end gap-1">
+                    <div className="flex min-w-0 flex-1 flex-col gap-3">
+                      <GotsHead onHome={() => go("chat")} />
+                    </div>
+                    <SearchGhost
+                      className="my-1.5"
+                      onClick={() => {
+                        setDrawer(false)
+                        openSearch()
+                      }}
+                    />
+                  </div>
                   <SidebarThreads {...side} />
                 </div>
                 <SidebarFoot

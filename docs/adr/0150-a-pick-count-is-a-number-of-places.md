@@ -1,5 +1,7 @@
 # A pick count is a number of places, and the holds past it are Queued
 
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK is gone from the plugin, and with it pick counts and holds.
+
 Two reports from the same sheet, both from AFK looking like it ignored its pick count.
 
 **The sheet could draw more tasks than the count.** A hold is a place, and `places = pick count −

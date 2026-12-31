@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { openSearch } from "@/lib/search-open"
 import { cn } from "@/lib/utils"
 import { BOTS, type Bot } from "./bots"
 import { ComposerBox, PromptForm } from "./composer"
@@ -23,7 +24,7 @@ import { usePlacesChrome } from "./use-places-chrome"
 import { GotsHead, RAIL_NAME } from "./mark"
 import { PlacesPushFrame } from "./places-push-frame"
 import { SheetFrame } from "./sheets"
-import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
+import { BotCard, PlaceList, Rail, SidebarFrame } from "./sidebar"
 import { CountBadge } from "./status-marks"
 import { toneText, type Tone } from "./work-marks"
 import type { UsageEntry } from "./usage-parts"
@@ -47,7 +48,7 @@ interface FrameProps {
   pinCount?: number
   onOrder?: (next: PlaceId[], pinCount: number) => void
   onGo?: (next: PlaceId) => void
-  /** Offers Usage beside Settings in the sidebar and the rail. */
+  /** Offers Usage before Settings in the sidebar and the rail. */
   usage?: UsageEntry
   /** The box at the screen's foot, under its scrolling content. */
   foot?: ReactNode
@@ -102,12 +103,8 @@ export function PageFrame({
           <SidebarFrame usage={usage}>
             <PlaceList
               {...chrome.list}
-              head={
-                <>
-                  {superAgent ? <GotsHead /> : <BotCard bot={bot} />}
-                  <SearchAnywhere bot={bot} />
-                </>
-              }
+              onSearch={openSearch}
+              head={superAgent ? <GotsHead /> : <BotCard bot={bot} />}
             />
           </SidebarFrame>
         )}
@@ -115,6 +112,7 @@ export function PageFrame({
           <Rail
             bot={bot}
             {...chrome.list}
+            onSearch={openSearch}
             face={superAgent ? RAIL_NAME : undefined}
             usage={usage}
           />

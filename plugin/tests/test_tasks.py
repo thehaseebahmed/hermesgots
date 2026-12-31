@@ -1,8 +1,8 @@
-"""The frontier rule over fabricated task rows, and the read that feeds it from GitHub.
+"""The ready-issues rule over fabricated task rows, and the read that feeds it from GitHub.
 
 The rule itself never touches GitHub: these tasks are dictionaries shaped like the rows the read
-builds, so what's asserted is what AFK offers. The read is exercised through the plugin's HTTP stub,
-the way the pull request cache's is, with ``github.token`` and ``github.origin_repo`` patched.
+builds, so what's asserted is what the board offers. The read is exercised through the plugin's HTTP
+stub, the way the pull request cache's is, with ``github.token`` and ``github.origin_repo`` patched.
 
 Run: python3 -m unittest plugin.tests.test_tasks -v
 """
@@ -18,9 +18,7 @@ from unittest.mock import patch
 from plugin import github, tasks
 from plugin.tests._helpers import issue_row
 from plugin.tasks import (
-    CLAIM_LABEL,
     READY_LABEL,
-    frontier,
     groups,
     next_page,
     parse_blocked_by,
@@ -63,7 +61,7 @@ def blocker(number: int, state: str = "open", repo: str = "mock-user/gots") -> D
 
 
 class FrontierTests(unittest.TestCase):
-    """What AFK offers, over rows and nothing else."""
+    """What the project board offers, over rows and nothing else."""
 
     def test_an_open_ready_task_nobody_has_is_ready(self) -> None:
         found = groups([task(265)])
@@ -84,10 +82,10 @@ class FrontierTests(unittest.TestCase):
         self.assertEqual(found["ready"], [])
         self.assertEqual([row["number"] for row in found["claimed"]], [265])
 
-    def test_a_task_with_the_claim_mark_is_claimed(self) -> None:
-        found = groups([task(265, labels=(READY_LABEL, CLAIM_LABEL))])
-        self.assertEqual(found["ready"], [])
-        self.assertEqual([row["number"] for row in found["claimed"]], [265])
+    def test_an_unassigned_task_carrying_the_old_claim_mark_is_ready(self) -> None:
+        found = groups([task(265, labels=(READY_LABEL, "gots-got-it"))])
+        self.assertEqual([row["number"] for row in found["ready"]], [265])
+        self.assertEqual(found["claimed"], [])
 
     def test_a_task_with_an_open_blocker_is_blocked_and_names_it(self) -> None:
         found = groups([task(266, blockers=[blocker(265)])])
@@ -216,7 +214,7 @@ class ReadTests(unittest.TestCase):
             {
                 "/repos/mock-user/gots/issues?": [
                     issue_row(265, body="Describe it."),
-                    issue_row(266, body="Claimed.", labels=(READY_LABEL, CLAIM_LABEL)),
+                    issue_row(266, body="Claimed.", assignees=("someone",)),
                     issue_row(267, body="Blocked.", created="2026-10-03T00:00:00Z", summary=1),
                 ],
                 "/repos/mock-user/gots/issues/267/dependencies/blocked_by": [issue_row(265)],
@@ -254,27 +252,6 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(row["label_colors"], {"enhancement": "a2eeef"})
         self.assertEqual(row["updated_at"], "2026-11-12T10:30:00Z")
         self.assertEqual(row["tasks"], {"done": 2, "total": 4})
-
-    def test_the_sweeps_read_carries_the_body_of_the_one_it_claims(self) -> None:
-        body = "## What to build\n\nThe first run opens with the issue.\n\n- verbatim\n"
-        self.serve(
-            {"/repos/mock-user/gots/issues?": [issue_row(265, body=body), issue_row(266, body="x")]}
-        )
-        task = frontier(Path(self.home.name), self.folders)[0]
-        self.assertEqual((task["number"], task["body"]), (265, body))
-        self.assertEqual(len(self.paths), 1, "the body comes with the list, not from a second read")
-
-    def test_the_sweeps_read_of_an_empty_frontier_is_empty(self) -> None:
-        self.serve({"/repos/mock-user/gots/issues?": []})
-        self.assertEqual(frontier(Path(self.home.name), self.folders), [])
-
-    def test_an_issue_with_no_body_is_an_empty_one(self) -> None:
-        self.serve({"/repos/mock-user/gots/issues?": [issue_row(265, body=None)]})
-        self.assertEqual(frontier(Path(self.home.name), self.folders)[0]["body"], "")
-
-    def test_a_web_edited_body_reads_with_unix_line_endings(self) -> None:
-        self.serve({"/repos/mock-user/gots/issues?": [issue_row(265, body="a\r\n\r\nb\rc")]})
-        self.assertEqual(frontier(Path(self.home.name), self.folders)[0]["body"], "a\n\nb\nc")
 
     def test_a_repository_pages_until_github_offers_no_more(self) -> None:
         first = (
@@ -411,7 +388,7 @@ class ReadTests(unittest.TestCase):
         self.serve(
             {
                 "/repos/mock-user/gots/issues?": [
-                    issue_row(265, labels=(READY_LABEL, CLAIM_LABEL), summary=2)
+                    issue_row(265, assignees=("someone",), summary=2)
                 ],
                 "/repos/mock-user/gots/issues/265/dependencies/blocked_by": [],
             }

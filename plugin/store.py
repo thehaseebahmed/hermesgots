@@ -1,12 +1,11 @@
 """``$HERMES_HOME/plugin-data/gots/gots.db``: the chat list (``chats.py``), context use (``context.py``) and
 the models each chat's calls ran on (``model_changes.py``), project sessions (``sessions.py``),
 projects still cloning (``clones.py``), repos being added to or removed from a project (``repos.py``),
-pinned projects (``projects.py``), merged pull requests (``merges.py``), a project's AFK switch and
-the tasks it holds (``afk.py``) and recent changes for the app's live stream (``events.py``), devices'
-push subscriptions (``push.py``) and messages waiting for a session's run (``outbox.py``) and research
-missions with their evidence ledgers (``research.py``), the dictations a bot has heard
-(``dictations.py``) and the canvases it writes with their versions and the documents they keep
-(``canvases.py``)."""
+pinned projects (``projects.py``), merged pull requests (``merges.py``) and recent changes for the
+app's live stream (``events.py``), devices' push subscriptions (``push.py``) and messages waiting
+for a session's run (``outbox.py``) and research missions with their evidence ledgers
+(``research.py``), the dictations a bot has heard (``dictations.py``) and the canvases it writes
+with their versions and the documents they keep (``canvases.py``)."""
 
 from __future__ import annotations
 
@@ -145,8 +144,10 @@ logger = logging.getLogger(__name__)
 # cached widget pictures (`canvas_widget_renders`, and the `widgets` folder in each canvas's own): a
 # widget is drawn by the device that shows it (ADR 0317). 103 counts the times the stuck-build sweep
 # picked a build up again (`healed` on `canvas_builds`, `builds.sweep`, ADR 0328), so a build that
-# sticks once is carried on and one that sticks again ends.
-SCHEMA_VERSION = 103
+# sticks once is carried on and one that sticks again ends. 104 removes AFK's stored state: the
+# `project_afk` and `holds` tables, `project_sessions.task`, and the bot's two AFK settings rows
+# (ADR 0362).
+SCHEMA_VERSION = 104
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -320,38 +321,6 @@ def now_ms() -> int:
 
 def _version(conn: sqlite3.Connection) -> int:
     return conn.execute("PRAGMA user_version").fetchone()[0]
-
-
-def _carry_hold(conn: sqlite3.Connection, row: Any) -> None:
-    """Moves one project's pre-v40 held task into a row of its own, as the store's first hold.
-
-    The task is copied verbatim — the sheet reads it as it is — and its repository and number are
-    read out of it for the key. A row whose task isn't JSON, or names no repository or number, is
-    nothing one can hold, so the INSERT's IGNORE drops it rather than failing the migration.
-    """
-    project_id, task, session_id, claimed_at, stalled, stalled_at = row
-    try:
-        held = json.loads(task) if isinstance(task, str) and task else None
-    except ValueError:
-        return
-    if not isinstance(held, dict):
-        return
-    conn.execute(
-        """INSERT OR IGNORE INTO holds
-               (project_id, task, repo, number, created_at, claimed_at, session_id, stalled, stalled_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            project_id,
-            task,
-            held.get("repo"),
-            held.get("number"),
-            held.get("created_at"),
-            claimed_at,
-            session_id,
-            stalled,
-            stalled_at,
-        ),
-    )
 
 
 # Every read of the log, off one index: a page is ordered by `(seen_at, id)` — which `(profile,
@@ -605,11 +574,10 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         )
         # v4: a session has a worktree in every repo of its project. v5: its newest plan file. v10: a
         # session's Theseus settings, kept so old rows and this schema agree (nothing reads it since
-        # Theseus became Auto). v15: the folder its generated files go to. v25: the task AFK
-        # started it for, kept with the session so its pull request still names it after the claim.
+        # Theseus became Auto). v15: the folder its generated files go to.
         # v28's stage record went with the stage machine in v58, below.
         columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
-        for column in ("repos", "plan_file", "theseus", "files_dir", "task"):
+        for column in ("repos", "plan_file", "theseus", "files_dir"):
             if column not in columns:
                 conn.execute(f"ALTER TABLE project_sessions ADD COLUMN {column} TEXT")
         # v20: token counts per UTC day, model and mode, for the community leaderboard.
@@ -646,35 +614,8 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    PRIMARY KEY (session_id, at)
                )"""
         )
-        # v23: a project left to work its own tasks — AFK's switch, which is the project's own
-        # setting rather than the device's (afk.py).
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS project_afk (
-                   project_id TEXT PRIMARY KEY,
-                   enabled INTEGER NOT NULL,
-                   at INTEGER NOT NULL
-               )"""
-        )
-        # v24: the task AFK holds for that project, and the last refusal it met on GitHub, which the
-        # app's sheet shows (afk.py). A task is one JSON row: repo, number, title, url, created_at.
-        # v26: the session working that task — the one a restart adopts and the app is told about
-        # when nothing is running it — and why nothing is (afk.py).
-        afk_columns = {row[1] for row in conn.execute("PRAGMA table_info(project_afk)")}
-        for column, kind in (
-            ("task", "TEXT"),
-            ("claimed_at", "INTEGER"),
-            ("refusal", "TEXT"),
-            ("refused_at", "INTEGER"),
-            ("session_id", "TEXT"),
-            ("stalled", "TEXT"),
-            ("stalled_at", "INTEGER"),
-            # v30: the Prompt the project's AFK work is told — how it is carried out, in the user's
-            # own words, beside AFK's fixed brief. Empty is the bot's default method, so nothing has
-            # to be stored for a project nobody has edited (prompt_builder.py).
-            ("prompt", "TEXT"),
-        ):
-            if column not in afk_columns:
-                conn.execute(f"ALTER TABLE project_afk ADD COLUMN {column} {kind}")
+        # v23's `project_afk` and v24's hold columns went with AFK in v104, below: nothing reads
+        # them, and a fresh store never creates the table.
         # v29's workflow pick, v27's two skill columns and v29's library table went with the stage
         # machine in v58, below: nothing reads them, and a store upgraded from below never grows
         # them on the way there.
@@ -855,50 +796,10 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    PRIMARY KEY (meeting_id, n)
                )"""
         )
-        # v40: a project works several tasks at once, so a hold is a row of its own instead of
-        # columns on the project: one per claimed task, carrying the session working it and its own
-        # stall clock (afk.py, ADR 0025). The task is the JSON the sheet already reads, and its
-        # repository and number are what keep the same task from being held twice.
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS holds (
-                   project_id TEXT NOT NULL,
-                   task TEXT NOT NULL,
-                   repo TEXT NOT NULL,
-                   number INTEGER NOT NULL,
-                   created_at TEXT,
-                   claimed_at INTEGER,
-                   session_id TEXT,
-                   stalled TEXT,
-                   stalled_at INTEGER,
-                   PRIMARY KEY (project_id, repo, number)
-               )"""
-        )
-        conn.execute("CREATE INDEX IF NOT EXISTS holds_session ON holds (session_id)")
-        conn.execute("CREATE INDEX IF NOT EXISTS holds_project ON holds (project_id, created_at)")
-        afk_columns = {row[1] for row in conn.execute("PRAGMA table_info(project_afk)")}
-        for column, kind in (
-            # How many tasks the project may hold at once, nothing being one (afk.py).
-            ("pick_count", "INTEGER"),
-            # The prompt library entry the project's Prompt was copied from, and nothing for a
-            # Prompt nobody copied (ADR 0043).
-            ("prompt_id", "TEXT"),
-        ):
-            if column not in afk_columns:
-                conn.execute(f"ALTER TABLE project_afk ADD COLUMN {column} {kind}")
-        # The one hold a project could have before this becomes its first row, with the session
-        # working it and the clock it was claimed on. Only a store younger than v40 held its task in
-        # columns: a newer one keeps its holds as rows, and the dead `task` column still describes
-        # work it may have given back years of upgrades ago. So the column is read once, on the
-        # upgrade that made holds rows, and never again — a later version's migration finds the
-        # column still there and must not turn a freed task into a hold.
-        if version < 40 and "task" in afk_columns:
-            for row in conn.execute(
-                """SELECT project_id, task, session_id, claimed_at, stalled, stalled_at
-                   FROM project_afk WHERE task IS NOT NULL"""
-            ).fetchall():
-                _carry_hold(conn, row)
-        # v39: the wake posted for a finished subagent, and the live id a card stops it by — both
-        # keyed by the child's own session id, since that is all the app has (delegation.py).
+        # v40's `holds` table went with AFK in v104, below: nothing reads it, and a fresh store
+        # never creates it. v39: the wake posted for a finished subagent, and the live id a card
+        # stops it by — both keyed by the child's own session id, since that is all the app has
+        # (delegation.py).
         conn.execute(
             """CREATE TABLE IF NOT EXISTS subagent_wakes (
                    subagent_id TEXT PRIMARY KEY,
@@ -1082,37 +983,6 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         # carried over — the shape v45's dictations set. The column lists below are the tables as
         # this version leaves them, spelled out rather than reused from the DDL above: that one is
         # the table before every later step's columns, and a rebuild from it would drop them all.
-        # The one hold a project kept in columns before v40 is a row of its own by here (above), so
-        # nothing is left to carry; a store that runs this twice finds nothing left to rebuild.
-        afk_columns = {row[1] for row in conn.execute("PRAGMA table_info(project_afk)")}
-        if afk_columns & {"workflow_id", "build_skill", "critique_skills"}:
-            conn.execute("ALTER TABLE project_afk RENAME TO project_afk_v57")
-            conn.execute(
-                """CREATE TABLE project_afk (
-                       project_id TEXT PRIMARY KEY,
-                       enabled INTEGER NOT NULL,
-                       at INTEGER NOT NULL,
-                       task TEXT,
-                       claimed_at INTEGER,
-                       refusal TEXT,
-                       refused_at INTEGER,
-                       session_id TEXT,
-                       stalled TEXT,
-                       stalled_at INTEGER,
-                       prompt TEXT,
-                       pick_count INTEGER,
-                       prompt_id TEXT
-                   )"""
-            )
-            conn.execute(
-                """INSERT OR IGNORE INTO project_afk
-                       (project_id, enabled, at, task, claimed_at, refusal, refused_at, session_id,
-                        stalled, stalled_at, prompt, pick_count, prompt_id)
-                   SELECT project_id, enabled, at, task, claimed_at, refusal, refused_at, session_id,
-                          stalled, stalled_at, prompt, pick_count, prompt_id
-                   FROM project_afk_v57"""
-            )
-            conn.execute("DROP TABLE project_afk_v57")
         session_columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
         if "pipeline" in session_columns:
             conn.execute("ALTER TABLE project_sessions RENAME TO project_sessions_v57")
@@ -1129,16 +999,15 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                        repos TEXT,
                        plan_file TEXT,
                        files_dir TEXT,
-                       task TEXT,
                        theseus TEXT
                    )"""
             )
             conn.execute(
                 """INSERT OR IGNORE INTO project_sessions
                        (session_id, project_id, repo_root, path, branch, mode, plan_pending,
-                        created_at, repos, plan_file, files_dir, task, theseus)
+                        created_at, repos, plan_file, files_dir, theseus)
                    SELECT session_id, project_id, repo_root, path, branch, mode, plan_pending,
-                          created_at, repos, plan_file, files_dir, task, theseus
+                          created_at, repos, plan_file, files_dir, theseus
                    FROM project_sessions_v57"""
             )
             conn.execute("DROP TABLE project_sessions_v57")
@@ -1644,6 +1513,44 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         ):
             if column not in failure_columns:
                 conn.execute(f"ALTER TABLE session_failures ADD COLUMN {column} {kind}")
+        # v104: AFK is gone (ADR 0362). Its stored state goes in one pass: the project's switch and
+        # holds tables are dropped, a session's task column goes in a rebuild (SQLite cannot drop a
+        # column), and the bot's two AFK settings rows are deleted. Every other session column and
+        # every other table is carried over untouched.
+        if version < 104:
+            conn.execute("DROP TABLE IF EXISTS project_afk")
+            conn.execute("DROP TABLE IF EXISTS holds")
+            session_columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
+            if "task" in session_columns:
+                conn.execute("ALTER TABLE project_sessions RENAME TO project_sessions_v104")
+                conn.execute(
+                    f"""CREATE TABLE project_sessions (
+                           session_id TEXT PRIMARY KEY,
+                           project_id TEXT NOT NULL,
+                           repo_root TEXT NOT NULL,
+                           path TEXT,
+                           branch TEXT,
+                           mode TEXT NOT NULL DEFAULT '{DEFAULT_MODE}',
+                           plan_pending INTEGER NOT NULL DEFAULT 0,
+                           created_at INTEGER NOT NULL,
+                           repos TEXT,
+                           plan_file TEXT,
+                           files_dir TEXT,
+                           theseus TEXT
+                       )"""
+                )
+                conn.execute(
+                    """INSERT OR IGNORE INTO project_sessions
+                           (session_id, project_id, repo_root, path, branch, mode, plan_pending,
+                            created_at, repos, plan_file, files_dir, theseus)
+                       SELECT session_id, project_id, repo_root, path, branch, mode, plan_pending,
+                              created_at, repos, plan_file, files_dir, theseus
+                       FROM project_sessions_v104"""
+                )
+                conn.execute("DROP TABLE project_sessions_v104")
+            conn.execute(
+                "DELETE FROM host_settings WHERE key IN ('afk_pick_budget', 'afk_usage_threshold')"
+            )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

@@ -3,7 +3,7 @@
 A subagent's result re-enters the conversation as its own row (core writes it), but nothing told the
 bot: on a keyed ``/v1/runs`` session the agent is not woken, so the result waited for the user to
 write again. The plugin now posts an ordinary run on the conversation itself — through the loopback
-outbox, the route queued messages and AFK already use — carrying the child's result, so the bot reads
+outbox, the route queued messages already use — carrying the child's result, so the bot reads
 it in a new turn.
 
 What is pinned here is only what the plugin does to the outside: the run it posts (its path, body and
@@ -77,7 +77,7 @@ class WakeTest(unittest.TestCase):
         )
         # Real clock time, as ``state.db`` has it: a watcher's watermark is a wall-clock stamp.
         self.clock = time.time()
-        # The key a wake posts with, in the home's own .env, as AFK reads it.
+        # The key a wake posts with, in the home's own .env.
         (self.home / ".env").write_text("API_SERVER_KEY=home-key\n", encoding="utf-8")
         self.adapter = Adapter()
         self.posted: List[Dict[str, Any]] = []

@@ -98,14 +98,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Cloning status with Cancel and Try again. Sessions sorted by Waiting for input, Running and Idle.
 - Pull requests with checks running, failing, draft, merged and closed. A session closes by itself when its pull request merges.
 - Library, Usage, and meeting action items with owner, time and Start a session.
-- GitHub issues marked ready-for-agent, picked up by themselves, behind the Developer switch.
+- GitHub issues marked ready-for-agent, read into the project's To do lane.
 
 ### What changes
 
 - The list becomes a gallery, and each card says what needs you.
 - Sessions, Library and Pull requests tabs become one board. All files keeps the Library.
-- Meeting action items and ready GitHub issues show in the project, not only in Meetings and AFK.
-- Picking up issues by itself moves out from the Developer switch to a switch on To do.
+- Meeting action items and ready GitHub issues show in the project, not only in Meetings.
 - Today’s list mixes every server’s projects. Here the home shows one server, and says so.
 
 ### Where tasks fit

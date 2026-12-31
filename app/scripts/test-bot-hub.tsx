@@ -254,6 +254,7 @@ test("the phone keeps every destination in Places, not the thread drawer", async
         assert.equal(menu.querySelector('[aria-label="Workshop"]'), null)
         assert.equal(menu.querySelector('nav[aria-label="Places"]'), null)
         assert.equal(menu.querySelector('input[type="search"], [role="searchbox"]'), null)
+        assert.ok(menu.querySelector('button[aria-label="Search"]'), "the menu offers Search")
         await act(async () => {
           menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
         })
@@ -261,6 +262,29 @@ test("the phone keeps every destination in Places, not the thread drawer", async
         await openMorePlace("rooms")
         assert.match(find("main")?.textContent ?? "", /^Rooms/)
         assert.ok(find('nav[aria-label="Places"]'), "a More destination keeps the dock")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
+})
+
+test("Search in the phone menu closes it and opens Search", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('button[aria-label^="Menu"]'))
+        const search = find('aside[aria-label="Menu"] button[aria-label="Search"]')
+        assert.ok(search, "the phone menu has a Search ghost button")
+        await click(search)
+        await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
+        assert.equal(searchNow().shown, true, "Search opens over the page")
+        closeSearch()
       },
     )
   } finally {
@@ -2918,6 +2942,49 @@ test("a Browser tab with no browser set up is one button, over any past visits",
   sessions = [{ id: "s1", title: "Parcel news", url: "https://post.example/", at: "", browser: "builtin" }]
   await mount(screen(), async () => {
     await until(() => /Set up a browser.*Parcel news/.test(main()), "what it visited stays")
+  })
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("the Browser tab draws one Pair a phone button after two re-renders", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://phone.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    const json = (body: unknown) => new Response(JSON.stringify(body))
+    if (route === "/info")
+      return json({ features: ["phone", "browse", "browser", "browser_sessions"] })
+    if (route === "/phone") return json({ status: "not_paired", pairing: null, failed: null })
+    if (route === "/browse") return json({ mode: "alongside", status: "not_installed", tabs: [] })
+    if (route === "/browser/sessions") return json({ sessions: [] })
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  let redraw = () => undefined
+  function Screen() {
+    const [n, setN] = useState(0)
+    redraw = () => setN((value) => value + 1)
+    return (
+      <div data-redraw={n}>
+        <MemoryRouter initialEntries={["/bot/p1/profile/browser"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </div>
+    )
+  }
+  const phones = () => ((find("main")?.textContent ?? "").match(/Pair a phone/g) ?? []).length
+  await mount(<Screen />, async () => {
+    await until(() => phones() > 0, "the Phone card is drawn")
+    assert.equal(phones(), 1, "the Browser tab draws one Pair a phone button")
+    for (let n = 0; n < 2; n += 1) {
+      await act(async () => redraw())
+      await settle()
+      assert.equal(phones(), 1, "the Browser tab keeps one Pair a phone button")
+    }
   })
   globalThis.fetch = realFetch
   await db.profiles.clear()

@@ -36,7 +36,7 @@ import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { ProviderMark } from "./provider-marks"
 import { useDevice } from "./responsive"
-import { BotCard, SidebarFoot, ThreadGroups } from "./sidebar"
+import { BotCard, SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
 import {
   FALLBACKS,
   HOME,
@@ -365,7 +365,12 @@ export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
           {phone && menu && (
             <PhoneMenuDrawer onClose={() => setMenu(false)}>
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-                <BotCard bot={BOTS[0]} />
+                <div className="flex items-start justify-end gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col gap-3">
+                    <BotCard bot={BOTS[0]} />
+                  </div>
+                  <SearchGhost className="my-1.5" onClick={() => undefined} />
+                </div>
                 <ThreadGroups groups={TODAY_THREADS} />
               </div>
               <SidebarFoot usage={{ ...usage, onOpen: () => setMenu(false) }} />

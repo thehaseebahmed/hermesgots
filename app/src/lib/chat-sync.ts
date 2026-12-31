@@ -23,7 +23,6 @@ export const CHAT_FIELDS = [
   "createdAt",
   "updatedAt",
   "projectId",
-  "afk",
   "routine",
   "line",
   "hidden",
