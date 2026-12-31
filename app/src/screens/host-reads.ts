@@ -9,7 +9,10 @@
  */
 import { useEffect, useEffectEvent, useState } from "react"
 
+import { readTodos } from "@/chat-next/api"
+import type { SessionTodos } from "@/chat-next/todos"
 import type { Conversation } from "@/lib/db"
+import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -22,6 +25,7 @@ import { useOnline } from "@/lib/use-reach"
 const CLONING_MS = 3_000
 const LIST_MS = 30_000
 const PRS_MS = 60_000
+const TODOS_MS = 20_000
 
 /**
  * A count of this device's network coming back, for a read that should be made again when it does.
@@ -140,6 +144,55 @@ export function useSessionPrs(
   now: number,
 ) {
   return useSessionPrsGroups(host ? [{ host, sessions }] : [], offered, now)
+}
+
+export interface WorkingGroup {
+  host: HostConnection
+  /** The Hermes sessions running on it now. */
+  sessions: string[]
+}
+
+/**
+ * The to-do lists of the sessions running now, by session, for their Code rows' rings. Each list
+ * lands as its own host answers, so one that is slow or away holds up no other row.
+ */
+export function useWorkingTodos(groups: WorkingGroup[]) {
+  const signature = groups
+    .map((g) => [g.host.baseUrl, g.host.apiKey, ...[...g.sessions].sort()].join("\n"))
+    .join("\n\n")
+  const [held, setHeld] = useState<Record<string, SessionTodos | undefined>>({})
+  const running = useEffectEvent(() =>
+    groups.flatMap(({ host, sessions }) => {
+      const connection = { server: host.baseUrl, key: host.apiKey }
+      return sessions.map((id) => ({ connection, id }))
+    }),
+  )
+  useEffect(() => {
+    const asked = running()
+    if (!asked.length) return
+    const controller = new AbortController()
+    const { signal } = controller
+    // A session's older pages are searched once; after that a new list is on its newest page.
+    const scanned = new Set<string>()
+    const read = () => {
+      for (const { connection, id } of asked)
+        void (async () => {
+          let list = await readTodos(connection, id, signal)
+          if (!list && !scanned.has(id))
+            list = await readTodos(connection, id, signal, { allPages: true })
+          if (signal.aborted) return
+          scanned.add(id)
+          if (list) setHeld((was) => (equal(was[id], list) ? was : { ...was, [id]: list }))
+        })()
+    }
+    read()
+    const timer = setInterval(read, TODOS_MS)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [signature])
+  return held
 }
 
 /**
