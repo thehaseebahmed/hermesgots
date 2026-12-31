@@ -135,7 +135,7 @@ export function LocalVoiceBar({
             level={level}
             placeholder="Go ahead…"
             listeningLabel={hosted ? "Live transcription" : "Go ahead…"}
-            processingLabel={cleaning ? "Tidying" : "Writing"}
+            processingLabel={cleaning || hosted ? "Tidying" : "Writing"}
             ariaLabel={hosted ? "Live cloud dictation" : "Local dictation"}
             showButton={false}
             footerInset={DICTATION_FOOTER_INSET}
