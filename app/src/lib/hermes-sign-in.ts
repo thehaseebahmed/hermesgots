@@ -5,9 +5,10 @@
  * Its runtime imports are import-free, so `scripts/test-hermes-sign-in.mjs` runs it under
  * `node --experimental-strip-types`.
  */
+import { toBase64Url } from "./base64url.ts"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "./freshness.ts"
 import { pluginRoot } from "./host-url.ts"
-import { HostLinkError, hostLinkValues, normalizeHostAddress } from "./link-host.ts"
+import { hostLinkValues, invalidAddressError, normalizeHostAddress } from "./link-host.ts"
 import { readLocal, writeLocal } from "./local.ts"
 
 /** Where a sign-in comes back to in the Android and desktop apps (`link.DEEP_LINK` in the plugin). */
@@ -69,6 +70,12 @@ export type SignInReturn =
   /** The host that signed the person in calls itself `named`, not the address they typed. */
   | { kind: "ask"; claim: SignInClaim; named: string }
 
+/** Where to sign in: the host's Webapp, and the page on it to open. */
+export interface SignInPage {
+  webapp: string
+  page: string
+}
+
 let returned = ""
 
 /** Takes a return's fragment off the address bar, before anything can read or send it. */
@@ -88,18 +95,11 @@ export function receiveSignInReturn(link: string): boolean {
   return true
 }
 
-function base64url(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")
-}
-
-const randomToken = () => base64url(crypto.getRandomValues(new Uint8Array(32)))
+const randomToken = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
 
 async function challengeOf(secret: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))
-  return base64url(new Uint8Array(digest))
+  return toBase64Url(new Uint8Array(digest))
 }
 
 function readPending(): Pending | undefined {
@@ -162,15 +162,9 @@ async function webappOf(address: string): Promise<string> {
  * Asks the host at the typed address where to sign in, keeps the pending sign-in, and answers the
  * Webapp's address and the page on it to open, which returns to `returnTo`.
  */
-export async function startHermesSignIn(
-  typed: string,
-  returnTo: string,
-): Promise<{ webapp: string; page: string }> {
+export async function startHermesSignIn(typed: string, returnTo: string): Promise<SignInPage> {
   const address = normalizeHostAddress(typed)
-  if (!address)
-    throw new HostLinkError("Enter a host address like https://host.example.", {
-      code: "invalid_address",
-    })
+  if (!address) throw invalidAddressError()
   const webapp = await webappOf(address)
   const pending: Pending = { address, state: randomToken(), secret: randomToken(), at: Date.now() }
   const query = new URLSearchParams({

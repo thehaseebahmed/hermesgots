@@ -41,53 +41,13 @@ const promise = (name: string) => ({ name, rtype: "promise" })
   },
 }
 
-const { StrictMode, act } = await import("react")
-const { MemoryRouter } = await import("react-router")
-const { default: App } = await import("@/App")
+const { act } = await import("react")
 const { LinkHostForm } = await import("@/components/link-host-form")
 const { db } = await import("@/lib/db")
 const { SIGN_IN_WORDS } = await import("@/lib/hermes-sign-in")
 const { click, find, mount, until } = await import("./component-kit")
-
-const HOST = "https://host.example"
-const WEBAPP = "https://hermes.example"
-const CODE = "c".repeat(43)
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
-
-/** A Hermes host that offers a sign-in, and links as one with a typed key does. */
-function fakeHost() {
-  const asked: string[] = []
-  let etag = 0
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    asked.push(url)
-    if (url.endsWith("/signin/webapp")) return json({ url: WEBAPP })
-    if (url.endsWith("/signin/trade")) return json({ key: "host-key" })
-    if (url.endsWith("/info"))
-      return json({ profile: "default", display_name: "Hermes", features: ["sync_host"] })
-    if (url.endsWith("/sync/group")) return json({ hostId: "host-1", group: "group-1" })
-    if (url.includes("/sync/docs/"))
-      return init?.method && init.method !== "GET"
-        ? json({ etag: `e${++etag}` })
-        : new Response(null, { status: 404 })
-    return new Response("{}", { status: 404 })
-  }) as typeof fetch
-  return asked
-}
-
-const words = () => document.body.textContent ?? ""
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name) ?? null
-
-async function type(label: string, value: string) {
-  const field = find(`input[aria-label="${label}"]`) as HTMLInputElement
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value)
-    field.dispatchEvent(new Event("input", { bubbles: true }))
-  })
-}
+const { CODE, HOST, WEBAPP, app, button, clearDevice, fakeHost, trades, type, words } =
+  await import("./hermes-sign-in-kit")
 
 /** Types the host, signs in, opens the page, and answers the state the page was opened with. */
 async function startSignIn() {
@@ -118,22 +78,7 @@ async function startSignIn() {
 const returnLink = (state: string, over: Record<string, string> = {}) =>
   `gots://link?${new URLSearchParams({ code: CODE, state, url: HOST, ...over })}`
 
-const app = () => (
-  <StrictMode>
-    <MemoryRouter>
-      <App />
-    </MemoryRouter>
-  </StrictMode>
-)
-
-const trades = (asked: string[]) => asked.filter((url) => url.endsWith("/signin/trade"))
-
 const realFetch = globalThis.fetch
-async function clearDevice() {
-  localStorage.clear()
-  await db.profiles.clear()
-  await db.settings.clear()
-}
 test.beforeEach(clearDevice)
 test.afterEach(async () => {
   globalThis.fetch = realFetch
@@ -151,7 +96,7 @@ test("a gots link with a code links the host", async () => {
   })
 
   assert.equal(trades(asked).length, 1)
-  assert.ok(trades(asked)[0].startsWith(`${HOST}/api/plugins/gots/`))
+  assert.ok(trades(asked)[0].url.startsWith(`${HOST}/api/plugins/gots/`))
   assert.ok(
     browser.some(({ method }) => method === "close"),
     "the Custom Tab is closed",
@@ -210,7 +155,7 @@ test("a gots link with a code links another host once setup is done", async () =
   await mount(app(), async () => {
     await open(returnLink(state))
     await until(() => trades(asked).length === 1, "the code is traded")
-    await until(() => asked.some((url) => url.endsWith("/info")), "the host is checked")
+    await until(() => asked.some(({ url }) => url.endsWith("/info")), "the host is checked")
     for (let i = 0; i < 100 && !(await hostBot()); i += 1)
       await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
   })
@@ -252,7 +197,7 @@ test("a stranger's link links nothing, and the real return still does", async ()
   })
 
   assert.equal((await hostBot())?.apiKey, "host-key")
-  assert.ok(asked.every((url) => !url.includes("evil.example")))
+  assert.ok(asked.every(({ url }) => !url.includes("evil.example")))
 })
 
 test("another host address asks first in the app too", async () => {
@@ -268,8 +213,8 @@ test("another host address asks first in the app too", async () => {
     await until(() => words().includes("Open Gots"), "the host links")
   })
 
-  assert.ok(trades(asked)[0].startsWith(`${HOST}/`), "the code goes to the typed address")
-  assert.ok(asked.every((url) => !url.includes("elsewhere.example")))
+  assert.ok(trades(asked)[0].url.startsWith(`${HOST}/`), "the code goes to the typed address")
+  assert.ok(asked.every(({ url }) => !url.includes("elsewhere.example")))
 })
 
 test("a phone with no browser to open says so and stays on the form", async () => {

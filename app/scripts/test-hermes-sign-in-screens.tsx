@@ -1,55 +1,25 @@
 import assert from "node:assert/strict"
 import test, { afterEach, beforeEach } from "node:test"
-import { StrictMode, act } from "react"
-import { MemoryRouter } from "react-router"
 
-import App from "@/App"
 import { LinkHostForm } from "@/components/link-host-form"
 import { db } from "@/lib/db"
 import { SIGN_IN_WORDS, takeSignInReturn } from "@/lib/hermes-sign-in"
 import { click, find, mount, until } from "./component-kit"
-
-const HOST = "https://host.example"
-const WEBAPP = "https://hermes.example"
-const CODE = "c".repeat(43)
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
-
-/** A Hermes host that offers a sign-in, and links as one with a typed key does. */
-function fakeHost(over: Record<string, () => Response> = {}) {
-  const asked: { url: string; body?: string; hash: string; key: string | null }[] = []
-  let etag = 0
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    asked.push({
-      url,
-      body: init?.body ? String(init.body) : undefined,
-      hash: location.hash,
-      key: new Headers(init?.headers).get("authorization"),
-    })
-    const [, own] = Object.entries(over).find(([end]) => url.endsWith(end)) ?? []
-    if (own) return own()
-    if (url.endsWith("/signin/webapp")) return json({ url: WEBAPP })
-    if (url.endsWith("/signin/trade")) return json({ key: "host-key" })
-    if (url.endsWith("/info"))
-      return json({ profile: "default", display_name: "Hermes", features: ["sync_host"] })
-    if (url.endsWith("/sync/group")) return json({ hostId: "host-1", group: "group-1" })
-    if (url.includes("/sync/docs/"))
-      return init?.method && init.method !== "GET"
-        ? json({ etag: `e${++etag}` })
-        : new Response(null, { status: 404 })
-    return new Response("{}", { status: 404 })
-  }) as typeof fetch
-  return asked
-}
+import {
+  CODE,
+  HOST,
+  WEBAPP,
+  app,
+  button,
+  clearDevice,
+  fakeHost,
+  json,
+  trades,
+  type,
+  words,
+} from "./hermes-sign-in-kit"
 
 const realFetch = globalThis.fetch
-async function clearDevice() {
-  localStorage.clear()
-  await db.profiles.clear()
-  await db.settings.clear()
-}
 beforeEach(clearDevice)
 afterEach(async () => {
   globalThis.fetch = realFetch
@@ -57,28 +27,9 @@ afterEach(async () => {
   await clearDevice()
 })
 
-const words = () => document.body.textContent ?? ""
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name) ?? null
 const alert = () => find('[role="alert"]')?.textContent ?? ""
 /** A message as it is drawn: its commands are set in code type, without their backticks. */
 const drawn = (message: string) => message.replaceAll("`", "")
-
-async function type(label: string, value: string) {
-  const field = find(`input[aria-label="${label}"]`) as HTMLInputElement
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value)
-    field.dispatchEvent(new Event("input", { bubbles: true }))
-  })
-}
-
-const app = (path: string) => (
-  <StrictMode>
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>
-  </StrictMode>
-)
 
 /** Types the host, presses Sign in with Hermes, and answers the state the page is opened with. */
 async function startSignIn() {
@@ -102,9 +53,6 @@ function comeBack(state: string, url = HOST) {
   const values = new URLSearchParams({ code: CODE, state, url })
   history.replaceState(null, "", `/link/return#${values}`)
 }
-
-const trades = (asked: { url: string }[]) =>
-  asked.filter(({ url }) => url.endsWith("/signin/trade"))
 
 test("a Hermes sign-in links the host", async () => {
   const asked = fakeHost()

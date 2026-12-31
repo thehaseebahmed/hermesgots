@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import hashlib
 import http.server
 import json
 import os
-import secrets
 import socket
 import stat
 import sys
 import threading
+import time
 import unittest
 import urllib.parse
 from contextvars import ContextVar
@@ -30,13 +28,7 @@ from plugin.tests._helpers import (
     temp_hermes_home,
     wire,
 )
-
-
-def new_secret() -> tuple[str, str]:
-    """A secret and its challenge, made the way the app makes them."""
-    secret = secrets.token_urlsafe(32)
-    digest = hashlib.sha256(secret.encode("ascii")).digest()
-    return secret, base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+from plugin.tests.signin_host import new_secret
 
 
 class CodeStoreTest(unittest.TestCase):
@@ -57,6 +49,18 @@ class CodeStoreTest(unittest.TestCase):
 
         self.assertFalse(signin.take_code(self.home, code, new_secret()[0]))
         self.assertFalse(signin.take_code(self.home, code, secret))
+
+    def test_a_code_that_cannot_be_read_is_logged_without_naming_it(self) -> None:
+        code = "c" * 43
+        signin._code_path(self.home, code).mkdir(parents=True)
+
+        with self.assertLogs(signin.logger, "WARNING") as logged:
+            self.assertFalse(signin.take_code(self.home, code, new_secret()[0]))
+
+        [line] = logged.output
+        self.assertNotIn(code, line)
+        self.assertNotIn(signin._code_path(self.home, code).name, line)
+        self.assertIsNone(logged.records[0].exc_info)
 
     def test_a_code_ends_after_two_minutes(self) -> None:
         secret, challenge = new_secret()
@@ -89,6 +93,21 @@ class CodeStoreTest(unittest.TestCase):
             signin.save_code(self.home, new_secret()[1])
 
         self.assertEqual(len([path for path in self.home.rglob("*") if path.is_file()]), 1)
+
+    def test_an_ended_code_cut_off_in_the_writing_is_cleared(self) -> None:
+        signin.save_code(self.home, new_secret()[1])
+        folder = self.home / "plugin-data" / "gots" / "signin"
+        now = time.time()
+        for name, held in (("empty", ""), ("cut-off", '{"challenge": "c'), ("fresh", "")):
+            (folder / name).write_text(held)
+            if name != "fresh":
+                os.utime(folder / name, (now - signin.CODE_SECONDS - 1,) * 2)
+
+        signin.save_code(self.home, new_secret()[1])
+
+        left = {path.name for path in folder.iterdir()}
+        self.assertEqual(left & {"empty", "cut-off", "fresh"}, {"fresh"})
+        self.assertEqual(len(left), 3, "both saved codes are kept")
 
 HOST_URL = "https://host.example"
 APP_RETURN = "https://app.hermesgots.dev/link/return"
@@ -245,6 +264,21 @@ def mirrored_paths(app) -> list:
     return mirrored
 
 
+class Body:
+    """A request's body stream, as aiohttp hands it out: all of it, or up to ``size`` at a time."""
+
+    def __init__(self, data: bytes, piece: int | None = None) -> None:
+        self.data, self.piece, self.taken = data, piece, 0
+
+    async def read(self, size: int = -1) -> bytes:
+        if size >= 0 and self.piece:
+            size = min(size, self.piece)
+        end = len(self.data) if size < 0 else self.taken + size
+        chunk = self.data[self.taken : end]
+        self.taken += len(chunk)
+        return chunk
+
+
 class TradeRouteTest(unittest.TestCase):
     def setUp(self) -> None:
         self.home = temp_hermes_home(self)
@@ -257,12 +291,17 @@ class TradeRouteTest(unittest.TestCase):
         self.app = wire(self, adapter)
         self.secret, self.challenge = new_secret()
 
-    def trade(self, payload=None, *, raw: bytes | None = None, remote="10.0.0.1"):
+    def trade(
+        self, payload=None, *, raw: bytes | None = None, remote="10.0.0.1",
+        body: "Body | None" = None, declared: int | None = None,
+    ):
         request = FakeWeb.Request()
         request.match_info = {}
         request.headers = {}
         request.remote = remote
-        request.body = json.dumps(payload).encode() if raw is None else raw
+        request.content = body or Body(json.dumps(payload).encode() if raw is None else raw)
+        request.content_length = declared
+        request.read = request.content.read
         return asyncio.run(route(self.app, TRADE_PATH, "POST")(request))
 
     def saved(self) -> dict:
@@ -301,6 +340,31 @@ class TradeRouteTest(unittest.TestCase):
         ):
             self.assertEqual(self.trade(raw=raw)["status"], 400, raw[:40])
         self.assertEqual(self.trade(saved)["status"], 200)
+
+    def test_a_declared_length_past_the_cap_is_refused_unread(self) -> None:
+        body = Body(b"p" * 100_000)
+
+        answer = self.trade(body=body, declared=10_000_000)
+
+        self.assertEqual(answer["status"], 400)
+        self.assertEqual(answer["payload"]["error"]["code"], "bad_request")
+        self.assertEqual(body.taken, 0)
+
+    def test_a_chunked_body_is_read_no_further_than_the_cap(self) -> None:
+        body = Body(b"p" * 100_000)
+
+        answer = self.trade(body=body)
+
+        self.assertEqual(answer["status"], 400)
+        self.assertEqual(answer["payload"]["error"]["code"], "bad_request")
+        self.assertEqual(body.taken, signin.MAX_BODY_BYTES + 1)
+
+    def test_a_body_that_arrives_in_pieces_is_read_whole(self) -> None:
+        saved = self.saved()
+
+        answer = self.trade(body=Body(json.dumps(saved).encode(), piece=7))
+
+        self.assertEqual(answer["payload"], {"key": API_KEY})
 
     def test_attempts_from_one_address_are_limited(self) -> None:
         saved = self.saved()
@@ -469,7 +533,9 @@ class WhereToSignInRouteTest(unittest.TestCase):
 
         sys.modules["gateway.webapp_listener"].webapp_settings = broken
 
-        self.assertEqual(self.fresh(), {"reason": "webapp_off"})
+        with self.assertLogs(signin.logger, "WARNING") as logged:
+            self.assertEqual(self.fresh(), {"reason": "webapp_off"})
+        self.assertIsNotNone(logged.records[0].exc_info)
 
     def test_callers_share_one_look_at_the_webapp_for_a_few_seconds(self) -> None:
         with patch.object(signin.time, "monotonic", return_value=50.0):

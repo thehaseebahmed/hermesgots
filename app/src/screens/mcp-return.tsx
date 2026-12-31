@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
+import { pillButton } from "@/components/ui/button"
 import { deliverSignIn, handoffFor, type Delivery } from "@/lib/mcp-access"
 import { tell } from "@/lib/tell"
 
@@ -23,8 +24,7 @@ function deliverOnce(address: string) {
   return delivery
 }
 
-const BUTTON =
-  "inline-flex h-12 items-center justify-center rounded-full bg-primary px-6 font-semibold text-primary-foreground"
+const BUTTON = `${pillButton} bg-primary text-primary-foreground`
 
 export function McpReturn() {
   const navigate = useNavigate()

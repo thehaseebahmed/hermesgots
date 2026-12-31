@@ -62,6 +62,12 @@ export class HostLinkError extends Error {
   }
 }
 
+export function invalidAddressError() {
+  return new HostLinkError("Enter a host address like https://host.example.", {
+    code: "invalid_address",
+  })
+}
+
 /** What a failed link says: a refused key has its own words, and a network failure says what to check. */
 export function linkErrorText(reason: unknown): string {
   if (reason instanceof HostLinkError && reason.status === 401)
@@ -309,10 +315,7 @@ export async function linkHost(
   { connect, saveBot }: HostLinkOptions,
 ): Promise<LinkedHost> {
   const address = normalizeHostAddress(input.url)
-  if (!address)
-    throw new HostLinkError("Enter a host address like https://host.example.", {
-      code: "invalid_address",
-    })
+  if (!address) throw invalidAddressError()
   const key = input.key.trim()
   if (!key) throw new HostLinkError("Enter the API key.", { code: "invalid_key" })
   const host: HostLinkHost = { baseUrl: `${address}/v1`, apiKey: key }

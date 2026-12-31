@@ -37,6 +37,10 @@ const buttonVariants = cva(
   },
 )
 
+/** The large pill of a screen that stands alone, such as a sign-in's return. */
+const pillButton =
+  "inline-flex h-12 items-center justify-center rounded-full px-6 font-semibold whitespace-nowrap"
+
 function Button({
   className,
   variant = "default",
@@ -52,4 +56,4 @@ function Button({
   )
 }
 
-export { Button, buttonVariants }
+export { Button, buttonVariants, pillButton }

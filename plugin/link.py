@@ -229,9 +229,7 @@ def _ask(question: str, default: str, assume: bool) -> str:
     return answer or default
 
 
-def _confirm(question: str, assume: bool, default: bool = True) -> bool:
-    if assume:
-        return default
+def _confirm(question: str, default: bool = True) -> bool:
     try:
         answer = input(f"{question} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
         return answer in ("y", "yes") if answer else default

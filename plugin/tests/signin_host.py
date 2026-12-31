@@ -7,6 +7,8 @@ object a process. Prints one JSON line with both addresses, then serves until it
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import json
 import logging
 import os
@@ -22,6 +24,13 @@ PASSWORD = "correct-horse-battery"
 API_KEY = "a1b2c3d4" * 8
 APP_ORIGIN = "https://app.hermesgots.dev"
 HOST_URL = "https://host.example"
+
+
+def new_secret() -> tuple[str, str]:
+    """A secret and its challenge, made the way the app makes them."""
+    secret = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(secret.encode("ascii")).digest()
+    return secret, base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
 def free_port() -> int:

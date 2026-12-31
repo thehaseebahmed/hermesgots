@@ -6,8 +6,6 @@ Skips where Hermes is not installed, as in the plugin's CI suite. Run it with He
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import importlib.util
 import json
 import os
@@ -21,7 +19,7 @@ import urllib.parse
 from pathlib import Path
 
 from plugin import signin
-from plugin.tests.signin_host import API_KEY, APP_ORIGIN, HOST_URL, PASSWORD, free_port
+from plugin.tests.signin_host import API_KEY, APP_ORIGIN, HOST_URL, PASSWORD, free_port, new_secret
 
 HERMES = importlib.util.find_spec("hermes_cli") is not None
 PAGE = "/dashboard-plugins/gots/signin.html"
@@ -29,12 +27,6 @@ GRANT = "/api/plugins/gots/signin/grant"
 TRADE = "/api/plugins/gots/signin/trade"
 WEBAPP = "/api/plugins/gots/signin/webapp"
 RETURN = f"{APP_ORIGIN}/link/return"
-
-
-def new_secret() -> tuple[str, str]:
-    secret = secrets.token_urlsafe(32)
-    digest = hashlib.sha256(secret.encode("ascii")).digest()
-    return secret, base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
 class Host:

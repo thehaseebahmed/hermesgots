@@ -6,6 +6,7 @@ through a stand-in that runs none of ``__init__.py``, so none of the gateway's i
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import sys
 import types
@@ -37,16 +38,24 @@ def _isolation() -> str:
     return str(plugins.get("isolation") or "").strip().lower()
 
 
-def _answer(request: Request, make: Callable[[Path], Dict[str, Any]]) -> JSONResponse:
-    try:
-        signin.require_admitted(request.state, _isolation())
+async def _answer(request: Request, make: Callable[[Path], Dict[str, Any]]) -> JSONResponse:
+    """``make``'s answer for a person Hermes admitted, its file and config work off the loop."""
+    state = request.state
+    names_profile = "profile" in request.query_params
+    webapp_home = getattr(request.app.state, "webapp_home", None)
+
+    def admitted() -> Dict[str, Any]:
+        signin.require_admitted(state, _isolation())
         home = Path(get_hermes_home())
         # A plugin host serves whichever profile a request names and cannot see whose Webapp
         # forwarded it, so a request that names one at all is refused.
-        if "profile" in request.query_params:
-            raise signin.Refused(403, "forbidden", "Only the default profile links to Gots.")
-        signin.require_default_profile(home, getattr(request.app.state, "webapp_home", None))
-        body, status = make(home), 200
+        if names_profile:
+            raise signin.not_default_profile()
+        signin.require_default_profile(home, webapp_home)
+        return make(home)
+
+    try:
+        body, status = await asyncio.to_thread(admitted), 200
     except signin.Refused as refusal:
         body = {"error": {"message": str(refusal), "code": refusal.code}}
         status = refusal.status
@@ -57,13 +66,14 @@ def _answer(request: Request, make: Callable[[Path], Dict[str, Any]]) -> JSONRes
 async def check_grant(request: Request) -> JSONResponse:
     """What the page asks before it draws its button. Saves nothing."""
 
+    query = request.query_params
+
     def make(home: Path) -> Dict[str, Any]:
-        query = request.query_params
         return_to = query.get("return_to")
         signin.check(home, return_to, query.get("state"), query.get("challenge"))
         return {"return_to": return_to}
 
-    return _answer(request, make)
+    return await _answer(request, make)
 
 
 @router.post("/signin/grant")
@@ -78,4 +88,4 @@ async def grant(request: Request) -> JSONResponse:
         )
         return {"location": location}
 
-    return _answer(request, make)
+    return await _answer(request, make)

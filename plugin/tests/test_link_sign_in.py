@@ -321,7 +321,8 @@ class LinkSignInTest(unittest.TestCase):
                     self.webapp_off()
                 self.host.answers = ["n"]
 
-                code, output = self.host.link()
+                with self.assertLogs(link_sign_in.logger, "WARNING"):
+                    code, output = self.host.link()
 
                 self.assertEqual(code, 0, output)
                 self.assertEqual(output.strip().splitlines()[-1], link.RESTART_HINT)
@@ -524,10 +525,37 @@ class LinkSignInTest(unittest.TestCase):
         self.assertIn(link_sign_in.inside_gateway_line(command), output.splitlines())
         self.assertEqual(output.strip().splitlines()[-1], link.RESTART_HINT)
 
+    def test_link_offers_no_restart_when_it_cannot_tell_it_runs_inside_the_gateway(self) -> None:
+        def renamed(pid):
+            raise RuntimeError("renamed")
+
+        for name, broken in (
+            ("the import", mock.patch.dict(sys.modules, {"hermes_cli.gateway": None})),
+            (
+                "the call",
+                mock.patch.object(
+                    self.host.modules["hermes_cli.gateway"],
+                    "_is_pid_ancestor_of_current_process",
+                    renamed,
+                ),
+            ),
+        ):
+            with self.subTest(name), broken:
+                self.webapp_off()
+                self.host.answers = ["y"]
+
+                with self.assertLogs(link_sign_in.logger, "WARNING"):
+                    code, output = self.host.link()
+
+                self.assertEqual((code, self.host.questions, self.host.commands), (0, [], []), output)
+                command = "hermes -p default webapp --no-open --host 0.0.0.0"
+                self.assertIn(link_sign_in.webapp_print_line(command), output.splitlines())
+                self.assertEqual(output.strip().splitlines()[-1], link.RESTART_HINT)
+
     def test_link_warns_who_can_sign_in_before_it_asks_to_open_the_webapp(self) -> None:
         self.webapp_off()
         self.host.providers = [provider("acme", single=False)]
-        self.host.answers = ["n"]
+        self.host.answers = ["n", "n"]
 
         self.host.link()
 

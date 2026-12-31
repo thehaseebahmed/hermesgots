@@ -5,8 +5,9 @@
 import { useEffect, useEffectEvent, useState } from "react"
 import { useNavigate } from "react-router"
 
-import { Said } from "@/components/link-host-form"
 import { Mark } from "@/components/mark"
+import { Said } from "@/components/said"
+import { pillButton } from "@/components/ui/button"
 import {
   SIGN_IN_WORDS,
   dropPendingSignIn,
@@ -39,9 +40,7 @@ export type ReturnView =
   | { kind: "ask"; typed: string; named: string }
   | { kind: "failed"; said: string }
 
-const BUTTON =
-  "inline-flex h-12 items-center justify-center rounded-full px-6 font-semibold whitespace-nowrap"
-const PRIMARY = `${BUTTON} bg-primary text-primary-foreground`
+const PRIMARY = `${pillButton} bg-primary text-primary-foreground`
 
 function Address({ label, address }: { label: string; address: string }) {
   return (
@@ -75,7 +74,7 @@ export function HermesReturnView({
             <button
               type="button"
               onClick={onLeave}
-              className={`${BUTTON} flex-1 bg-secondary text-secondary-foreground`}
+              className={`${pillButton} flex-1 bg-secondary text-secondary-foreground`}
             >
               Cancel
             </button>

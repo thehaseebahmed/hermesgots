@@ -66,6 +66,13 @@ const RETURNS: Partial<Record<SetupStart, ReturnView>> = {
   address: { kind: "ask", typed: "https://hermes.local", named: "http://homelab.local:8642" },
   "start-again": { kind: "failed", said: SIGN_IN_WORDS.start_again },
 }
+const LINKS: Partial<Record<SetupStart, LinkState>> = {
+  linking: "linking",
+  wrong: "failed",
+  "no-hermes": "failed",
+}
+const WRONG_KEY = "The host didn’t accept that key."
+const REFUSALS: Partial<Record<SetupStart, string>> = { "no-hermes": SIGN_IN_WORDS.no_sign_in }
 const SIGN_IN_PAGE = { webapp: "http://hermes.local:9120", page: "#" }
 
 const THIS_MAC: LocalHostState = {
@@ -80,19 +87,13 @@ const THIS_MAC: LocalHostState = {
 
 export function SetupPreview({ start }: { start: SetupStart }) {
   const [step, setStep] = useState<Step>(STEPS[start])
-  const [link, setLink] = useState<LinkState>(
-    start === "linking"
-      ? "linking"
-      : start === "wrong" || start === "no-hermes"
-        ? "failed"
-        : "idle",
-  )
+  const [link, setLink] = useState<LinkState>(LINKS[start] ?? "idle")
   const typed = start === "linking" || start === "wrong"
   const addressed = typed || start === "asking" || start === "hermes" || start === "no-hermes"
   const [url, setUrl] = useState(addressed ? "https://hermes.local" : "")
   const [key, setKey] = useState(typed ? "wrong" : "")
   const [found, setFound] = useState(start === "hermes" ? SIGN_IN_PAGE : undefined)
-  const [noSignIn, setNoSignIn] = useState(start === "no-hermes")
+  const [refusal, setRefusal] = useState(REFUSALS[start] ?? WRONG_KEY)
   const [view, setView] = useState(RETURNS[start])
   const [asked, setAsked] = useState(false)
   const [copies, setCopies] = useState(0)
@@ -128,12 +129,6 @@ export function SetupPreview({ start }: { start: SetupStart }) {
     setStep(next)
   }
   const used = new Set(bots.filter((one) => one !== own).map((one) => faceType(one.face)))
-  const linkError =
-    link !== "failed"
-      ? undefined
-      : noSignIn
-        ? SIGN_IN_WORDS.no_sign_in
-        : "The host didn’t accept that key."
   if (view)
     return (
       <HermesReturnView
@@ -154,11 +149,11 @@ export function SetupPreview({ start }: { start: SetupStart }) {
               url={url}
               hostKey={key}
               busy={link === "linking"}
-              error={linkError}
+              error={link === "failed" ? refusal : undefined}
               signIn={{ found, busy: start === "asking", onStart: () => setFound(SIGN_IN_PAGE) }}
               onChange={(nextUrl, nextKey) => {
                 setFound(undefined)
-                setNoSignIn(false)
+                setRefusal(WRONG_KEY)
                 setUrl(nextUrl)
                 setKey(nextKey)
                 setLink("idle")

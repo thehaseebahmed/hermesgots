@@ -76,7 +76,7 @@ def _nobody_can_answer(assume: bool) -> bool:
 
 def _yes(question: str, default: bool) -> bool:
     try:
-        return link._confirm(question, False, default=default)
+        return link._confirm(question, default=default)
     except KeyboardInterrupt:
         print()
         return False
@@ -104,31 +104,38 @@ def _gateway_pid() -> "int | None":
     return get_running_pid(cleanup_stale=False)
 
 
-def _inside_gateway() -> bool:
-    """Whether the gateway started this process, so that restarting it would end this one too.
+def _inside_gateway() -> "bool | None":
+    """Whether the gateway started this process, so that restarting it would end this one too;
+    None where Hermes can't tell.
 
     ``hermes gateway restart`` refuses only in the gateway process, not in what it started.
     """
-    from hermes_cli.gateway import _is_pid_ancestor_of_current_process
+    try:
+        from hermes_cli.gateway import _is_pid_ancestor_of_current_process
 
-    pid = _gateway_pid()
-    return pid is not None and _is_pid_ancestor_of_current_process(pid)
+        pid = _gateway_pid()
+        return pid is not None and _is_pid_ancestor_of_current_process(pid)
+    except Exception:
+        logger.warning("gots: couldn't tell whether the gateway runs this", exc_info=True)
+        return None
 
 
 def _open_webapp(home: Path, settings, assume: bool) -> bool:
     """Offers to open the Webapp to the network; answers whether it is open now."""
     from .signin import private
 
-    args = _webapp_args(private(settings))
-    command = f"hermes {' '.join(args)}"
     if settings.reason:
         print(webapp_reason_line(settings.reason))
         return False
-    if private(settings) or (settings.host in ("0.0.0.0", "::") and not settings.public_url):
+    only_here = private(settings)
+    args = _webapp_args(only_here)
+    command = f"hermes {' '.join(args)}"
+    if only_here or (settings.host in ("0.0.0.0", "::") and not settings.public_url):
         print(PLAIN_HTTP_LINE)
-    if _inside_gateway():
+    inside = _inside_gateway()
+    if inside:
         print(inside_gateway_line(command))
-    elif _nobody_can_answer(assume):
+    elif inside is None or _nobody_can_answer(assume):
         print(webapp_print_line(command))
     elif _yes(WEBAPP_QUESTION, default=False):
         if _run_hermes(home, args):
@@ -210,5 +217,5 @@ def offer(home: Path, url: str, assume: bool) -> str:
         if on:
             _warn_unanswered(settings.public_url)
     except Exception:
-        logger.debug("gots: couldn't read this host's Hermes sign-in", exc_info=True)
+        logger.warning("gots: couldn't read this host's Hermes sign-in", exc_info=True)
     return hint

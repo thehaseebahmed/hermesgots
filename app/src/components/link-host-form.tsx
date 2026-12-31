@@ -3,20 +3,22 @@
  * `gots://link` QR deep link. It also offers to sign in with the host's Hermes. Drawn
  * inside the page that links a host, never in a sheet of its own.
  */
-import { Browser } from "@capacitor/browser"
 import { useState } from "react"
 
+import { Said } from "@/components/said"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { isDesktop, openInBrowser } from "@/lib/desktop"
+import { isDesktop } from "@/lib/desktop"
 import {
   LINK_RETURN_PATH,
   LINK_RETURN_URL,
   SignInError,
   startHermesSignIn,
+  type SignInPage,
 } from "@/lib/hermes-sign-in"
 import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry } from "@/lib/link-host-runtime"
+import { openLink } from "@/lib/open-link"
 import { isNative } from "@/lib/platform"
 import type { LinkState } from "@/lib/setup-threads"
 import { play } from "@/lib/sounds"
@@ -30,23 +32,10 @@ const FIELD =
 const SIGN_IN =
   "flex h-11 items-center justify-center gap-2 rounded-full bg-secondary px-6 text-base font-semibold whitespace-nowrap text-secondary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
 
-/** Words that may name a command in backticks, which is set in code type. */
-export function Said({ children }: { children: string }) {
-  return children.split("`").map((part, index) =>
-    index % 2 ? (
-      <code key={index} className="font-mono text-[0.92em]">
-        {part}
-      </code>
-    ) : (
-      part
-    ),
-  )
-}
-
 /** The host's sign-in, as the form offers it: where it leads is shown before it is opened. */
 export interface SignInOffer {
   busy?: boolean
-  found?: { webapp: string; page: string }
+  found?: SignInPage
   onStart: () => void
   /** Opens the page outside an app's own webview; the web follows a link to it instead. */
   onOpen?: (page: string) => void
@@ -71,6 +60,8 @@ export function HostFields({
   onChange: (url: string, key: string) => void
   onSubmit: () => void
 }) {
+  const found = signIn?.found
+  const openPage = { className: SIGN_IN, children: "Open sign-in page" }
   const can = url.trim() !== "" && hostKey.trim() !== "" && !busy
   const change = (nextUrl: string, nextKey: string, typed: string) => {
     const link = parseHostLink(typed.trim())
@@ -139,23 +130,15 @@ export function HostFields({
         )}
       </button>
       {signIn &&
-        (signIn.found ? (
+        (found ? (
           <>
             <p className="m-0 text-center font-mono text-[13px] break-all text-muted-foreground">
-              {signIn.found.webapp}
+              {found.webapp}
             </p>
             {signIn.onOpen ? (
-              <button
-                type="button"
-                onClick={() => signIn.onOpen?.(signIn.found!.page)}
-                className={SIGN_IN}
-              >
-                Open sign-in page
-              </button>
+              <button type="button" onClick={() => signIn.onOpen?.(found.page)} {...openPage} />
             ) : (
-              <a href={signIn.found.page} className={SIGN_IN}>
-                Open sign-in page
-              </a>
+              <a href={found.page} {...openPage} />
             )}
           </>
         ) : (
@@ -186,7 +169,7 @@ export function LinkHostForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [signingIn, setSigningIn] = useState(false)
-  const [found, setFound] = useState<SignInOffer["found"] & { typed: string }>()
+  const [found, setFound] = useState<SignInPage & { typed: string }>()
   // Without Web Crypto, as on plain http, there is no challenge to make.
   const signsIn = Boolean(globalThis.crypto?.subtle)
   const inApp = isNative() || isDesktop()
@@ -210,13 +193,7 @@ export function LinkHostForm({
   }
   const openSignInPage = async (page: string) => {
     setError(undefined)
-    const opened = isDesktop()
-      ? await openInBrowser(page)
-      : await Browser.open({ url: page }).then(
-          () => true,
-          () => false,
-        )
-    if (!opened) fail(new SignInError("no_browser"))
+    if (!(await openLink(page))) fail(new SignInError("no_browser"))
   }
   const submit = async () => {
     setBusy(true)

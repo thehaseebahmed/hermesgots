@@ -54,6 +54,13 @@ class Refused(Exception):
         self.code = code
 
 
+LINK_FIRST = "Run `hermes gots link` on this host, then try again."
+
+
+def not_default_profile() -> Refused:
+    return Refused(403, "forbidden", "Only the default profile links to Gots.")
+
+
 def _shaped(value: object, shape: "re.Pattern[str]", name: str) -> str:
     if not isinstance(value, str) or not shape.fullmatch(value):
         raise Refused(400, "bad_request", f"Invalid {name}.")
@@ -71,9 +78,14 @@ def _code_path(home: Path, code: str) -> Path:
 def _remove_ended_codes(folder: Path) -> None:
     for path in folder.iterdir():
         try:
-            if json.loads(path.read_text(encoding="ascii"))["ends"] < time.time():
+            try:
+                ends = json.loads(path.read_text(encoding="ascii"))["ends"]
+            except ValueError:
+                # Empty or cut off in the writing, so only the file says how old it is.
+                ends = path.stat().st_mtime + CODE_SECONDS
+            if ends < time.time():
                 path.unlink()
-        except (OSError, ValueError):
+        except OSError:
             continue
 
 
@@ -97,7 +109,13 @@ def take_code(home: Path, code: str, secret: str) -> bool:
         # Removed before the compare, and by one taker only: a wrong guess spends the code too.
         path.unlink()
         record = json.loads(held)
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return False
+    except OSError as error:
+        # No traceback: the path it would carry is the code's hash.
+        logger.warning("gots: couldn't spend a sign-in code: %s", error.strerror)
+        return False
+    except ValueError:
         return False
     return record["ends"] >= time.time() and hmac.compare_digest(record["challenge"], _digest(secret))
 
@@ -127,7 +145,7 @@ def check(home: Path, return_to: object, state: object, challenge: object) -> st
     _shaped(challenge, _TOKEN, "challenge")
     url = str(link.load_state(home).get("url") or "")
     if not url:
-        raise Refused(409, "no_address", "Run `hermes gots link` on this host, then try again.")
+        raise Refused(409, "no_address", LINK_FIRST)
     return url
 
 
@@ -156,7 +174,24 @@ def require_admitted(state: object, isolation: str) -> None:
 def require_default_profile(*homes: Optional[Path]) -> None:
     """The key a code is traded for is the default profile's, so no other profile takes part."""
     if any(home is not None and profile_name(Path(home)) != "default" for home in homes):
-        raise Refused(403, "forbidden", "Only the default profile links to Gots.")
+        raise not_default_profile()
+
+
+def _bad_request() -> Refused:
+    return Refused(400, "bad_request", "Invalid request.")
+
+
+async def receive_body(request) -> bytes:
+    """The body of a request nobody was asked a key for, never held much past the cap."""
+    if (request.content_length or 0) > MAX_BODY_BYTES:
+        raise _bad_request()
+    raw = bytearray()
+    while len(raw) <= MAX_BODY_BYTES:
+        chunk = await request.content.read(MAX_BODY_BYTES + 1 - len(raw))
+        if not chunk:
+            break
+        raw += chunk
+    return bytes(raw)
 
 
 def read_body(raw: bytes) -> dict:
@@ -165,7 +200,7 @@ def read_body(raw: bytes) -> dict:
     except (ValueError, RecursionError):
         body = None
     if not isinstance(body, dict):
-        raise Refused(400, "bad_request", "Invalid request.")
+        raise _bad_request()
     return body
 
 
@@ -197,7 +232,7 @@ def trade(home: Path, raw: bytes) -> str:
         raise Refused(403, "code_refused", "Start the sign-in again on this device.")
     key = credentials.env_lookup()("API_SERVER_KEY")
     if not key:
-        raise Refused(503, "no_key", "Run `hermes gots link` on this host, then try again.")
+        raise Refused(503, "no_key", LINK_FIRST)
     return key
 
 
@@ -244,7 +279,7 @@ def _find_webapp(home: Path) -> dict:
         url = settings.public_url or bind_origin(settings.host, settings.port)
         return {"url": url} if url else {"port": settings.port}
     except Exception:
-        logger.debug("gots: couldn't read the Webapp's address", exc_info=True)
+        logger.warning("gots: couldn't read the Webapp's address", exc_info=True)
         return {"reason": "webapp_off"}
 
 
