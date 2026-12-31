@@ -730,7 +730,8 @@ export class ChatDriver {
 
   /**
    * The chat this opens, as `opens` names it. A thread or Main not here yet (a first load, or an
-   * address opened before the list has merged) waits once on the host's list.
+   * address opened before the list has merged) waits once on the host's list — which mints the
+   * bot's Main for a bot that has none.
    */
   private async chatToOpen() {
     if (this.opens === null) return undefined
@@ -742,7 +743,7 @@ export class ChatDriver {
       return db.conversations.get(this.opens)
     }
     const main = await mainChat(this.profileId)
-    if (main?.main) return main
+    if (main) return main
     await syncChats([this.profileId])
     return mainChat(this.profileId)
   }

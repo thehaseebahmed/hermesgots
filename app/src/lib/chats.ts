@@ -1,6 +1,6 @@
 /**
- * A bot's chats on this device. Chat opens the bot's newest one, and the first message in a new
- * bot makes it: the record keeps the stored shape, and its session id is the one Hermes keys the
+ * A bot's chats on this device. Chat opens the bot's Main, and the first message in a new chat
+ * makes it: the record keeps the stored shape, and its session id is the one Hermes keys the
  * transcript by.
  */
 
@@ -10,39 +10,19 @@ import { randomId } from "@/lib/utils"
 /** What a chat is called until it has a title of its own. */
 export const NEW_CHAT_TITLE = "New chat"
 
-/** A chat that is a bot's own conversation: never a room, a project's session, a canvas or a routine. */
-const isOwnChat = (chat: Conversation) =>
-  !chat.room && !chat.projectId && !chat.canvasId && !chat.routine && !chat.hidden
-
-/** The newest of a bot's own chats, or the newest of those that have said something. */
-function newestOwnChat(
-  chats: readonly Conversation[],
-  { said = false }: { said?: boolean } = {},
-): Conversation | undefined {
-  return chats
-    .filter(isOwnChat)
-    .filter((chat) => !said || Boolean(chat.lastLine))
-    .sort((a, b) => a.updatedAt - b.updatedAt)
-    .at(-1)
-}
-
 /**
  * The chat a bot opens — its Chat, the row Lineup draws for it, and the one its press lands on.
  *
  * That is its **Main**, the record the plugin flags `main`: the profile's own Bot Chat, which the
- * Desktop and the TUI write too (ADR 0160). A Main nothing was ever said in is a bot whose
- * conversation happens in its chats, so the newest chat that has words stands in — and a bot with no
- * Main at all, before any list has come from the host, keeps its newest plain chat, never a thread.
- * One rule for the row and the tap alike, so what a row says is where pressing it goes.
+ * Desktop and the TUI write too (ADR 0160), whatever state it is in. A bot with no Main on this
+ * device opens no other chat: the host's next list answer mints one (ADR 0361). One rule for the
+ * row and the tap alike, so what a row says is where pressing it goes.
  */
 export function botChat(
   chats: readonly Conversation[],
   profileId: string,
 ): Conversation | undefined {
-  const own = chats.filter((chat) => chat.profileId === profileId)
-  const main = own.find((chat) => chat.main)
-  if (main && main.lastLine) return main
-  return newestOwnChat(own, { said: true }) ?? main ?? newestOwnChat(own)
+  return chats.find((chat) => chat.profileId === profileId && chat.main === true)
 }
 
 /** The chat a bot opens on this device, read from the store. */
