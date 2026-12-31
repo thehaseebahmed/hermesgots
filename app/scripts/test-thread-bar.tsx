@@ -7,7 +7,7 @@ import test from "node:test"
 import { act, useState } from "react"
 
 import type { Bot } from "@/components/bots"
-import { ThreadBar, type ThreadProgress } from "@/components/thread-bar"
+import { ThreadBar, PILL_RESIZE_MS, type ThreadProgress } from "@/components/thread-bar"
 import { morphCoin } from "@/lib/motion"
 import { click, mount } from "./component-kit"
 
@@ -213,5 +213,85 @@ test("a phone pill with progress keeps one element while the start's coin is fly
     if (was === undefined) delete doc.startViewTransition
     else doc.startViewTransition = was
     delete document.documentElement.dataset.morph
+  }
+})
+
+function ResizingBar() {
+  const [title, setTitle] = useState("New chat")
+  const [again, setAgain] = useState(0)
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={again ? "Name it again" : "Name it"}
+        onClick={() => {
+          if (again) setTitle("A much longer thread title for the chat")
+          else setTitle("Smoother drawer")
+          setAgain((n) => n + 1)
+        }}
+      >
+        go
+      </button>
+      {bar({ title, progress: null, phone: true })}
+    </>
+  )
+}
+
+test("the header pill animates its width when its title or line resizes it", async () => {
+  const rect = HTMLElement.prototype.getBoundingClientRect
+  const animate = HTMLElement.prototype.animate
+  const resizes: { frames: unknown; options: KeyframeAnimationOptions }[] = []
+  const reduced = (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    if (this instanceof HTMLElement && this.hasAttribute("data-thread-pill")) {
+      const width = 40 + (this.textContent?.length ?? 0) * 6
+      return {
+        x: 0,
+        y: 0,
+        width,
+        height: 48,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 48,
+        toJSON: () => ({}),
+      } as DOMRect
+    }
+    return rect.call(this)
+  }
+  HTMLElement.prototype.animate = function (
+    keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+    options?: number | KeyframeAnimationOptions,
+  ) {
+    if (this.hasAttribute("data-thread-pill")) {
+      resizes.push({ frames: keyframes, options: options as KeyframeAnimationOptions })
+      return { cancel() {}, finished: Promise.resolve() } as unknown as Animation
+    }
+    return animate.call(this, keyframes, options)
+  }
+  try {
+    await mount(<ResizingBar />, async () => {
+      assert.equal(resizes.length, 0, "the pill does not animate on mount")
+      const before = (document.querySelector("[data-thread-pill]") as HTMLElement).getBoundingClientRect()
+      await click(document.querySelector('button[aria-label="Name it"]'))
+      const after = (document.querySelector("[data-thread-pill]") as HTMLElement).getBoundingClientRect()
+      assert.notEqual(after.width, before.width, "the new name changes the pill's width")
+      assert.equal(resizes.length, 1, "the pill glides to its new width once")
+      assert.deepEqual(resizes[0].frames, [
+        { width: `${before.width}px` },
+        { width: `${after.width}px` },
+      ])
+      assert.equal(resizes[0].options.duration, PILL_RESIZE_MS)
+      assert.equal(resizes[0].options.easing, "cubic-bezier(0.2, 0, 0, 1)")
+      ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
+      await click(document.querySelector('button[aria-label="Name it again"]'))
+      assert.equal(resizes.length, 1, "reduced motion snaps the pill to its new width")
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rect
+    if (animate === undefined) delete (HTMLElement.prototype as { animate?: unknown }).animate
+    else HTMLElement.prototype.animate = animate
+    if (reduced === undefined) delete (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+    else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = reduced
   }
 })

@@ -6,6 +6,7 @@
  */
 import { PlusIcon } from "lucide-react"
 import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import { useLocation, useNavigate, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
@@ -41,7 +42,7 @@ import { useHubNavigation } from "@/lib/hub-navigation"
 import { LINEUP_ID, lineupPath, useLineup } from "@/lib/layout-choice"
 import { lineupLines } from "@/lib/lineup-lines"
 import { marketAt } from "@/lib/market-features"
-import { changePage, type PagePattern } from "@/lib/motion"
+import { changePage, morphCoin, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { openSearch } from "@/lib/search-open"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -219,9 +220,17 @@ function LineupFor({
     const bot = work.laterBot.get(r.id)
     if (bot) openIn(bot, `routines/${encodeURIComponent(r.id.slice(bot.length + 1))}`)
   }
-  /** What a first message starts with, handed to the bot's own new thread. */
+  /** What a first message starts with, handed to the bot's own new thread: the start's coin flies
+   * into the header the bot's page creates, so the dialog closes inside that same transition. */
   const start = (bot: Bot, words: string, extra: object = {}) =>
-    openIn(bot.id, "threads/new", { send: words, ...extra })
+    morphCoin(() => {
+      const leaving = leaveOverlays(true)
+      const commit = () =>
+        flushSync(() =>
+          visit(botPath(bot.id, "threads/new"), { state: { send: words, ...extra } }),
+        )
+      return leaving ? leaving.then(commit) : commit()
+    })
 
   const waits = (rows: Thread[]) => rows.filter((r) => r.state === "waiting" && !r.archived).length
   // A bot's row can stand for one of its chats, which Threads lists too: the badge counts it once.
