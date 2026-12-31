@@ -152,46 +152,65 @@ export interface WorkingGroup {
   sessions: string[]
 }
 
+/** Reads one session's to-do list now and then, until the function it returns is called. */
+function pollTodos(host: HostConnection, id: string, onList: (list: SessionTodos) => void) {
+  const connection = { server: host.baseUrl, key: host.apiKey }
+  const controller = new AbortController()
+  const { signal } = controller
+  // Older pages are searched once; after that a new list is on the newest page.
+  let scanned = false
+  const read = async () => {
+    let list = await readTodos(connection, id, signal)
+    if (!list && !scanned) list = await readTodos(connection, id, signal, { allPages: true })
+    if (signal.aborted) return
+    scanned = true
+    if (list) onList(list)
+  }
+  void read()
+  const timer = setInterval(() => void read(), TODOS_MS)
+  return () => {
+    controller.abort()
+    clearInterval(timer)
+  }
+}
+
 /**
- * The to-do lists of the sessions running now, by session, for their Code rows' rings. Each list
- * lands as its own host answers, so one that is slow or away holds up no other row.
+ * The to-do lists of the sessions running now, by session, for their Code rows' rings. Each session
+ * is polled on its own, so a slow host holds up no other row and a session that starts or ends has
+ * no other list read again.
  */
 export function useWorkingTodos(groups: WorkingGroup[]) {
-  const signature = groups
-    .map((g) => [g.host.baseUrl, g.host.apiKey, ...[...g.sessions].sort()].join("\n"))
-    .join("\n\n")
   const [held, setHeld] = useState<Record<string, SessionTodos | undefined>>({})
-  const running = useEffectEvent(() =>
-    groups.flatMap(({ host, sessions }) => {
-      const connection = { server: host.baseUrl, key: host.apiKey }
-      return sessions.map((id) => ({ connection, id }))
-    }),
+  const [polls] = useState(() => new Map<string, () => void>())
+  const wanted = new Map(
+    groups.flatMap(({ host, sessions }) =>
+      sessions.map((id) => [[host.baseUrl, host.apiKey, id].join("\n"), { host, id }] as const),
+    ),
   )
-  useEffect(() => {
-    const asked = running()
-    if (!asked.length) return
-    const controller = new AbortController()
-    const { signal } = controller
-    // A session's older pages are searched once; after that a new list is on its newest page.
-    const scanned = new Set<string>()
-    const read = () => {
-      for (const { connection, id } of asked)
-        void (async () => {
-          let list = await readTodos(connection, id, signal)
-          if (!list && !scanned.has(id))
-            list = await readTodos(connection, id, signal, { allPages: true })
-          if (signal.aborted) return
-          scanned.add(id)
-          if (list) setHeld((was) => (equal(was[id], list) ? was : { ...was, [id]: list }))
-        })()
-    }
-    read()
-    const timer = setInterval(read, TODOS_MS)
-    return () => {
-      controller.abort()
-      clearInterval(timer)
-    }
-  }, [signature])
+  const signature = [...wanted.keys()].sort().join("\n\n")
+  const follow = useEffectEvent(() => {
+    for (const [key, stop] of polls)
+      if (!wanted.has(key)) {
+        stop()
+        polls.delete(key)
+      }
+    for (const [key, { host, id }] of wanted)
+      if (!polls.has(key))
+        polls.set(
+          key,
+          pollTodos(host, id, (list) =>
+            setHeld((was) => (equal(was[id], list) ? was : { ...was, [id]: list })),
+          ),
+        )
+  })
+  useEffect(() => follow(), [signature])
+  useEffect(
+    () => () => {
+      for (const stop of polls.values()) stop()
+      polls.clear()
+    },
+    [polls],
+  )
   return held
 }
 

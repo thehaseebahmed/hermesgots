@@ -732,7 +732,7 @@ async function twoAtWork(a: string, b: string, messages: (bot: string) => typeof
     if (path.endsWith("/projects")) return json({ projects: [site] })
     if (path.endsWith("/runs/live"))
       return json({
-        sessions: { [`s-${bot}-run`]: "running" },
+        sessions: { [`s-${bot}-run`]: "running", [`s-${bot}-late`]: "running" },
         subagents: bot === a ? { [`s-${bot}-run`]: 2 } : {},
       })
     if (path.endsWith("/messages")) return messages(bot)(bot, path, method)
@@ -795,6 +795,36 @@ test("a host that never answers holds up no other bot's ring", async () => {
       "the answering host's row draws its ring",
     )
     assert.ok(workingRow("Draw the ring")?.querySelector('[data-work-mark="coin"]'))
+  })
+})
+
+test("a session starting on one host has no other host read its lists again", async () => {
+  await twoAtWork("poll-a", "poll-b", () => () => json({ data: [] }))
+  const reads = (bot: string) => asked.filter((one) => one === `GET ${bot} messages`).length
+  await mount(app("/all/code"), async () => {
+    await until(() => reads("poll-a") > 0 && reads("poll-b") > 0, "both hosts are read")
+    await settle()
+    const [a, b] = [reads("poll-a"), reads("poll-b")]
+    await act(async () => {
+      await db.conversations.put(chat("poll-b-late", "poll-b", "Start late", { projectId: "site" }))
+    })
+    await until(() => reads("poll-b") > b, "the new session's list is read")
+    await settle()
+    assert.equal(reads("poll-a"), a, "the other host is left alone")
+  })
+})
+
+test("a working Lineup row being picked sounds as its siblings do", async () => {
+  await twoAtWork("pick-a", "pick-b", () => () => json({ data: [] }))
+  await mount(app("/all/code"), async () => {
+    await until(() => Boolean(workingRow("Draw the ring")), "the working row draws")
+    const row = () => workingRow("Draw the ring")
+    assert.equal(row()?.getAttribute("data-sound"), null, "opening it keeps the usual sound")
+    await act(async () => {
+      row()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+    })
+    await until(() => row()?.getAttribute("aria-pressed") === "true", "the row is picked")
+    assert.equal(row()?.getAttribute("data-sound"), "check")
   })
 })
 

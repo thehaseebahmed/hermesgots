@@ -322,6 +322,7 @@ export function WorkingRow({
     <button
       type="button"
       aria-label={label}
+      data-sound={bot && pick.selecting ? "check" : undefined}
       {...(pickable ? pick.props : { onClick: onOpen })}
       className={cn(
         "flex min-h-16 items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
