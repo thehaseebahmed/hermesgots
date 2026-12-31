@@ -7,6 +7,9 @@
 // served under /p/<profile>/ (a profile's bot reaches it at /api/plugins/gots/p/<profile>/..., where
 // the chat list and the project list are the profile's own and the rest is shared), and an unknown
 // route's 404 carries no CORS headers.
+// GET /api/plugins/gots/signin/webapp (no key) says where to sign in with Hermes: the mock itself,
+// whose /login returns at once with a code that POST .../signin/trade takes for the mock's key.
+// MOCK_SIGN_IN_REASON=webapp_off (or another of the route's reasons) is a host that offers none.
 // The plugin also keeps the chat list (GET and POST /api/plugins/gots/chats, newer record wins) and
 // answers a chat's own source on POST /api/plugins/gots/sessions/{id}/label, writing nothing: the
 // host's session authority refuses an API turn onto a session row another surface owns, so a Gots
@@ -4958,6 +4961,24 @@ http
       (pluginProfile !== undefined && awayProfiles.has(pluginProfile))
     if (gone) return void req.socket.destroy()
     if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/signin/webapp") {
+      const reason = process.env.MOCK_SIGN_IN_REASON
+      return json(res, 200, reason ? { reason } : { url: `http://${req.headers.host}` })
+    }
+    if (PLUGIN && url.pathname === "/login") {
+      const next = new URL(url.searchParams.get("next") ?? "/", url)
+      const back = new URLSearchParams({
+        code: "m".repeat(43),
+        state: next.searchParams.get("state") ?? "",
+        url: url.origin,
+      })
+      const location = `${next.searchParams.get("return_to")}#${back}`
+      return res.writeHead(302, { Location: location }).end()
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/signin/trade") {
+      if (req.method !== "POST") return res.writeHead(405, cors).end()
+      return json(res, 200, { key: "mock-key" })
+    }
     if (url.pathname === "/health")
       return json(res, 200, { status: "ok", platform: "mock-hermes", version: HERMES_VERSION })
     if (url.pathname === "/v1/models") {

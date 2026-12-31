@@ -28,7 +28,7 @@ It appears in Gots shortly after. You don't need to install the plugin again: th
 
 1. On the other computer, do steps 1 to 4 of the [Quick start](quick-start.md).
 2. In Gots, open **Settings › Hosts › Link a host**.
-3. Enter its address and API key.
+3. Enter its address and API key, or [sign in with Hermes](#sign-in-with-hermes).
 
 Its bots join the ones you already have. The first host you linked stays your **sync server**: it keeps the bot list and settings that your devices share. It shows a **Sync server** badge in the list.
 
@@ -36,6 +36,19 @@ Already use Gots on another device? On the new one, link the same first host. Ev
 
 > [!NOTE]
 > Link from Hermes's own **default** profile. In any other profile, `hermes gots link` stops and says "Only the default profile links to Gots".
+
+## Sign in with Hermes
+
+You can link a host with the login its Hermes already has, instead of its API key: a username and password, Nous Portal, or your own identity provider. The host needs Hermes 1.0 or newer, and your device has to [reach its web interface](reach-your-host.md#sign-in-with-hermes-over-tailscale).
+
+1. In Gots, enter the **Host address** and tap **Sign in with Hermes**.
+2. Check the address it shows, then tap **Open sign-in page**.
+3. Sign in on Hermes' page and tap **Link**. You come back to Gots with the host linked.
+
+No password yet? Run `hermes gots link` on the host. It offers to set one, and to open Hermes' web interface to your network if it's off.
+
+> [!WARNING]
+> Signing in gives the device the host's key. The key keeps working after you change the password or remove someone's login. To cut a device off, [make new keys](#if-you-lose-a-phone).
 
 ## Hide a bot
 

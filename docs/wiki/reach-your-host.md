@@ -35,6 +35,26 @@ To stop sharing, run `tailscale serve --https=443 off`.
 > [!TIP]
 > `tailscale: command not found` on a Mac? Open the Tailscale app's settings and install its command line tool from there.
 
+### Sign in with Hermes over Tailscale
+
+To link a device with your Hermes login instead of the key, it also has to reach Hermes' web interface, which listens on another door, `9120`. This needs Hermes 1.0 or newer. On the host, run:
+
+```bash
+tailscale serve --bg --https=8443 9120
+hermes config set webapp.enabled true
+hermes config set webapp.public_url https://my-computer.tail1234.ts.net:8443
+hermes webapp password
+hermes gateway restart
+hermes gots link
+```
+
+Use your own address in the third line, with `:8443` at the end. Skip `hermes webapp password` if you have a password. After a new one, restart the gateway. Then [sign in from Gots](bots-and-hosts.md#sign-in-with-hermes).
+
+To stop sharing, run `tailscale serve --https=8443 off`.
+
+> [!WARNING]
+> Anyone who can sign in to Hermes' web interface can use your bots and a terminal on your host. Pick a strong password.
+
 ## A tunnel
 
 A tunnel gives your host a public address, such as `https://bots.example.com`. That's handy when you can't install Tailscale on a device. It also means anyone can knock on the door, and only your key keeps them out. Add your tunnel's own login in front only if it lets the app's requests through, since the app can't fill in a login page.

@@ -261,6 +261,8 @@ test("a gots link gives its host and key", () => {
     { url: "https://hermes.example", key: "abc+123" },
   )
   assert.equal(parseHostLink("gots://canvas?id=1"), null)
+  // A code makes it a sign-in's return, which has checks a key link doesn't (ADR 0365).
+  assert.equal(parseHostLink("gots://link?url=https%3A%2F%2Fhermes.example&key=abc&code=x"), null)
   assert.equal(parseHostLink("gots://link?url=https%3A%2F%2Fhermes.example"), null)
   assert.equal(parseHostLink("gots://link?url=ftp%3A%2F%2Fhermes.example&key=abc"), null)
 })

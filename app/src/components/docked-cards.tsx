@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils"
 import { spoken } from "@/lib/words"
 import { rowLine, type PendingRow } from "@/chat-next/pending"
 import { Layer, Presence } from "./presence"
+import { Said } from "./said"
 import { BottomSheet, SheetHead } from "./sheets"
 
 export type ApprovalAnswer = "no" | "once" | "chat" | "always"
@@ -38,19 +39,6 @@ interface ApprovalCardProps {
   /** What a connector call will do: action, recipients, account and whether it can be undone. */
   effect?: ApprovalEffect
   onAnswer?: (answer: ApprovalAnswer) => void
-}
-
-/** A why sentence with its backticked rule names drawn as code. */
-function withCode(sentence: string) {
-  return sentence.split("`").map((part, at) =>
-    at % 2 ? (
-      <code key={at} className="font-mono text-[0.95em] text-foreground">
-        {part}
-      </code>
-    ) : (
-      part
-    ),
-  )
 }
 
 export function ApprovalCard({
@@ -177,7 +165,7 @@ export function ApprovalCard({
                     className="px-1 text-sm leading-relaxed break-words text-muted-foreground"
                     data-slot="approval-why"
                   >
-                    {withCode(whyText)}
+                    <Said codeClassName="text-[0.95em] text-foreground">{whyText}</Said>
                   </p>
                 )}
                 {facts.length > 0 && (

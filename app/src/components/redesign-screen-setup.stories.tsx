@@ -66,6 +66,56 @@ export const Wrong: Story = {
   ),
 }
 
+export const Asking: Story = {
+  name: "Asking where to sign in",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SetupPreview start="asking" />
+    </Screen>
+  ),
+}
+
+export const Hermes: Story = {
+  name: "Signing in with Hermes",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SetupPreview start="hermes" />
+    </Screen>
+  ),
+}
+
+export const NoHermes: Story = {
+  name: "A host with no Hermes sign-in",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SetupPreview start="no-hermes" />
+    </Screen>
+  ),
+}
+
+export const Address: Story = {
+  name: "Another address signed you in",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SetupPreview start="address" />
+    </Screen>
+  ),
+}
+
+export const StartAgain: Story = {
+  name: "A sign-in to start again",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SetupPreview start="start-again" />
+    </Screen>
+  ),
+}
+
 export const ThisMac: Story = {
   name: "Setting up this Mac",
   tags: ["new-in-the-app"],

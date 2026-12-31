@@ -119,6 +119,7 @@ from . import (
     push,
     shelf,
     ship,
+    signin,
     stream,
     sync,
     talk,
@@ -4204,6 +4205,44 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except sync.SyncError as error:
             return sync_refusal(error)
         return web.json_response({"members": members})
+
+    def keyless(answer: Callable[["web.Request", Path], Any]):
+        """A sign-in route, which takes no key since the app has none yet: the default profile's
+        alone, never cached and never mirrored under ``/p/<profile>``."""
+
+        async def handle(request: "web.Request") -> "web.Response":
+            try:
+                home = profile_home()
+                signin.require_default_profile(home)
+                body = await answer(request, home)
+            except signin.Refused as refusal:
+                return _error(web, str(refusal), refusal.status, refusal.code)
+            return web.json_response(body, headers={"Cache-Control": "no-store"})
+
+        setattr(handle, "gots_mirror", False)
+        return handle
+
+    refused_trades = signin.Refusals()
+
+    async def trade_sign_in(request: "web.Request", home: Path) -> Dict[str, str]:
+        # The code and its secret are what let a request in.
+        try:
+            raw = await signin.receive_body(request)
+            own_key = str(getattr(adapter, "_api_key", "") or "")
+            return {"key": await asyncio.to_thread(signin.trade, home, raw, own_key)}
+        except signin.Refused:
+            refused_trades.count(request.remote or "")
+            raise
+
+    app.router.add_post(f"{PREFIX}/signin/trade", keyless(trade_sign_in))
+
+    webapp = signin.Webapp()
+
+    async def sign_in_webapp(request: "web.Request", home: Path) -> Dict[str, str]:
+        # It names the Webapp's address or one reason, and nothing else.
+        return await webapp.address(home, request.headers.get("Host", ""))
+
+    app.router.add_get(f"{PREFIX}/signin/webapp", keyless(sign_in_webapp))
 
     app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(read_sync_doc))
     for method in ("POST", "PUT"):

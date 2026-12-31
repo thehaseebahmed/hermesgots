@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Link Gots</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --background: oklch(0.9578 0.0058 264.53);
+    --foreground: oklch(0.4355 0.043 279.33);
+    --muted: oklch(0.9335 0.0087 264.52);
+    --muted-foreground: oklch(0.492 0.0385 279.3);
+    --primary: oklch(0.625 0.1772 140.44);
+    --primary-foreground: oklch(0.1828 0.0204 284.2);
+    --ring: oklch(0.6638 0.1751 273.13);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: oklch(0.2429 0.0304 283.91);
+      --foreground: oklch(0.8787 0.0426 272.28);
+      --muted: oklch(0.4037 0.032 280.15);
+      --muted-foreground: oklch(0.8168 0.0403 272.86);
+      --primary: oklch(0.8577 0.1092 142.72);
+      --ring: oklch(0.8166 0.091 277.31);
+    }
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    background: var(--background);
+    color: var(--foreground);
+    font: 15px/1.5 'Figtree Variable', system-ui, sans-serif;
+  }
+  main {
+    box-sizing: border-box;
+    width: min(100%, 24rem);
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    text-align: center;
+  }
+  h1 {
+    margin: 0 0 24px;
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+  p {
+    margin: 0 0 16px;
+    color: var(--muted-foreground);
+  }
+  code {
+    display: block;
+    margin-top: 8px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: var(--muted);
+    color: var(--foreground);
+    font: 13px/1.6 'JetBrains Mono Variable', ui-monospace, monospace;
+    overflow-wrap: anywhere;
+  }
+  button {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font: 500 15px 'Figtree Variable', system-ui, sans-serif;
+    cursor: pointer;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:disabled {
+    opacity: 0.6;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>
+<main>
+  <h1>Link Gots to this host</h1>
+  <p id="destination" hidden>The code goes to<code id="return-to"></code></p>
+  <p id="status" role="status"></p>
+  <button id="link" type="button" hidden>Link</button>
+</main>
+<script>
+  const api = '../../api/plugins/gots/signin/grant'
+  const destination = document.getElementById('destination')
+  const status = document.getElementById('status')
+  const link = document.getElementById('link')
+
+  const failed = 'Couldn’t link. Reload and try again.'
+  // What the server checked and the page shows. The press posts this, never the address bar's.
+  let checked = null
+
+  // Answers null when Hermes wants a sign-in first, which brings the person back here. Throws only
+  // words fit to show: the plugin's own, or ours in place of another server's.
+  async function ask(url, options) {
+    const answer = await fetch(url, options)
+    if (answer.status === 401) {
+      const here = encodeURIComponent(location.pathname + location.search)
+      location.assign('../../login?next=' + here)
+      return null
+    }
+    const body = await answer.json()
+    if (!answer.ok) throw body.error?.message ?? failed
+    return body
+  }
+
+  async function show() {
+    checked = await ask(api + location.search)
+    if (!checked) return
+    document.getElementById('return-to').textContent = checked.return_to
+    destination.hidden = false
+    link.hidden = false
+  }
+
+  async function press() {
+    const granted = await ask(api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(checked),
+    })
+    if (granted) location.assign(granted.location)
+  }
+
+  function say(thrown) {
+    status.textContent = typeof thrown === 'string' ? thrown : failed
+  }
+
+  link.addEventListener('click', async () => {
+    link.disabled = true
+    status.textContent = ''
+    await press().catch(say)
+    link.disabled = false
+  })
+
+  // Another site could lay its own page over a framed button and borrow the press.
+  if (window.top === window.self) show().catch(say)
+  else status.textContent = 'Open this page in its own tab.'
+</script>

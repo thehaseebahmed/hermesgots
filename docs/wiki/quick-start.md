@@ -101,7 +101,7 @@ The **gateway** is the part of Hermes that listens for apps like Gots. Say yes i
 When it opens:
 
 1. Tap **Link a host**.
-2. On Android, point the phone's camera at the QR code and open the link. Anywhere else, type the **Host address** and the **API key**, then tap **Link**.
+2. On Android, point the phone's camera at the QR code and open the link. Anywhere else, type the **Host address** and the **API key**, then tap **Link**. You can also [sign in with Hermes](bots-and-hosts.md#sign-in-with-hermes) instead of typing the key.
 3. Your bot appears. Tap **Next**, then pick a face and a name, or tap **Skip**.
 
 **Check it worked.** The bot says **Ready**. Send it a message, such as "What can you do?"
