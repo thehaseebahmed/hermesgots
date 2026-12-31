@@ -6,15 +6,20 @@ import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from "react"
 import { useLocation, useNavigationType } from "react-router"
 
 import { Presence } from "@/components/presence"
+import { onDeviceCleared } from "@/lib/db"
 import { leaveOverlays } from "@/lib/overlay-back"
 import {
   cameFromSearch,
+  forgetSearch,
   noteOpened,
   openSearch,
   reopenSearch,
   searchNow,
   subscribeSearch,
 } from "@/lib/search-open"
+
+// A forgotten device forgets what was searched on it too.
+onDeviceCleared(forgetSearch)
 
 const LiveSearch = lazy(() => import("./live-search").then((m) => ({ default: m.LiveSearch })))
 

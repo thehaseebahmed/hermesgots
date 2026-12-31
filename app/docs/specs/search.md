@@ -25,9 +25,9 @@ named, tagged or started unlike its line here fails the tests.
 ### Opening it
 
 - **Before it opens** · `closed` · Works today · phone
-  The page search is opened from. The magnifier stays where every page has it: top right on a phone, in the sidebar’s foot and on the rail wider. Ctrl K or ⌘K opens it from anywhere with a keyboard.
+  The page search is opened from. The magnifier stays where every page has it: top right on a phone, beside the sidebar’s edit control on a wide screen. Ctrl K or ⌘K opens it from anywhere with a keyboard.
 - **Before it opens** · `closed` · Works today · desktop
-  The sidebar’s field at its foot, and Ctrl K from anywhere.
+  The sidebar’s Search ghost button beside Edit places, and Ctrl K from anywhere.
 - **Before typing** · `before` · Works today · phone
   What was open last, then the last few searches. On a phone the field stands at the foot, by the thumb and the keyboard, with the list just over it.
 - **Before typing** · `before` · Works today · tablet
@@ -169,7 +169,8 @@ named, tagged or started unlike its line here fails the tests.
 ### What changed from the first drawings
 
 The canvas drew the ways in (the magnifier, the sidebar's field and its words “Search or go
-anywhere”) and never what they open. The ways in stay. What is new, and why:
+anywhere”) and never what they open. The ways in stay: the magnifier, the sidebar's Search ghost
+button beside Edit places, and Ctrl K. What is new, and why:
 
 - A phone's search covered one bot. Lineup is the default layout now, so it covers every bot and
   narrows to one.

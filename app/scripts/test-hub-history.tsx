@@ -115,11 +115,7 @@ test("a sidebar selection goes on top of the page it was made on, so Back return
         ) ?? null,
       )
       await at("settings/appearance")
-      await click(
-        [...document.querySelectorAll(`${side} button`)].find(
-          (b) => b.textContent?.trim() === "Search",
-        ) ?? null,
-      )
+      await click(find(`${side} button[aria-label="Search"]`) ?? null)
       assert.ok(searchNow().shown, "Search lies over the page")
       await at("settings/appearance")
       closeSearch()

@@ -878,10 +878,15 @@ test("on a wide screen a tank pressed swaps the one card below, however many the
     })
 })
 
-test("the menu offers Usage beside Settings, with no word on how accounts stand", async () => {
+test("the menu puts Usage before Settings, after New", async () => {
   await mount(<UsageScreen start="menu" />, async () => {
     const usage = document.querySelector('[aria-label="Usage"][aria-current]')
-    assert.equal(usage?.previousElementSibling?.getAttribute("aria-label"), "Settings")
+    assert.equal(
+      usage?.previousElementSibling?.getAttribute("aria-label"),
+      "New thread or code session",
+      "New stands on the left",
+    )
+    assert.equal(usage?.nextElementSibling?.getAttribute("aria-label"), "Settings")
   })
 })
 
