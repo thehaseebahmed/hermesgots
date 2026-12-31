@@ -1462,10 +1462,9 @@ function BotHubFor({
 
 
 /**
- * The phone's menu: the sidebar. The bot card (tap it for Roster), then this bot's threads as Pinned
- * and Today, and the foot's New chat and Settings. No
- * search field: the floating header's own magnifier is one tap away behind it. It slides in from the
- * left over a dimmed screen, and out again.
+ * The phone's menu: the sidebar. The bot card with Search beside it (tap the card for Roster), then
+ * this bot's threads as Pinned and Today, and the foot's New, Usage and Settings. It slides in from
+ * the left over a dimmed screen, and out again.
  */
 function Drawer({
   bot,

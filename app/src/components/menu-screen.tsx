@@ -57,7 +57,7 @@ export type MenuStart =
   | "phone-super"
 
 const hermes = BOTS[0]
-/** Offers Usage beside Settings. */
+/** Offers Usage before Settings. */
 const USAGE = {}
 
 /** The chat behind every frame, so the menu is seen over the place it opens from. */

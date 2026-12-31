@@ -1,6 +1,7 @@
 /**
  * The sidebar the chat-first app draws: Pinned and Today with idle and done folded into
- * one row, waits with their time left, no All threads row, a foot pairing New chat with Settings, and the Threads page that the tile opens.
+ * one row, waits with their time left, no All threads row, a foot with New on the left and Usage
+ * and Settings on the right, Search beside Edit places, and the Threads page that the tile opens.
  */
 import assert from "node:assert/strict"
 import test from "node:test"

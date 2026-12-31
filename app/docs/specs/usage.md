@@ -25,7 +25,7 @@ line here fails the tests.
 - **Two accounts, one provider** · `logins` · Needs plugin work
   Coder and Critic each on a Codex login of their own, Hermes and Scout each on a Claude one. Every login is a tank, named by its email where Hermes has one and by its bots where it doesn’t.
 - **From the sidebar** · `menu` · New in the app
-  The phone’s menu with Usage beside Settings, its mark a gauge.
+  The phone’s menu with Usage before Settings, its mark a gauge.
 - **With today’s plugin** · `today` · New in the app
   In Lineup, every bot’s accounts from the `usage` route as it is; in Spotlight, the open bot’s alone. Levels, resets and plan, with one tank per shared login. No pace, so no week ahead; no money, and no Nous.
 - **Fewer providers** · `few` · New in the app
@@ -169,4 +169,4 @@ line here fails the tests.
     `fetch_account_usage`.
 - Claude’s usage answer names no plan, so none is shown.
 - The plugin also reads Ollama Cloud itself. It is left off the first five, which are Hermes’s own.
-- The live sidebar draws the Usage button in every bot hub and in Lineup, beside Settings.
+- The live sidebar draws the Usage button in every bot hub and in Lineup, before Settings.

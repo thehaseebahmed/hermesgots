@@ -1,7 +1,7 @@
 /**
- * Whether Search is up, and what it was left with. Every page's magnifier, the sidebar's field and
- * Ctrl K open the one layer over the whole app, so it is held here rather than in a hub. What was
- * opened last and searched before is this device's own memory, never synced.
+ * Whether Search is up, and what it was left with. Every page's magnifier, the sidebar's Search
+ * button and Ctrl K open the one layer over the whole app, so it is held here rather than in a hub.
+ * What was opened last and searched before is this device's own memory, never synced.
  */
 import { onDeviceCleared } from "@/lib/db"
 import { readLocal, writeLocal } from "@/lib/local"

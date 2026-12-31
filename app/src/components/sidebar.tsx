@@ -1,9 +1,10 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
  * bots and stays one length whether you have 3 or 30. Under it: the places with a live line each,
- * and this bot's threads by what you do next, scrolling under them. Account actions sit at the foot,
- * above Settings, Search and the plus, and never scroll away. On a phone the Places dock owns
- * destination navigation, so the drawer omits it.
+ * and this bot's threads by what you do next, scrolling under them. Account actions sit at the foot:
+ * New on the left, then Usage and Settings, and never scroll away. Search is a ghost button beside
+ * the edit control for the places, on every width. On a phone the Places dock owns destination
+ * navigation, so the drawer omits it.
  */
 import { PlaceMark } from "./place-mark"
 import { DesktopPlaceRow } from "./places-navigation"
@@ -415,7 +416,7 @@ export function SidebarFoot({
   onNewCode,
   onSettings,
 }: {
-  /** Offers Usage beside Settings; the app leaves it out until it has the screen. */
+  /** Offers Usage before Settings; the app leaves it out until it has the screen. */
   usage?: UsageEntry
   /** Starts a new side thread with this bot. */
   onNewThread?: () => void

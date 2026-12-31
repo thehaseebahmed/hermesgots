@@ -91,7 +91,7 @@ interface FrameProps {
   onNewThread?: () => void
   onNewCode?: () => void
   onSettings?: () => void
-  /** Offers Usage beside Settings in the sidebar, the rail and the phone's menu. */
+  /** Offers Usage before Settings in the sidebar, the rail and the phone's menu. */
   usage?: UsageEntry
   /**
    * A screen wider than the 672 px column, on a tablet or desktop: one that scrolls as a whole, or

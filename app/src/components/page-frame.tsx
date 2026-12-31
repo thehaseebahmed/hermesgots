@@ -48,7 +48,7 @@ interface FrameProps {
   pinCount?: number
   onOrder?: (next: PlaceId[], pinCount: number) => void
   onGo?: (next: PlaceId) => void
-  /** Offers Usage beside Settings in the sidebar and the rail. */
+  /** Offers Usage before Settings in the sidebar and the rail. */
   usage?: UsageEntry
   /** The box at the screen's foot, under its scrolling content. */
   foot?: ReactNode

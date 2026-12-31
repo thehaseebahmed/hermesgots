@@ -39,9 +39,7 @@ export const CardOffline: Story = {
 export const CardSuperAgent: Story = { render: () => <BotCard bot={hermes} superAgent /> }
 export const Search: Story = { render: () => <SearchGhost /> }
 export const Foot: Story = {
-  render: () => (
-    <SidebarFoot usage={{ onOpen: () => undefined }} onSettings={() => undefined} />
-  ),
+  render: () => <SidebarFoot usage={{ onOpen: () => undefined }} />,
 }
 export const FootNewMenu: Story = {
   render: () => <DeviceProvider device="desktop"><SidebarFoot /></DeviceProvider>,
