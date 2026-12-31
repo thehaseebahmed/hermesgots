@@ -47,7 +47,8 @@ DEFAULT_PROFILE_ONLY = (
 # `useHttpsScheme` defaults to false (ADR 0347). A host that allows one of these windows must allow
 # all of them.
 SHELL_ORIGINS = ("https://localhost", "tauri://localhost", "http://tauri.localhost")
-APP_ORIGINS = ("https://app.hermesgots.dev", *SHELL_ORIGINS)
+WEB_APP_ORIGIN = "https://app.hermesgots.dev"
+APP_ORIGINS = (WEB_APP_ORIGIN, *SHELL_ORIGINS)
 DEEP_LINK = "gots://link"
 TIMEOUT_SECONDS = 15
 RESTART_HINT = "Restart the gateway to apply the changes: hermes gateway restart"

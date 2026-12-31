@@ -119,6 +119,7 @@ from . import (
     push,
     shelf,
     ship,
+    signin,
     stream,
     sync,
     talk,
@@ -4204,6 +4205,22 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except sync.SyncError as error:
             return sync_refusal(error)
         return web.json_response({"members": members})
+
+    trade_attempts = signin.Attempts()
+
+    async def trade_sign_in(request: "web.Request") -> "web.Response":
+        # No key: the app has none yet. The code and its secret are what let a request in.
+        try:
+            home = profile_home()
+            signin.require_default_profile(home)
+            trade_attempts.count(request.remote or "")
+            key = await asyncio.to_thread(signin.trade, home, await request.read())
+        except signin.Refused as refusal:
+            return _error(web, str(refusal), refusal.status, refusal.code)
+        return web.json_response({"key": key}, headers={"Cache-Control": "no-store"})
+
+    setattr(trade_sign_in, "gots_mirror", False)
+    app.router.add_post(f"{PREFIX}/signin/trade", trade_sign_in)
 
     app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(read_sync_doc))
     for method in ("POST", "PUT"):

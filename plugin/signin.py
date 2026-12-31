@@ -1,0 +1,187 @@
+"""Links a host with its Hermes sign-in (ADR 0363, ADR 0364).
+
+Hermes admits the person on its Webapp, the plugin's page there gets a one-use code, and the app
+trades that code and its secret for the host's key on the API server. The two servers may be
+separate processes, so a code is a file.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+import urllib.parse
+from pathlib import Path
+from typing import Optional
+
+from . import credentials, link, store
+from .host_env import profile_name
+
+CODE_SECONDS = 120
+RETURN_PATH = "/link/return"
+MAX_BODY_BYTES = 1024
+ATTEMPTS = 10
+ATTEMPTS_SECONDS = 60
+# 256 bits as unpadded base64url: the code, the secret and the secret's SHA-256.
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+_STATE = re.compile(r"[A-Za-z0-9_-]{16,128}")
+_WEB_ORIGIN = re.compile(r"https?://[A-Za-z0-9._:\[\]-]+")
+
+
+class Refused(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def _shaped(value: object, shape: "re.Pattern[str]", name: str) -> str:
+    if not isinstance(value, str) or not shape.fullmatch(value):
+        raise Refused(400, "bad_request", f"Invalid {name}.")
+    return value
+
+
+def _digest(value: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(value.encode("ascii")).digest()).decode().rstrip("=")
+
+
+def _code_path(home: Path, code: str) -> Path:
+    return store.data_dir(home) / "signin" / _digest(code)
+
+
+def _remove_ended_codes(folder: Path) -> None:
+    for path in folder.iterdir():
+        try:
+            if json.loads(path.read_text(encoding="ascii"))["ends"] < time.time():
+                path.unlink()
+        except (OSError, ValueError):
+            continue
+
+
+def save_code(home: Path, challenge: str) -> str:
+    """A new one-use code, kept beside the challenge only its secret answers."""
+    code = secrets.token_urlsafe(32)
+    path = _code_path(home, code)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _remove_ended_codes(path.parent)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as handle:
+        json.dump({"challenge": challenge, "ends": time.time() + CODE_SECONDS}, handle)
+    return code
+
+
+def take_code(home: Path, code: str, secret: str) -> bool:
+    """Spends the code; whether ``secret`` is the one it was saved for."""
+    path = _code_path(home, code)
+    try:
+        held = path.read_text(encoding="ascii")
+        # Removed before the compare, and by one taker only: a wrong guess spends the code too.
+        path.unlink()
+        record = json.loads(held)
+    except (OSError, ValueError):
+        return False
+    return record["ends"] >= time.time() and hmac.compare_digest(record["challenge"], _digest(secret))
+
+
+def _return_addresses() -> set:
+    """Where a code may go: the native apps' link, and the return screen of each web origin the
+    API server's CORS list names. The list's ``*`` vouches for the Gots web app alone, and the
+    native apps' own page origins are refused, since any program on a computer can listen there."""
+    listed = {
+        origin.strip()
+        for origin in credentials.env_lookup()("API_SERVER_CORS_ORIGINS").split(",")
+    }
+    if "*" in listed:
+        listed.add(link.WEB_APP_ORIGIN)
+    return {link.DEEP_LINK} | {
+        origin + RETURN_PATH
+        for origin in listed
+        if _WEB_ORIGIN.fullmatch(origin) and origin not in link.SHELL_ORIGINS
+    }
+
+
+def check(home: Path, return_to: object, state: object, challenge: object) -> str:
+    """Refuses a grant this host must not make; answers the address the code is for."""
+    if not isinstance(return_to, str) or return_to not in _return_addresses():
+        raise Refused(400, "return_not_allowed", "Gots can't return to this address.")
+    _shaped(state, _STATE, "state")
+    _shaped(challenge, _TOKEN, "challenge")
+    url = str(link.load_state(home).get("url") or "")
+    if not url:
+        raise Refused(409, "no_address", "Run `hermes gots link` on this host, then try again.")
+    return url
+
+
+def grant(home: Path, return_to: object, state: object, challenge: object) -> str:
+    """Saves a one-use code; answers the return address that carries it to the app."""
+    url = check(home, return_to, state, challenge)
+    values = urllib.parse.urlencode(
+        {"code": save_code(home, challenge), "state": state, "url": url}
+    )
+    # A web server never sees a fragment, so the code stays out of the app site's logs.
+    separator = "?" if return_to == link.DEEP_LINK else "#"
+    return f"{return_to}{separator}{values}"
+
+
+def require_admitted(state: object, isolation: str) -> None:
+    """The Webapp's session, or the mark a separate plugin host gets in its place.
+
+    Hermes also forwards a named profile's Webapp to the default profile's plugin host, taking the
+    selected profile off the request, so the mark counts only where ``plugins.isolation`` is host.
+    """
+    forwarded = isolation == "host" and getattr(state, "hosted_http_authenticated", None) is True
+    if getattr(state, "session", None) is None and not forwarded:
+        raise Refused(401, "unauthorized", "Sign in to Hermes first.")
+
+
+def require_default_profile(*homes: Optional[Path]) -> None:
+    """The key a code is traded for is the default profile's, so no other profile takes part."""
+    if any(home is not None and profile_name(Path(home)) != "default" for home in homes):
+        raise Refused(403, "forbidden", "Only the default profile links to Gots.")
+
+
+def read_body(raw: bytes) -> dict:
+    try:
+        body = json.loads(raw) if len(raw) <= MAX_BODY_BYTES else None
+    except (ValueError, RecursionError):
+        body = None
+    if not isinstance(body, dict):
+        raise Refused(400, "bad_request", "Invalid request.")
+    return body
+
+
+class Attempts:
+    """A sliding window of attempts from each address, for the route that takes no key."""
+
+    def __init__(self) -> None:
+        self._seen: dict = {}
+
+    def count(self, address: str) -> None:
+        since = time.monotonic() - ATTEMPTS_SECONDS
+        self._seen = {
+            who: recent
+            for who, times in self._seen.items()
+            if (recent := [at for at in times if at > since])
+        }
+        recent = self._seen.setdefault(address, [])
+        if len(recent) >= ATTEMPTS:
+            raise Refused(429, "too_many_attempts", "Too many attempts. Try again shortly.")
+        recent.append(time.monotonic())
+
+
+def trade(home: Path, raw: bytes) -> str:
+    """The host's key, for a code and the secret it was saved for."""
+    body = read_body(raw)
+    code = _shaped(body.get("code"), _TOKEN, "code")
+    secret = _shaped(body.get("secret"), _TOKEN, "secret")
+    if not take_code(home, code, secret):
+        raise Refused(403, "code_refused", "Start the sign-in again on this device.")
+    key = credentials.env_lookup()("API_SERVER_KEY")
+    if not key:
+        raise Refused(503, "no_key", "Run `hermes gots link` on this host, then try again.")
+    return key

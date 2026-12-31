@@ -1,0 +1,7 @@
+{
+  "name": "gots",
+  "label": "Gots",
+  "api": "api.py",
+  "entry": "dashboard.js",
+  "tab": { "path": "/gots", "hidden": true }
+}
