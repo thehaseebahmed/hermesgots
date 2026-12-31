@@ -43,11 +43,13 @@ test("unread is a run's end past the read point, never a record's clock", () => 
   )
 })
 
-test("a resolved session is never unread, and reopening it brings its news back", () => {
+test("a resolved session keeps its dot but adds to no count until it is reopened", () => {
   const live = runs({ ended: { "s-a": NOW - 10_000 } })
-  const read = { projectId: "gots", readAt: NOW - HOUR }
-  assert.equal(unreadOf(chat("a", { ...read, resolvedAt: NOW - HOUR / 2 }), live), false)
-  assert.equal(unreadOf(chat("a", { ...read, resolvedAt: undefined }), live), true)
+  const reopened = chat("a", { projectId: "gots", readAt: NOW - HOUR })
+  const resolved = { ...reopened, resolvedAt: NOW - HOUR / 2 }
+  assert.equal(unreadOf(resolved, live), true)
+  assert.deepEqual(newsOf([resolved], live), { threads: 0, code: 0, unread: 0 })
+  assert.deepEqual(newsOf([reopened], live), { threads: 0, code: 1, unread: 1 })
 })
 
 test("news counts unread side chats and code sessions apart, and ignores what is put away", () => {

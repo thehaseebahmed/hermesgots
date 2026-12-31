@@ -1,5 +1,5 @@
 import "./place-writer-kit"
-/** The menu button's count in both layouts: a session the reader resolved never adds to it. */
+/** The menu button's count in both layouts: a session the reader resolved adds nothing to it. */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"

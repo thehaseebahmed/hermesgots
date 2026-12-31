@@ -50,7 +50,7 @@ import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SearchGhost, SidebarFoot } from "@/components/sidebar"
 import type { UsageEntry } from "@/components/usage-parts"
 import { SidebarThreads } from "@/components/sidebar-threads"
-import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
+import { isClosed, todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
 import type { SessionMode } from "@/lib/session-work"
@@ -988,14 +988,14 @@ function BotHubFor({
 
   const others = needYou(bots, bot.id).length
   const openId = opens ?? undefined
-  const unreadRows = threads.rows.filter((r) => r.unread && !r.archived)
+  const unreadRows = threads.rows.filter((r) => r.unread && !isClosed(r))
   const unreadChats = unreadRows.filter((r) => r.kind === "chat").length
   const unreadCode = unreadRows.filter((r) => r.kind === "session").length
   /** A waiting row already counts on the menu button; an unread end adds the rest. */
   const unreadShare = unreadRows.filter((r) => r.state !== "waiting").length
   /** Unread or waiting updates in this bot's other threads and sessions, for an open thread's Back. */
   const elsewhere = threads.rows.filter(
-    (r) => r.id !== openId && !r.archived && (r.state === "waiting" || r.unread),
+    (r) => r.id !== openId && !isClosed(r) && (r.state === "waiting" || r.unread),
   ).length
   const detailed =
     newCode ||

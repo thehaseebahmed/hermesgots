@@ -31,7 +31,7 @@ import { SearchGhost, SidebarFoot } from "@/components/sidebar"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
 import type { ThreadsSend } from "@/components/thread-start"
-import type { LaterRow, Thread } from "@/components/threads-data"
+import { isClosed, type LaterRow, type Thread } from "@/components/threads-data"
 import { useThreadsList } from "@/components/threads-screen"
 import { StartBack } from "@/components/thread-bar"
 import { useBotsActivity } from "@/lib/bot-activity"
@@ -238,7 +238,7 @@ function LineupFor({
   const count =
     waits(work.rows) +
     waits(botRows) +
-    [...work.rows, ...botRows].filter((r) => r.unread && r.state !== "waiting" && !r.archived)
+    [...work.rows, ...botRows].filter((r) => r.unread && r.state !== "waiting" && !isClosed(r))
       .length
 
   /** Each page's title in its bar: the menu and search beside it on a phone, alone on a wide screen. */

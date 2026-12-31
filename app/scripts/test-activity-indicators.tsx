@@ -133,13 +133,17 @@ test("this bot's unread thread and code session count on the menu and mark their
 test("an open thread counts unread work elsewhere on its Back button", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = hosts({
-    p1: { ended: { "s-open": T - 60_000, "s-work": T - 60_000 } },
+    p1: { ended: { "s-open": T - 60_000, "s-work": T - 60_000, "s-resolved": T - 60_000 } },
   })
   try {
     await db.profiles.clear()
     await db.conversations.clear()
     await db.profiles.put(profile("p1", "Hermes", 1))
-    await db.conversations.bulkPut([chat("open", "p1"), chat("work", "p1", { projectId: "gots" })])
+    await db.conversations.bulkPut([
+      chat("open", "p1"),
+      chat("work", "p1", { projectId: "gots" }),
+      chat("resolved", "p1", { projectId: "gots", resolvedAt: T - 90_000 }),
+    ])
     await openHub("/bot/p1/threads/open", async () => {
       await until(
         () =>
