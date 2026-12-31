@@ -542,7 +542,9 @@ test("a mission's navigation bar stays compact and its full title lives in the p
         )
         assert.match(heading?.nextElementSibling?.textContent ?? "", /Understand attention/)
         assert.doesNotMatch(details?.textContent ?? "", /Your learning goal/)
-        assert.equal(labelled("Hermes’s profile"), null, "the header has no avatar")
+        const coin = labelled("Hermes’s profile")
+        assert.ok(coin, "the header carries the bot's coin as its profile button")
+        assert.equal(coin.closest("header"), head, "the coin sits in the compact header")
       })
     },
     { detail: { ...DETAIL, title } },
