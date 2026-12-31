@@ -748,6 +748,47 @@ test("a bot let go on with other repositories shows them first, then starts in i
   })
 })
 
+test("a bot a skill was picked for sends on the first tap to the bot let go on", async () => {
+  await db.profiles.bulkPut([
+    profile("tap-ada", "Ada Tap", "tap", 1),
+    profile("tap-ben", "Ben Tap", "tap", 2),
+  ])
+  answer = (_bot, path) =>
+    path.endsWith("/skills")
+      ? json({ data: [{ name: "plan", description: "Plans the work first", enabled: true }] })
+      : undefined
+  const fan = () =>
+    act(async () => {
+      button(/^Send to/)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      )
+    })
+  await mount(app("/all/threads"), async () => {
+    await openPlaceWriter()
+    if (!button(/^Send to Ada Tap/)) {
+      await fan()
+      await pick("Ada Tap")
+    }
+    await until(() => Boolean(button(/^Send to Ada Tap/)), "Ada Tap is the picked bot")
+    // The '/' menu reads Ada's skills, which is what accents '/plan' in the words.
+    await type("/")
+    await until(() => Boolean(button(/plan/)), "Ada's skills load")
+    await type("/plan fix the login")
+    await settle()
+    assert.equal(
+      find('[data-slot="composer-marks"] [data-pick]')?.textContent,
+      "/plan",
+      "the skill is marked in the words",
+    )
+    await fan()
+    await pick("Ben Tap")
+    await until(
+      () => (address() ?? "").startsWith("/bot/tap-ben/threads/"),
+      "Ben's chat opens on the tap",
+    )
+  })
+})
+
 test("a project two bots on one host share shows once in Lineup Code's picker", async () => {
   // Fresh bot ids, so no earlier test's pick pre-seats the send face and the fan shows both bots.
   await db.profiles.bulkPut([
