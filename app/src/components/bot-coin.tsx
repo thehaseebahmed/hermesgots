@@ -144,7 +144,7 @@ function eye(face: Face, state: CoinState, cx: number, cy: number): Eye {
 
 export interface BotCoinProps {
   face: Face
-  /** The bot's name, which the coin's label starts with. */
+  /** The bot's name, which the coin's label starts with. Empty where the words beside it name it. */
   label: string
   state?: CoinState
   size?: number
@@ -228,8 +228,9 @@ export function BotCoin({
       width={size}
       height={size}
       viewBox="0 0 48 48"
-      role="img"
-      aria-label={`${label}, ${WORDS[state]}`}
+      role={label ? "img" : undefined}
+      aria-label={label ? `${label}, ${WORDS[state]}` : undefined}
+      aria-hidden={label ? undefined : true}
       style={{ overflow: "visible", flexShrink: 0 }}
     >
       <defs>
