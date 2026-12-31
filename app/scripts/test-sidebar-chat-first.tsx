@@ -191,8 +191,9 @@ test("the rail stacks Edit places, Search, New, Usage and Settings", async () =>
         "Edit places and Search, then New, Usage and Settings",
       )
       const start = find('button[aria-label="New thread or code session"]')
-      assert.match(start?.textContent ?? "", /New/)
+      assert.equal(start?.textContent?.trim(), "", "the rail keeps New as its plus circle")
       assert.ok(start?.querySelector("svg"))
+      assert.equal(start?.className.includes("size-11"), true)
     },
   )
 })

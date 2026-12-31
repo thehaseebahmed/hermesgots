@@ -496,10 +496,9 @@ export function NewChatButton({
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="inline-flex h-11 w-16 shrink-0 items-center justify-center gap-1 rounded-full bg-(--hub-soft) text-xs font-semibold text-(--hub-fg) hover:opacity-90"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
           >
-            <PlusIcon className="size-4" aria-hidden />
-            New
+            <PlusIcon className="size-5" aria-hidden />
           </button>
           {open && (
             <div

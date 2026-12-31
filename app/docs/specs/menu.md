@@ -59,7 +59,7 @@ unlike its line here fails the tests.
 ### On a tablet
 
 - **The rail** · `rail` · New in the app · tablet
-  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places, Search, New, Usage and Settings stacked at its foot.
+  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places, Search, the plus, Usage and Settings stacked at its foot.
 
 ### Later
 
@@ -77,7 +77,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 300 ms and out in 200 ms, and its bot card starts 12 px under the status bar.
 - Anchored menus (the … dropdown, the + menu and the composer's `/` and `@` menu) expand along y from the anchor edge with `clip-path`, not scale, keeping their shadow visible; a wide centred card fades. Both enter in 200 ms and leave in 150 ms on the M3 emphasized curves, and under reduced motion they fade briefly.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. The card's and the rail's face move as the bot works but wear no ring or arc, since the header's face carries this bot's state; Roster's faces keep their rings (ADR 0305). Places: 44 px rows. Threads: 48 px rows. The foot's New is a 44 px tall pill, Usage and Settings are 44 px squares, and Search and Edit places are 44 px ghost buttons.
+- Bot card: 56 px with a 44 px Coin. The card's and the rail's face move as the bot works but wear no ring or arc, since the header's face carries this bot's state; Roster's faces keep their rings (ADR 0305). Places: 44 px rows. Threads: 48 px rows. The foot's New is a 44 px tall pill on the sidebar and phone menu and a 44 px circle on the rail, Usage and Settings are 44 px squares, and Search and Edit places are 44 px ghost buttons.
 - A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
 - Every destination home keeps the hub header and Places dock. Nested pages retain their Back header.
 
