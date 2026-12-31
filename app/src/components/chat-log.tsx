@@ -59,6 +59,7 @@ import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import { equal } from "@/lib/equal"
 import type { HostConnection } from "@/lib/plugin-info"
 import type { PickNames } from "@/lib/remark-picks"
+import { FOLD_MS } from "@/lib/motion"
 import { matches } from "@/lib/search"
 import { useSkillNames } from "@/lib/skill-list"
 import { cn } from "@/lib/utils"
@@ -80,6 +81,10 @@ const ANCHORS = 8
 const offEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
   scroller.clientHeight * SCROLL_TO_END_SHARE
+
+/** Whether the scroller stands at its end, give or take a few px. */
+const atEnd = (scroller: HTMLElement) =>
+  scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
 
 /** The log with the reply's words as they arrive: the one part of the page that draws for each. */
 export function LiveChatLog({
@@ -386,12 +391,26 @@ export function ChatLog({
     scroller.scrollTop = max
     lastTop.current = scroller.scrollTop
   }
+  // A tool row the reader opens grows under its title, so the log lets go of the end. Once the row
+  // has opened or folded, the log follows again only if the end is on screen.
+  const foldTimer = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(foldTimer.current), [])
+  const toggled = useCallback((open: boolean) => {
+    if (open) pinned.current = false
+    window.clearTimeout(foldTimer.current)
+    foldTimer.current = window.setTimeout(() => {
+      const scroller = end.current?.closest<HTMLElement>("main")
+      if (!scroller || !atEnd(scroller)) return
+      pinned.current = true
+      follow(scroller)
+    }, FOLD_MS)
+  }, [])
   useLayoutEffect(() => {
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!hasRows || !scroller) return
     const onScroll = () => {
       const top = scroller.scrollTop
-      const at = scroller.scrollHeight - top - scroller.clientHeight < 8
+      const at = atEnd(scroller)
       if (at) {
         lastTop.current = top
         pinned.current = true
@@ -732,6 +751,7 @@ export function ChatLog({
             done={row.done}
             stopped={row.stopped}
             still={!settled}
+            onToggle={toggled}
           />
         )
       case "helper":

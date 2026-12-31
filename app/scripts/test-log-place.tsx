@@ -1,0 +1,216 @@
+/**
+ * The chat log leaves the reader where they are while a tool row opens or folds, a row arrives, or
+ * something above them changes height, and follows the end only once they are back at it. This DOM
+ * has no layout, so the test stacks the rows itself and reports each change as the browser would.
+ */
+import assert from "node:assert/strict"
+import test, { afterEach } from "node:test"
+import { act } from "react"
+
+import type { ChatDriver, ChatSnapshot } from "@/chat-next/driver"
+import type { Turn } from "@/chat-next/fold"
+import { readOnlySnapshot } from "@/chat-next/read-only"
+import { BOTS } from "@/components/bots"
+import { LiveChatLog } from "@/components/chat-log"
+import { FOLD_MS } from "@/lib/motion"
+import { click, find, mount } from "./component-kit"
+
+const VIEW = 600
+const ROW = 100
+const noop = () => undefined
+
+let restore: (() => void) | undefined
+afterEach(() => {
+  restore?.()
+  restore = undefined
+})
+
+/** `turns` turns, a question and an answer each, the last of them made with a stretch of work. */
+function chat(turns: number) {
+  const at = Date.now() - 100_000
+  const list = Array.from({ length: turns }, (_, n) => ({
+    user: `Question ${n}`,
+    at: at + n,
+    done: true,
+    parts: [
+      ...(n === turns - 1
+        ? [
+            {
+              kind: "tools",
+              calls: [
+                {
+                  id: "c1",
+                  name: "terminal",
+                  arguments: JSON.stringify({ command: "echo hi" }),
+                  startedAt: 1000,
+                  endedAt: 2000,
+                  result: JSON.stringify({ output: "hi", exit_code: 0 }),
+                },
+              ],
+            },
+          ]
+        : []),
+      { kind: "text", text: `Answer ${n}` },
+    ],
+  })) as unknown as Turn[]
+  const make = (): ChatSnapshot => ({ ...readOnlySnapshot([]), read: true, turns: list })
+  const snap = make()
+  const listeners = new Set<() => void>()
+  return {
+    subscribe: (one: () => void) => {
+      listeners.add(one)
+      return () => listeners.delete(one)
+    },
+    get: () => snap,
+  }
+}
+
+/**
+ * Stacks the drawn rows at `ROW` px each, plus whatever `extra` adds to one, in a `VIEW` px scroller
+ * that clamps as a browser's does. `changed` reports a new height, then the scroll a clamp fires.
+ */
+function layout() {
+  const extra = new Map<string, number>()
+  const watchers = new Set<() => void>()
+  const real = {
+    rect: Element.prototype.getBoundingClientRect,
+    observer: globalThis.ResizeObserver,
+  }
+  const main = () => document.querySelector("main") as HTMLElement
+  const rows = () => [...document.querySelectorAll<HTMLElement>("[data-row]")]
+  const tallOf = (row: HTMLElement) => ROW + (extra.get(row.dataset.row!) ?? 0)
+  const tall = () => rows().reduce((sum, row) => sum + tallOf(row), 0)
+  let top = 0
+  const clamp = (to: number) => Math.max(0, Math.min(to, tall() - VIEW))
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    if (this.tagName === "MAIN") return new DOMRect(0, 0, 390, VIEW)
+    if (this.getAttribute("role") === "log") return new DOMRect(0, -top, 390, tall())
+    const at = rows().findIndex((row) => row.firstElementChild === this)
+    if (at < 0) return new DOMRect()
+    const above = rows()
+      .slice(0, at)
+      .reduce((sum, row) => sum + tallOf(row), 0)
+    return new DOMRect(0, above - top, 390, tallOf(rows()[at]))
+  }
+  globalThis.ResizeObserver = class {
+    constructor(private readonly report: () => void) {}
+    observe() {
+      watchers.add(this.report)
+    }
+    unobserve() {}
+    disconnect() {
+      watchers.delete(this.report)
+    }
+  } as unknown as typeof ResizeObserver
+  restore = () => {
+    Element.prototype.getBoundingClientRect = real.rect
+    globalThis.ResizeObserver = real.observer
+  }
+  const scrolled = () => main().dispatchEvent(new Event("scroll"))
+  return {
+    /** Gives the page's scroller its sizes, once it is mounted. */
+    start() {
+      Object.defineProperties(main(), {
+        scrollTop: { configurable: true, get: () => top, set: (to: number) => (top = clamp(to)) },
+        scrollHeight: { configurable: true, get: tall },
+        clientHeight: { configurable: true, get: () => VIEW },
+      })
+      top = clamp(Infinity)
+      return act(async () => void scrolled())
+    },
+    /** The reader scrolls by `px`. */
+    scroll: (px: number) =>
+      act(async () => {
+        top = clamp(top + px)
+        scrolled()
+      }),
+    /** The row `id` stands `px` taller than the rest from now on. */
+    grow: (id: string, px: number) =>
+      act(async () => {
+        extra.set(id, px)
+        const was = top
+        top = clamp(top)
+        for (const report of [...watchers]) report()
+        if (top !== was) scrolled()
+      }),
+    /** Where the row `id` stands on screen. */
+    at: (id: string) =>
+      rows()
+        .find((row) => row.dataset.row === id)!
+        .firstElementChild!.getBoundingClientRect().top,
+    top: () => top,
+    fromEnd: () => tall() - VIEW - top,
+  }
+}
+
+async function mountLog(driver: ReturnType<typeof chat>, body: () => Promise<void>) {
+  await mount(
+    <main>
+      <LiveChatLog
+        bot={BOTS[0]}
+        driver={driver as unknown as ChatDriver}
+        onOlder={noop}
+        onEarlier={noop}
+        onRetry={noop}
+        onResend={noop}
+        onRemove={noop}
+        onSteerQueued={noop}
+        onRemoveQueued={noop}
+      />
+    </main>,
+    body,
+  )
+}
+
+const HEAD = "[data-row] button[aria-expanded]:has(+ .work-fold)"
+const rowOf = (selector: string) =>
+  find(selector)!.closest<HTMLElement>("[data-row]")!.dataset.row!
+const newest = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-row]")].at(-1)!.dataset.row!
+/** Waits out a row's fold, after which the log looks at where it left the reader. */
+const folded = () =>
+  act(async () => void (await new Promise((done) => setTimeout(done, FOLD_MS + 50))))
+
+test("opening a tool row at the end keeps the row in place", async () => {
+  const page = layout()
+  await mountLog(chat(5), async () => {
+    await page.start()
+    const work = rowOf(HEAD)
+    const was = page.at(work)
+    await click(find(HEAD))
+    for (const px of [200, 400, 600]) await page.grow(work, px)
+    assert.equal(page.at(work), was, "the row's title stays where it was tapped")
+    await folded()
+    await page.grow(newest(), 50)
+    assert.equal(page.at(work), was, "and new words leave it there")
+  })
+})
+
+test("closing a tool row back to the end follows the end again", async () => {
+  const page = layout()
+  await mountLog(chat(5), async () => {
+    await page.start()
+    const work = rowOf(HEAD)
+    await click(find(HEAD))
+    await page.grow(work, 600)
+    await folded()
+    await click(find(HEAD))
+    for (const px of [300, 0]) await page.grow(work, px)
+    await folded()
+    await page.grow(newest(), 200)
+    assert.equal(page.fromEnd(), 0, "new words are followed")
+  })
+})
+
+test("opening a tool row that still leaves the end on screen keeps following it", async () => {
+  const page = layout()
+  await mountLog(chat(1), async () => {
+    await page.start()
+    const work = rowOf(HEAD)
+    await click(find(HEAD))
+    await page.grow(work, 50)
+    await folded()
+    await page.grow(newest(), 900)
+    assert.equal(page.fromEnd(), 0, "new words are followed")
+  })
+})
