@@ -1443,6 +1443,38 @@
   opacity: 1;
 }
 
+/* The first message goes with the coin: its box is one end of `sent-words` and the bubble the other,
+ * named only once no box is, so the two never share it in one snapshot. The bubble's
+ * plate narrows from the box's width, and the words keep to its left edge at their own size. */
+:root[data-morph="coin"] [data-sent-from],
+:root[data-morph="coin"]:not(:has([data-sent-from])) [data-row="t0-me"] [data-slot="my-bubble"] {
+  view-transition-name: sent-words;
+}
+:root[data-morph="coin"]::view-transition-group(sent-words) {
+  animation-duration: var(--dur-long2);
+  animation-timing-function: var(--ease-standard);
+}
+:root[data-morph="coin"]::view-transition-old(sent-words) {
+  animation: none;
+  opacity: 0;
+}
+:root[data-morph="coin"]::view-transition-new(sent-words) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+  overflow: clip;
+  border-radius: 22px;
+  background: var(--muted);
+  animation: none;
+  opacity: 1;
+}
+/* A start that draws no message, such as a canvas's: its box leaves with the page. */
+:root[data-morph="coin"]::view-transition-old(sent-words):only-child {
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+  opacity: 1;
+}
+
 /* A place's start opened from the box at the foot of its list, and Back to the list: the box is
  * the one thing that persists (`hub-box`), gliding from its place over the row of places down to
  * the foot or back, while the header, the row and the page fade behind it, the new page arriving

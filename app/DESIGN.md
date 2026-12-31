@@ -895,7 +895,9 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   progress state arrives: swapping the pill for a button removes the named coin from the DOM and
   the browser skips the transition, which read as a 90 ms cut. It replaces the forward slide for
   that first send. From Lineup's start dialog, the dialog closes inside the same transition
-  (`leaveOverlays(true)`), so its box morph cannot take the snapshot instead.
+  (`leaveOverlays(true)`), so its box morph cannot take the snapshot instead. The first message goes
+  with the coin on the same tokens (`sent-words` in `src/index.css`): the start's box narrows into the
+  message's bubble as it rises to its place, so the two are one move and the bubble does not lift again.
 
 ## Sound
 

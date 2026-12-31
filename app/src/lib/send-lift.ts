@@ -4,7 +4,7 @@
  * there while the rows above glide up. A row nothing was pressed for (history, another device's
  * message) has nothing to claim, so it keeps still.
  */
-import { pageMoving, REDUCED_FADE_MS, reducedMotion } from "./motion"
+import { pageMoving, REDUCED_FADE_MS, reducedMotion, sendingBox } from "./motion"
 
 /** How long the lift takes: `--dur-medium2` in `src/index.css`. */
 export const LIFT_MS = 300
@@ -24,9 +24,6 @@ interface Press {
 }
 
 let presses: Press[] = []
-
-/** The box on screen a message is sent from: the last drawn, since a dialog's stands over a page's. */
-const sendingBox = () => [...document.querySelectorAll('[data-slot="composer-box"]')].at(-1)
 
 /** Keeps where the box stands as `words` are sent from it to `chat`. Called before the box empties. */
 export function keepPress(chat: unknown, words: string) {

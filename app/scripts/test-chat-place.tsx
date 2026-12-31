@@ -4,6 +4,7 @@
  * can't take stays in the thread as not sent, and Try again sends it.
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
@@ -4067,6 +4068,45 @@ test("history and other devices' messages stay still", async () => {
     })
   } finally {
     watch.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the first message travels with the coin", async () => {
+  await db.profiles.put(profile)
+  host()
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const names = /([^{}]*)\{\s*view-transition-name:\s*sent-words;/.exec(css)?.[1]
+  const selector = names?.replace(/\/\*[\s\S]*?\*\//g, "").trim()
+  const named = () =>
+    selector ? [...document.querySelectorAll<HTMLElement>(selector)].map((one) => one.dataset.slot) : []
+  const doc = document as Document & { startViewTransition?: unknown }
+  const snapshots: (string | undefined)[][] = []
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    snapshots.push(named())
+    void update()
+    snapshots.push(named())
+    return { finished: new Promise<void>(() => undefined) }
+  }
+  const watch = watchLifts()
+  try {
+    await mount(atRoute("/bot/p1/threads/new"), async () => {
+      await settle()
+      await type("Is the backup done?")
+      await submit()
+      assert.deepEqual(
+        snapshots,
+        [["composer-box"], ["my-bubble"]],
+        "the box is the message's start and its bubble the end, one of each",
+      )
+      assert.match(log(), /Is the backup done\?/)
+      assert.deepEqual(watch.lifts, [], "the page change carries it, so the row doesn't lift as well")
+    })
+  } finally {
+    watch.restore()
+    delete doc.startViewTransition
+    delete document.documentElement.dataset.morph
     await db.conversations.clear()
     await db.profiles.clear()
   }
