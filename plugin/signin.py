@@ -201,9 +201,9 @@ def trade(home: Path, raw: bytes) -> str:
     return key
 
 
-def _providers_reason(origin: str) -> Optional[str]:
+def providers_reason(origin: str) -> Optional[str]:
     """Why the Webapp at ``origin`` offers no sign-in, or None where it does."""
-    # Loopback, so no proxy from the environment stands between.
+    # This host's own address, so no proxy from the environment stands between.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"{origin}/api/auth/providers", timeout=PROVIDERS_TIMEOUT_SECONDS) as answer:
@@ -229,7 +229,7 @@ def _find_webapp(home: Path) -> dict:
         private = settings.host in ("127.0.0.1", "::1", "localhost") and not settings.public_url
         if not settings.enabled or private:
             return {"reason": "webapp_off"}
-        reason = _providers_reason(dial_origin(settings.host, settings.port))
+        reason = providers_reason(dial_origin(settings.host, settings.port))
         if reason:
             return {"reason": reason}
         url = settings.public_url or bind_origin(settings.host, settings.port)
