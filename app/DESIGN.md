@@ -789,7 +789,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Sidebar thread or session to its chat | Fade (no gap) | Have | `sidebarThread` in `bot-hub.tsx` calls `changePage(..., "fade")`: `:root[data-page="fade"]` fades the old page out and the new, opaque, in on `--dur-short3` at the same time. |
 | Work panel with its page, and on its own | Enter and exit (beyond: slide from the right) | Have | `WorkAside` in `code-parts.tsx` is `.m-aside`, named `hub-aside`: `::view-transition-new(hub-aside):only-child` runs `m-aside-in` (from `translateX(100%)`) on `--dur-medium2` decelerate, the old one `m-aside-out` on `--dur-short4` accelerate; mounted outside a page change it carries `data-arrives` and grows (`m-aside-grow`, min and max width from 0). Its groups that come later wrap in `.m-arrive`. |
 | Threads or Code list's box to its blank start, and Back to the list | Container transform | Have | `boxPage` in `bot-hub.tsx` runs `morphBox` (`src/lib/motion.ts`), setting `data-morph="box"` before the snapshot; a header or system Back between `threads` ↔ `threads/new` and `code` ↔ `code/new` is a history pop that `popMotionFor` gives `{ kind: "box" }`, and a start opened elsewhere goes Back with the page pattern. The composer box (`hub-box`) and the start's chip row (`hub-box-row`) glide on `--dur-medium2` with `--ease-standard`; the words (`hub-box-words`) fade through, the old out on `--dur-short2`, the new in on `--dur-short4` after a `--dur-short2` delay; the header, row of places and page fade with the root, old out on `--dur-short3`, new in on `--dur-short4` after `--dur-short2`; the sidebar holds still. The list's box raises no keyboard (`inputmode="none"`) and the start's field focuses through `afterPageMoves`, since a keyboard resizing the window mid-transition cuts it short. `scripts/test-motion.tsx`, `scripts/test-composer.tsx` and `scripts/test-thread-start.tsx` pin the flag, the pops, the CSS and the focus timing. |
-| New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |
+| New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx`, `scripts/test-chat-place.tsx` and `scripts/test-lineup.tsx` pin the flag, the naming and both sends, including Lineup's New thread and New code session starts, whose dialog closes inside the one coin transition. |
 | Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. As a face-opened Roster opens, the status pill folds up and fades on `--dur-short4` decelerate (`.status-pill-away`) and the Roster drop closes 24px on the same token (114→90 phone, 118→94 wide), reversing as it closes. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
 | Wide centred sheets and `AskOnce` cards | Enter and exit (within: short fade) | Have | `SheetFrame` selects `.m-card` on a wide screen: `m-fade-in` on `--dur-short4` decelerate and `[data-closing] .m-card` `m-fade-out` on `--dur-short3` accelerate, no scale; `AskOnce` uses the same fade classes. |
@@ -866,10 +866,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   field takes focus only once the box has landed, so a phone's keyboard rises after the glide rather
   than resizing the window under it, which would cut the transition short.
 - **The start's coin flies into the thread header.** The first send of a new session — from a blank
-  thread page or the blank New code session page — is Material's container transform (`morphCoin` in
-  `src/lib/motion.ts`): the start page's own 96 px coin is the one element that persists and lands in
-  the thread header's 36 px coin over `--dur-long2` on the standard curve, while the page behind
-  fades through — the old page out on `--dur-short4` with `--ease-emphasized-accelerate`, then the
+  thread page, the blank New code session page, or Lineup's New thread or New code session start — is
+  Material's container transform (`morphCoin` in `src/lib/motion.ts`): the start page's own 96 px
+  coin is the one element that persists and lands in the thread header's 36 px coin over `--dur-long2`
+  on the standard curve, while the page behind fades through — the old page out on `--dur-short4`
+  with `--ease-emphasized-accelerate`, then the
   new page, header and all, in on `--dur-medium2` with `--ease-emphasized-decelerate` after a
   `--dur-short4` delay, so the header is created around the coin while it lands after half a second.
   The start's coin is named only while the page holds no thread header (`data-morph="coin"` in
@@ -877,7 +878,8 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   phone thread header keeps its pill one element (`useCoinFlying` in `src/lib/motion.ts`) whatever
   progress state arrives: swapping the pill for a button removes the named coin from the DOM and
   the browser skips the transition, which read as a 90 ms cut. It replaces the forward slide for
-  that first send.
+  that first send. From Lineup's start dialog, the dialog closes inside the same transition
+  (`leaveOverlays(true)`), so its box morph cannot take the snapshot instead.
 
 ## Sound
 

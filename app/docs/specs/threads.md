@@ -81,7 +81,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Starting a code session
 
 - A new thread here is a side chat only. A code session starts from the Code board's composer; the sidebar's + menu's New code session opens `/code/new`.
-- A blank new thread page opens on the start: the bot's coin, greeting and line, with only a Back button at the top left, nothing under the line and no title or menu header. Its words field takes focus on arrival. The first send flies the coin into the thread header it creates.
+- A blank new thread page opens on the start: the bot's coin, greeting and line, with only a Back button at the top left, nothing under the line and no title or menu header. Its words field takes focus on arrival. The first send flies the coin into the thread header it creates. Lineup's New thread start sends with the same flight into the header it creates.
 - Only a new thread becomes a session: a started one's earlier turns ran outside any worktree, so the app doesn't move it into a project. The `@` menu lists no projects, since naming one wouldn't start a session.
 
 ### What the page shows

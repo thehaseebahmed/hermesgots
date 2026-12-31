@@ -129,6 +129,10 @@ export function registerOverlay(close: () => void): OverlayLayer {
   }
 }
 
+/** Whether the overlay closing now should leave with no transition of its own. */
+let closingStill = false
+export const overlayClosingStill = () => closingStill
+
 /** Closes the frontmost registered overlay, as a system back press does. Returns whether one was open. */
 export function closeTopOverlay(): boolean {
   const top = layers.pop()
@@ -143,14 +147,19 @@ export function openOverlayCount(): number {
 }
 
 /** A navigation leaves the overlay entries before it adds the destination's entry. */
-export function leaveOverlays(): Promise<void> | undefined {
+export function leaveOverlays(still = false): Promise<void> | undefined {
   const top = layers[layers.length - 1]
   if (!top || tokenNow() !== top.token) return
   const leaving = layers.splice(0)
   for (const layer of leaving) layer.popped = true
   return new Promise((resolve) => {
     window.addEventListener("popstate", () => resolve(), { once: true })
-    for (const layer of leaving.toReversed()) layer.close()
+    closingStill = still
+    try {
+      for (const layer of leaving.toReversed()) layer.close()
+    } finally {
+      closingStill = false
+    }
     window.history.go(
       -leaving.length - leaving.reduce((n, layer) => n + spentUnder(layer.below), 0),
     )
