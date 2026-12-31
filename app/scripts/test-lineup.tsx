@@ -254,6 +254,32 @@ test("the app's name heads the menu and leads back to the bots", async () => {
   })
 })
 
+test("the Gots name in the sidebar carries a small Powered by Netlify link", async () => {
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  // A desktop, where the sidebar is docked beside the page.
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(app("/all/chat"), async () => {
+      await says("Ben")
+      const side = find('aside[aria-label="Sidebar"]')
+      assert.ok(side, "a desktop draws the sidebar")
+      const logo = side.querySelector('button[aria-label="Gots, go to Bots"]')
+      assert.ok(logo, "the sidebar is headed by the Gots name")
+      const credit = logo.nextElementSibling
+      assert.equal(credit?.tagName, "A", "the credit follows the Gots name")
+      const link = credit as HTMLAnchorElement
+      assert.equal(link.textContent?.trim(), "Powered by Netlify")
+      assert.equal(link.href, "https://www.netlify.com/")
+      assert.equal(link.target, "_blank")
+      assert.equal(link.rel, "noreferrer")
+      assert.match(link.className, /text-xs/)
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+  }
+})
+
 test("Lineup opens on the bots, and Spotlight on the last bot", async () => {
   await mount(app("/"), async () => {
     await at("/all/chat")
