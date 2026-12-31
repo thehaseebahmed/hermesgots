@@ -254,7 +254,7 @@ test("the app's name heads the menu and leads back to the bots", async () => {
   })
 })
 
-test("the Gots name in the sidebar carries a small Powered by Netlify link", async () => {
+test("the Gots name in the sidebar carries no Netlify credit", async () => {
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   // A desktop, where the sidebar is docked beside the page.
   HTMLElement.prototype.getBoundingClientRect = () =>
@@ -266,14 +266,7 @@ test("the Gots name in the sidebar carries a small Powered by Netlify link", asy
       assert.ok(side, "a desktop draws the sidebar")
       const logo = side.querySelector('button[aria-label="Gots, go to Bots"]')
       assert.ok(logo, "the sidebar is headed by the Gots name")
-      const credit = logo.nextElementSibling
-      assert.equal(credit?.tagName, "A", "the credit follows the Gots name")
-      const link = credit as HTMLAnchorElement
-      assert.equal(link.textContent?.trim(), "Powered by Netlify")
-      assert.equal(link.href, "https://www.netlify.com/")
-      assert.equal(link.target, "_blank")
-      assert.equal(link.rel, "noreferrer")
-      assert.match(link.className, /text-xs/)
+      assert.equal(side.querySelector('a[href*="netlify.com"]'), null, "no Netlify credit")
     })
   } finally {
     HTMLElement.prototype.getBoundingClientRect = wasRect

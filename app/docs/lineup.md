@@ -14,8 +14,7 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
 - Settings, Appearance, **Layout**: Spotlight or Lineup, kept on this device. Lineup is the default;
   one bot hides the row and stays in Spotlight.
 - No bot card, header coin or rail face. The name Gots, as plain text, heads the sidebar and the phone's menu
-  and, smaller, the rail, and a press goes to Bots. A small **Powered by Netlify** link sits under it in the
-  sidebar and phone menu. Lineup keeps its own arrangement of the places.
+  and, smaller, the rail, and a press goes to Bots. Lineup keeps its own arrangement of the places.
 - The first place is **Bots**; every other place keeps its name.
 - Opening anything takes its bot's colours and face. Back returns to the list it was opened from.
 
