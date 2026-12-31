@@ -1,0 +1,64 @@
+# Setup
+
+First run, until this device has a bot and Gots opens. Storybook: `Redesign/Screens/Setup`.
+Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-run-moves-for-its-own-sake.md).
+
+## Moments
+
+- **Welcome** · `welcome` · New in the app
+  The threads run into the app mark. One headline, one button.
+- **Welcome in the Mac app** · `mac-welcome` · New in the app · desktop
+  The Mac app can also set up the computer it runs on.
+- **Linking a host** · `link` · New in the app
+  The threads gather into a cable that stops short of the card. The command is written once; under it, what to do with what it prints: scan it on a phone or tablet, paste it on a computer (a screen with a mouse, whatever its width).
+- **Waiting for the host** · `linking` · New in the app
+  The cable plugs in and light runs down it.
+- **A refused key** · `wrong` · New in the app
+  The cable springs back out and its lines turn red. The words say why, and both fields keep what was typed.
+- **Setting up this Mac** · `mac` · New in the app · desktop
+  The Mac app’s own setup in the same card, with the same cable.
+- **One bot joined** · `one` · New in the app
+  The threads ring its outline in its colour. Its name is typed under its coin, and the coin is the picker’s preview.
+- **Another bot’s look** · `four` · New in the app
+  A tap on a bot brings it to the middle. A face another bot wears can’t be picked.
+- **A bot whose host is away** · `away` · New in the app
+  It sleeps, without its colour, and its host is named under it. Its name can’t be changed, since only its host can.
+- **Bots that already have faces** · `synced` · New in the app
+  From a second device: nothing to pick, so the card is a heading and its button. A tap on a bot still opens the picker.
+- **A change that wasn’t saved** · `unsaved` · New in the app
+  The bot it concerns comes to the middle with the reason, and Skip opens Gots without the change.
+
+## Threads
+
+- One set of lines runs through every step and only changes shape: into the app mark on the welcome,
+  into a cable while a host is linked, then round the bots that joined. 52 lines below 1024px, 96
+  from there.
+- They show where the link stands, so the page doesn't also write it: a gap is waiting, plugged in
+  with light running down it is asking, red and sprung back is refused.
+- Welcome and linking draw them in the app mark's own sweep (`--thread-from`, `--thread-mid`,
+  `--thread-to`). With the bots they take the colour of the bot in the middle, and each other bot has
+  three rings in its own.
+- They bend away from the pointer, and a press on the page sends a ring through them. They take no
+  press from a control.
+
+## Layout
+
+- One card holds the step's words and controls. On a phone it is a sheet at the foot of the
+  page. From 768px it floats there: 460px wide while linking and with the bots, and as wide as its
+  headline on the welcome. From 1024px it stands in the middle of the page while
+  linking, with the cable coming in from both sides. With the bots it is a single row from 1280px.
+- The headline is one line each for its two halves on a phone and one line across from 768px, up to
+  72px.
+- The bot in the middle is as large as fits: up to 76% of the width or 40% of the
+  height on a phone, whichever is less, and up to 600px on a big display. It gives up some of that when
+  other bots joined with it. The others stand in a row below at 72px, or 104px from 1024px.
+- Nothing is said twice. A bot's name is written only under its coin, which is also where it is typed.
+
+## Motion
+
+- Every control works from its first frame. Entrances only bring in what is drawn, and the one wait is
+  the half second a linked host's cable stays plugged in before its bots come out of it.
+- Open Gots carries the coin in the middle to the chat's header, with the bot profile's own move
+  (`morphFace`).
+- With reduced motion the threads are one still picture per step, and the card fades.
+- A phone that can't draw the lines in time draws them at a lower resolution, never at fewer frames.
