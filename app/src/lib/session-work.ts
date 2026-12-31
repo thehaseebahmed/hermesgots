@@ -6,7 +6,7 @@
  * Import-free but for `project-board.ts`, `tool-calls.ts`, `tools.ts` and `words.ts`, so
  * `scripts/test-session-work.mjs` runs it with `node --experimental-strip-types`.
  */
-import { prFailed, prReady, type Day, type PullRequest } from "./project-board.ts"
+import { prFailed, prReady, type PullRequest } from "./project-board.ts"
 import { patchStats, writeStats } from "./tool-calls.ts"
 import { callOutcome } from "./tools.ts"
 import { reasonText } from "./wait-text.ts"
@@ -264,7 +264,7 @@ export interface CodeCard {
   session: string
   title: string
   project: string
-  /** The project and branch, as the card's code-face line. */
+  /** The project and worktree (its branch), as the row's code-face line. */
   where: string
   /** When it last moved, for a working row's time. */
   at: number
@@ -272,8 +272,6 @@ export interface CodeCard {
   wait?: CodeWait
   /** A run that ended since the read point still waits to be opened. */
   unread?: boolean
-  /** A Ready or Idle row's one line. */
-  sub?: string
   /** When the session was resolved, for the Done band's order and this-week count. */
   resolvedAt?: number
   pr?: PullRequest
@@ -306,18 +304,14 @@ export const DONE_PAGE = 10
  * session leaves the bands for the Done list, newest resolved first; one resting longer than a week
  * is left out.
  */
-export function codeBoardOf(
-  sessions: CodeSession[],
-  now: number,
-  when: (at: number) => Day,
-): CodeBoard {
+export function codeBoardOf(sessions: CodeSession[], now: number): CodeBoard {
   const board: CodeBoard = { needs: [], working: [], ready: [], resting: [], resolved: [] }
   const baseOf = (s: CodeSession) => ({
     id: s.id,
     session: s.session,
     title: s.title,
     project: s.project,
-    where: s.branch ? `${s.project} · ${s.branch}` : s.project,
+    where: codeLine(s.project, s.branch),
     at: s.at,
     helpers: s.helpers,
     ...(s.jobs ? { jobs: s.jobs } : {}),
@@ -332,7 +326,6 @@ export function codeBoardOf(
       ...baseOf(s),
       band: "resting",
       resolvedAt: s.resolvedAt,
-      sub: `Resolved ${when(s.resolvedAt).on}`,
     })
   const newest = [...sessions].sort((a, b) => b.at - a.at)
   for (const s of newest) {
@@ -344,17 +337,15 @@ export function codeBoardOf(
     else if (s.running || s.helpers > 0 || (s.jobs ?? 0) > 0)
       board.working.push({ ...base, band: "working" })
     else if (failed) board.needs.push({ ...base, band: "needs", pr: failed })
-    else if (ready)
-      board.ready.push({
-        ...base,
-        band: "ready",
-        pr: ready,
-        sub: `#${ready.number} checks passed`,
-      })
-    else if (now - s.at < RESTING_MS)
-      board.resting.push({ ...base, band: "resting", sub: `Idle since ${when(s.at).since}` })
+    else if (ready) board.ready.push({ ...base, band: "ready", pr: ready })
+    else if (now - s.at < RESTING_MS) board.resting.push({ ...base, band: "resting" })
   }
   return board
+}
+
+/** A Code row's one line under its title: `<project> - <detail>`, or the project alone. */
+export function codeLine(project: string, detail?: string): string {
+  return detail ? `${project} - ${detail}` : project
 }
 
 /** The Needs you card's first line: what the session wants. */

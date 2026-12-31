@@ -22,15 +22,15 @@ import { hostOriginUrl } from "@/lib/host-url"
 import { chosenRepos, readCodeStart, saveCodeStart, toggleRepo } from "@/lib/code-start-choice"
 import { NO_RUNS } from "@/lib/live-runs"
 import { unreadOf } from "@/lib/attention"
-import { dayWords, prsIn, sessionRepos, startable, type HostProject } from "@/lib/project-board"
+import { prsIn, sessionRepos, startable, type HostProject } from "@/lib/project-board"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { branchOf } from "@/lib/session-host"
 import {
   codeBoardOf,
+  codeLine,
   DONE_FIRST,
   DONE_PAGE,
-  needWords,
   startsCode,
   type CodeCard,
   type CodeSession,
@@ -161,7 +161,6 @@ export function useLineupCode(
   const board = codeBoardOf(
     cards.filter((c) => chosen === "all" || c.project === chosen),
     now,
-    (at) => dayWords(at, now),
   )
   const [doneShown, setDoneShown] = useState(DONE_FIRST)
 
@@ -182,7 +181,6 @@ export function useLineupCode(
       when: whenOf(card.at, now),
       day: 0,
       state,
-      project: card.where,
       unread: card.unread,
       bot: bots.find((b) => b.id === chat.profileId),
     }
@@ -352,35 +350,38 @@ export function useLineupCode(
           </EmptyState>
         )}
         <Band name="Needs you" dot="bg-info" count={board.needs.length}>
-          {board.needs.map((c) => row(c, "waiting", needWords(c)))}
+          {board.needs.map((c) => row(c, "waiting", c.where))}
         </Band>
         <Band name="Working" dot={GREEN_FILL} count={board.working.length}>
           {board.working.map((c) =>
             row(
               c,
               "working",
-              c.helpers
-                ? `${c.helpers} ${c.helpers === 1 ? "sub-agent" : "sub-agents"} at work`
-                : c.jobs
-                  ? jobWords(c.jobs)
-                  : "Working",
+              codeLine(
+                c.project,
+                c.helpers
+                  ? `${c.helpers} ${c.helpers === 1 ? "sub-agent" : "sub-agents"} at work`
+                  : c.jobs
+                    ? jobWords(c.jobs)
+                    : "Working",
+              ),
             ),
           )}
         </Band>
         <Band name="Ready" dot={GREEN_FILL} count={board.ready.length}>
-          {board.ready.map((c) => row(c, "ready", c.sub ?? ""))}
+          {board.ready.map((c) => row(c, "ready", c.where))}
         </Band>
         <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
           <NearRows
             rows={board.resting}
-            row={(c) => row(c, undefined, c.sub ?? "")}
-            height={() => threadRowHeight({ project: "of one" })}
+            row={(c) => row(c, undefined, c.where)}
+            height={() => threadRowHeight({})}
             gap={2}
             className="flex flex-col gap-0.5"
           />
         </Band>
         <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
-          {board.resolved.slice(0, doneShown).map((c) => row(c, undefined, c.sub ?? ""))}
+          {board.resolved.slice(0, doneShown).map((c) => row(c, undefined, c.where))}
           {doneMore && (
             <button
               type="button"

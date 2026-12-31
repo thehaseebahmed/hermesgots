@@ -69,7 +69,7 @@ import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { ProgressRing, progressLineClass, StartBack } from "./thread-bar"
 import { SubAgentChat, SubAgentPane } from "@/screens/sub-agent-sheet"
-import { subagentWords, type WorkListHelper } from "@/lib/session-work"
+import { codeLine, subagentWords, type WorkListHelper } from "@/lib/session-work"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -157,7 +157,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     setSessions((all) => all.map((s) => (s.id === id ? { ...s, ...more, state } : s)))
   const resolve = (id: string) => {
     const gone = sessions.find((s) => s.id === id)
-    if (gone) setDone([{ id: gone.id, title: gone.title, project: gone.project }, ...done])
+    if (gone) setDone([{ id: gone.id, title: gone.title, project: gone.project, branch: gone.branch }, ...done])
     setSessions((all) => all.filter((s) => s.id !== id))
   }
   const add = (id: string, m: Said) => setExtra({ ...extra, [id]: [...(extra[id] ?? []), m] })
@@ -304,7 +304,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 key={s.id}
                 ready
                 title={s.title}
-                sub={`#${s.pr?.n} · Checks passed · ${s.project}`}
+                sub={codeLine(s.project, s.branch)}
                 onOpen={() => go(s.id)}
                 pickKey={s.id}
                 acts={[
@@ -323,7 +323,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 <SessionRow
                   key={s.id}
                   title={s.title}
-                  sub={`${s.since} · ${s.project}`}
+                  sub={codeLine(s.project, s.branch)}
                   onOpen={() => go(s.id)}
                   pickKey={s.id}
                 />
@@ -336,7 +336,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 <SessionRow
                   key={d.id}
                   title={d.title}
-                  sub={`Resolved this week · ${d.project}`}
+                  sub={codeLine(d.project, d.branch)}
                   onOpen={() => say(`Opens ${d.title}`)}
                   pickKey={d.id}
                 />
