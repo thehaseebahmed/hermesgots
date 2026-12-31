@@ -97,9 +97,13 @@ def seen(path: Path, args: Dict[str, Any], data: Dict[str, Any], text: str) -> N
             _screens[key] = (int(width), int(height))
         size = data.get("screen_size")
         if isinstance(size, dict):
-            width, height = _number(size.get("width")), _number(size.get("height"))
-            if width and height:
-                _screens[key] = (int(width), int(height))
+            size_w, size_h = _number(size.get("width")), _number(size.get("height"))
+        elif isinstance(size, (list, tuple)) and len(size) == 2:
+            size_w, size_h = _number(size[0]), _number(size[1])
+        else:
+            size_w = size_h = None
+        if size_w and size_h:
+            _screens[key] = (int(size_w), int(size_h))
         shot = data.get("screenshot_id")
         image_w, image_h = _number(data.get("image_width")), _number(data.get("image_height"))
         # A cropped or zoomed capture maps its pixels some other way, so it isn't kept. Its answer

@@ -137,7 +137,7 @@ class DroidPod:
         if name == "status":
             return self.text({"api_version": "1.0", "screen_on": True, "is_locked": True,
                               "foreground_package": "launcher", "model": "Pixel 4",
-                              "screen_size": {"width": 1080, "height": 2340},
+                              "screen_size": [1080, 2340],
                               "issues": [{"code": "battery_optimized", "user_action": "x"}], "last_actions": []})
         if name == "screenshot":
             meta = {"image_width": 360, "image_height": 780, "screen_width": 1080, "screen_height": 2340,
@@ -431,6 +431,12 @@ class ViewTest(PhoneCase):
         phone_view.act(self.path, self.home, {"type": "nav", "action": "home"})
         self.assertEqual(self.pod.sent("run")[-1]["args"], {"action": "home"})
         self.assertIn("phone.globalAction", self.pod.sent("run")[-1]["code"])
+
+    def test_focus_learns_the_screen_size_from_a_status_call(self) -> None:
+        phone_view.state(self.path, self.home)
+        self.tool("phone_run", code="return phone.click({x: args.x, y: args.y})", args={"x": 540, "y": 1170})
+        self.assertEqual(phone_focus.focus(self.path)["x"], 0.5)
+        self.assertEqual(phone_focus.focus(self.path)["y"], 0.5)
 
     def test_a_frame_says_where_the_bot_last_touched(self) -> None:
         self.assertIsNone(phone_view.frame(self.path, self.home)["focus"])
