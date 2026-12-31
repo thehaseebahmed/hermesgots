@@ -27,7 +27,7 @@ export function GotsHead({ onHome }: { onHome?: () => void }) {
         type="button"
         aria-label="Gots, go to Bots"
         onClick={onHome}
-        className="flex h-14 w-full shrink-0 items-center rounded-2xl px-3 text-left text-[28px] leading-none font-bold tracking-tight hover:bg-accent"
+        className="flex h-11 w-full shrink-0 items-center rounded-2xl px-3 text-left text-[28px] leading-none font-bold tracking-tight hover:bg-accent"
       >
         Gots
       </button>
@@ -35,7 +35,7 @@ export function GotsHead({ onHome }: { onHome?: () => void }) {
         href="https://www.netlify.com/"
         target="_blank"
         rel="noreferrer"
-        className="flex min-h-11 w-fit items-center gap-1 px-3 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="flex min-h-11 w-fit items-start gap-1 px-3 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         Powered by <span className="underline underline-offset-2">Netlify</span>
       </a>
