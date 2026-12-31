@@ -96,6 +96,15 @@ export function openLinksOutside(
 /** The launch link this window already took, which a reload must not take again. */
 const TOOK = "gots-launch-link"
 
+/** What a reload knows a link by: the link less a sign-in's code, which is never kept. */
+function markOf(link: string): string {
+  if (!URL.canParse(link)) return link
+  const url = new URL(link)
+  if (!url.searchParams.has("code")) return link
+  url.searchParams.delete("code")
+  return url.href
+}
+
 /**
  * Hands over each `gots://` address the Mac app is opened with: the one that started it, and those
  * that arrive while it runs.
@@ -107,15 +116,15 @@ export async function onDesktopLink(take: (url: string) => void, runtime = shell
   await listen<string[]>("deep-link://new-url", ({ payload }) => {
     for (const url of payload) {
       heard.add(url)
-      sessionStorage.setItem(TOOK, url)
+      sessionStorage.setItem(TOOK, markOf(url))
       take(url)
     }
   })
   // The shell keeps answering the last link it was opened with, a reload of this page included.
   const started = (await runtime.invoke("plugin:deep-link|get_current")) as string[] | null
   for (const url of started ?? []) {
-    if (heard.has(url) || sessionStorage.getItem(TOOK) === url) continue
-    sessionStorage.setItem(TOOK, url)
+    if (heard.has(url) || sessionStorage.getItem(TOOK) === markOf(url)) continue
+    sessionStorage.setItem(TOOK, markOf(url))
     take(url)
   }
 }

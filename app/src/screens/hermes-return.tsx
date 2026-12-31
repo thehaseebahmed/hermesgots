@@ -23,9 +23,9 @@ import { tell } from "@/lib/tell"
 
 /** One trade and link for each return: a page drawn twice must not spend its code twice. */
 const links = new Map<string, Promise<string>>()
-function linkOnce(params: string, claim: SignInClaim) {
+function linkOnce(params: string, claim: SignInClaim | undefined) {
   let running = links.get(params)
-  if (!running) {
+  if (!running && claim) {
     running = tradeSignIn(claim)
       .then(linkHostFromInput)
       .then(({ bot }) => bot.name)
@@ -111,7 +111,8 @@ export function HermesReturn() {
     else play("connect")
     void navigate("/", { replace: true })
   })
-  const send = useEffectEvent(() => (claim ? linkOnce(params, claim) : undefined))
+  // An Android launch hands its link over twice, so the second draw joins a code already sent.
+  const send = useEffectEvent(() => linkOnce(params, claim))
   useEffect(() => {
     if (!sending) return
     let gone = false

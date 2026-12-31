@@ -279,3 +279,16 @@ test("the runtime fetch runs where it is the entry point, Windows included", asy
   const script = readFileSync(new URL("./fetch-litert.mjs", import.meta.url), "utf8")
   assert.doesNotMatch(script, /file:\/\/\$\{process\.argv\[1\]\}/, "the string form is the bug")
 })
+
+test("Windows hands a gots link to the window already open", () => {
+  // Without it Windows starts a second Gots for every link, which holds no pending sign-in.
+  const windows = cargo.split("[target.'cfg(target_os = \"windows\")'.dependencies]")[1]
+  assert.match(
+    windows.split("\n[")[0],
+    /^tauri-plugin-single-instance = \{ version = "2", features = \["deep-link"\] \}$/m,
+  )
+  const lib = read("src/lib.rs")
+  // Its docs require it first, so a second launch ends before any other plugin starts.
+  const [first] = lib.matchAll(/\.plugin\((tauri_plugin_\w+)/g)
+  assert.equal(first[1], "tauri_plugin_single_instance")
+})

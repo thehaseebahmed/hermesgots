@@ -218,3 +218,43 @@ test("a host that refuses the link says why and offers a way on", async () => {
   })
   assert.equal(await db.profiles.count(), 0)
 })
+
+test("the desktop app opens the sign-in page with the shell, and says when it can't", async () => {
+  fakeHost()
+  const invoked: [string, unknown][] = []
+  let opens = true
+  const shell = globalThis as { __TAURI_INTERNALS__?: unknown }
+  shell.__TAURI_INTERNALS__ = {
+    invoke: async (command: string, args: unknown) => {
+      invoked.push([command, args])
+      if (!opens) throw new Error("no browser")
+    },
+  }
+  try {
+    await mount(<LinkHostForm />, async () => {
+      await type("Host address", HOST)
+      await click(button("Sign in with Hermes"))
+      await until(() => Boolean(button("Open sign-in page")), "the sign-in page can be opened")
+      assert.equal(find("a[href]"), null, "nothing would open it in the app's own window")
+
+      await click(button("Open sign-in page"))
+      const [command, args] = invoked[0]
+      assert.equal(command, "plugin:opener|open_url")
+      const page = new URL((args as { url: string }).url)
+      const opened = new URL(page.searchParams.get("next")!, page).searchParams
+      assert.equal(opened.get("return_to"), "gots://link")
+      assert.equal(alert(), "")
+
+      opens = false
+      await click(button("Open sign-in page"))
+      assert.equal(alert(), SIGN_IN_WORDS.no_browser)
+      assert.ok(button("Open sign-in page"), "and it can be tried again")
+
+      opens = true
+      await click(button("Open sign-in page"))
+      assert.equal(alert(), "")
+    })
+  } finally {
+    delete shell.__TAURI_INTERNALS__
+  }
+})

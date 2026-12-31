@@ -143,8 +143,8 @@ export function normalizeHostAddress(input: string): string | undefined {
   return normalizeWebAddress(input)
 }
 
-/** The `gots://link?url=…&key=…` deep link's host address and key, or null for any other link. */
-export function parseHostLink(link: string): { url: string; key: string } | null {
+/** The values a `gots://link` address carries, or null for any other link. */
+export function hostLinkValues(link: string): URLSearchParams | null {
   let parsed: URL
   try {
     parsed = new URL(link.trim())
@@ -153,8 +153,16 @@ export function parseHostLink(link: string): { url: string; key: string } | null
   }
   if (parsed.protocol !== "gots:" || parsed.hostname.toLowerCase() !== "link") return null
   if (parsed.pathname && parsed.pathname !== "/") return null
-  const key = (parsed.searchParams.get("key") ?? "").trim()
-  const url = normalizeHostAddress(parsed.searchParams.get("url") ?? "")
+  return parsed.searchParams
+}
+
+/** The `gots://link?url=…&key=…` deep link's host address and key, or null for any other link. */
+export function parseHostLink(link: string): { url: string; key: string } | null {
+  const values = hostLinkValues(link)
+  // A code makes it a sign-in's return, which must never link by the key beside it.
+  if (!values || values.has("code")) return null
+  const key = (values.get("key") ?? "").trim()
+  const url = normalizeHostAddress(values.get("url") ?? "")
   if (!url || !key) return null
   return { url, key }
 }

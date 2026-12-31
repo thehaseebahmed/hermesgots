@@ -18,7 +18,7 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 - **Asking where to sign in** · `asking` · New in the app
   **Sign in with Hermes** turns its loader while the typed host answers.
 - **Signing in with Hermes** · `hermes` · New in the app
-  On the web, **Sign in with Hermes** under Link asks the typed host where its sign-in is. The address it answers stands in its place, over **Open sign-in page**.
+  **Sign in with Hermes** under Link asks the typed host where its sign-in is. The address it answers stands in its place, over **Open sign-in page**, which opens it in this tab on the web, in a Custom Tab in the Android app and in the browser from a desktop app.
 - **A host with no Hermes sign-in** · `no-hermes` · New in the app
   The same refusal as a wrong key, with the reason this host can't sign in.
 - **Another address signed you in** · `address` · New in the app
@@ -41,9 +41,10 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 ## Hermes sign-in
 
 - The button is drawn wherever the address and key are asked for: here, the New bot sheet and the
-  Hosts page. The Android and Mac apps, and a page with no Web Crypto (plain `http`), draw none.
+  Hosts page. A page with no Web Crypto (plain `http`) draws none.
 - `/link/return` stands outside first run, so a device that holds nothing finishes there and goes on
-  to meet its bot.
+  to meet its bot. The Android and desktop apps reach it from a `gots://link` address with a code.
+- An app that can't open the browser says so under the fields and stays on the form.
 
 ## Threads
 

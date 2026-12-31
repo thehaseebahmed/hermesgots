@@ -13,11 +13,12 @@ import { isDesktop } from "@/lib/desktop"
 import { completeLocalHostMigration, localHostState } from "@/lib/desktop-local-host"
 import { noteHistoryLocation } from "@/lib/history-motion"
 import { layoutNow } from "@/lib/layout-choice"
-import { LINK_RETURN_PATH } from "@/lib/hermes-sign-in"
+import { LINK_RETURN_PATH, receiveSignInReturn } from "@/lib/hermes-sign-in"
 import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry, linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
 import { RETURN_PATH, handedOver } from "@/lib/mcp-access"
 import { onAppLink } from "@/lib/native"
+import { isNative } from "@/lib/platform"
 import { onOpenPush } from "@/lib/push"
 import { useAllProfiles } from "@/lib/shared-records"
 import { listenForShares, receiveShare } from "@/lib/share"
@@ -99,7 +100,13 @@ function Arrivals() {
       receiveShare(share)
       void navigate("/share")
     })
-    onAppLink((url) => {
+    const stopLinks = onAppLink((url) => {
+      // Ahead of the host link: a link with a code never takes the path that asks nothing.
+      if (receiveSignInReturn(url)) {
+        if (isNative()) void Browser.close().catch(() => undefined)
+        void navigate(LINK_RETURN_PATH, { replace: true })
+        return true
+      }
       if (parseHostLink(url)) {
         void linkHostFromLink(url)
           .then(({ bot }) => {
@@ -123,6 +130,7 @@ function Arrivals() {
     return () => {
       stopPushes()
       stopShares()
+      stopLinks?.()
     }
   }, [navigate])
   return null
@@ -200,7 +208,8 @@ export default function App() {
           path={LINK_RETURN_PATH}
           element={
             <Suspense fallback={<Mark />}>
-              <HermesReturn />
+              {/* A second return can arrive while the first one's screen still stands. */}
+              <HermesReturn key={location.key} />
             </Suspense>
           }
         />

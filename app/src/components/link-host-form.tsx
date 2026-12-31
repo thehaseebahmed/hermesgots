@@ -1,14 +1,20 @@
 /**
  * Manual host linking: the host's address and API key, run through the same link flow as the
- * `gots://link` QR deep link. On the web it also offers to sign in with the host's Hermes. Drawn
+ * `gots://link` QR deep link. It also offers to sign in with the host's Hermes. Drawn
  * inside the page that links a host, never in a sheet of its own.
  */
+import { Browser } from "@capacitor/browser"
 import { useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { isDesktop } from "@/lib/desktop"
-import { LINK_RETURN_PATH, startHermesSignIn } from "@/lib/hermes-sign-in"
+import { isDesktop, openInBrowser } from "@/lib/desktop"
+import {
+  LINK_RETURN_PATH,
+  LINK_RETURN_URL,
+  SignInError,
+  startHermesSignIn,
+} from "@/lib/hermes-sign-in"
 import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry } from "@/lib/link-host-runtime"
 import { isNative } from "@/lib/platform"
@@ -42,6 +48,8 @@ export interface SignInOffer {
   busy?: boolean
   found?: { webapp: string; page: string }
   onStart: () => void
+  /** Opens the page outside an app's own webview; the web follows a link to it instead. */
+  onOpen?: (page: string) => void
 }
 
 /** The two fields and their button. The whole `gots://link` address pasted in either fills both. */
@@ -136,9 +144,19 @@ export function HostFields({
             <p className="m-0 text-center font-mono text-[13px] break-all text-muted-foreground">
               {signIn.found.webapp}
             </p>
-            <a href={signIn.found.page} className={SIGN_IN}>
-              Open sign-in page
-            </a>
+            {signIn.onOpen ? (
+              <button
+                type="button"
+                onClick={() => signIn.onOpen?.(signIn.found!.page)}
+                className={SIGN_IN}
+              >
+                Open sign-in page
+              </button>
+            ) : (
+              <a href={signIn.found.page} className={SIGN_IN}>
+                Open sign-in page
+              </a>
+            )}
           </>
         ) : (
           <button
@@ -169,22 +187,36 @@ export function LinkHostForm({
   const [error, setError] = useState<string>()
   const [signingIn, setSigningIn] = useState(false)
   const [found, setFound] = useState<SignInOffer["found"] & { typed: string }>()
-  // Step 3 gives the native apps a way back. Without Web Crypto, as on plain http, there is no
-  // challenge to make.
-  const signsIn = !isNative() && !isDesktop() && Boolean(globalThis.crypto?.subtle)
+  // Without Web Crypto, as on plain http, there is no challenge to make.
+  const signsIn = Boolean(globalThis.crypto?.subtle)
+  const inApp = isNative() || isDesktop()
+  const fail = (reason: unknown) => {
+    setError(linkErrorText(reason))
+    onState?.("failed")
+    play("failure")
+  }
   const startSignIn = async () => {
     setSigningIn(true)
     setError(undefined)
     try {
-      const started = await startHermesSignIn(url, `${location.origin}${LINK_RETURN_PATH}`)
+      const returnTo = inApp ? LINK_RETURN_URL : `${location.origin}${LINK_RETURN_PATH}`
+      const started = await startHermesSignIn(url, returnTo)
       setFound({ ...started, typed: url })
     } catch (reason) {
-      setError(linkErrorText(reason))
-      onState?.("failed")
-      play("failure")
+      fail(reason)
     } finally {
       setSigningIn(false)
     }
+  }
+  const openSignInPage = async (page: string) => {
+    setError(undefined)
+    const opened = isDesktop()
+      ? await openInBrowser(page)
+      : await Browser.open({ url: page }).then(
+          () => true,
+          () => false,
+        )
+    if (!opened) fail(new SignInError("no_browser"))
   }
   const submit = async () => {
     setBusy(true)
@@ -198,9 +230,7 @@ export function LinkHostForm({
       onState?.("linked")
       onLinked?.()
     } catch (reason) {
-      setError(linkErrorText(reason))
-      onState?.("failed")
-      play("failure")
+      fail(reason)
     } finally {
       setBusy(false)
     }
@@ -218,6 +248,7 @@ export function LinkHostForm({
               // An address typed since is another host's.
               found: found?.typed === url ? found : undefined,
               onStart: () => void startSignIn(),
+              onOpen: inApp ? (page) => void openSignInPage(page) : undefined,
             }
           : undefined
       }

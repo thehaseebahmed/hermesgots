@@ -101,22 +101,23 @@ function handLink(url: string | undefined) {
  * are that one's, and this only decides who is asked.
  *
  * The launch address is also kept until a handler takes it, so a module that starts a moment later
- * still sees the tap that opened the app.
+ * still sees the tap that opened the app. Answers the way to stop being asked.
  */
 export function onAppLink(take: AppLink) {
   if (!isNative() && !isDesktop()) return
   appLinks.add(take)
+  const stop = () => void appLinks.delete(take)
   if (listeningForLinks) {
     // A handler that arrives after the launch address was read is still owed it.
     if (launchAddress !== undefined && take(launchAddress)) launchAddress = undefined
-    return
+    return stop
   }
   listeningForLinks = true
   if (isDesktop()) {
     void onDesktopLink((url) => {
       if (url.startsWith("gots://") && !handLink(url)) launchAddress = url
     }).catch((error: unknown) => console.debug("[gots] the shell hands over no links", error))
-    return
+    return stop
   }
   void App.addListener("appUrlOpen", ({ url }) => {
     handLink(url)
@@ -126,6 +127,7 @@ export function onAppLink(take: AppLink) {
       if (started?.url?.startsWith("gots://") && !handLink(started.url)) launchAddress = started.url
     })
     .catch((error: unknown) => console.debug("[gots] launch address unread", error))
+  return stop
 }
 
 /** Whether the browser history has an entry behind the screen on top. */

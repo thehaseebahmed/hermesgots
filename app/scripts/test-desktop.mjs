@@ -207,3 +207,43 @@ test("a gots:// link is taken once: at launch, while it runs, and not again on a
     globalThis.window = window
   }
 })
+
+test("a reload is known by a link without its code, which is never kept", async () => {
+  const kept = new Map()
+  const before = globalThis.sessionStorage
+  globalThis.sessionStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  }
+  const code = "c".repeat(43)
+  const [first, second] = ["one", "two"].map(
+    (state) => `gots://link?code=${code}&state=${state}&url=https%3A%2F%2Fhost.example`,
+  )
+  const window = globalThis.window
+  try {
+    const load = async () => {
+      let arrive
+      const shell = {
+        transformCallback: (callback) => {
+          arrive = callback
+          return 1
+        },
+        invoke: async (command) => (command === "plugin:deep-link|get_current" ? [first] : 1),
+      }
+      globalThis.window = { __TAURI_INTERNALS__: shell }
+      const taken = []
+      await onDesktopLink((url) => taken.push(url), shell)
+      return { taken, arrive: (url) => arrive({ payload: [url] }) }
+    }
+    const page = await load()
+    assert.deepEqual(page.taken, [first], "the page is handed the whole link")
+    assert.ok(![...kept.values()].some((value) => value.includes(code)))
+    assert.deepEqual((await load()).taken, [], "a reload")
+    page.arrive(second)
+    assert.deepEqual(page.taken, [first, second])
+    assert.ok(![...kept.values()].some((value) => value.includes(code)))
+  } finally {
+    globalThis.sessionStorage = before
+    globalThis.window = window
+  }
+})

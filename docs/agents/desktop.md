@@ -68,8 +68,11 @@ Windows row naming it (ADR 0347).
 
 `gots://` links come the other way. `tauri.conf.json` registers the scheme, and `onDesktopLink` hands
 each address to `onAppLink` (`app/src/lib/native.ts`), the one listener the Android app uses too. A
-server's sign-in comes back through one (ADR 0324). macOS reads the scheme from the installed bundle,
-so `desktop:dev` never receives one.
+server's sign-in comes back through one (ADR 0324), and so does a Hermes sign-in (ADR 0364). macOS
+reads the scheme from the installed bundle, so `desktop:dev` never receives one; it hands a link to
+the app already running. Windows starts a second process for a link, so `tauri-plugin-single-instance`,
+registered first and on Windows alone, hands it to the open window and brings that forward. The NSIS
+installer registers the scheme from `tauri.conf.json`.
 
 `isNative()` stays false in the shell, so every Capacitor path keeps its browser fallback; a change
 that needs a *Mac* native call is a new line in `desktop.ts` and a command in `app/src-tauri/src/lib.rs`.

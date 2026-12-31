@@ -51,6 +51,8 @@ windows-sys = { version = "0.61", features = [
 # Smart cleanup on Windows: llama.cpp without Metal, which is Apple's. The build script compiles it
 # from source, as it does on a Mac.
 gots-dictation = { path = "dictation", features = ["smart"] }
+# Windows starts a second process for a `gots://` link; this hands it to the open one instead.
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"

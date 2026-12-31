@@ -7,8 +7,11 @@
  */
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "./freshness.ts"
 import { pluginRoot } from "./host-url.ts"
-import { HostLinkError, normalizeHostAddress } from "./link-host.ts"
+import { HostLinkError, hostLinkValues, normalizeHostAddress } from "./link-host.ts"
 import { readLocal, writeLocal } from "./local.ts"
+
+/** Where a sign-in comes back to in the Android and desktop apps (`link.DEEP_LINK` in the plugin). */
+export const LINK_RETURN_URL = "gots://link"
 
 /** The web app's screen a sign-in comes back to (`signin.RETURN_PATH` in the plugin). */
 export const LINK_RETURN_PATH = "/link/return"
@@ -21,6 +24,7 @@ export const SIGN_IN_WORDS = {
   webapp_unreachable: "Hermes' web interface does not answer. Restart the gateway.",
   unsupported: "This host cannot sign in with Hermes. Use the QR code or API key.",
   unreachable: "Couldn’t reach the host.",
+  no_browser: "Couldn’t open the browser.",
   refused: "The host couldn’t sign you in.",
   start_again: "Start the sign-in again on this device.",
   too_many_attempts: "Too many attempts. Try again shortly.",
@@ -74,6 +78,14 @@ export function takeSignInReturn(): string {
     history.replaceState(history.state, "", location.pathname)
   }
   return returned
+}
+
+/** Takes a sign-in's return out of a `gots://link` address, so no route has to carry its code. */
+export function receiveSignInReturn(link: string): boolean {
+  const values = hostLinkValues(link)
+  if (!values?.has("code")) return false
+  returned = values.toString()
+  return true
 }
 
 function base64url(bytes: Uint8Array) {
