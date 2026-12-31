@@ -1215,7 +1215,7 @@ function BotHubFor({
         page === "chat"
           ? chat.aside
           : opens !== undefined
-            ? codeSession.aside
+            ? (chat.aside ?? codeSession.aside)
             : page === "routines"
               ? routinesPage.aside
               : undefined
