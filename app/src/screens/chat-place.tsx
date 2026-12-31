@@ -710,7 +710,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     const now = steer
     setSteer(false)
     void driver.queue(words, { steer: now, mentions: named }).then((how) => {
-      if (how === "steered") tell(`${bot.name} heard you and carries on`)
       if (how === "refused") {
         draft.set((typed) => typed || words)
         tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`, "failure")
@@ -1141,11 +1140,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onAnswer={sendAnswer}
                   onSteerQueued={(id) =>
                     void driver.steerNow(id).then((took) => {
-                      tell(
-                        took
-                          ? `${bot.name} heard you and carries on`
-                          : "Couldn’t send that now. It stays next.",
-                      )
+                      if (!took) tell("Couldn’t send that now. It stays next.")
                     })
                   }
                   onThread={onThread}

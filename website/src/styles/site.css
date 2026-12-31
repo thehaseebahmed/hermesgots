@@ -1414,6 +1414,19 @@ kbd:not(:where(.ss-stage *)) {
   font-size: 0.8125rem;
 }
 
+.footer-legal .footer-powered {
+  margin-top: 0.35rem;
+}
+
+.footer-legal .footer-powered a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.footer-legal .footer-powered a:hover {
+  color: var(--ink);
+}
+
 @media (max-width: 860px) {
   .footer-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

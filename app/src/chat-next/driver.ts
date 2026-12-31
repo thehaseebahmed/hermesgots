@@ -7,6 +7,7 @@
 import { createChat, mainChat, touchChat } from "@/lib/chats"
 import { sameSummaryRows, summaryRowsOf } from "@/lib/compaction-seam"
 import { equal } from "@/lib/equal"
+import { hostLabel } from "@/lib/host-url"
 import { ensureWorkspace, keepWorkspace } from "@/lib/session-host"
 import { modeOf, PLAN_HINT, startReposOf } from "@/lib/session-work"
 import { markChat, syncChats } from "@/lib/chat-sync"
@@ -21,15 +22,14 @@ import {
 } from "@/lib/db"
 import { heldChat } from "@/lib/shared-records"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
-import { PluginRefused } from "@/lib/plugin-info"
+import { hasFeature, pluginInfo, PluginRefused, updateTarget } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { awayHolds, awaySince, deviceHasNoNetwork, onReconnect } from "@/lib/reach"
 import { retryText } from "@/lib/retry-message"
 import { promptOf } from "@/lib/run-prompt"
 import { getSettings } from "@/lib/device-settings"
-import { CHAT_IDLE_MS } from "@/lib/freshness"
+import { CHAT_IDLE_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { composerModelPickerShown } from "@/lib/developer-settings"
-import { hasFeature } from "@/lib/plugin-info"
 import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
@@ -40,6 +40,7 @@ import {
   followRun,
   HostAway,
   ARCHIVE_PAGE,
+  HostOutdated,
   HostRefused,
   actOnQueued,
   discardPending,
@@ -86,7 +87,7 @@ import {
   type Waiting,
 } from "./state"
 import { sendOf, startSend } from "./sends"
-import { SessionCopy } from "./session-store"
+import { keepMainless, landMainless, readMainless, SessionCopy } from "./session-store"
 import { todosOf, type SessionTodos } from "./todos"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
@@ -745,8 +746,26 @@ export class ChatDriver {
     this.copy?.keep(this.snap.thread, throttle)
   }
 
-  /** Draws the session's kept copy before any host read, so a visited chat opens without one. */
-  private adopt(state: ThreadState, hasCopy: boolean) {
+  /** Unsent rows this page sent or removed, which a copy read meanwhile may still hold. */
+  private settledRows = new Set<string>()
+
+  /**
+   * Draws the session's kept copy before any host read, so a visited chat opens without one. A
+   * message being sent stays drawn over it: it is newer than the copy.
+   */
+  private adopt(held: ThreadState, hasCopy: boolean) {
+    const now = this.snap.thread
+    const sending = this.starting || now.running
+    // This page's own thread already holds what the copy does, and the turn at work besides.
+    if (sending && this.snap.hasCopy) return
+    const kept = held.unsent?.filter((row) => !this.settledRows.has(row.id)) ?? []
+    const ids = new Set(kept.map((row) => row.id))
+    const unsent = [...kept, ...(now.unsent ?? []).filter((row) => !ids.has(row.id))]
+    const state: ThreadState = {
+      ...held,
+      ...(sending ? { live: now.live ?? held.live, running: now.running } : {}),
+      unsent: unsent.length ? unsent : undefined,
+    }
     this.show(this.snapshotOf(state, { todos: todosOf(state.rows) ?? undefined, hasCopy }))
   }
 
@@ -799,9 +818,16 @@ export class ChatDriver {
       this.stopReconnect = onReconnect(() => {
         if (!this.alive.signal.aborted) void this.open()
       })
-    const chat = await this.chatToOpen()
+    const found = await this.chatToOpen()
+    if (signal.aborted) return
+    const chat = found && (await this.landed(found))
     if (signal.aborted) return
     if (!chat) {
+      if (this.opens === undefined) {
+        const unsent = await readMainless(this.profileId)
+        if (signal.aborted) return
+        if (unsent.length) this.adopt({ ...this.snap.thread, unsent }, false)
+      }
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
       this.set({ read: true, noMain: this.opens === undefined })
       return this.apply({ type: "transcript", rows: [], more: false })
@@ -1058,6 +1084,29 @@ export class ChatDriver {
       settle(run)
     } catch (error) {
       settle?.()
+      const row: Unsent = {
+        id,
+        text: words,
+        at,
+        ...(error instanceof HostOutdated ? { todo: error.message } : {}),
+        attachments: [
+          ...held,
+          ...files.map(({ id: file, file: blob }) => ({
+            id: file,
+            name: blob.name,
+            type: blob.type,
+            size: blob.size,
+            image: isPhoto(blob.type),
+            blob,
+          })),
+        ],
+      }
+      // With no Main there is no copy to hold it, whether or not the page is still open.
+      if (this.opens === undefined && !this.session)
+        await keepMainless(this.profileId, (rows) => [
+          ...rows.filter((one) => one.id !== id),
+          row,
+        ]).catch(() => undefined)
       this.starting = false
       // Nothing reached the host, so a stop pressed meanwhile has nothing left to stop.
       this.stopWanted?.(true)
@@ -1066,22 +1115,7 @@ export class ChatDriver {
       this.set({ away: error instanceof HostAway })
       this.apply({
         type: "unsent",
-        row: {
-          id,
-          text: words,
-          at,
-          attachments: [
-            ...held,
-            ...files.map(({ id: file, file: blob }) => ({
-              id: file,
-              name: blob.name,
-              type: blob.type,
-              size: blob.size,
-              image: isPhoto(blob.type),
-              blob,
-            })),
-          ],
-        },
+        row,
         error:
           error instanceof HostAway
             ? NOT_TAKEN
@@ -1092,7 +1126,10 @@ export class ChatDriver {
       return false
     }
     this.starting = false
-    if (resend) this.apply({ ...drawn, replaces: resend.id })
+    if (resend) {
+      this.settledRows.add(resend.id)
+      this.apply({ ...drawn, replaces: resend.id })
+    }
     this.set({ away: false })
     if (this.chatId) touchChat(this.chatId).catch(() => undefined)
     if (this.alive.signal.aborted) return true
@@ -1313,7 +1350,12 @@ export class ChatDriver {
 
   /** Takes a message that didn't go out of the thread. */
   remove(id: string) {
+    this.settledRows.add(id)
     this.apply({ type: "cancelled", id })
+    if (this.opens === undefined && !this.session)
+      void keepMainless(this.profileId, (rows) => rows.filter((row) => row.id !== id)).catch(
+        () => undefined,
+      )
   }
 
   /** Stops the run at work. The turn keeps what it wrote, and the next message starts fresh. */
@@ -1382,8 +1424,59 @@ export class ChatDriver {
     return [PLAN_HINT, instructions].filter(Boolean).join("\n")
   }
 
+  /**
+   * The bot's Main for a first message sent before this device held one: the list is asked, which
+   * mints it. The app makes no chat in its place (ADR 0361), so with none the message is refused.
+   */
+  private async mainToSend(): Promise<Conversation> {
+    const held = await mainChat(this.profileId)
+    if (held) return held
+    const listed = await syncChats([this.profileId], READ_TIMEOUT_MS)
+    const main = await mainChat(this.profileId)
+    if (main) return main
+    if (!this.canAsk()) throw new HostAway()
+    const info = listed
+      ? await pluginInfo({ baseUrl: this.connection.server, apiKey: this.connection.key })
+      : undefined
+    // A Gots CLI host that answers a list with no Main is from before it made one.
+    if (info?.runtime)
+      throw new HostOutdated(
+        `Update ${updateTarget(info)} on ${hostLabel(this.connection.server)} to use this chat.`,
+      )
+    throw new HostRefused(NOT_TAKEN)
+  }
+
+  /** The Main taking what this page held before it came, once for the send and the open alike. */
+  private landing?: Promise<void>
+
+  /** The Main as its record says once that has landed in it. */
+  private async landed(chat: Conversation): Promise<Conversation> {
+    if (this.opens !== undefined) return chat
+    this.landing ??= this.land(chat)
+    await this.landing
+    return (await db.conversations.get(chat.id)) ?? chat
+  }
+
+  /** Puts the model and thinking level picked here, and the messages that waited, in the Main. */
+  private async land(chat: Conversation) {
+    const picks = {
+      ...(this.picked ? { modelChoice: storedPick(this.pick) } : {}),
+      ...(this.thinking ? { thinking: this.thinking } : {}),
+    }
+    this.chatId = chat.id
+    if (Object.keys(picks).length) await markChat(chat.id, picks)
+    await landMainless(this.profileId, chat.hermesSessionId)
+  }
+
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
+    if (this.opens === undefined) {
+      const main = await this.landed(await this.mainToSend())
+      this.session = main.hermesSessionId
+      // The page opened on no Main, so what this one already holds is read now, beside the send.
+      if (this.snap.noMain && !this.alive.signal.aborted) void this.open()
+      return this.session
+    }
     // The first send makes the chat: it takes the chooser's pick, the own-model marker included.
     const pick = this.picked ? storedPick(this.pick) : undefined
     const chat = await createChat(this.profileId, pick, {

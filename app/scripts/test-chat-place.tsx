@@ -52,6 +52,13 @@ const profile: Profile = {
   updatedAt: 1,
 }
 
+type ChatRecord = { at: number; value?: { main?: boolean } }
+/** The Main a host names for a device that holds none. */
+const HOST_MAIN = {
+  at: 1,
+  value: { title: "Main", hermesSessionId: "gots-main", createdAt: 1, updatedAt: 1, main: true },
+}
+
 /** The host: answers the reads, takes a run, and streams it when the test says. */
 function host({
   liveDictation = false,
@@ -110,6 +117,12 @@ function host({
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
+    // A real host's list always holds a Main: the device's own where it has one, else the host's.
+    if (method === "POST" && url.endsWith("/api/plugins/gots/chats")) {
+      const { chats } = JSON.parse(String(init?.body)) as { chats: Record<string, ChatRecord> }
+      const held = Object.values(chats).some((one) => one.value?.main)
+      return json({ chats: held ? chats : { ...chats, "main-p1": HOST_MAIN } })
+    }
     if (url.endsWith("/info"))
       return json({
         dictation: {
@@ -336,10 +349,11 @@ const atRoute = (path: string) => (
 )
 
 /** Waits for the chat a first send makes. */
+const chatsMade = () => db.conversations.filter((chat) => !chat.main).toArray()
 async function madeChats(): Promise<Conversation[]> {
   let rows: Conversation[] = []
   for (let tries = 0; tries < 300; tries++) {
-    rows = await db.conversations.toArray()
+    rows = await chatsMade()
     if (rows.length) break
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
   }
@@ -903,8 +917,8 @@ test("a question whose wait ran out sends its question and the answer as a messa
     const run = fake.bodies.run as { input?: { role: string; content: string }[] } | undefined
     assert.deepEqual(
       run?.input,
-      [{ role: "user", content: `${question}\nYes` }],
-      "the answer goes to the bot as a text of the question and the answer",
+      [{ role: "user", content: `Q1. ${question}\nA1. Yes` }],
+      "the answer goes to the bot as a numbered pair of the question and the answer",
     )
     assert.match(log(), /Open the PR/)
     assert.match(
@@ -1490,12 +1504,7 @@ test("a new chat's own row keeps the empty marker when its first send makes the 
       await click(own ?? null)
       await type("Check the backup")
       await submit()
-      let rows: Conversation[] = []
-      for (let tries = 0; tries < 100; tries++) {
-        rows = await db.conversations.toArray()
-        if (rows.length) break
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
-      }
+      const rows = await madeChats()
       assert.equal(rows.length, 1, "the first send made the chat")
       assert.deepEqual(
         rows[0].modelChoice,
@@ -3654,7 +3663,7 @@ test("a new thread opened with a send on its way draws its header at once, even 
         false,
         "and nothing was sent with no words or files",
       )
-      assert.equal(await db.conversations.count(), 0, "nor was a session written")
+      assert.equal((await chatsMade()).length, 0, "nor was a session written")
     },
   )
   await db.conversations.clear()

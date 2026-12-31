@@ -14,7 +14,8 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
 - Settings, Appearance, **Layout**: Spotlight or Lineup, kept on this device. Lineup is the default;
   one bot hides the row and stays in Spotlight.
 - No bot card, header coin or rail face. The name Gots, as plain text, heads the sidebar and the phone's menu
-  and, smaller, the rail, and a press goes to Bots. Lineup keeps its own arrangement of the places.
+  and, smaller, the rail, and a press goes to Bots. A small **Powered by Netlify** link sits under it in the
+  sidebar and phone menu. Lineup keeps its own arrangement of the places.
 - The first place is **Bots**; every other place keeps its name.
 - Opening anything takes its bot's colours and face. Back returns to the list it was opened from.
 
@@ -42,8 +43,8 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
   face sends to that bot. With nothing typed, it only switches.
 - Before the first pick it is a plain arrow, and a tap opens the fan.
 - The fan holds fifteen. **+N** opens the rest in the same circle, and past fifteen its last seat opens a list.
-- A picked model or skill the new bot lacks goes back to that bot's own, the box says so, and the
-  words wait for a second tap.
+- A picked model or skill the new bot lacks goes back to that bot's own, and the words go on the
+  first tap.
 - The mic is heard by the picked bot's host. With none picked it asks **Talk to…**; Local
   Transcription needs no bot.
 - The fan is a menu to a keyboard and a screen reader.

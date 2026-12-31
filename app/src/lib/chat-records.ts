@@ -272,6 +272,8 @@ export interface Unsent {
   text: string
   attachments: Attachment[]
   at: number
+  /** What to do before it can go, where the app knows: updating the host. */
+  todo?: string
 }
 
 /** A streamed turn: a new one after the transcript's, or the transcript's last one drawn again. */

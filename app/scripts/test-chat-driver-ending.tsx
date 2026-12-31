@@ -9,6 +9,7 @@ import test from "node:test"
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
+import { holdMain } from "./hold-main"
 
 const HOST = "https://h.invalid"
 
@@ -55,6 +56,7 @@ test("a delivered turn's reply, said only on run.completed, is drawn at its end"
     if (url.includes("/messages?")) return json({ data: [asked] })
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   await until(() => !driver.get().busy)
@@ -78,6 +80,7 @@ test("a reply the relay carried only part of is drawn whole from run.completed",
     if (url.includes("/messages?")) return json({ data: [asked] })
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   await until(() => !driver.get().busy)
@@ -104,6 +107,7 @@ test("a streamed reply stays drawn when the transcript read at the end is a beat
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   await until(() => !driver.get().busy)
@@ -231,6 +235,7 @@ test("a read that moved past the ended turn takes its streamed copy away", async
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   await until(() => reads >= 2)

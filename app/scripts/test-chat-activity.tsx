@@ -21,6 +21,7 @@ import type { ChatRow } from "@/chat-next/rows"
 import { DeviceProvider } from "@/components/responsive"
 import { WorkAside } from "@/components/code-parts"
 import { click, find, mount, settle, until } from "./component-kit"
+import { holdMain } from "./hold-main"
 
 const work: ActivityWork = {
   k: "work",
@@ -396,6 +397,7 @@ test("a running turn's activity lists its steps as they arrive", async () => {
     await settle()
   }
   await db.profiles.put(profile)
+  await holdMain()
   try {
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/chat"]}>

@@ -254,6 +254,32 @@ test("the app's name heads the menu and leads back to the bots", async () => {
   })
 })
 
+test("the Gots name in the sidebar carries a small Powered by Netlify link", async () => {
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  // A desktop, where the sidebar is docked beside the page.
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(app("/all/chat"), async () => {
+      await says("Ben")
+      const side = find('aside[aria-label="Sidebar"]')
+      assert.ok(side, "a desktop draws the sidebar")
+      const logo = side.querySelector('button[aria-label="Gots, go to Bots"]')
+      assert.ok(logo, "the sidebar is headed by the Gots name")
+      const credit = logo.nextElementSibling
+      assert.equal(credit?.tagName, "A", "the credit follows the Gots name")
+      const link = credit as HTMLAnchorElement
+      assert.equal(link.textContent?.trim(), "Powered by Netlify")
+      assert.equal(link.href, "https://www.netlify.com/")
+      assert.equal(link.target, "_blank")
+      assert.equal(link.rel, "noreferrer")
+      assert.match(link.className, /text-xs/)
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+  }
+})
+
 test("Lineup opens on the bots, and Spotlight on the last bot", async () => {
   await mount(app("/"), async () => {
     await at("/all/chat")
@@ -719,6 +745,47 @@ test("a bot let go on with other repositories shows them first, then starts in i
     const made = (await started()) as (Conversation & { startRepos?: string[] }) | undefined
     assert.equal(made?.profileId, "ben")
     assert.equal(made?.startRepos, undefined, "Ben starts in every repository, not Ada's one")
+  })
+})
+
+test("a bot a skill was picked for sends on the first tap to the bot let go on", async () => {
+  await db.profiles.bulkPut([
+    profile("tap-ada", "Ada Tap", "tap", 1),
+    profile("tap-ben", "Ben Tap", "tap", 2),
+  ])
+  answer = (_bot, path) =>
+    path.endsWith("/skills")
+      ? json({ data: [{ name: "plan", description: "Plans the work first", enabled: true }] })
+      : undefined
+  const fan = () =>
+    act(async () => {
+      button(/^Send to/)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      )
+    })
+  await mount(app("/all/threads"), async () => {
+    await openPlaceWriter()
+    if (!button(/^Send to Ada Tap/)) {
+      await fan()
+      await pick("Ada Tap")
+    }
+    await until(() => Boolean(button(/^Send to Ada Tap/)), "Ada Tap is the picked bot")
+    // The '/' menu reads Ada's skills, which is what accents '/plan' in the words.
+    await type("/")
+    await until(() => Boolean(button(/plan/)), "Ada's skills load")
+    await type("/plan fix the login")
+    await settle()
+    assert.equal(
+      find('[data-slot="composer-marks"] [data-pick]')?.textContent,
+      "/plan",
+      "the skill is marked in the words",
+    )
+    await fan()
+    await pick("Ben Tap")
+    await until(
+      () => (address() ?? "").startsWith("/bot/tap-ben/threads/"),
+      "Ben's chat opens on the tap",
+    )
   })
 })
 

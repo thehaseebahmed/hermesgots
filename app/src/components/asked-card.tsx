@@ -2,8 +2,8 @@
  * The Receipt card a clarify call leaves in the chat: the bot asked, the question, the choices it
  * offered, and what you picked or said. Read-only, so a reader can see what was answered without
  * the docked question card — except a question whose wait ran out, which can still be answered: its
- * choices and your own words send the question and the answer into the chat as one text, since the
- * call that asked it has gone.
+ * choices and your own words send the unanswered questions and your answers into the chat as one
+ * numbered text, since the call that asked them has gone.
  * Every colour is a theme token, so light, dark and AMOLED follow.
  */
 import { useState } from "react"
@@ -12,6 +12,7 @@ import { CheckIcon, ClockIcon, QuoteIcon, SkipForwardIcon, StarIcon } from "luci
 import { Textarea } from "@/components/ui/textarea"
 import {
   answerText,
+  type AnswerEntry,
   type Receipt,
   type ReceiptChoice,
   type ReceiptQuestion,
@@ -267,6 +268,12 @@ interface SentAnswer {
   words?: string
 }
 
+/** What the reader picked and typed on a question while the card can still send it. */
+interface Draft {
+  picks: string[]
+  words: string
+}
+
 /**
  * The question as it reads once this card sent an answer for it: a pick fills its choice and the
  * words are quoted under the question, the shape an answered question already draws.
@@ -289,8 +296,9 @@ function QuestionBlock({
   total,
   defaultOpen,
   sent,
-  onAnswer,
-  onSent,
+  draft,
+  onDraft,
+  answerable,
 }: {
   question: ReceiptQuestion
   at: number
@@ -298,39 +306,28 @@ function QuestionBlock({
   defaultOpen?: boolean
   /** The answer this card sent for the question, once the chat took it. */
   sent?: SentAnswer
-  /** Sends the question and the answer as one text; absent leaves the card read-only. */
-  onAnswer?: (text: string) => Promise<boolean>
-  onSent: (at: number, answer: SentAnswer) => void
+  /** The reader's picks and words for this question while the card can send it. */
+  draft?: Draft
+  onDraft: (draft: Draft) => void
+  /** True while the question waits without an answer and the card can send one. */
+  answerable: boolean
 }) {
-  const [picks, setPicks] = useState<string[]>([])
-  const [words, setWords] = useState("")
   const [typing, setTyping] = useState(false)
-  const [sending, setSending] = useState(false)
-  // A question nothing answered can still be answered, as a text the bot reads in a new turn.
-  const answerable = Boolean(onAnswer) && question.state === "unanswered" && sent === undefined
-  // The picks and the reader's own words both go: a tap on a chip while typing is a pick they made.
-  const text = answerText(question.question, picks, words)
+  const picks = draft?.picks ?? []
+  const words = draft?.words ?? ""
   const shown = sent ? answered(question, sent) : question
   const tag = shown.state !== "answered" ? shown.state : undefined
   const toggle = (choice: string) =>
-    setPicks((was) =>
-      question.multi
-        ? was.includes(choice)
-          ? was.filter((one) => one !== choice)
-          : [...was, choice]
-        : was[0] === choice
+    onDraft({
+      picks: question.multi
+        ? picks.includes(choice)
+          ? picks.filter((one) => one !== choice)
+          : [...picks, choice]
+        : picks[0] === choice
           ? []
           : [choice],
-    )
-  const send = async () => {
-    if (!text || !onAnswer) return
-    setSending(true)
-    try {
-      if (await onAnswer(text)) onSent(at, { picks, words: words.trim() || undefined })
-    } finally {
-      setSending(false)
-    }
-  }
+      words,
+    })
   return (
     <div
       data-question={at + 1}
@@ -374,11 +371,11 @@ function QuestionBlock({
               aria-label="Your answer in your own words"
               placeholder="Type your answer"
               className="min-h-20 rounded-[14px]"
-              onChange={(e) => setWords(e.target.value)}
+              onChange={(e) => onDraft({ picks, words: e.target.value })}
             />
           )}
-          <div className="flex items-center gap-2">
-            {!typing && (
+          {!typing && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setTyping(true)}
@@ -386,17 +383,8 @@ function QuestionBlock({
               >
                 Answer in my own words
               </button>
-            )}
-            <span className="flex-1" />
-            <button
-              type="button"
-              disabled={!text || sending}
-              onClick={() => void send()}
-              className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground disabled:opacity-50"
-            >
-              Send
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -414,16 +402,45 @@ export function AskedCard({
   /** Stories draw the expanded many-choices state; the reader's own card starts folded. */
   defaultOpen?: boolean
   /**
-   * Sends a question the host left unanswered and the reader's answer as one text of its own, and
-   * says whether the chat took it. Absent on a card nothing can be sent from.
+   * Sends the questions the host left unanswered and the reader's answers as one text of its own,
+   * and says whether the chat took it. Absent on a card nothing can be sent from.
    */
   onAnswer?: (text: string) => Promise<boolean>
 }) {
   /** The answers this card sent, by question, once the chat took them. */
   const [sent, setSent] = useState<Record<number, SentAnswer>>({})
+  /** The reader's picks and words, by question, before the card sends them. */
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({})
+  const [sending, setSending] = useState(false)
   const questions = model.questions
   if (!questions.length) return null
   const single = questions.length === 1
+  // A question nothing answered can still be answered, as a text the bot reads in a new turn.
+  const answerable = (at: number) =>
+    Boolean(onAnswer) && questions[at].state === "unanswered" && sent[at] === undefined
+  const entries: AnswerEntry[] = questions.flatMap((question, at) => {
+    if (!answerable(at)) return []
+    const draft = drafts[at]
+    return [{ at, question: question.question, answers: draft?.picks ?? [], words: draft?.words }]
+  })
+  const going = entries.filter((entry) => answerText([entry]))
+  const text = answerText(going)
+  const send = async () => {
+    if (!text || !onAnswer || sending) return
+    setSending(true)
+    try {
+      if (await onAnswer(text)) {
+        setSent((was) => {
+          const next = { ...was }
+          for (const entry of going)
+            next[entry.at] = { picks: entry.answers, words: entry.words?.trim() || undefined }
+          return next
+        })
+      }
+    } finally {
+      setSending(false)
+    }
+  }
   // The first question's state as the card draws it: answered here is answered, whatever the call did.
   const first = sent[0] ? "answered" : questions[0].state
   const tag = single && first !== "answered" ? first : undefined
@@ -461,11 +478,27 @@ export function AskedCard({
             total={questions.length}
             defaultOpen={defaultOpen}
             sent={sent[at]}
-            onAnswer={onAnswer}
-            onSent={(which, answer) => setSent((was) => ({ ...was, [which]: answer }))}
+            draft={drafts[at]}
+            onDraft={(draft) => setDrafts((was) => ({ ...was, [at]: draft }))}
+            answerable={answerable(at)}
           />
         ))}
       </div>
+      {entries.length > 0 && (
+        <button
+          type="button"
+          disabled={!text || sending}
+          onClick={() => void send()}
+          className={cn(
+            "h-11 w-full rounded-full border px-5 font-semibold whitespace-nowrap transition-colors",
+            text
+              ? "border-(--hub)/25 bg-(--hub-soft) text-(--hub-fg)"
+              : "border-transparent bg-muted text-muted-foreground",
+          )}
+        >
+          {single ? "Send" : "Send answers"}
+        </button>
+      )}
     </figure>
   )
 }

@@ -41,5 +41,6 @@ The plugin keeps its own data in `~/.hermes/plugin-data/gots/`, so an update nev
 ## More
 
 - [Plugin reference](../docs/wiki/plugin-reference.md): the addresses it answers, and the settings it reads.
+- [Plugin tools](../docs/wiki/plugin-tools.md): the tools a bot gets.
 - [ROUTES.md](ROUTES.md): exactly how each one behaves, for people changing the plugin.
 - [Troubleshooting](../docs/wiki/troubleshooting.md)

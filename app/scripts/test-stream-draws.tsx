@@ -13,6 +13,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
+import { holdMain } from "./hold-main"
 
 const HOST = "https://h.invalid"
 const bot: Profile = {
@@ -54,6 +55,7 @@ function host() {
 
 test("a streamed word draws the log, not the hub around it", async () => {
   await db.profiles.bulkPut([bot])
+  await holdMain()
   const page = host()
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>

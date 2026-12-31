@@ -7,6 +7,7 @@ import { db } from "@/lib/db"
 import { forgetReach } from "@/lib/reach"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { events as recordedEvents, recorded } from "./chat-next-fixtures.ts"
+import { holdMain } from "./hold-main"
 
 const HOST = "https://h.invalid"
 
@@ -33,6 +34,7 @@ test("a stop the host refused leaves the turn as it was; one it took marks it st
   await db.conversations.clear()
   let status = 500
   host(() => status)
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   await wait()
@@ -82,6 +84,7 @@ test("Stop pressed while the send is still on its way stops the run once the hos
       })
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   const sending = driver.send("Go")
   await wait()
@@ -112,6 +115,7 @@ test("the chat stays busy until the ended turn's transcript lands", async () => 
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   for (let i = 0; i < 20 && !asked; i++) await wait()
@@ -146,6 +150,7 @@ test("a delegate_task call reads the helpers while the turn is still going", asy
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   for (let i = 0; i < 60 && !reads; i++) await wait()
@@ -208,6 +213,7 @@ test("a bridged todo write refreshes the list from the transcript", async () => 
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   for (let i = 0; i < 120 && !reads; i++) await wait()

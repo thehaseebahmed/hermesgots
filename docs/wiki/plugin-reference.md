@@ -1,6 +1,6 @@
 # Plugin reference
 
-The Gots plugin adds web addresses, called **routes**, to your Hermes host. The app uses them, and your own scripts can too. This page lists what's there. [ROUTES.md](../../plugin/ROUTES.md) has the exact details of each.
+The Gots plugin adds web addresses, called **routes**, to your Hermes host. The app uses them, and your own scripts can too. This page lists what's there. [ROUTES.md](../../plugin/ROUTES.md) has the exact details of each. For the tools a bot gets, see [Plugin tools](plugin-tools.md).
 
 ## Try one
 
