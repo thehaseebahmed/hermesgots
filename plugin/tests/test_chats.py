@@ -92,9 +92,9 @@ class DraftsAndModes(unittest.TestCase):
 class SessionPins(unittest.TestCase):
     """A chat found by the session a run is posted on, and the model its record pins it to.
 
-    Two keys exist: AFK's record is keyed by the session id, one the app made is keyed by the chat
-    id with the session in its value. A run knows only the session id, so the lookup has to find
-    either, and a closed record is no session at all.
+    Two keys exist: a session-keyed record is keyed by the session id, one the app made is keyed by
+    the chat id with the session in its value. A run knows only the session id, so the lookup has to
+    find either, and a closed record is no session at all.
     """
 
     def setUp(self):
@@ -106,7 +106,7 @@ class SessionPins(unittest.TestCase):
         return chats.merge(self.path, {chat_id: {"at": at, "value": value}})
 
     def test_a_session_keyed_record_is_found_by_its_own_id(self):
-        # AFK's record: the id it is keyed by is the session the run goes to.
+        # A session-keyed record: the id it is keyed by is the session the run goes to.
         self.merge(
             "gots-afk-1",
             {
@@ -192,7 +192,7 @@ class SessionPins(unittest.TestCase):
 class ThePinRule(unittest.TestCase):
     """A pick is both halves or nothing, written one way and read one way.
 
-    AFK's stages, a wake and a triaged thread all ask this module what model a session keeps, and
+    A project build, a wake and a triaged thread all ask this module what model a session keeps, and
     all of them name it on the run the same way: one reading and one spelling, in the one place
     that owns the rule, so no seam can drift from another and send a run somewhere the record
     never named.

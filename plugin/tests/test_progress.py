@@ -22,7 +22,7 @@ from plugin.tests._helpers import Context, js_constant, plant_list, temp_hermes_
 
 SESSION = "gots-abc"
 TURN = "turn-1"
-AFK_SESSION = "gots-afk-1a2b3c4d5e6f"
+OTHER_SESSION = "gots-1a2b3c4d5e6f"
 CHILD_SESSION = "sess_c0ffee"
 FIXTURE = (
     Path(__file__).resolve().parents[2] / "app" / "scripts" / "progress-reminder-fixture.ts"
@@ -197,10 +197,10 @@ class ReminderTest(unittest.TestCase):
         self.spend()
         self.assertIsNone(self.call(session="gots-other"))
 
-    def test_an_afk_run_follows_the_same_rule(self) -> None:
-        self.plant(session=AFK_SESSION)
-        self.spend(session=AFK_SESSION)
-        self.assertIsNotNone(self.call(session=AFK_SESSION))
+    def test_every_gots_session_follows_the_same_rule(self) -> None:
+        self.plant(session=OTHER_SESSION)
+        self.spend(session=OTHER_SESSION)
+        self.assertIsNotNone(self.call(session=OTHER_SESSION))
 
     def test_a_session_that_is_not_gots_is_left_alone(self) -> None:
         self.plant(session="20261029_101500_ab12cd")

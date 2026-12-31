@@ -279,7 +279,7 @@ def _new_job(path: Path, rec: dict, args: dict) -> dict:
         if selected is None or getattr(selected, "archived", False):
             raise TalkError("Choose an existing active project.")
         # Same worktree and permission mode as a normal Code start. No automatic approvals.
-        record = sessions.ensure(path, home, session, project, message, "accept_edits")
+        record = sessions.ensure(path, home, session, project, "accept_edits")
         with profile_scope(home):
             sessions.apply_cwd(session, record["path"])
     # The shared thread writer publishes the project and mode atomically; sessions.after_run stamps

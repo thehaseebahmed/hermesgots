@@ -460,7 +460,7 @@ export interface BoardSession {
   title: string
   /** The bot (profile id) whose chat this is, when it comes from a shared project's other agent. */
   bot?: string
-  /** The GitHub issue this session was started from, when AFK started it. */
+  /** The GitHub issue this session was started from. */
   issueNumber?: number
   /** Labels from the GitHub issue this session was started from. */
   labels?: string[]

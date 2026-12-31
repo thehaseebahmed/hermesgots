@@ -20,7 +20,7 @@ from plugin.store import connect, db_path
 
 
 class NoPullRequestNews(unittest.TestCase):
-    """G1: nothing about a pull request notifies — not its checks, not its merge, not an AFK one."""
+    """G1: nothing about a pull request notifies — not its checks, not its merge."""
 
     def test_no_kind_names_a_pull_request(self):
         self.assertEqual(
@@ -64,7 +64,7 @@ class TheRecord(unittest.TestCase):
         for name in self.DOCS:
             said = self.read(name)
             for gone in self.GONE:
-                # A word of its own, since `afk_prompt` and `afk_picks` are not `afk_pr`.
+                # A word of its own, since `code_pr_checks` is not `pr_checks`.
                 self.assertIsNone(
                     re.search(rf"(?<![a-z_]){re.escape(gone)}(?![a-z_])", said),
                     f"{name} still names {gone}, which nothing sends",

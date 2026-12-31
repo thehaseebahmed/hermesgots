@@ -79,7 +79,7 @@ class FilesDirTest(unittest.TestCase):
         ]
         sessions._upsert(self.db, "gots-1", "p1", repos, "auto", None)
         with stub_projects_db([self.project]):
-            record = sessions.ensure(self.db, self.home, "gots-1", "p1", None, None)
+            record = sessions.ensure(self.db, self.home, "gots-1", "p1", None)
         self.assertEqual(
             record["files_dir"], str(self.home / "project" / "files" / "jazzy-quokka-7bfe")
         )

@@ -1,25 +1,5 @@
 # Known open problems
 
-# AFK's project routes
-
-## Risky
-
-### 1. Three routes carry the same project preamble
-
-`plugin/__init__.py`'s `project_tasks`, `project_afk` and `post_project_afk` each spell out the same
-opening — `unauthorized`, `request.match_info["project_id"]`, `clones.is_pending_id`, `resolve_project` —
-so there are three copies of it.
-
-- Cost: a change to how a project route authenticates, resolves a pending clone or answers an unknown id
-  lands in three places, and the next project route copies whichever it lands beside.
-- Suggested fix: one helper answering the project, with the pending-clone answer passed in as the
-  caller's own — `tasks.empty()` for the frontier, a 409 for the switch.
-- Why it is risky: the pending-clone answer deliberately differs per route today (a project still cloning
-  has tasks that are empty, but no switch to offer), so the shared shape needs a parameter for it, for a saving of
-  three lines per route.
-
----
-
 # Pull requests
 
 ## Risky

@@ -144,8 +144,6 @@ One thing is untried: whether the plugin’s own tools, such as opening a pull r
 ADR 0110 took out a workflow library, its editor and its stage engine. It names what went wrong, and this holds to it.
 
 - **Nobody had to use it.** Here a routine is an automation with one step. You meet the builder when you add a second one.
-- **It was a second machine beside AFK.** Here the steps run on Hermes’s own board. The plugin only decides which comes next.
+- **It was a second machine.** Here the steps run on Hermes’s own board. The plugin only decides which comes next.
 - **Every bug report had to speak its words.** There are four: when, step, way out, way back.
 - **It copied the workflow onto each task.** Nothing is copied: a step is read when its turn comes, so a change holds from the next step on.
-
-AFK stays as it is: one prompt, one run.

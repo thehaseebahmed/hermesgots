@@ -22,7 +22,7 @@ export const PROJECT_FEATURES = {
   github: "github",
   library: "library",
   prs: "prs_batch",
-  issues: "afk",
+  issues: "project_tasks",
   media: "media_url",
 } as const
 
