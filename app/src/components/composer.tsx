@@ -125,7 +125,6 @@ export interface FieldMark {
 /** Shared geometry inside `ComposerBox`: single-row (52 px) and two-row (40 px + 50 px = 90 px). */
 export const COMPOSER_SINGLE_ROW = "flex min-h-[52px] items-center gap-2 py-1 pr-1.5 pl-4"
 export const COMPOSER_FIELD_ROW = "px-4 pt-3 pb-1"
-export const COMPOSER_STATUS_ROW = "flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1"
 export const COMPOSER_CONTROLS_PAD = "pt-0.5 pr-1.5 pb-1 pl-1"
 export const COMPOSER_CONTROLS_ROW = `flex min-h-[50px] items-center gap-1 ${COMPOSER_CONTROLS_PAD}`
 export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50

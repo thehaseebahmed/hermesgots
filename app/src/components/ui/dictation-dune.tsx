@@ -38,6 +38,10 @@ export interface DictationDuneProps {
   defaultValue?: string
   /** Streaming alternative to value: the recognised words so far. Every word you add to the end triggers a grain flight into that word. */
   words?: string[]
+  /** Words already in the composer before the take: drawn muted before the streaming words, unflying. */
+  beforeWords?: string[]
+  /** Words already in the composer after the caret: drawn muted after the streaming words, unflying. */
+  afterWords?: string[]
   /** Controlled listening state. Leave it unset and the mic button toggles it by itself. Defaults to false. */
   listening?: boolean
   /** Whether the control starts out listening when listening is uncontrolled. Defaults to false. */
@@ -199,6 +203,8 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       value,
       defaultValue = "",
       words,
+      beforeWords,
+      afterWords,
       listening,
       defaultListening = false,
       processing,
@@ -1391,7 +1397,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
     const s = geo.s
     const c = `lsdd${uid}`
     const mode = isListening ? "listening" : isProcessing ? "processing" : "idle"
-    const empty = shown.length === 0
+    const empty = shown.length === 0 && !beforeWords?.length && !afterWords?.length
     const mm = Math.floor(secs / 60),
       ss = secs % 60
     const css = `
@@ -1468,18 +1474,33 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
             aria-live="polite"
             aria-label="Transcript"
           >
-            {shown.map((it, i) => (
-              <React.Fragment key={it.id}>
+            {[
+              ...(beforeWords ?? []).map((text, i) => ({
+                key: `old-before-${i}`,
+                id: undefined,
+                text,
+              })),
+              ...shown.map((it) => ({ key: it.id, id: it.id, text: it.text })),
+              ...(afterWords ?? []).map((text, i) => ({
+                key: `old-after-${i}`,
+                id: undefined,
+                text,
+              })),
+            ].map((it, i, all) => (
+              <React.Fragment key={it.key}>
                 <span
                   className={`${c}-w`}
+                  data-old-words={it.id === undefined ? "" : undefined}
+                  style={it.id === undefined ? { color: muted } : undefined}
                   ref={(el) => {
+                    if (it.id === undefined) return
                     if (el) wordEls.current.set(it.id, el)
                     else wordEls.current.delete(it.id)
                   }}
                 >
                   {it.text}
                 </span>
-                {i < shown.length - 1 ? " " : null}
+                {i < all.length - 1 ? " " : null}
               </React.Fragment>
             ))}
           </p>

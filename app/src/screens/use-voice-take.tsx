@@ -206,6 +206,8 @@ export function useVoiceTake({
         plan: DictationPlan
         /** The last words this take wrote into the draft, so cancel restores only its own. */
         written: string
+        /** The take runs in the Dune panel, which draws the old words itself. */
+        dune: boolean
       }
     | undefined
   >(undefined)
@@ -220,6 +222,7 @@ export function useVoiceTake({
     fieldPlan.current = undefined
     if (held && held.draft.get() === held.written) {
       held.draft.place(`${held.plan.before}${held.plan.after}`, held.plan.at, fieldRef?.current)
+      caretAfter.current = held.plan.at
     }
     setFieldMode(false)
     setFieldOld([])
@@ -339,7 +342,7 @@ export function useVoiceTake({
   /** The words as they arrive: into the field at the caret when it is kept, otherwise into the panel. */
   const heardWords = (v: string[]) => {
     const held = fieldPlan.current
-    if (!held) {
+    if (!held || held.dune) {
       setLocalWords(v)
       return
     }
@@ -378,6 +381,7 @@ export function useVoiceTake({
     if (!link && !setup.local) return onNoHost?.()
     heardBy.current = { botId, connection }
     let next: Take | LocalTake
+    let usesDune = setup.local
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
       // sentence says what is missing rather than the mic quietly going to the host.
@@ -418,6 +422,7 @@ export function useVoiceTake({
       // The selected provider determines the first recording frame, not the later live
       // session acknowledgement. Only an actual streaming failure switches to upload.
       setLive(Boolean(can.live))
+      usesDune = Boolean(can.live)
       next = new Take(
         link,
         can.waitMs,
@@ -438,9 +443,9 @@ export function useVoiceTake({
       )
     }
     if (plan) {
-      fieldPlan.current = { draft, plan, written: baseText }
+      fieldPlan.current = { draft, plan, written: baseText, dune: usesDune }
       setFieldMode(true)
-      setFieldOld(oldWordsOf(plan, ""))
+      setFieldOld(usesDune ? [] : oldWordsOf(plan, ""))
     } else {
       fieldPlan.current = undefined
       setFieldMode(false)
@@ -629,10 +634,31 @@ export function useVoiceTake({
   // Not until the mic is really on: asking for it can still be refused.
   useMicSounds(mic === "listening" && startedAt !== undefined)
 
+  const duneActive = Boolean(mic) && (local || live) && mic !== "failed"
+  const plan = fieldMode ? fieldPlan.current?.plan : undefined
+  const beforeWords = plan?.before.split(/\s+/).filter(Boolean)
+  const afterWords = plan?.after.split(/\s+/).filter(Boolean)
+
   return {
     voice: mic ? (
-      fieldMode ? (
+      duneActive ? (
+        <LocalVoiceBar
+          state={mic}
+          words={localWords}
+          beforeWords={beforeWords}
+          afterWords={afterWords}
+          hosted={live}
+          levels={levels}
+          cleaning={localStage === "cleaning"}
+          onCancel={cancelBar}
+          onStop={() => void endTake(false)}
+          onSend={() => void endTake(true)}
+          end={end ?? (practice ? <span aria-hidden /> : undefined)}
+          stopGuideAnchor={stopGuideAnchor}
+        />
+      ) : fieldMode ? (
         <VoiceBar
+          under
           state={mic}
           levels={levels}
           startedAt={startedAt}
@@ -644,19 +670,6 @@ export function useVoiceTake({
           onRetry={() => void endTake(sendsTake.current)}
           retryGuideAnchor={retryGuideAnchor}
           end={practice ? <span aria-hidden /> : undefined}
-          stopGuideAnchor={stopGuideAnchor}
-        />
-      ) : (local || live) && mic !== "failed" ? (
-        <LocalVoiceBar
-          state={mic}
-          words={localWords}
-          hosted={live}
-          levels={levels}
-          cleaning={localStage === "cleaning"}
-          onCancel={cancelBar}
-          onStop={() => void endTake(false)}
-          onSend={() => void endTake(true)}
-          end={end ?? (practice ? <span aria-hidden /> : undefined)}
           stopGuideAnchor={stopGuideAnchor}
         />
       ) : (
@@ -684,6 +697,6 @@ export function useVoiceTake({
     onStopTake: () => void endTake(false),
     micOff: hears !== undefined && !hears.ready,
     note: micNote,
-    field: fieldMode ? { keep: true, old: fieldOld } : undefined,
+    field: fieldMode && !duneActive ? { keep: true, old: fieldOld } : undefined,
   }
 }

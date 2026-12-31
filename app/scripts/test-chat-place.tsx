@@ -2271,8 +2271,15 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
       await click(find('[aria-label="Talk"]'))
       await settle()
-      assert.ok(find("form textarea"), "the words field stays for a take on the landed words")
-      assert.equal(find('[data-slot="local-dictation"]'), null)
+      assert.ok(
+        find('[data-slot="local-dictation"]'),
+        "the live take uses Dune on words already in the box",
+      )
+      assert.equal(
+        find('[aria-label="Transcript"]')?.textContent,
+        "turn the heating down",
+        "the landed words show muted in Dune",
+      )
       await click(inBar("Cancel"))
       await settle()
       assert.equal(voiceBar(), null)
@@ -2329,6 +2336,12 @@ test("words in the box keep the mic beside Send, and Stop lands them at the care
     assert.ok(kept, "the words field stays in the box while the take runs")
     assert.equal(kept.value, "Before after", "the old words stay visible")
     assert.ok(voiceBar(), "the voice bar sits under the field")
+    const bar = voiceBar() as HTMLElement
+    assert.ok(bar.className.includes("min-h-[50px]"), "the bar takes only the controls row")
+    const row = [...(bar.firstElementChild?.children ?? [])]
+    assert.equal(row.length, 3, "Cancel, the waveform/status, and stop/send share one row")
+    assert.equal(row[1]?.getAttribute("aria-live"), "polite", "the waveform sits between them")
+    assert.ok(bar.textContent?.includes("0:0"), "the elapsed clock sits beside the waveform")
     await click(inBar("Stop"))
     await settle()
     assert.equal(voiceBar(), null, "the box comes back")
@@ -2345,7 +2358,7 @@ test("words in the box keep the mic beside Send, and Stop lands them at the care
   await db.profiles.clear()
 })
 
-test("a live take streams new words into the kept field at the caret and tints the old words", async () => {
+test("a live take draws the old words muted in Dune and lands the new words at the caret", async () => {
   await db.profiles.put(profile)
   host({ liveDictation: true })
   mic()
@@ -2359,28 +2372,29 @@ test("a live take streams new words into the kept field at the caret and tints t
       field.setSelectionRange(7, 7)
       await click(find('[aria-label="Talk"]'))
       await settle()
-      const kept = find("form textarea") as HTMLTextAreaElement | null
-      assert.ok(kept, "the field stays while the live take runs")
-      assert.equal(kept.value, "Before after")
-      assert.ok(find("[data-old-words]"), "the words that were there are tinted")
-      assert.ok(kept.className.includes("text-transparent"), "the mirror draws the tinted words")
-      await audio.speak()
-      await until(
-        () =>
-          (find("form textarea") as HTMLTextAreaElement | null)?.value.includes(
-            "turn the heating",
-          ) ?? false,
-        "streamed words land in the field",
-      )
+      assert.ok(find('[data-slot="local-dictation"]'), "the live take uses Dune")
+      assert.equal(find("form textarea"), null, "Dune stands in the box while the live take runs")
       assert.equal(
-        (find("form textarea") as HTMLTextAreaElement).value,
-        "Before turn the heating after",
-        "the streamed words land at the caret",
+        find('[aria-label="Transcript"]')?.textContent,
+        "Before after",
+        "the old words show before any new words arrive",
       )
       assert.deepEqual(
         [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
-        ["Before ", "after"],
-        "only the old words are tinted",
+        ["Before", "after"],
+        "the words that were there are muted in Dune",
+      )
+      await audio.speak()
+      await until(
+        () => find('[aria-label="Transcript"]')?.textContent?.includes("turn the heating") ?? false,
+        "streamed words land in the Dune transcript",
+      )
+      const transcript = find('[aria-label="Transcript"]')?.textContent ?? ""
+      assert.ok(transcript.includes("Before turn the heating after"), transcript)
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before", "after"],
+        "only the old words are muted",
       )
       await click(inBar("Stop"))
       await until(
@@ -2414,11 +2428,8 @@ test("cancelling a take on existing words puts them back where they stood", asyn
       await settle()
       await audio.speak()
       await until(
-        () =>
-          (find("form textarea") as HTMLTextAreaElement | null)?.value.includes(
-            "turn the heating",
-          ) ?? false,
-        "the take streamed into the field",
+        () => find('[aria-label="Transcript"]')?.textContent?.includes("turn the heating") ?? false,
+        "the take streamed into Dune",
       )
       await click(inBar("Cancel"))
       await settle()
@@ -2435,7 +2446,7 @@ test("cancelling a take on existing words puts them back where they stood", asyn
   }
 })
 
-test("a local take keeps the field and writes the phone’s words at the caret", async () => {
+test("a local take shows old words in Dune and lands the phone’s words at the caret", async () => {
   await db.profiles.put(profile)
   host()
   mic()
@@ -2472,32 +2483,29 @@ test("a local take keeps the field and writes the phone’s words at the caret",
       field.setSelectionRange(7, 7)
       await click(find('[aria-label="Talk"]'))
       await settle()
-      const kept = find("form textarea") as HTMLTextAreaElement | null
-      assert.ok(kept, "the field stays while the local take runs")
-      assert.ok(voiceBar(), "the local take uses the compact bar under the field")
-      assert.equal(
-        find('[data-slot="local-dictation"]'),
-        null,
-        "the Dune panel does not hide the field",
+      assert.ok(find('[data-slot="local-dictation"]'), "the local take uses Dune")
+      assert.equal(find("form textarea"), null, "Dune stands in the box while the take runs")
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before", "after"],
+        "the words already in the box are muted in Dune",
       )
       for (let i = 0; i < 5; i++) await audio.push(0.1)
       await audio.push(0)
       await until(
-        () =>
-          (find("form textarea") as HTMLTextAreaElement | null)?.value ===
-          "Before turn the heating after",
-        "the phone’s words stream into the field at the caret",
+        () => find('[aria-label="Transcript"]')?.textContent === "Before turn the heating after",
+        "the phone’s words stream between the old words in Dune",
       )
       assert.deepEqual(
         [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
-        ["Before ", "after"],
+        ["Before", "after"],
       )
       await click(inBar("Stop"))
       await until(
         () =>
           (find("form textarea") as HTMLTextAreaElement | null)?.value ===
           "Before turn the heating after",
-        "the final words stay at the caret",
+        "the final words land at the caret",
       )
       assert.equal(find("[data-old-words]"), null)
     })

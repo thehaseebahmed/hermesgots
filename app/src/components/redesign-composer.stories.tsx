@@ -234,6 +234,11 @@ export const VoiceOnTypedWords: Story = {
   render: () => <VoiceWithWordsDemo />,
 }
 
+/** A local take over typed words: Dune draws the old words muted before and after the streamed words. */
+export const VoiceDuneOnTypedWords: Story = {
+  render: () => <VoiceDuneWithWordsDemo />,
+}
+
 /** Threads composer: one way in with no choice row, staged files inside top, + and effort meter bottom-left, mic and Send bottom-right. */
 export const Threads: Story = {
   render: () => <ThreadsDemo />,
@@ -482,6 +487,7 @@ function VoiceWithWordsDemo() {
         voiceField={{ keep: true, old }}
         voice={
           <VoiceBar
+            under
             state={mode === "listening" ? "listening" : "hearing"}
             levels={DEMO_LEVELS}
             startedAt={STORY_NOW - 9000}
@@ -490,6 +496,55 @@ function VoiceWithWordsDemo() {
             onStop={() => setMode("writing")}
             onSend={() => setMode("listening")}
             onRetry={() => setMode("listening")}
+          />
+        }
+      />
+    </div>
+  )
+}
+
+function VoiceDuneWithWordsDemo() {
+  const [mode, setMode] = useState<"listening" | "writing" | "tidying">("listening")
+  const base = "Before the meeting "
+  const after = "after lunch"
+  const plan = planDictation(`${base}${after}`, base.length)
+  const words = mode === "listening" ? [] : ["move", "the", "design", "review"]
+  const beforeWords = plan.before.split(/\s+/).filter(Boolean)
+  const afterWords = plan.after.split(/\s+/).filter(Boolean)
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-1.5 px-4">
+        {(["listening", "writing", "tidying"] as const).map((next) => (
+          <button
+            key={next}
+            type="button"
+            onClick={() => setMode(next)}
+            className={`h-8 rounded-full px-3 text-xs font-medium capitalize ${
+              mode === next
+                ? "bg-(--hub) text-primary-foreground"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {next}
+          </button>
+        ))}
+      </div>
+      <Composer
+        botName="Hermes"
+        value={`${plan.before}${plan.after}`}
+        onChange={() => {}}
+        onTalk={() => setMode("listening")}
+        voice={
+          <LocalVoiceBar
+            state={mode === "listening" ? "listening" : "hearing"}
+            words={words}
+            beforeWords={beforeWords}
+            afterWords={afterWords}
+            levels={DEMO_LEVELS}
+            cleaning={mode === "tidying"}
+            onCancel={() => setMode("listening")}
+            onStop={() => setMode("writing")}
+            onSend={() => setMode("listening")}
           />
         }
       />
