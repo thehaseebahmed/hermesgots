@@ -513,7 +513,12 @@ export function RepoSheet({
   )
   if (device !== "phone" && anchor)
     return (
-      <ProjectMenu label="Select Repositories" anchor={anchor} onClose={onClose}>
+      <ProjectMenu
+        label="Select Repositories"
+        anchor={anchor}
+        onClose={onClose}
+        className="w-max min-w-60 max-w-80"
+      >
         <DropdownMenuGroup>
           <DropdownMenuLabel>Select Repositories</DropdownMenuLabel>
           {sorted.map((repo) => (
@@ -567,11 +572,14 @@ function ProjectMenu({
   label,
   anchor,
   onClose,
+  className,
   children,
 }: {
   label: string
   anchor: RefObject<HTMLElement | null>
   onClose?: () => void
+  /** Its own width, where 240px is not right for the rows. */
+  className?: string
   children: ReactNode
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
@@ -583,7 +591,7 @@ function ProjectMenu({
           anchor={anchor}
           aria-label={label}
           align="start"
-          className="w-60"
+          className={cn("w-60", className)}
           finalFocus={anchor}
           portalProps={{ container: host, keepMounted: true, className: "contents" }}
         >

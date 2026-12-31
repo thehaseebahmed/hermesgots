@@ -216,6 +216,14 @@ test("a long repository name in the wider screen's menu sits in a shrinkable wra
     async () => {
       await click(find('button[aria-label="Repositories: All repos"]'))
       await until(() => Boolean(find('[role="menuitemcheckbox"]')), "the repository menu opens")
+      const menu = find('[data-slot="dropdown-menu-content"]')
+      assert.match(
+        menu?.className ?? "",
+        /w-max/,
+        "the menu sizes to its names instead of a fixed width",
+      )
+      assert.match(menu?.className ?? "", /min-w-60/, "a short list keeps the 240px menu")
+      assert.match(menu?.className ?? "", /max-w-80/, "a long list stops expanding at 320px")
       const row = [...document.querySelectorAll('[role="menuitemcheckbox"]')].find((one) =>
         one.textContent?.includes(long),
       )
