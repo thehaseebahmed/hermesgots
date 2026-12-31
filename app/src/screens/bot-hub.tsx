@@ -672,6 +672,7 @@ function BotHubFor({
     },
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
   })
   const meetingsPath = botPath(bot.id, "meetings")
   const useMeetingsRun = () => useMeetingsPlace(bot, {
@@ -1118,6 +1119,7 @@ function BotHubFor({
             ? (button) => threads.openMenu(openChat.id, session?.actions, button)
             : undefined
         }
+        onProfile={() => go("profile")}
       />
     ) : market && thread && device === "phone" ? (
       <StartBack phone backTo={backTo} onBack={() => backPage()} />

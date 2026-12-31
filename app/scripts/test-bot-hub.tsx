@@ -1804,6 +1804,57 @@ test("a place other than chat opens the profile with the face morph too", async 
   }
 })
 
+test("the coin in a thread header opens the profile with the face morph", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("car", { title: "Car insurance renewal" }),
+    chat("sess1", { title: "Fix the login bug", projectId: "gots" }),
+  ])
+  const root = document.documentElement
+  const vt = installViewTransitions()
+  try {
+    for (const path of ["/bot/p1/threads/car", "/bot/p1/threads/sess1"]) {
+      await mount(
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          const faces = () => document.querySelectorAll("[data-bot-face]").length
+          assert.equal(faces(), 1, `${path}: the header's coin is the one marked face`)
+          assert.ok(
+            find('button[aria-label="Hermes’s profile"]'),
+            `${path}: the coin is a profile button`,
+          )
+          const before = vt.started
+          await click(find('button[aria-label="Hermes’s profile"]'))
+          await settle()
+          assert.ok(find('[aria-label="Profile sections"]'), `${path}: the profile opens`)
+          assert.equal(vt.started, before + 1, `${path}: opening runs in a view transition`)
+          assert.equal(root.dataset.morph, "face", `${path}: the move is a face morph`)
+          assert.equal(root.dataset.morphDir, "forward", `${path}: forward is the opening direction`)
+          assert.equal(faces(), 1, `${path}: the profile's face is the one marked face`)
+          await vt.endAll()
+          assert.equal(root.dataset.morph, undefined, `${path}: the flag clears when it ends`)
+          await click(find('button[aria-label="Back"]'))
+          await settle()
+          assert.ok(find("[data-thread-head]"), `${path}: back lands on the thread`)
+          assert.equal(root.dataset.morph, "face", `${path}: back is a face morph too`)
+          assert.equal(root.dataset.morphDir, "back", `${path}: back runs backward`)
+          await vt.endAll()
+        },
+      )
+    }
+  } finally {
+    vt.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("the Chat shortcut from Threads returns to Main as a top-level page change", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const doc = document as Document & { startViewTransition?: unknown }

@@ -126,6 +126,8 @@ export interface RoutinesPlaceOptions extends PlaceStartOptions {
   onAsk: (words: string) => void
   onBack: () => void
   onSearch: () => void
+  /** Opens the bot's profile from a run header's coin. */
+  onProfile?: () => void
   /** The routines home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
   /** Lineup shows this bot's routines among every bot's, so each names its bot. */
@@ -186,7 +188,7 @@ interface Asking {
 
 // oxlint-disable-next-line react/only-export-components
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
-  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo, homeRow, lineup } = options
+  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, onProfile, backTo, homeRow, lineup } = options
   /** Lineup's rows are every bot's, so each says whose it is. */
   const tag = lineup ? `${bot.name} · ` : ""
   const coin = lineup && bot
@@ -783,6 +785,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         }`}
         backTo={backTo ?? runRoutine.name}
         onBack={() => onOpen(undefined)}
+        onProfile={onProfile}
       />
     ) : undefined
 
