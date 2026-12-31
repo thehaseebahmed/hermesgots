@@ -9,7 +9,6 @@ import { usePlacesChrome } from "./use-places-chrome"
 import { BotCard, PlaceList, SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
 import { DeviceProvider } from "./responsive"
 import { Presence } from "./presence"
-import { GotsHead } from "./mark"
 
 const hermes = BOTS[0]
 
@@ -33,8 +32,6 @@ type Story = StoryObj<typeof meta>
 
 /** The bot card opens Roster, so the sidebar never lists bots. */
 export const Card: Story = { render: () => <BotCard bot={hermes} /> }
-/** Lineup's sidebar head, with the Netlify credit under the name. */
-export const Head: Story = { render: () => <GotsHead /> }
 export const CardOthersNeedYou: Story = { render: () => <BotCard bot={hermes} others={2} /> }
 export const CardOffline: Story = {
   render: () => <BotCard bot={{ ...hermes, presence: "offline" }} />,
