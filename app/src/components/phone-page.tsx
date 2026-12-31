@@ -112,7 +112,7 @@ export function PhoneCard({
               event.preventDefault()
               openLink(DROIDPOD_URL)
             }}
-            className="-mb-2 flex h-11 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted-foreground hover:text-foreground"
+            className="-mb-2 flex h-11 items-center justify-center gap-1.5 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground"
           >
             Learn more <ExternalLinkIcon className="size-4" aria-hidden />
           </a>

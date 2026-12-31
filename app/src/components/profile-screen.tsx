@@ -12,31 +12,35 @@ import {
   CalendarIcon,
   CpuIcon,
   EllipsisIcon,
+  ExternalLinkIcon,
   EyeIcon,
   GlobeIcon,
   HeartIcon,
+  HandIcon,
   KeyRoundIcon,
   LifeBuoyIcon,
   NetworkIcon,
   PlusIcon,
   SlidersHorizontalIcon,
+  SmartphoneIcon,
   SparklesIcon,
   Trash2Icon,
   UserIcon,
   WrenchIcon,
+  type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { Banner } from "@/components/banner"
 import { HostConnectionEditor } from "@/components/host-agents-parts"
 import { HostSettingsView, type HostSettingsRead } from "@/components/host-settings"
 import { AdvancedSettingsList, ProfileFrame, Upcoming } from "@/components/profile-pages"
+import { Button } from "@/components/ui/button"
 import type { BrowseTab, Size } from "@/lib/browse"
 import type { GeneralSettings } from "@/lib/general-settings"
 import { BOTS, type Bot } from "./bots"
 import { OpenTabs } from "./browse-parts"
 import { BrowseScreen } from "./browse-screen"
-import { PhoneCard } from "./phone-page"
 import { PhoneScreen } from "./phone-screen"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
@@ -68,13 +72,14 @@ export type ProfileStart =
   | "upcoming"
   | "upcomingreading"
   | "devices"
-  | "browser"
+  | "devicesnone"
+  | "devicesjoining"
+  | "deviceswaiting"
+  | "devicesfailed"
   | "nobrowser"
   | "tabs"
   | "tab"
   | "taken"
-  | "phone"
-  | "phonepair"
   | "phonestuck"
   | "phonetaken"
   | "file"
@@ -199,6 +204,212 @@ const VISITS = [
   { site: "gemeente.nl", why: "Checked the bin calendar", when: "12 Dec" },
 ]
 
+/** The open tabs a joined browser shows when none waits on you. */
+const CHROME_PLAIN: BrowseTab[] = [
+  { id: 2, url: "https://post.example/track", title: "Track a parcel", lent: false, held: false },
+  { id: 3, url: "https://mail.example/inbox", title: "Inbox", lent: true, held: false },
+]
+
+/** The open tabs with one waiting on you and one you took over. */
+const CHROME_BUSY: BrowseTab[] = [
+  CHROME_TABS[0],
+  { ...CHROME_TABS[1], held: true },
+  CHROME_TABS[2],
+]
+
+/** The one press, and the link or way out under it, a device shows while it joins. */
+function JoinBlock({
+  label,
+  more,
+  cancel,
+}: {
+  label: string
+  more?: string
+  cancel?: string
+}) {
+  return (
+    <div className="flex flex-col gap-1 px-4 py-3">
+      <Button className="h-11 w-full bg-(--hub) hover:bg-(--hub)/85">{label}</Button>
+      {more && (
+        <a className="-mb-2 flex h-11 items-center justify-center gap-1.5 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground">
+          {more} <ExternalLinkIcon className="size-4" aria-hidden />
+        </a>
+      )}
+      {cancel && (
+        <button
+          type="button"
+          className="h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground"
+        >
+          {cancel}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** One device on the Devices tab: its state row, its join press and any setting under it. */
+function DeviceCard({
+  name,
+  icon,
+  title,
+  value,
+  sub,
+  accent,
+  action,
+  children,
+}: {
+  name: string
+  icon: LucideIcon
+  title: string
+  value?: string
+  sub?: string
+  accent?: boolean
+  action?: { label: string; more?: string; cancel?: string }
+  children?: ReactNode
+}) {
+  return (
+    <SettingsSection title={name}>
+      <SettingsRow icon={icon} title={title} value={value} sub={sub} accent={accent} />
+      {action && <JoinBlock {...action} />}
+      {children}
+    </SettingsSection>
+  )
+}
+
+/** The browser's card on the Devices tab, one state per moment. */
+function BrowserSection({ start }: { start: ProfileStart }) {
+  if (start === "devicesnone")
+    return (
+      <DeviceCard
+        name="Browser"
+        icon={GlobeIcon}
+        title="No Chrome is paired yet"
+        action={{ label: "Ask Hermes to set up", more: "Learn more" }}
+      >
+        <SettingsRow
+          icon={SlidersHorizontalIcon}
+          title="Browses with"
+          value="Your Chrome and built-in"
+        />
+      </DeviceCard>
+    )
+  if (start === "devicesjoining")
+    return (
+      <DeviceCard
+        name="Browser"
+        icon={GlobeIcon}
+        title="Chrome’s extension isn’t connected"
+        value="http://127.0.0.1:10086"
+        sub="Through Kimi WebBridge"
+      >
+        <SettingsRow icon={SlidersHorizontalIcon} title="Browses with" value="Your Chrome only" />
+      </DeviceCard>
+    )
+  if (start === "devicesfailed")
+    return (
+      <DeviceCard
+        name="Browser"
+        icon={GlobeIcon}
+        title="browse isn’t running on its host"
+        sub="Run browse status there"
+      >
+        <SettingsRow
+          icon={SlidersHorizontalIcon}
+          title="Browses with"
+          value="Your Chrome and built-in"
+        />
+      </DeviceCard>
+    )
+  if (start === "nobrowser")
+    return (
+      <DeviceCard name="Browser" icon={GlobeIcon} title="Hermes’s host can’t show a browser." />
+    )
+  return (
+    <DeviceCard
+      name="Browser"
+      icon={GlobeIcon}
+      title="Your Chrome"
+      value="Connected"
+      sub="Through browse"
+    >
+      <SettingsRow
+        icon={SlidersHorizontalIcon}
+        title="Browses with"
+        value="Your Chrome and built-in"
+      />
+    </DeviceCard>
+  )
+}
+
+/** The phone's card on the Devices tab, one state per moment. */
+function PhoneSection({ start }: { start: ProfileStart }) {
+  if (start === "devicesnone")
+    return (
+      <DeviceCard
+        name="Phone"
+        icon={SmartphoneIcon}
+        title="No phone paired"
+        action={{ label: "Pair a phone", more: "Learn more" }}
+      />
+    )
+  if (start === "devicesjoining")
+    return (
+      <DeviceCard
+        name="Phone"
+        icon={SmartphoneIcon}
+        title="Waiting for you on the phone"
+        value="KQ4M-7TXB-2WPA"
+        action={{ label: "Approve on the phone", cancel: "Cancel" }}
+      />
+    )
+  if (start === "deviceswaiting")
+    return (
+      <DeviceCard
+        name="Phone"
+        icon={HandIcon}
+        accent
+        title="Pixel 4"
+        value={PHONE_WAITING.message}
+      />
+    )
+  if (start === "devicesfailed")
+    return <DeviceCard name="Phone" icon={SmartphoneIcon} title="The phone isn’t answering" />
+  return <DeviceCard name="Phone" icon={SmartphoneIcon} title="Pixel 4" value="Connected" />
+}
+
+/** What the browser did, in the tabs it has open and the pages it visited. */
+function DeviceUse({ start, name }: { start: ProfileStart; name: string }) {
+  if (start !== "devices" && start !== "tabs" && start !== "deviceswaiting") return null
+  const tabs =
+    start === "devices" ? CHROME_PLAIN : start === "deviceswaiting" ? CHROME_BUSY : CHROME_TABS
+  return (
+    <>
+      <OpenTabs name={name} tabs={tabs} onOpen={() => undefined} onClose={() => undefined} />
+      <SettingsSection title="Visits">
+        {VISITS.map((v) => (
+          <SettingsRow
+            key={v.site}
+            icon={GlobeIcon}
+            title={v.site}
+            sub={`${v.why} · ${v.when}`}
+          />
+        ))}
+      </SettingsSection>
+    </>
+  )
+}
+
+/** The Devices tab: one card per device, then what the browser did. */
+function DevicesTab({ start, name }: { start: ProfileStart; name: string }) {
+  return (
+    <>
+      <BrowserSection start={start} />
+      <PhoneSection start={start} />
+      <DeviceUse start={start} name={name} />
+    </>
+  )
+}
+
 export interface ProfileGuideDemo {
   enabled: boolean
   model: string
@@ -240,11 +451,12 @@ function ProfileBody({
     start === "upcoming" || start === "upcomingreading"
       ? "upcoming"
       : start === "devices" ||
-          start === "browser" ||
+          start === "devicesnone" ||
+          start === "devicesjoining" ||
+          start === "deviceswaiting" ||
+          start === "devicesfailed" ||
           start === "nobrowser" ||
-          start === "tabs" ||
-          start === "phone" ||
-          start === "phonepair"
+          start === "tabs"
         ? "browser"
         : "profile",
   )
@@ -417,100 +629,7 @@ function ProfileBody({
                 ))}
               </div>
             ))}
-          {tab === "browser" && start === "devices" && (
-            <>
-              <SettingsSection title="Browser">
-                <SettingsRow
-                  icon={GlobeIcon}
-                  title="Your Chrome"
-                  value="Connected"
-                  sub="Through browse"
-                />
-                <SettingsRow
-                  icon={SlidersHorizontalIcon}
-                  title="Browses with"
-                  value="Your Chrome and built-in"
-                />
-              </SettingsSection>
-              <PhoneCard
-                record={{ status: "ready", model: "Pixel 4", held: false }}
-                onOpen={() => undefined}
-                onPair={async () => true}
-                onCancel={() => undefined}
-              />
-              <OpenTabs
-                name={name}
-                tabs={CHROME_TABS}
-                onOpen={() => undefined}
-                onClose={() => undefined}
-              />
-              <SettingsSection title="Visits">
-                {VISITS.map((v) => (
-                  <SettingsRow
-                    key={v.site}
-                    icon={GlobeIcon}
-                    title={v.site}
-                    sub={`${v.why} · ${v.when}`}
-                  />
-                ))}
-              </SettingsSection>
-            </>
-          )}
-          {tab === "browser" && start !== "devices" && (start === "phone" || start === "phonepair") && (
-            <PhoneCard
-              record={
-                start === "phone"
-                  ? { status: "ready", model: "Pixel 4", held: false, waiting: PHONE_WAITING }
-                  : {
-                      status: "pairing",
-                      held: false,
-                      pairing: {
-                        code: "KQ4M-7TXB-2WPA",
-                        url: "https://droidpod.example/oauth/device",
-                      },
-                    }
-              }
-              onOpen={() => undefined}
-              onPair={async () => true}
-              onCancel={() => undefined}
-            />
-          )}
-          {tab === "browser" && start === "tabs" && (
-            <OpenTabs
-              name={name}
-              tabs={CHROME_TABS}
-              onOpen={() => undefined}
-              onClose={() => undefined}
-            />
-          )}
-          {tab === "browser" &&
-            start !== "devices" &&
-            (start === "nobrowser" ? (
-              <p className="py-12 text-center text-muted-foreground">
-                {name}’s host can’t show a browser.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {start === "browser" && (
-                  <button
-                    type="button"
-                    className="h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground"
-                  >
-                    Open Hermes’s browser
-                  </button>
-                )}
-                <SettingsSection title="Visits">
-                  {VISITS.map((v) => (
-                    <SettingsRow
-                      key={v.site}
-                      icon={GlobeIcon}
-                      title={v.site}
-                      sub={`${v.why} · ${v.when}`}
-                    />
-                  ))}
-                </SettingsSection>
-              </div>
-            ))}
+          {tab === "browser" && <DevicesTab start={start} name={name} />}
         </div>
       </main>
       {sheet === "picture" && (

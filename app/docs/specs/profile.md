@@ -63,16 +63,20 @@ unlike its line here fails the tests.
   Skeleton rows while the host’s routines are read, then the rows fade in.
 - **Devices** · `devices` · New in the app
   The bot's devices in one tab: what it browses with, its browser's open tabs and visits, and its phone.
+- **Devices, not joined** · `devicesnone` · New in the app
+  Neither device is joined: the browser asks Hermes to set it up and the phone asks to pair, in the same card with the same button and Learn more under it.
+- **Devices, joining** · `devicesjoining` · New in the app
+  Both devices mid-join: the browser's WebBridge address, and the phone's pairing code with Approve on the phone and Cancel.
+- **Devices, waiting on you** · `deviceswaiting` · New in the app
+  Each device says what it is stuck on in the accent, with the hand mark, and a tab you hold says You’re using it.
+- **Devices, not answering** · `devicesfailed` · New in the app
+  Each device says when it cannot be reached, in the same card: browse stopped on its host, and the phone not answering.
 - **Open tabs** · `tabs` · New in the app
   For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
 - **A tab it is stuck in** · `tab` · New in the app
   The tab over the whole app: one bar with Close, In-app browser, Take over and …, then what the bot needs, then the page to every edge, whole, in the shape the bot sees it. A press on In-app browser turns the bar into the address with back, forward and reload; from 1024px the address stands in the bar in its place. I’m done, in …, sends the bot on when you did it at your computer.
 - **A tab you took over** · `taken` · New in the app
   The page takes the size of your screen, so a phone gets the site’s phone layout. Tap, drag and type in it while the bot stays out of that tab. The typing line shows once a tap lands in a field, or from …, and a password field hides what you type. Hand back gives the page its window’s size again and sends on every chat that was waiting for it.
-- **Its phone** · `phone` · New in the app
-  For a bot with a phone paired through DroidPod: the Phone card above its tabs, the phone’s model and how it is. One it is stuck on says what it needs, in the accent. A press opens the phone.
-- **Pairing a phone** · `phonepair` · New in the app
-  Pair a phone asks for the MCP URL DroidPod shows. The host registers with the phone, and the card shows the code to match, Approve on the phone, which opens DroidPod’s consent page, and Cancel. The card turns into the phone once the owner approves, with the app closed or not.
 - **Its phone, stuck** · `phonestuck` · New in the app
   The phone over the whole app: one bar with Close, the phone’s name, Take over and …, then what the bot needs, then the phone’s screen, whole, a few pictures a second. … holds I’m done, Open in DroidPod, for the apps DroidPod keeps from bots, and Unpair the phone.
 - **The phone you took over** · `phonetaken` · New in the app
