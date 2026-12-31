@@ -214,3 +214,38 @@ test("opening a tool row that still leaves the end on screen keeps following it"
     assert.equal(page.fromEnd(), 0, "new words are followed")
   })
 })
+
+test("a fold that shortens the chat does not start following", async () => {
+  const page = layout()
+  await mountLog(chat(5), async () => {
+    await page.start()
+    const work = rowOf(HEAD)
+    await page.grow(work, 400)
+    await page.scroll(-150)
+    await page.grow(work, 0)
+    assert.equal(page.fromEnd(), 0, "the shorter chat leaves the reader at its end")
+    const was = page.top()
+    await page.grow(newest(), 300)
+    assert.equal(page.top(), was, "new words arrive below the reader")
+    await page.scroll(300)
+    await page.grow(newest(), 500)
+    assert.equal(page.fromEnd(), 0, "scrolling back to the end follows it again")
+  })
+})
+
+test("something above the reader changing height leaves their row in place", async () => {
+  const page = layout()
+  await mountLog(chat(12), async () => {
+    await page.start()
+    await page.scroll(-700)
+    const ids = [...document.querySelectorAll<HTMLElement>("[data-row]")].map(
+      (row) => row.dataset.row!,
+    )
+    const reading = ids.find((id) => page.at(id) >= 0)!
+    const was = page.at(reading)
+    await page.grow(ids[1], 240)
+    assert.equal(page.at(reading), was, "a picture landing above does not push it down")
+    await page.grow(ids[1], 80)
+    assert.equal(page.at(reading), was, "nor does one shrinking pull it up")
+  })
+})
