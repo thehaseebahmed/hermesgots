@@ -26,7 +26,7 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
   under it. The coin opens its profile; with no Roster here, holding it does nothing.
 - **Threads:** every bot's threads. The bot's face stands where the kind's icon stood; in the
   sidebar, which mixes kinds, the face wears a small kind badge.
-- **Code:** every session and project. The send button offers only the project's bots, and has no
+- **Code:** every session and project. Each Code row has one line under its title: `<project> - <status>` while it works and `<project> - <worktree>` in every other band. The send button offers only the project's bots, and has no
   fan where there is one. The box starts a session where it stands, with no full start, so a project with
   two or more repositories has a second chip beside its own to pick them. A face whose own repositories differ from the
   chip's switches the box to that bot, and the words wait for a second tap.
