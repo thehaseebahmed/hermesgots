@@ -254,6 +254,7 @@ test("the phone keeps every destination in Places, not the thread drawer", async
         assert.equal(menu.querySelector('[aria-label="Workshop"]'), null)
         assert.equal(menu.querySelector('nav[aria-label="Places"]'), null)
         assert.equal(menu.querySelector('input[type="search"], [role="searchbox"]'), null)
+        assert.ok(menu.querySelector('button[aria-label="Search"]'), "the menu offers Search")
         await act(async () => {
           menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
         })
@@ -261,6 +262,29 @@ test("the phone keeps every destination in Places, not the thread drawer", async
         await openMorePlace("rooms")
         assert.match(find("main")?.textContent ?? "", /^Rooms/)
         assert.ok(find('nav[aria-label="Places"]'), "a More destination keeps the dock")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
+})
+
+test("Search in the phone menu closes it and opens Search", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes><Route path="/bot/:botId/*" element={<BotHubScreen />} /></Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('button[aria-label^="Menu"]'))
+        const search = find('aside[aria-label="Menu"] button[aria-label="Search"]')
+        assert.ok(search, "the phone menu has a Search ghost button")
+        await click(search)
+        await until(() => !find('aside[aria-label="Menu"]'), "the menu closes")
+        assert.equal(searchNow().shown, true, "Search opens over the page")
+        closeSearch()
       },
     )
   } finally {

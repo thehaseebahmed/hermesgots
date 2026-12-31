@@ -26,7 +26,7 @@ import { canvasOfPlace, isCanvasPlace } from "@/lib/place-order"
 import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { SidebarFoot } from "@/components/sidebar"
+import { SearchGhost, SidebarFoot } from "@/components/sidebar"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
 import type { ThreadsSend } from "@/components/thread-start"
@@ -435,7 +435,18 @@ function LineupFor({
             {drawer && phone && (
               <PhoneMenuDrawer onClose={() => setDrawer(false)}>
                 <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-                  <GotsHead onHome={() => go("chat")} />
+                  <div className="flex items-start justify-end gap-1">
+                    <div className="flex min-w-0 flex-1 flex-col gap-3">
+                      <GotsHead onHome={() => go("chat")} />
+                    </div>
+                    <SearchGhost
+                      className="my-1.5"
+                      onClick={() => {
+                        setDrawer(false)
+                        openSearch()
+                      }}
+                    />
+                  </div>
                   <SidebarThreads {...side} />
                 </div>
                 <SidebarFoot

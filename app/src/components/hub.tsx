@@ -407,6 +407,7 @@ function WideSide({
   onCard,
   chrome,
   onSearch,
+  noSearch,
   noThreads,
   threads,
   onNewThread,
@@ -441,6 +442,7 @@ function WideSide({
     >
       <PlaceList
         {...chrome.list}
+        onSearch={noSearch ? undefined : onSearch}
         head={
           lineup ? (
             <GotsHead onHome={() => onGo?.("chat")} />

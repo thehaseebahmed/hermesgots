@@ -47,7 +47,7 @@ import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { useDevice } from "@/components/responsive"
 import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
-import { BotCard, SidebarFoot } from "@/components/sidebar"
+import { BotCard, SearchGhost, SidebarFoot } from "@/components/sidebar"
 import type { UsageEntry } from "@/components/usage-parts"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
@@ -1302,6 +1302,10 @@ function BotHubFor({
                   startCode()
                 }}
                 onSettings={() => goRoot("settings")}
+                onSearch={() => {
+                  setDrawer(false)
+                  openSearch()
+                }}
                 onBot={() => {
                   setDrawer(false)
                   setRosterAnchor("face")
@@ -1471,6 +1475,7 @@ function Drawer({
   onNewThread,
   onNewCode,
   onSettings,
+  onSearch,
   onBot,
   onClose,
 }: {
@@ -1482,13 +1487,19 @@ function Drawer({
   onNewThread: () => void
   onNewCode: () => void
   onSettings: () => void
+  onSearch: () => void
   onBot: () => void
   onClose: () => void
 }) {
   return (
     <PhoneMenuDrawer onClose={onClose}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 [scrollbar-gutter:stable]">
-        <BotCard bot={bot} others={others} onClick={onBot} />
+        <div className="flex items-start justify-end gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <BotCard bot={bot} others={others} onClick={onBot} />
+          </div>
+          <SearchGhost onClick={onSearch} className="my-1.5" />
+        </div>
         {threads}
       </div>
       <SidebarFoot

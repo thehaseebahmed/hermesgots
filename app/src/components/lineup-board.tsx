@@ -48,7 +48,7 @@ import type { HubPlaceId } from "./places"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { GotsHead } from "./mark"
-import { SidebarFoot, ThreadGroups } from "./sidebar"
+import { SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
 import { EffortPicker } from "./thinking-meter"
 import { FaceBar } from "./thread-bar"
@@ -239,7 +239,12 @@ export function LineupChats({
           {open && (
             <PhoneMenuDrawer onClose={() => setOpen(false)}>
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-                <GotsHead />
+                <div className="flex items-start justify-end gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col gap-3">
+                    <GotsHead />
+                  </div>
+                  <SearchGhost className="my-1.5" />
+                </div>
                 <ThreadGroups groups={TODAY} superAgent />
               </div>
               <SidebarFoot />

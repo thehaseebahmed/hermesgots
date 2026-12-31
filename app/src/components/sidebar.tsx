@@ -106,34 +106,27 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
   )
 }
 
-/** Search in this bot's hub on a phone; anywhere, with Ctrl K, on a wider screen. */
-export function SearchAnywhere({
-  bot,
-  phone,
-  label,
+/** Search as the edit control's twin: a ghost icon button beside it, on every width. */
+export function SearchGhost({
   onClick,
+  className,
+  iconClassName = "size-4",
 }: {
-  bot?: Bot
-  phone?: boolean
-  /** Its words where the field is short, as in the sidebar's foot: "Search", with no shortcut. */
-  label?: string
   onClick?: () => void
+  className?: string
+  iconClassName?: string
 }) {
   return (
     <button
       type="button"
+      aria-label="Search"
       onClick={onClick}
-      className="flex h-11 w-full items-center gap-2 rounded-full bg-muted px-3 text-sm text-muted-foreground hover:bg-accent"
-    >
-      <SearchIcon className="size-4" aria-hidden />
-      <span className="min-w-0 flex-1 truncate text-left">
-        {label ?? (phone && bot ? `Search ${bot.name}` : "Search or go anywhere")}
-      </span>
-      {!phone && !label && (
-        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">
-          Ctrl K
-        </kbd>
+      className={cn(
+        "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent",
+        className,
       )}
+    >
+      <SearchIcon className={iconClassName} aria-hidden />
     </button>
   )
 }
@@ -147,6 +140,7 @@ export function PlaceList({
   places = DEFAULT_SHORTCUTS,
   onGo,
   onEditPlaces,
+  onSearch,
   editButtonRef,
   editingPlaces,
   onResetPlaces,
@@ -163,6 +157,7 @@ export function PlaceList({
   places?: readonly PlaceId[]
   onGo?: (p: PlaceId) => void
   onEditPlaces?: () => void
+  onSearch?: () => void
   editButtonRef?: React.RefObject<HTMLButtonElement | null>
   editingPlaces?: boolean
   onResetPlaces?: () => void
@@ -185,9 +180,12 @@ export function PlaceList({
         finishEdit()
       } : undefined}
     >
-      {(head || onEditPlaces) && (
+      {(head || onEditPlaces || onSearch) && (
         <div className="flex items-start justify-end gap-1">
           {head && <div className="flex min-w-0 flex-1 flex-col gap-3">{head}</div>}
+          {!editingPlaces && onSearch && (
+            <SearchGhost onClick={onSearch} className={head ? "my-1.5" : undefined} />
+          )}
           {onEditPlaces &&
             (editingPlaces ? (
               <div className={cn("flex shrink-0 items-center gap-1", head && "h-14")}>
@@ -362,6 +360,7 @@ export function DockedSidebar({
   place,
   lines,
   onGo,
+  onSearch,
   initialPlaces,
   usage,
 }: {
@@ -376,6 +375,7 @@ export function DockedSidebar({
   place?: PlaceId
   lines: Partial<Record<PlaceId, PlaceLine>>
   onGo?: (p: PlaceId) => void
+  onSearch?: () => void
   initialPlaces?: "more" | "edit"
   usage?: UsageEntry
 }) {
@@ -392,6 +392,7 @@ export function DockedSidebar({
     <SidebarFrame usage={usage}>
       <PlaceList
         {...chrome.list}
+        onSearch={onSearch}
         head={
           <>
             <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
@@ -751,7 +752,7 @@ export function Rail({
         </div>
         {!editingPlaces && overflow}
       </div>
-      {/* New, Search, and Settings stay below the scrollable shortcuts. */}
+      {/* Edit places, Search, New, Usage and Settings stay below the scrollable shortcuts. */}
       <div className="mt-auto flex shrink-0 flex-col items-center gap-1">
         {!editingPlaces && onEditPlaces && (
           <button
@@ -764,15 +765,8 @@ export function Rail({
             <SlidersHorizontalIcon className="size-5" aria-hidden />
           </button>
         )}
+        {!editingPlaces && <SearchGhost onClick={onSearch} iconClassName="size-5" />}
         <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
-        <button
-          type="button"
-          aria-label="Search"
-          onClick={onSearch}
-          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <SearchIcon aria-hidden className="size-5" />
-        </button>
         {usage && <UsageButton {...usage} />}
         <button
           type="button"

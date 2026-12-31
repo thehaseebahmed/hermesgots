@@ -7,8 +7,10 @@ import test from "node:test"
 
 import { useState } from "react"
 
+import { BOTS } from "@/components/bots"
 import { DeviceProvider } from "@/components/responsive"
-import { NewChatButton, SidebarFoot } from "@/components/sidebar"
+import { NewChatButton, PlaceList, Rail, SidebarFoot } from "@/components/sidebar"
+import { BotCard } from "@/components/sidebar"
 import { SidebarThreads, ThreadSideList } from "@/components/sidebar-threads"
 import { ThreadsScreen } from "@/components/threads-screen"
 import type { Thread } from "@/components/threads-data"
@@ -140,6 +142,59 @@ for (const device of ["desktop", "phone"] as const)
       },
     )
   })
+
+test("Search sits beside Edit places in the sidebar header", async () => {
+  const did: string[] = []
+  await mount(
+    <PlaceList
+      head={<BotCard bot={BOTS[0]} />}
+      onSearch={() => did.push("search")}
+      onEditPlaces={() => did.push("edit")}
+    />,
+    async () => {
+      const controls = [
+        ...(find('button[aria-label="Edit places"]')?.parentElement?.querySelectorAll(
+          'button[aria-label="Search"], button[aria-label="Edit places"]',
+        ) ?? []),
+      ].map((one) => one.getAttribute("aria-label"))
+      assert.deepEqual(controls, ["Search", "Edit places"], "Search stands next to Edit places")
+      await click(find('button[aria-label="Search"]'))
+      assert.deepEqual(did, ["search"])
+    },
+  )
+})
+
+test("the rail stacks Search beside Edit places, then New, Usage and Settings", async () => {
+  await mount(
+    <DeviceProvider device="tablet">
+      <Rail
+        bot={BOTS[0]}
+        onSearch={() => undefined}
+        onEditPlaces={() => undefined}
+        usage={{ onOpen: () => undefined }}
+        onSettings={() => undefined}
+      />
+    </DeviceProvider>,
+    async () => {
+      const edit = find('button[aria-label="Edit places"]')
+      const search = find('button[aria-label="Search"]')
+      assert.ok(edit && search, "the rail shows both ghost buttons")
+      assert.equal(edit.nextElementSibling, search, "Search sits next to Edit places")
+      const foot = find('button[aria-label="Settings"]')?.parentElement
+      const labels = [...(foot?.querySelectorAll("button") ?? [])].map((one) =>
+        one.getAttribute("aria-label"),
+      )
+      assert.deepEqual(
+        labels,
+        ["Edit places", "Search", "New thread or code session", "Usage", "Settings"],
+        "Edit places and Search, then New, Usage and Settings",
+      )
+      const start = find('button[aria-label="New thread or code session"]')
+      assert.match(start?.textContent ?? "", /New/)
+      assert.ok(start?.querySelector("svg"))
+    },
+  )
+})
 
 test("the sidebar lists no All threads row", async () => {
   await mount(<SidebarThreads rows={rows} onOpen={() => undefined} />, async () => {

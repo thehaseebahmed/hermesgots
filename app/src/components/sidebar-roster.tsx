@@ -26,7 +26,7 @@ import type { PlaceId } from "./places"
 import { DeviceProvider, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import { FLAT_MOST, rosterGroups, type RosterGroup } from "./roster-groups"
-import { PlaceList, Rail, SidebarFoot, SidebarFrame, ThreadGroups } from "./sidebar"
+import { PlaceList, Rail, SearchGhost, SidebarFoot, SidebarFrame, ThreadGroups } from "./sidebar"
 import { CountBadge } from "./status-marks"
 import { usePlacesChrome } from "./use-places-chrome"
 
@@ -258,8 +258,11 @@ function PhoneMenu({
         className="relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar shadow-xl"
       >
         <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-          <div inert={!!roster}>
-            <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
+          <div className="flex items-start justify-end gap-1" inert={!!roster}>
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <QuietCard bot={bot} others={othersNeeding(bots, bot)} open={open} onClick={onCard} />
+            </div>
+            <SearchGhost className="my-1.5" />
           </div>
           <div className={cn(roster && "opacity-40")} inert={!!roster}>
             <ThreadGroups groups={TODAY} />
