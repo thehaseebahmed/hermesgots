@@ -34,11 +34,14 @@ repository's own GitHub releases.
   join it, each with a feed of its own. A pre-release is never
   GitHub's "latest" release, so it doesn't move the Stable feed. Its tag stays where the pre-release
   was first made, which is the one tag in the repository that is not a dated release.
-- **The channel drops down from the row, not a sheet.** The Updates row says what it is for and
-  carries a ghost-pill dropdown at its end with the two channels. The settings rules (ADR 0055) say
-  a list picked from opens a sheet and a card holds no picker; for two choices the owner chose the
-  dropdown instead. It is an exception for this row (E13 in
-  `.agents/skills/component-ux/references/deviations.md`), not a new rule for short lists.
+- **The channel drops down from the row on wider screens and opens a bottom sheet on a phone.** The
+  Updates row says what it is for and carries a ghost-pill trigger at its end with the two channels:
+  below 1024 px it raises a bottom sheet of radio rows, as the settings rules have a list picked
+  from do, and a wider screen keeps the dropdown the owner chose for two choices. The settings rules
+  (ADR 0055) say a list picked from opens a sheet and a card holds no picker; for two choices the
+  owner chose the dropdown instead. It is an exception for this row (E13 in
+  `.agents/skills/component-ux/references/deviations.md`), not a new rule for short lists. On a
+  phone the bottom sheet takes over (owner, 2026-12-30).
 - **A merge's build is a version of its own**, `0.1.0-beta.main.512` (the app's version and the
   run's number), and the shell installs whatever build its channel's feed names when it is not the
   one running, newer or not. Switching from Latest back to Stable then moves to the release,

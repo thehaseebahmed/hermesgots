@@ -25,6 +25,9 @@ with the same Settings › This device › Updates row.
   `src/lib/updates.ts`, picks **Stable** (the newest release) or **Latest** (every merge to `main`).
   The choice is kept on the phone in SharedPreferences `gots-updates` under `channel`, Stable when
   missing.
+- **The phone opens a bottom sheet.** Below 1024 px the channel trigger raises a bottom sheet of
+  radio rows for **Stable** and **Latest**, matching the other settings pickers; wider screens keep
+  the ghost-pill dropdown (ADR 0311, exception E13). The check button stays beside the trigger.
 - **The version rule is the Mac's, bounded by Android's versionCode.** The app installs a feed's
   build when its version name differs from the running app's and its versionCode is not lower
   (`UpdateRules.installs`). Android refuses to install a lower versionCode, so a Latest build newer
