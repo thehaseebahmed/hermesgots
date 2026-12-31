@@ -148,7 +148,7 @@ export function ComposerBox({
       data-slot="composer-box"
       data-setup-anchor={guideAnchor}
       className={cn(
-        "flex flex-col rounded-[26px] bg-muted",
+        "flex flex-col rounded-[26px] bg-muted has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/60 has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/60",
         // A box holding files pads its top so the chips sit on its own edge, not on its rim.
         files && "pt-2",
         // Its own stacking context, so a negative `z-index` lands on the plate, not under it.

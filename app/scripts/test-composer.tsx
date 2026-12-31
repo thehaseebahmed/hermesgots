@@ -77,6 +77,22 @@ test("the box is two rows from the start: the words above, the controls below", 
   })
 })
 
+test("the composer box shows a focus ring when the field has keyboard focus", async () => {
+  await mount(<Box />, async () => {
+    const box = find('[data-slot="composer-box"]') as HTMLElement
+    assert.ok(box, "the composer box is on screen")
+    for (const tag of ["textarea", "input"])
+      for (const token of [
+        `has-[${tag}:focus-visible]:ring-[3px]`,
+        `has-[${tag}:focus-visible]:ring-ring/60`,
+      ])
+        assert.ok(
+          box.classList.contains(token),
+          `the box turns its focus ring on for the field (${token})`,
+        )
+  })
+})
+
 test("typing, wrapping and clearing keep the same field, its focus and its two rows", async () => {
   await mount(<Box />, async () => {
     const field = find("form textarea") as HTMLTextAreaElement
