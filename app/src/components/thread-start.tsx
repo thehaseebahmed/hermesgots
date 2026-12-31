@@ -240,7 +240,7 @@ export function useThreadStart({
     const extra: ThreadsSend = {
       ...(files.length ? { files } : {}),
       ...(named.length ? { mentions: named } : {}),
-      ...pickExtra(),
+      ...pickExtra(!to || to.id === botId),
     }
     if (codeOn) {
       if (!code?.project) {
@@ -356,13 +356,7 @@ export function useThreadStart({
       return
     }
     if (take.listening) return take.onSendTake()
-    // A model or a skill picked for the last bot may not be this one's, so a second tap sends it.
-    const words = draft.get()
-    if (botId && to.id !== botId && (modelPick?.used || marksFor(words).length > 0)) {
-      tell(`Now ${to.name}. Check the model and skills, then send.`, "info")
-      return
-    }
-    send(words, to)
+    send(draft.get(), to)
   }
   const addFiles = (picked: File[]) => {
     setPlus(false)
@@ -410,10 +404,11 @@ export function useThreadStart({
         }}
       />
     ) : null
-  const pickExtra = (): ThreadsSend | undefined => {
+  /** The model and thinking level belong to the bot they were picked on, never the next one. */
+  const pickExtra = (ownBot = true): ThreadsSend | undefined => {
     const extra: ThreadsSend = {
-      ...(modelPick?.used ? { modelChoice: storedPick(modelPick.pick) } : {}),
-      ...(thinkingPick ? { thinking: thinkingPick } : {}),
+      ...(ownBot && modelPick?.used ? { modelChoice: storedPick(modelPick.pick) } : {}),
+      ...(ownBot && thinkingPick ? { thinking: thinkingPick } : {}),
     }
     return Object.keys(extra).length ? extra : undefined
   }

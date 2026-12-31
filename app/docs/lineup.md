@@ -43,8 +43,8 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
   face sends to that bot. With nothing typed, it only switches.
 - Before the first pick it is a plain arrow, and a tap opens the fan.
 - The fan holds fifteen. **+N** opens the rest in the same circle, and past fifteen its last seat opens a list.
-- A picked model or skill the new bot lacks goes back to that bot's own, the box says so, and the
-  words wait for a second tap.
+- A picked model or skill the new bot lacks goes back to that bot's own, and the words go on the
+  first tap.
 - The mic is heard by the picked bot's host. With none picked it asks **Talk to…**; Local
   Transcription needs no bot.
 - The fan is a menu to a keyboard and a screen reader.
