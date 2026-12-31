@@ -1121,6 +1121,7 @@ test("returning keeps the ring without a coin trade", async () => {
   await mount(app("/all/code"), async () => {
     const mark = () => workingRow("Draw the ring")?.querySelector("[data-work-mark]")
     await until(() => mark()?.getAttribute("data-work-mark") === "ring", "first ring")
+    const firstTrade = mark()?.getAttribute("data-work-trade")
     await click(workingRow("Draw the ring"))
     await at("/bot/return-a/threads/return-a-run")
     const seen: string[] = []
@@ -1143,6 +1144,8 @@ test("returning keeps the ring without a coin trade", async () => {
     await settle()
     watch.disconnect()
     assert.deepEqual(seen, ["ring"], "the row draws its ring at once on return")
+    assert.equal(mark()?.getAttribute("data-work-trade"), null, "no trade plays on return")
+    assert.equal(firstTrade, "ring", "the first read plays the trade")
     assert.match(mark()?.textContent ?? "", /1\/3/)
   })
 })

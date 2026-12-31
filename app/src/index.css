@@ -1026,7 +1026,7 @@
   opacity: 0;
   visibility: hidden;
 }
-.work-mark [data-work-part="ring"] {
+.work-mark[data-work-trade="ring"] [data-work-part="ring"] {
   animation: m-fade-in var(--dur-medium2) var(--ease-standard) both;
 }
 .work-mark [data-step-arc] {
@@ -1599,7 +1599,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .work-mark [data-work-part="ring"] {
+  .work-mark[data-work-trade="ring"] [data-work-part="ring"] {
     animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
   }
   .m-scrim,
