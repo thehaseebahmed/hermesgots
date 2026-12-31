@@ -760,8 +760,10 @@ export class ChatDriver {
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
     // An open already under way is doing this same work: a retry press and the host's answer can
-    // both ask at once, and one read answers for both.
-    if (this.opening) return
+    // both ask at once, and one read answers for both. An open whose page was closed is not: it
+    // gives way, so a mount that closed its driver and opened it again (a strict double render)
+    // still opens the chat.
+    if (this.opening && !this.alive.signal.aborted) return
     this.opening += 1
     try {
       await this.readChat()
