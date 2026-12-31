@@ -67,6 +67,7 @@ export type ProfileStart =
   | "delete"
   | "upcoming"
   | "upcomingreading"
+  | "devices"
   | "browser"
   | "nobrowser"
   | "tabs"
@@ -238,7 +239,8 @@ function ProfileBody({
   const [tab, setTab] = useState<ProfileTab>(
     start === "upcoming" || start === "upcomingreading"
       ? "upcoming"
-      : start === "browser" ||
+      : start === "devices" ||
+          start === "browser" ||
           start === "nobrowser" ||
           start === "tabs" ||
           start === "phone" ||
@@ -310,7 +312,7 @@ function ProfileBody({
                   setToast("Renamed")
                 }}
               />
-              <ProfileTabs tab={tab} upcoming={4} onTab={setTab} />
+              <ProfileTabs tab={tab} upcoming={4} onTab={setTab} labels={{ browser: "Devices" }} />
             </>
           )}
           {tab === "profile" && (
@@ -340,7 +342,6 @@ function ProfileBody({
                   >
                     <SettingsRow icon={SparklesIcon} title="Skills" value="12" />
                     <SettingsRow icon={WrenchIcon} title="Tools" value="18" />
-                    <SettingsRow icon={GlobeIcon} title="Browser" />
                   </SettingsSection>
                   <SettingsSection
                     title="Dictation"
@@ -416,7 +417,46 @@ function ProfileBody({
                 ))}
               </div>
             ))}
-          {tab === "browser" && (start === "phone" || start === "phonepair") && (
+          {tab === "browser" && start === "devices" && (
+            <>
+              <SettingsSection title="Browser">
+                <SettingsRow
+                  icon={GlobeIcon}
+                  title="Your Chrome"
+                  value="Connected"
+                  sub="Through browse"
+                />
+                <SettingsRow
+                  icon={SlidersHorizontalIcon}
+                  title="Browses with"
+                  value="Your Chrome and built-in"
+                />
+              </SettingsSection>
+              <PhoneCard
+                record={{ status: "ready", model: "Pixel 4", held: false }}
+                onOpen={() => undefined}
+                onPair={async () => true}
+                onCancel={() => undefined}
+              />
+              <OpenTabs
+                name={name}
+                tabs={CHROME_TABS}
+                onOpen={() => undefined}
+                onClose={() => undefined}
+              />
+              <SettingsSection title="Visits">
+                {VISITS.map((v) => (
+                  <SettingsRow
+                    key={v.site}
+                    icon={GlobeIcon}
+                    title={v.site}
+                    sub={`${v.why} · ${v.when}`}
+                  />
+                ))}
+              </SettingsSection>
+            </>
+          )}
+          {tab === "browser" && start !== "devices" && (start === "phone" || start === "phonepair") && (
             <PhoneCard
               record={
                 start === "phone"
@@ -444,6 +484,7 @@ function ProfileBody({
             />
           )}
           {tab === "browser" &&
+            start !== "devices" &&
             (start === "nobrowser" ? (
               <p className="py-12 text-center text-muted-foreground">
                 {name}’s host can’t show a browser.

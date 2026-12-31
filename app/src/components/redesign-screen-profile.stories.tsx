@@ -187,12 +187,12 @@ export const UpcomingReading: Story = {
   ),
 }
 
-export const Browser: Story = {
-  name: "Browser",
+export const Devices: Story = {
+  name: "Devices",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <ProfileScreen start="browser" />
+      <ProfileScreen start="devices" />
     </Screen>
   ),
 }

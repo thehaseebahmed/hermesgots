@@ -1,6 +1,6 @@
 # The bot profile, in full
 
-Where one bot is set up: its face and name, its files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+Where one bot is set up: its face and name, its files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Devices. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
 
 - **Screen:** `ProfileScreen` in `src/components/profile-screen.tsx`
 - **Stories:** `Redesign/Screens/Bot profile` in `src/components/redesign-screen-profile.stories.tsx`
@@ -61,8 +61,8 @@ unlike its line here fails the tests.
   Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab, and each row opens its routine’s page.
 - **Upcoming, reading** · `upcomingreading` · New in the app
   Skeleton rows while the host’s routines are read, then the rows fade in.
-- **Browser** · `browser` · New in the app
-  One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
+- **Devices** · `devices` · New in the app
+  The bot's devices in one tab: what it browses with, its browser's open tabs and visits, and its phone.
 - **Open tabs** · `tabs` · New in the app
   For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
 - **A tab it is stuck in** · `tab` · New in the app
