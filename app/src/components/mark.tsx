@@ -35,7 +35,7 @@ export function GotsHead({ onHome }: { onHome?: () => void }) {
         href="https://www.netlify.com/"
         target="_blank"
         rel="noreferrer"
-        className="inline-block min-h-11 w-fit rounded-full px-3 pt-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="flex min-h-11 w-fit items-center gap-1 px-3 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         Powered by <span className="underline underline-offset-2">Netlify</span>
       </a>
