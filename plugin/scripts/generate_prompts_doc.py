@@ -18,7 +18,6 @@ from __future__ import annotations
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -77,48 +76,6 @@ VARIANTS = [
         "`## Plan mode` between the base prompt and this session's facts: the shape of the plan the "
         "agent writes before anything is allowed to change.",
         {**SINGLE, "mode": "plan"},
-    ),
-]
-
-# An AFK run is a project session the plugin starts itself, so its record is the same shape; the
-# branch is the task's own, and the task is what the run's first message and its lines name.
-TASK: Dict[str, Any] = {
-    "repo": "o/web",
-    "number": 265,
-    "title": "The frontier is read from GitHub and listed",
-    "url": "https://github.com/o/web/issues/265",
-    "created_at": "2026-10-01T00:00:00Z",
-    "body": "## What to build\n\nThe frontier is read from GitHub, oldest first.\n",
-}
-
-AFK = {
-    **SINGLE,
-    "session_id": "gots-afk-0123456789ab",
-    "branch": "hermes/afk-265",
-    "repos": [{**_repo("web"), "branch": "hermes/afk-265"}],
-}
-
-# What a project's own Prompt looks like in the doc: its words in place of the default, the one
-# part of a run's method it can change.
-PROJECT_PROMPT = """How we work here:
-
-- Small commits on a branch of their own, Conventional Commits, nothing squashed.
-- A test for every behaviour, and none for styling.
-- Run `pnpm lint` before every commit, not only at the end."""
-
-AFK_VARIANTS = [
-    (
-        "An AFK run on the default Prompt",
-        "A project that wrote no Prompt of its own: the base prompt, `## Away From Keyboard` with "
-        "AFK's fixed brief, then `## The Project's Prompt` holding ``DEFAULT_PROMPT`` — the method "
-        "every untouched project works by (ADR 0027).",
-        prompt_builder.afk_prompt(AFK, TASK),
-    ),
-    (
-        "An AFK run on a project's own Prompt",
-        "The same run with the project's words under `## The Project's Prompt` where the default "
-        "was, which is the one part of the method it can change.",
-        prompt_builder.afk_prompt(AFK, TASK, PROJECT_PROMPT),
     ),
 ]
 
@@ -231,16 +188,12 @@ Every prompt is told in the same parts, in the same order. `# You are Gots!` ope
 with an overview of what the bot is, then `## Do` and `## Don't` — the guidelines it works by, a line
 each — then `## Tools`, where every tool the run may use gets a line saying the use it is for
 (`library_add` for the files it makes, `pull_request` for shipping the work). Then comes the mode:
-`## Plan mode` for a planning session, `## Away From Keyboard` for an AFK run, with `## The
-Project's Prompt` beneath it. Last is `## Current Session`, with everything only this session knows:
-the issue it works, its worktrees, its repos' pull request templates and the directory
-throwaway work goes in. The fixed sections come first so two runs share their opening (ADR 0028).
+`## Plan mode` for a planning session. Last is `## Current Session`, with everything only this
+session knows: its worktrees, its repos' pull request templates and the directory throwaway work
+goes in. The fixed sections come first so two runs share their opening (ADR 0028).
 
 Every project session's run carries the prompt `prompt_builder.session_prompt(record)` builds for
-its record; plan sessions get that mode's section as well. An AFK run carries
-`prompt_builder.afk_prompt(record, task, prompt)`: the same base prompt, then AFK's own — its fixed
-points, the ones no Prompt and no skill may change — and the project's Prompt beneath them, which is
-`DEFAULT_PROMPT` where the project wrote none.
+its record; plan sessions get that mode's section as well.
 """
 
 
@@ -256,8 +209,6 @@ def build() -> str:
     parts = [HEADER]
     for title, note, record in VARIANTS:
         parts.append(_section(title, note, prompt_builder.session_prompt(record)))
-    for title, note, text in AFK_VARIANTS:
-        parts.append(_section(title, note, text))
     for title, note, text in DICTATION_VARIANTS:
         parts.append(_section(title, note, text))
     return "\n\n".join(parts) + "\n"

@@ -4,8 +4,7 @@ Delete and Archive ask for one — ``POST sessions/{id}/closes`` — and it leav
 ask records what the close is for, answers at once, and a thread of its own does the rest (ADR 0080,
 in the shape ``clones.spawn`` settled for a clone). The work is ``sessions.remove``, which removes the
 session's worktrees and keeps those whose work is uncommitted or unpushed, and ``ship.close``, which
-closes each repository's open pull request and deletes its pushed branch on GitHub; the AFK claim the
-session held comes off first, the way closing it always did (ADR 0015).
+closes each repository's open pull request and deletes its pushed branch on GitHub.
 
 The record is the report. ``sessions.remove`` deletes the session's own row when every tree went, so
 this row keeps its own snapshot of the repos — name, root, branch — taken before any of it runs. That
@@ -22,7 +21,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import afk, events, sessions, ship, store
+from . import events, sessions, ship, store
 
 logger = logging.getLogger(__name__)
 
@@ -193,12 +192,6 @@ def work(path: Path, home: Path, record: Dict[str, Any]) -> Dict[str, Any]:
     results: List[Dict[str, Any]] = []
     error: Optional[str] = None
     try:
-        # The claim comes off first, the way closing a session always did (ADR 0015).
-        try:
-            if afk.release_session(home, record):
-                afk.wake()
-        except Exception:
-            logger.warning("gots: couldn't release a closed session's task", exc_info=True)
         # Before the branches go: a tree whose commits are only on its remote branch can still go.
         try:
             gone = sessions.remove(path, record["session_id"])

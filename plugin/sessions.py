@@ -52,7 +52,6 @@ FIELDS = (
     "repos",
     "plan_file",
     "files_dir",
-    "task",
 )
 REPO_FIELDS = ("name", "repo_root", "path", "branch")
 MAX_PARENT_HOPS = 5
@@ -150,7 +149,6 @@ def _record(row: Any) -> Dict[str, Any]:
     record["repos"] = [
         {field: repo.get(field) for field in REPO_FIELDS} for repo in repos if isinstance(repo, dict)
     ]
-    record["task"] = _json(record["task"], None)
     # A row from before repos were kept: the one tree it has.
     if not record["repos"] and record["path"]:
         record["repos"] = [
@@ -182,25 +180,6 @@ def read(path: Path, session_id: str) -> Optional[Dict[str, Any]]:
     finally:
         conn.close()
     return _record(row) if row else None
-
-
-def set_task(path: Path, session_id: str, task: Dict[str, Any]) -> None:
-    """Records the issue AFK started this session for, so its pull request closes it."""
-    _set_json(path, session_id, "task", task)
-
-
-def _set_json(path: Path, session_id: str, column: str, value: Any) -> None:
-    """Writes one JSON column on a session's row, warning when there is no row to write it on."""
-    conn = connect(path)
-    try:
-        cursor = conn.execute(
-            f"UPDATE project_sessions SET {column} = ? WHERE session_id = ?",
-            (json.dumps(value, separators=(",", ":")) if value else None, session_id),
-        )
-        if cursor.rowcount == 0:
-            logger.warning("gots: no session row for %s to write its %s on", session_id, column)
-    finally:
-        conn.close()
 
 
 def _open_state(home: Path, timeout: float = 2) -> Optional[sqlite3.Connection]:
@@ -277,7 +256,7 @@ def record_for_call(
     return None
 
 
-def slug(task: Any = None) -> str:
+def slug() -> str:
     """A worktree name of two random words and a few hex digits, so two never clash."""
     return f"{secrets.choice(ADJECTIVES)}-{secrets.choice(NOUNS)}-{secrets.token_hex(2)}"
 
@@ -459,7 +438,6 @@ def ensure(
     hermes_home: Path,
     session_id: str,
     project_id: Any,
-    task: Any,
     mode: Any,
     repos: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
@@ -476,8 +454,6 @@ def ensure(
             mode = LEGACY_MODES.get(mode, mode)
         if mode not in MODES:
             raise ValueError("mode must be accept_edits, auto or plan.")
-    if task is not None and not isinstance(task, str):
-        raise ValueError("task must be a string.")
     chosen: Optional[List[str]] = None
     if repos is not None:
         if not isinstance(repos, list) or not all(
@@ -519,7 +495,7 @@ def ensure(
         return _fill_library_folder(path, record, project)
     # One branch name across the repos; a later repo joins the name the first one got.
     name = next((repo["branch"].split("/", 1)[1] for repo in existing.values() if repo.get("branch")), None)
-    name = name or slug(task)
+    name = name or slug()
     # Resolve the token once: the host's GitHub credential is the same for every repo.
     auth: Optional[str] = None
     try:

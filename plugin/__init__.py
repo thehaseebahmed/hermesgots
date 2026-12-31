@@ -30,7 +30,6 @@ from . import (
     process,
     clarify_answers,
     agents,
-    afk,
     alerts,
     answers,
     approvals,
@@ -198,15 +197,6 @@ DEFAULT_PER_JOB = 24
 MAX_PER_JOB = 200
 # What one of a canvas's free host reads answers with, at most: a page draws a list, not a store.
 CANVAS_READS_MAX = 50
-# What each shape a project AFK write names is written with: one writer per shape, named once, so
-# `afk.write_from`'s answer is handed to the writer that takes it and no shape can fall through to
-# another (`afk.py`). `on` also takes the project's folders and whether it is archived, which the
-# route adds — it is the one write that has to ask whether the project can be left to work at all.
-AFK_WRITES = {
-    "on": afk.set_on,
-    "prompt": afk.set_prompt,
-    "pick_count": afk.set_pick_count,
-}
 
 
 def _version() -> str:
@@ -729,9 +719,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # The community leaderboard's counts are reported from each served profile while its
             # account is joined; see community.py and ADR 0295.
             *[asyncio.ensure_future(community.run(served)) for served in served_homes],
-            # Projects left to work their own tasks are swept for work while the host runs; see
-            # afk.py. A sweep is woken when one is turned on and when a session finishes.
-            asyncio.ensure_future(afk.run(adapter)),
             # A finished subagent wakes its bot with its result; see delegation.py.
             asyncio.ensure_future(delegation.run(adapter)),
             # A room that starts waiting on the user is pushed once; see rooms.py.
@@ -993,20 +980,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # while the user holds it, and `phone_handoff` (`phone`, phone_view.py).
                     phone.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
-                    "afk",
-                    # Whether that project is left to work them: AFK's switch, the project's own
-                    # setting on the host (afk.py). Advertised apart from the read, so a plugin that
-                    # can list a project's tasks but never switch AFK on offers no switch at all.
-                    "afk_switch",
-                    # The project's own Prompt, written on its AFK row and told to every run it
-                    # starts: an app that predates it draws the sheet it has rather than a field the
-                    # host would refuse (afk.py, prompt_builder.py).
-                    "afk_prompt",
-                    # How many of its tasks a project holds at once, and the read that answers every
-                    # hold rather than one: the sheet's pick stepper and its Working rows are drawn
-                    # only where a host says it holds more than one, so a host that predates picks
-                    # shows the screen it always did (afk.py, ADR 0025).
-                    "afk_picks",
+                    "project_tasks",
                     "clarify",
                     "todo_tool",
                     "agents",
@@ -3282,102 +3256,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status)
         return web.json_response({"object": "gots.tasks", "project_id": project_id, **found})
 
-    async def project_afk(request: "web.Request") -> "web.Response":
-        """Whether the project is left to work its own tasks, and why it can't be."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        project_id = request.match_info["project_id"]
-        # A project still being cloned has no checkout to leave to work, and never offers the switch.
-        if clones.is_pending_id(project_id):
-            return _error(web, "The project is still being created.", 409)
-        project, refused = await resolve_project(project_id)
-        if refused is not None:
-            return refused
-        found = await asyncio.to_thread(
-            afk.read,
-            hermes_home(),
-            project_id,
-            project.folders,
-            bool(getattr(project, "archived", False)),
-        )
-        return web.json_response({"object": "gots.afk", "project_id": project_id, **found})
-
-    async def post_project_afk(request: "web.Request") -> "web.Response":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        project_id = request.match_info["project_id"]
-        if clones.is_pending_id(project_id):
-            return _error(web, "The project is still being created.", 409)
-        body = await json_body(request) or {}
-        try:
-            kind, payload = afk.write_from(body)
-        except ValueError as why:
-            return _error(web, str(why), 400)
-        project, refused = await resolve_project(project_id)
-        if refused is not None:
-            return refused
-        writer = AFK_WRITES.get(kind)
-        if writer is None:
-            return _error(web, "That isn't a write this host takes.", 400)
-        if kind == "on":
-            with_project = {
-                **payload,
-                "folders": project.folders,
-                "archived": bool(getattr(project, "archived", False)),
-            }
-            try:
-                found = await asyncio.to_thread(
-                    writer, hermes_home(), project_id, **with_project
-                )
-            except afk.Refused as why:
-                # The project can't be left to work: its reason is the answer, and nothing is written.
-                return _error(web, str(why), 409)
-        else:
-            try:
-                await asyncio.to_thread(writer, hermes_home(), project_id, **payload)
-            except ValueError as why:
-                return _error(web, str(why), 400)
-            found = await asyncio.to_thread(
-                afk.read,
-                hermes_home(),
-                project_id,
-                project.folders,
-                bool(getattr(project, "archived", False)),
-            )
-        return web.json_response({"object": "gots.afk", "project_id": project_id, **found})
-
-    async def bot_afk(request: "web.Request") -> "web.Response":
-        """The bot's own AFK numbers: the pick budget, how much of it is held, and the usage threshold.
-
-        Bot-level, so there is no project to resolve and no project id to answer: the budget is one
-        number on this bot's own store, the threshold beside it, and the holds it is counted against
-        are every project's (ADR 0042, ADR 0026).
-        """
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        return await bot_afk_answer()
-
-    async def post_bot_afk(request: "web.Request") -> "web.Response":
-        """Writes what the body names of the bot's pick budget and usage threshold, answering the read."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        body = await json_body(request) or {}
-        try:
-            writes = afk.bot_writes(body)
-        except ValueError as why:
-            return _error(web, str(why), 400)
-        await asyncio.to_thread(afk.write_bot, hermes_home(), writes)
-        return await bot_afk_answer()
-
-    async def bot_afk_answer() -> "web.Response":
-        """The one answer both of the bot's writes and its read carry."""
-        found = await asyncio.to_thread(afk.bot_read, hermes_home())
-        return web.json_response({"object": "gots.afk.bot", **found})
-
     async def session_db():
         return await host_sessions.open_async(adapter)
 
@@ -3407,7 +3285,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 home,
                 session_id,
                 body.get("project_id"),
-                body.get("task"),
                 body.get("mode"),
                 body.get("repos"),
             )
@@ -3719,13 +3596,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except Exception:
             logger.debug("gots: reading waiting sessions failed", exc_info=True)
             waiting = {}
-        try:
-            host_side = await asyncio.to_thread(afk.stalled, home, live)
-        except Exception:
-            logger.debug("gots: reading stalled AFK sessions failed", exc_info=True)
-            host_side = {}
-        for session_id, reason in host_side.items():
-            waiting.setdefault(session_id, reason)
         try:
             # A canvas chat whose build waits on a plan: a build session is outside the chat lists,
             # so the read the app draws Waiting for input from is told from the canvas side.
@@ -4433,13 +4303,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/projects/{{project_id}}/usage", project_usage)
     app.router.add_get(f"{PREFIX}/projects/{{project_id}}/library", project_library)
     app.router.add_get(f"{PREFIX}/projects/{{project_id}}/tasks", project_tasks)
-    app.router.add_get(f"{PREFIX}/projects/{{project_id}}/afk", project_afk)
-    app.router.add_post(f"{PREFIX}/projects/{{project_id}}/afk", post_project_afk)
-    # The bot's own AFK numbers, beside the project's: a pick budget is one number over every
-    # project, so it has no project segment, and the profile mirror below serves it per bot with
-    # the rest (ADR 0042).
-    app.router.add_get(f"{PREFIX}/afk", bot_afk)
-    app.router.add_post(f"{PREFIX}/afk", post_bot_afk)
     app.router.add_post(f"{PREFIX}/model", set_host_model)
     app.router.add_get(f"{PREFIX}/fallbacks", get_fallbacks)
     app.router.add_get(f"{PREFIX}/delegation", get_delegation)
@@ -7236,8 +7099,6 @@ def _register(ctx) -> None:
         register_hook("on_session_end", events.on_turn_end)
         # The run is over, so a queued message can go now rather than at the next tick.
         register_hook("on_session_end", lambda **_kwargs: outbox.wake())
-        # And AFK looks for the next task now when a project session ends; see afk.py.
-        register_hook("on_session_end", afk.after_run)
         # A subagent's own session id and core's, so a card's Stop can name the live child it stops;
         # see delegation.py. Its end is also the moment there is a wake to post, so the watcher looks
         # again rather than waiting out its tick.

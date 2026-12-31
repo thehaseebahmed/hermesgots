@@ -4161,9 +4161,9 @@ def handle_widget_remove(
     )
 
 
-# A canvas is edited by its session and nowhere else: work that leaves the host, files itself in a
-# project's library or takes a task is not a canvas's.
-BLOCKED_TOOLS = {"pull_request", "library_add", "afk_gate"}
+# A canvas is edited by its session and nowhere else: work that leaves the host or files itself in a
+# project's library is not a canvas's.
+BLOCKED_TOOLS = {"pull_request", "library_add"}
 
 
 def _draft_block(

@@ -1,10 +1,10 @@
-"""The frontier rule, and the read that feeds it from GitHub.
+"""The ready-issues rule, and the read that feeds it from GitHub.
 
 The rule is one function over task rows the plugin has already fetched, so it can be tested with
 fabricated rows and no GitHub: a task is ready when it is open, marked ready for an agent, every
-blocker is closed, and it carries neither an assignee nor Gots's claim mark. The read below turns
-GitHub's issues into those rows — each repository's open issues carrying the ready mark, and the
-blockers of the ones that have any — and nothing in it decides what the frontier is.
+blocker is closed, and it carries no assignee. The read below turns GitHub's issues into those
+rows — each repository's open issues carrying the ready mark, and the blockers of the ones that
+have any — and nothing in it decides what the frontier is.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from . import github
 from .repos import _repo_of
 
 READY_LABEL = "ready-for-agent"
-CLAIM_LABEL = "gots-got-it"
 # GitHub answers a list a page at a time and this is the largest page it offers; the read follows
 # every page it is offered, so a repository's newest ready tasks aren't lost behind its oldest.
 PAGE_SIZE = 100
@@ -86,11 +85,11 @@ def issue_url(task: Dict[str, Any]) -> str:
 
 
 def groups(tasks: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
-    """The project's tasks grouped the way AFK reads them: ready, claimed and blocked.
+    """The project's tasks grouped as the board reads them: ready, claimed and blocked.
 
-    Only an open task carrying the ready mark is one of AFK's at all; it's out of the frontier when
-    it carries Gots's claim mark or an assignee — someone has it — and blocked while any of its
-    blockers is still open, those named on the row. What's left is the frontier, oldest first.
+    Only an open task carrying the ready mark is one of them at all; it's out of the ready group
+    when it has an assignee — someone has it — and blocked while any of its blockers is still
+    open, those named on the row. What's left is the ready group, oldest first.
     """
     ready: List[Dict[str, Any]] = []
     claimed: List[Dict[str, Any]] = []
@@ -122,7 +121,7 @@ def groups(tasks: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
         ):
             row["tasks"] = {"done": 0, "total": 0}
         row["assignees"] = list(row["assignees"] or [])
-        if _claimed(labels, row["assignees"]):
+        if _claimed(row["assignees"]):
             row["blockers"] = []
             claimed.append(row)
             continue
@@ -138,9 +137,9 @@ def _body(text: Any) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n") if isinstance(text, str) else ""
 
 
-def _claimed(labels: Iterable[Any], assignees: Iterable[Any]) -> bool:
-    """Whether someone has the task: Gots's own mark, or an assignee who took it."""
-    return CLAIM_LABEL in labels or bool(list(assignees))
+def _claimed(assignees: Iterable[Any]) -> bool:
+    """Whether someone has the task: an assignee who took it."""
+    return bool(list(assignees))
 
 
 def order(task: Dict[str, Any]) -> Tuple[str, int]:
@@ -234,8 +233,8 @@ def _candidates(repo: str, auth: str) -> List[Any]:
 
     GitHub answers a list a page at a time, so the read follows its `Link` header rather than
     stopping at the first hundred: a repository with more ready tasks than that would otherwise
-    lose its newest ones, which are the ones AFK has waited longest to reach. Pull requests come
-    back from this endpoint too, and the caller drops them — a pull request is never a task.
+    lose its newest ones. Pull requests come back from this endpoint too, and the caller drops
+    them — a pull request is never a task.
     """
     rows: List[Any] = []
     path = (
@@ -279,8 +278,8 @@ def _task(
         for assignee in row.get("assignees") or []
         if isinstance(assignee, dict) and isinstance(assignee.get("login"), str)
     ]
-    # A claimed task is out of the frontier whatever it blocks, so its blockers aren't read.
-    blockers = [] if _claimed(labels, assignees) else _blockers(repo, row, auth, edges, looked_up)
+    # A claimed task is out of the ready group whatever it blocks, so its blockers aren't read.
+    blockers = [] if _claimed(assignees) else _blockers(repo, row, auth, edges, looked_up)
     body = _body(row.get("body"))
     return {
         "repo": repo,
