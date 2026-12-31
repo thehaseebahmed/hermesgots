@@ -174,10 +174,6 @@ export const MCP_SAVE_MS = 2 * 60_000
  * to answer, since the probe waits on its own connect timeout rather than a read's. */
 export const MCP_TOOLS_MS = 90_000
 
-/** AFK's sheet while it's open: turning the project on wakes a sweep on the host, so the task it
- * claims (or the reason GitHub refused it) lands after the switch's own answer. */
-export const AFK_MS = 5_000
-
 /** A browser session appears the moment a turn asks for one, which is while this tab is being read. */
 export const BROWSER_SESSIONS_MS = 15_000
 

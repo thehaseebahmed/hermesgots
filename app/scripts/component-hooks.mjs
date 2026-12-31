@@ -5,7 +5,7 @@
  * `node --test --import ./scripts/component-hooks.mjs scripts/test-*.tsx` gives a test file the
  * globals a screen needs — React renders into a real `document`, Dexie finds an `indexedDB` — and
  * `component-loader.mjs` transforms the app's TypeScript and TSX through Vite's own esbuild, so a
- * test imports `@/components/afk` exactly as the app does. What it does not give it is a browser:
+ * test imports `@/screens/projects-place` exactly as the app does. What it does not give it is a browser:
  * there is no layout, so nothing here can measure a sheet's height (ADR 0019 sends that to the
  * sweep).
  */
