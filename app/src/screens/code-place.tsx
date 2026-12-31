@@ -40,7 +40,7 @@ import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { openLink } from "@/lib/open-link"
 import { updateTarget, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
-import { dayWords, prsIn, sessionRepos, startable } from "@/lib/project-board"
+import { prsIn, sessionRepos, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
 import {
@@ -206,7 +206,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const visible = codeSessions.filter(
     (s) => chosen === "all" || sessions.find((c) => c.id === s.id)?.projectId === chosen,
   )
-  const board = codeBoardOf(visible, now, (at) => dayWords(at, now))
+  const board = codeBoardOf(visible, now)
   const lead = codeLead(board)
   const doneMore = board.resolved.length > doneShown
   const autoDone = doneShown > DONE_FIRST
@@ -400,7 +400,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                 <WorkingRow
                   key={card.id}
                   title={card.title}
-                  where={card.where}
+                  project={card.project}
                   step={card.steps?.now ?? (card.jobs ? jobWords(card.jobs) : "Working")}
                   steps={card.steps}
                   helpers={card.helpers}
@@ -419,7 +419,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   key={card.id}
                   ready
                   title={card.title}
-                  sub={`${card.sub} · ${card.project}`}
+                  sub={card.where}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
                   acts={github(card)}
@@ -439,7 +439,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   <SessionRow
                     key={card.id}
                     title={card.title}
-                    sub={`${card.sub} · ${card.project}`}
+                    sub={card.where}
                     unread={card.unread}
                     onOpen={() => onThread(card.id)}
                     pickKey={card.id}
@@ -454,7 +454,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                 <SessionRow
                   key={card.id}
                   title={card.title}
-                  sub={`${card.sub} · ${card.project}`}
+                  sub={card.where}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
                   pickKey={card.id}

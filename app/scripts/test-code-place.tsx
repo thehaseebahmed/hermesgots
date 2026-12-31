@@ -1098,8 +1098,11 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
   await db.conversations.bulkPut([
     session("ask", "Add the drawer"),
     session("run", "Smoother drawer"),
-    session("ready", "Roster on tablet"),
-    session("rest", "Dark mode", { updatedAt: T - 86_400_000 * 2 }),
+    session("ready", "Roster on tablet", { worktree: { branch: "feat/roster-tablet" } }),
+    session("rest", "Dark mode", {
+      updatedAt: T - 86_400_000 * 2,
+      worktree: { branch: "feat/dark-mode" },
+    }),
     session("plain", "Not a project chat", { projectId: undefined }),
   ])
   await onCode(async () => {
@@ -1112,9 +1115,17 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     assert.match(find('section[aria-label="Working"]')?.textContent ?? "", /Smoother drawer/)
     assert.match(
       find('section[aria-label="Ready"]')?.textContent ?? "",
-      /Roster on tablet.*#212 checks passed/,
+      /Roster on tablet.*Gots - feat\/roster-tablet/,
     )
-    assert.match(find('section[aria-label="Idle"]')?.textContent ?? "", /Dark mode/)
+    assert.doesNotMatch(
+      find('section[aria-label="Ready"]')?.textContent ?? "",
+      /checks passed/,
+      "the Ready row names its worktree, not the checks line",
+    )
+    assert.match(
+      find('section[aria-label="Idle"]')?.textContent ?? "",
+      /Dark mode.*Gots - feat\/dark-mode/,
+    )
     assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
     assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act, even where the host offers session_merge")
     assert.doesNotMatch(main(), /ready to merge/i, "a green pull request says Checks passed")
@@ -1395,7 +1406,7 @@ test("a Code working tile shows steps from the transcript", async () => {
   }
 })
 
-test("a Code working row draws its step under the project and worktree, on the phone too", async () => {
+test("a Code working row reads its project and step on one line, on the phone too", async () => {
   const realFetch = globalThis.fetch
   const todo = {
     revision: 1,
@@ -1427,25 +1438,22 @@ test("a Code working row draws its step under the project and worktree, on the p
     )
     await onCode(async () => {
       await until(
-        () => (find('[data-code-line="step"]')?.textContent ?? "").includes("Compare the cover"),
+        () => (find('[data-code-line="line"]')?.textContent ?? "").includes("Compare the cover"),
         "the row says the step it is on",
       )
       const lines = [...(find('section[aria-label="Working"] button[aria-label^="Coding session"]')
         ?.querySelectorAll("[data-code-line]") ?? [])].map((one) => one.textContent)
-      assert.deepEqual(
-        lines,
-        ["Gots · feat/smoother-drawer", "Compare the cover"],
-        "where it runs on the second line, then the step it is on",
+      assert.deepEqual(lines, ["Gots - Compare the cover"], "project and the step share one line")
+      assert.equal(
+        find('section[aria-label="Working"] button[aria-label^="Coding session"]')
+          ?.textContent?.includes("feat/smoother-drawer"),
+        false,
+        "the working row names its status, not the worktree",
       )
       assert.doesNotMatch(
-        find('[data-code-line="step"]')?.innerHTML ?? "",
+        find('[data-code-line="line"]')?.innerHTML ?? "",
         /\bhidden\b/,
-        "the step is drawn at a phone's width, not only past a breakpoint",
-      )
-      assert.doesNotMatch(
-        find('[data-code-line="where"]')?.textContent ?? "",
-        /Compare the cover/,
-        "the step no longer rides the project's line",
+        "the line is drawn at a phone's width, not only past a breakpoint",
       )
     })
   } finally {

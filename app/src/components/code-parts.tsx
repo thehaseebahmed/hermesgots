@@ -40,6 +40,7 @@ import { reasonText } from "@/lib/wait-text"
 import {
   SUBAGENT_STATUS,
   changesByFile,
+  codeLine,
   fileKindOf,
   prHeading,
   prLine,
@@ -131,7 +132,7 @@ export function NeedCard({
       why={why}
       icon={Icon}
       title={s.title}
-      where={`${s.project} · ${s.branch}`}
+      where={codeLine(s.project, s.branch)}
       box={BOX[kind](s)}
       mono={kind === "approval"}
       face={face ? botById(s.who) : undefined}
@@ -159,7 +160,7 @@ export function NeedView({
   why: string
   icon: LucideIcon
   title: string
-  /** The project and branch, in the code face. */
+  /** The project and worktree, in the code face. */
   where: string
   box?: string
   /** Draw the box in the code face, as a command is. */
@@ -232,7 +233,7 @@ export function WorkingCard({
   return (
     <WorkingRow
       title={s.title}
-      where={`${s.project} · ${s.branch}`}
+      project={s.project}
       step={stepOf(s)}
       steps={{ done: doneOf(s), total: s.todos.length }}
       helpers={s.helpers.length}
@@ -249,15 +250,15 @@ export function WorkingCard({
 }
 
 /**
- * A working session as a three-line thread row, so the Working band reads like the rest of the bot's
+ * A working session as a two-line thread row, so the Working band reads like the rest of the bot's
  * lists: its step ring where a thread's picture stands (a spinner in a code tile until a to-do list
  * is read) with a blue count of its sub-agents on it, the title with the time on the right, then
- * where it runs, then the step it is on — every width draws it, since it has a line of its own —
- * with the lines changed and the unread dot on the right.
+ * one line naming the project and the step it is on, with the lines changed and the unread dot on
+ * the right.
  */
 export function WorkingRow({
   title,
-  where,
+  project,
   step,
   steps,
   helpers = 0,
@@ -271,7 +272,7 @@ export function WorkingRow({
   pickKey,
 }: {
   title: string
-  where: string
+  project: string
   step: string
   steps?: { done: number; total: number }
   helpers?: number
@@ -288,7 +289,8 @@ export function WorkingRow({
 }) {
   const pick = usePick(pickKey ?? "", onOpen)
   const pickable = pickKey !== undefined
-  const label = `Coding session, ${title}. ${where}. ${step}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${helpers ? ` ${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"}.` : ""}${unread ? " Unread." : ""}`
+  const line = codeLine(project, step)
+  const label = `Coding session, ${title}. ${line}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${helpers ? ` ${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"}.` : ""}${unread ? " Unread." : ""}`
   return (
     <button
       type="button"
@@ -322,12 +324,10 @@ export function WorkingRow({
           {when && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{when}</span>}
         </span>
         <span className="flex min-w-0 items-center gap-2 text-sm">
-          <span
-            data-code-line="where"
-            className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-            title={where}
-          >
-            {where}
+          <span data-code-line="line" className="min-w-0 truncate" title={line}>
+            <span className="font-mono text-xs text-muted-foreground">{project}</span>
+            <span className="text-muted-foreground"> - </span>
+            <span className={GREEN_TEXT}>{step}</span>
           </span>
           {(add + rem > 0 || unread) && (
             <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -335,13 +335,6 @@ export function WorkingRow({
               {unread && <UnreadDot />}
             </span>
           )}
-        </span>
-        <span
-          data-code-line="step"
-          className={cn("flex min-w-0 text-sm", GREEN_TEXT)}
-          title={step}
-        >
-          <span className="min-w-0 truncate">{step}</span>
         </span>
       </span>
     </button>

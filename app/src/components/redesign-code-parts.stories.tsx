@@ -51,7 +51,7 @@ export const Working: Story = {
       <WorkingCard session={by("tags")} face />
       <WorkingRow
         title="Rename the settings keys"
-        where="Gots app · chore/settings-keys"
+        project="Gots app"
         step="Measure the settle at 390"
         when="11:05"
       />
@@ -66,10 +66,10 @@ export const Rows: Story = {
       <SessionRow
         ready
         title="Roster on tablet"
-        sub="#212 · all 7 checks passed · Gots app"
+        sub="Gots app - feat/roster-tablet"
         acts={[{ t: "GitHub" }]}
       />
-      <SessionRow title="Meetings export" sub="Idle since yesterday · Gots app" />
+      <SessionRow title="Meetings export" sub="Gots app - feat/meetings-export" />
     </div>
   ),
 }
