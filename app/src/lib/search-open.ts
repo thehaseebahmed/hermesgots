@@ -3,7 +3,6 @@
  * button and Ctrl K open the one layer over the whole app, so it is held here rather than in a hub.
  * What was opened last and searched before is this device's own memory, never synced.
  */
-import { onDeviceCleared } from "@/lib/db"
 import { readLocal, writeLocal } from "@/lib/local"
 import { withAsked, type Narrowing } from "@/lib/search"
 
@@ -85,10 +84,10 @@ export function noteOpened(path: string) {
   writeLocal(OPENED, JSON.stringify(next))
 }
 
-// A forgotten device forgets what was searched on it too.
-onDeviceCleared(() => {
+/** A forgotten device forgets what was searched on it too. */
+export function forgetSearch() {
   writeLocal(ASKED, null)
   writeLocal(OPENED, null)
   now = CLOSED
   left = undefined
-})
+}
