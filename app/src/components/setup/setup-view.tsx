@@ -35,10 +35,10 @@ export interface FaceChoice {
 }
 
 const primary =
-  "flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-8 text-[17px] font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
+  "flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
 const quiet =
-  "h-12 rounded-full px-6 text-base font-semibold whitespace-nowrap text-foreground hover:bg-muted md:h-14"
-const heading = "m-0 text-2xl leading-[1.15] font-bold tracking-[-0.025em] whitespace-nowrap"
+  "h-11 rounded-full px-6 text-base font-semibold whitespace-nowrap text-foreground hover:bg-muted"
+const heading = "m-0 text-xl leading-[1.15] font-semibold tracking-[-0.02em] whitespace-nowrap"
 const plate = "rounded-full bg-background ring-1 ring-border"
 
 export interface SetupViewProps {
@@ -85,10 +85,7 @@ export function SetupView(props: SetupViewProps) {
   return (
     <div
       data-setup={step}
-      className={cn(
-        "relative isolate flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground",
-        linking && "lg:justify-center",
-      )}
+      className="relative isolate flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground lg:justify-center"
     >
       <ThreadsCanvas
         pulse={copies}
@@ -99,7 +96,7 @@ export function SetupView(props: SetupViewProps) {
         }}
       />
       {step === "welcome" && (
-        <div className="flex min-h-[220px] flex-1 items-center justify-center pt-(--safe-top)">
+        <div className="flex min-h-[220px] flex-1 items-center justify-center pt-(--safe-top) lg:min-h-0 lg:flex-none lg:pb-6">
           <SetupMark />
         </div>
       )}
@@ -110,10 +107,9 @@ export function SetupView(props: SetupViewProps) {
         key={step}
         data-threads="card"
         className={cn(
-          "setup-card rounded-t-[28px] bg-background px-5 pt-5 pb-[max(24px,var(--safe-bottom))] md:mx-auto md:mb-8 md:rounded-[28px] md:ring-1 md:ring-border",
-          linking && "md:w-[460px] md:p-6 lg:mb-0",
-          step === "welcome" && "pt-6 md:px-10 md:py-8 lg:px-12",
-          step === "meet" && "md:w-[460px] md:p-6 xl:w-auto xl:px-7 xl:py-[18px]",
+          "setup-card rounded-t-[28px] bg-background px-5 pt-5 pb-[max(24px,var(--safe-bottom))] md:mx-auto md:mb-8 md:w-[460px] md:rounded-3xl md:p-6 md:ring-1 md:ring-border",
+          step !== "meet" && "lg:mb-0",
+          step === "welcome" && "pt-6",
         )}
       >
         {step === "welcome" && <Welcome onLink={props.onLink} onMac={props.onMac} />}
@@ -141,8 +137,8 @@ export function SetupView(props: SetupViewProps) {
 
 function Welcome({ onLink, onMac }: { onLink: () => void; onMac?: () => void }) {
   return (
-    <div className="flex flex-col gap-5 md:items-center md:gap-6">
-      <h1 className="m-0 text-[clamp(44px,15vw,72px)] leading-none font-bold tracking-[-0.04em] whitespace-nowrap md:flex md:gap-[0.24em] md:text-[56px] lg:text-[60px] xl:text-[72px]">
+    <div className="flex flex-col gap-5 md:items-center">
+      <h1 className="m-0 text-[clamp(44px,15vw,72px)] leading-none font-bold tracking-[-0.04em] whitespace-nowrap md:flex md:gap-[0.24em] md:text-[26px] md:font-semibold md:tracking-[-0.02em]">
         <Line>All your bots.</Line> <Line late>One app.</Line>
       </h1>
       <div className="flex flex-col gap-2 md:flex-row">
@@ -184,7 +180,7 @@ function Bots({
   const [turned, setTurned] = useState(false)
   if (!turned && look !== first) setTurned(true)
   return (
-    <div className="flex flex-1 flex-col items-center px-4 pt-[max(12px,var(--safe-top))] pb-4 lg:pb-6">
+    <div className="flex flex-1 flex-col items-center px-4 pt-[max(12px,var(--safe-top))] pb-4 lg:flex-none lg:pb-6">
       <p role="status" className="sr-only">
         {`${bots.length} ${bots.length === 1 ? "bot" : "bots"} joined: ${bots
           .map((one) => (one.away ? `${one.name}, offline` : one.name))
@@ -197,9 +193,8 @@ function Bots({
           data-bot-face
           className={cn(
             "-my-[calc(var(--setup-coin)*0.09)] flex size-(--setup-coin)",
-            others.length
-              ? "[--setup-coin:min(66vw,29dvh)] xl:[--setup-coin:min(36vw,42dvh,480px)]"
-              : "[--setup-coin:min(76vw,40dvh)] xl:[--setup-coin:min(36vw,54dvh,600px)]",
+            others.length ? "[--setup-coin:min(66vw,29dvh)]" : "[--setup-coin:min(76vw,40dvh)]",
+            "md:[--setup-coin:min(240px,32dvh)]",
             turned ? "setup-turn" : "setup-grow",
           )}
         >
@@ -256,7 +251,7 @@ function Bots({
         {others.length > 0 && (
           <ul
             aria-label="Other bots"
-            className="m-0 mt-3 flex max-w-3xl list-none flex-wrap justify-center gap-x-3 gap-y-1 p-0 lg:gap-x-6"
+            className="m-0 mt-3 flex max-w-3xl list-none flex-wrap justify-center gap-x-3 gap-y-1 p-0"
           >
             {others.map((one, i) => (
               <li
@@ -270,7 +265,7 @@ function Bots({
                   onClick={() => onSelect(bots.indexOf(one))}
                   className="flex flex-col items-center rounded-2xl px-1 pb-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
-                  <span data-threads="beside" className="flex size-[72px] lg:size-[104px]">
+                  <span data-threads="beside" className="flex size-[72px]">
                     <BotCoin
                       face={one.face}
                       label=""
@@ -280,10 +275,7 @@ function Bots({
                     />
                   </span>
                   <span
-                    className={cn(
-                      plate,
-                      "max-w-24 truncate px-2.5 py-0.5 text-sm font-semibold lg:max-w-32",
-                    )}
+                    className={cn(plate, "max-w-24 truncate px-2.5 py-0.5 text-sm font-semibold")}
                   >
                     {one.name}
                   </span>
@@ -316,7 +308,7 @@ function Meet({
     document.querySelector<HTMLElement>(`[data-setup-face="${next}"]`)?.focus()
   }
   return (
-    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-6">
+    <div className="flex flex-col gap-3">
       <h1 className={heading}>
         {faces ? "Make it yours" : bots.length > 1 ? "Your bots are here" : "Your bot is here"}
       </h1>
@@ -324,7 +316,7 @@ function Meet({
         <div
           role="radiogroup"
           aria-label="Face"
-          className="grid grid-cols-5 justify-items-center gap-1 xl:flex"
+          className="grid grid-cols-5 justify-items-center gap-1"
         >
           {faces.map((one, i) => (
             <button
@@ -377,7 +369,7 @@ function SetupMark() {
     <span
       data-threads="coin"
       aria-hidden="true"
-      className="setup-grow size-[min(56vw,30dvh)] lg:size-[min(26vw,40dvh)]"
+      className="setup-grow size-[min(56vw,30dvh)] md:size-[min(240px,32dvh)]"
     >
       <svg className="bc bc-ready size-full overflow-visible" viewBox="0 0 48 48">
         <defs>
