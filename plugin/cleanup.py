@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import attachments, chats, sessions
+from . import attachments, chats, host_sessions, sessions
 from .store import connect, db_path
 
 logger = logging.getLogger(__name__)
@@ -221,7 +221,7 @@ async def run_daily(adapter: Any, hermes_home: Path) -> None:
     while True:
         await asyncio.sleep(_seconds_until_midnight())
         try:
-            db = getattr(adapter, "_session_db", None)
+            db = host_sessions.open_sync(adapter)
             done = await asyncio.to_thread(sweep, hermes_home, db)
             logger.info("gots: daily cleanup %s", done)
         except Exception:

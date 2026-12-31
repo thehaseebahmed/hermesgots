@@ -221,7 +221,8 @@ dialog. Settings › This device › Updates (`components/update-channel-row.tsx
 `update_channel`, `set_update_channel` and `check_for_update` commands) picks the channel, and its
 check button checks and installs at once: **Stable**, the newest
 release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
-merge's `macos.yml` run replaces.
+merge's `macos.yml` run replaces. The Android app shares the same row and two channels, through
+`src/lib/updates.ts` and its own `android.json` feeds (ADR 0360).
 
 `macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches
 it, or for an earlier release when it is run with `-f tag=v0.1.0-beta`; `app/scripts/mac-updates.mjs`

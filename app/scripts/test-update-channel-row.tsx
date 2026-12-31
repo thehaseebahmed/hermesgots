@@ -1,19 +1,24 @@
 /**
- * Settings › Updates (ADR 0311): the Mac app's choice between Stable, the releases, and
- * Latest, every merge. The row is the shell's answer — none where there's no channel to pick — and
- * a pick goes to the shell before the row says it.
+ * Settings › Updates (ADR 0311, ADR 0360): the app's choice between Stable, the releases, and
+ * Latest, every merge. The row is the shell's or bridge's answer — none where there's no channel to
+ * pick — and a pick goes to the native side before the row says it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { Toaster, toast } from "sonner"
 
 import { UpdateChannelRow } from "@/components/update-channel-row"
-import type { UpdateChannel } from "@/lib/desktop"
+import { DeviceProvider } from "@/components/responsive"
+import type { UpdateChannel } from "@/lib/updates"
 import { click, find, mount, settle, until } from "./component-kit"
 
 const trigger = () => find('[aria-label^="Update channel"]')
 const option = (words: string) =>
   [...document.querySelectorAll('[role="menuitemradio"]')].find((item) =>
+    item.textContent?.startsWith(words),
+  ) ?? null
+const radio = (words: string) =>
+  [...document.querySelectorAll('[role="radio"]')].find((item) =>
     item.textContent?.startsWith(words),
   ) ?? null
 
@@ -27,28 +32,84 @@ test("no channel, no row: a browser or a Mac build that doesn't update itself", 
   )
 })
 
-test("the row's dropdown says the channel, and a pick reaches the shell", async () => {
+test("on a phone the row says which builds this phone installs", async () => {
+  await mount(
+    <UpdateChannelRow read={async () => "stable"} write={async () => undefined} phone />,
+    async () => {
+      await until(() => trigger() !== null, "the channel trigger")
+      const text = document.body.textContent ?? ""
+      assert.ok(text.includes("Which builds this phone installs"))
+      assert.ok(!text.includes("Which builds this Mac installs"))
+    },
+  )
+})
+
+test("on a phone the channel trigger raises a bottom sheet, and a pick reaches the shell", async () => {
   const picked: UpdateChannel[] = []
   const read = async () => "stable" as const
   const write = async (channel: UpdateChannel) => {
     picked.push(channel)
   }
   await mount(<UpdateChannelRow read={read} write={write} />, async () => {
-    await until(() => trigger() !== null, "the channel dropdown")
+    await until(() => trigger() !== null, "the channel trigger")
     assert.equal(trigger()?.textContent, "Stable")
     assert.equal(
       trigger()?.getAttribute("aria-label"),
       "Update channel: Stable",
       "named with its pick",
     )
+    assert.equal(trigger()?.getAttribute("aria-haspopup"), "dialog", "the phone opens a sheet")
+    assert.equal(
+      find('[role="dialog"][aria-label="Update channel"]'),
+      null,
+      "shut before the press",
+    )
     await click(trigger())
-    await until(() => option("Latest") !== null, "the channel menu")
-    await click(option("Latest"))
+    await until(
+      () => find('[role="dialog"][aria-label="Update channel"]') !== null,
+      "the channel sheet",
+    )
+    const sheet = find('[role="dialog"][aria-label="Update channel"]')
+    assert.ok(sheet?.classList.contains("m-sheet"), "it rises from the phone's bottom edge")
+    assert.equal(option("Latest"), null, "no dropdown menu on a phone")
+    const radios = [...document.querySelectorAll('[role="radiogroup"] [role="radio"]')]
+    assert.equal(radios.length, 2, "Stable and Latest as radio rows")
+    assert.equal(radios[0].getAttribute("aria-checked"), "true", "the current channel is ticked")
+    await click(radio("Latest"))
     await until(() => trigger()?.textContent === "Latest", "the new value")
     assert.deepEqual(picked, ["latest"])
     assert.equal(trigger()?.getAttribute("aria-label"), "Update channel: Latest")
+    await until(
+      () => find('[role="dialog"][aria-label="Update channel"]') === null,
+      "the sheet closes on a pick",
+    )
   })
 })
+
+for (const device of ["tablet", "desktop"] as const)
+  test(`on a ${device} the channel trigger keeps its dropdown, and a pick reaches the shell`, async () => {
+    const picked: UpdateChannel[] = []
+    const read = async () => "stable" as const
+    const write = async (channel: UpdateChannel) => {
+      picked.push(channel)
+    }
+    await mount(
+      <DeviceProvider device={device}>
+        <UpdateChannelRow read={read} write={write} />
+      </DeviceProvider>,
+      async () => {
+        await until(() => trigger() !== null, "the channel trigger")
+        assert.equal(trigger()?.textContent, "Stable")
+        assert.equal(trigger()?.getAttribute("aria-haspopup"), "menu", "a wide screen drops a menu")
+        await click(trigger())
+        await until(() => option("Latest") !== null, "the channel menu")
+        await click(option("Latest"))
+        await until(() => trigger()?.textContent === "Latest", "the new value")
+        assert.deepEqual(picked, ["latest"])
+        assert.equal(trigger()?.getAttribute("aria-label"), "Update channel: Latest")
+      },
+    )
+  })
 
 test("the check button asks the shell once, and is busy until it answers", async () => {
   let checks = 0

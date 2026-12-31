@@ -124,7 +124,8 @@ jobs:
         run: |
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "ANDROID_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
-          node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs"
+          code=$(node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Building $NAME from $TAG"
 
       - name: Build signed release APK
@@ -149,6 +150,18 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "$out"
           echo "path=$out" >> "$GITHUB_OUTPUT"
 
+      - name: Write the update feed
+        id: feed
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          APK: ${{ steps.apk.outputs.path }}
+        run: |
+          feed="$RUNNER_TEMP/android.json"
+          node scripts/android-updates.mjs feed "$feed" --version "$NAME" --code "$CODE" --tag "$TAG" --apk "$APK"
+          echo "path=$feed" >> "$GITHUB_OUTPUT"
+
       # Kept for releases: a build can be pulled from the run without the Release page.
       - uses: actions/upload-artifact@v7
         with:
@@ -163,12 +176,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.tag.outputs.tag }}
           APK: ${{ steps.apk.outputs.path }}
+          FEED: ${{ steps.feed.outputs.path }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
           else
             gh release create "$TAG" "$APK" --title "$TAG" --generate-notes --verify-tag
           fi
+          # Last: a feed never points at an APK that isn't there yet.
+          gh release upload "$TAG" "$FEED" --clobber
 
       # Last step on purpose: a wrong group fails the run only after the APK is kept and the release
       # page exists.
