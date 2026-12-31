@@ -439,7 +439,9 @@ export function PromptForm({
         ) : (
           <div
             data-slot="composer-controls"
-            className={twoRow ? COMPOSER_CONTROLS_ROW : "flex shrink-0 items-center gap-0.5"}
+            className={
+              twoRow ? cn(COMPOSER_CONTROLS_ROW, "flex-wrap") : "flex shrink-0 items-center gap-0.5"
+            }
           >
             {twoRow && before}
             <span className={cn("flex shrink-0 items-center gap-0.5", twoRow && "ml-auto")}>
