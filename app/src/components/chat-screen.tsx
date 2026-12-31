@@ -40,7 +40,7 @@ import { useDevice } from "./responsive"
 import { FaceBar } from "./thread-bar"
 import { chatNotice, chatRun } from "@/lib/provider-usage"
 import { BOT_LEVEL, type Thinking } from "@/lib/thinking-level"
-import { ApprovalCard, QuestionCard } from "./docked-cards"
+import { ApprovalCard, QuestionCard, QueuePausedCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
 import { PlusSheet } from "./sheets"
 import { ChatUsageCard, UsageNote, UsageRing } from "./usage-chat"
@@ -337,6 +337,24 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           onPick={(c) => answerQuestion(c)}
         />
       )
+    ) : dock === "paused" ? (
+      <QueuePausedCard
+        rows={[
+          {
+            id: "lost_1",
+            text: "summarise the open pull requests and what each one still needs",
+            lost: true,
+          },
+          {
+            id: "held_1",
+            text: "check the merged ones too and add them to the weekly note",
+            lost: false,
+          },
+        ]}
+        onDiscard={async () => {
+          setDock(undefined)
+        }}
+      />
     ) : (
       <Composer
         botName={name}

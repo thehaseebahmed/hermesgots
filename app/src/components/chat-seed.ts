@@ -69,6 +69,7 @@ export type ChatStart =
   | "call"
   | "approval"
   | "question"
+  | "paused"
   | "asked"
   | "askedwork"
   | "stuck"
@@ -102,7 +103,7 @@ export interface ChatSeed {
   /** The live pill's line while the bot works: the one call it is on in the continuous. */
   doing?: string
   look?: OrbLook
-  dock?: "approval" | "question"
+  dock?: "approval" | "question" | "paused"
   text?: string
   sheet?: "plus" | "usage" | "thinking"
   /** How its account stands, where that isn't with room to spare. */
@@ -716,6 +717,32 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
             ],
           },
           { k: "wait", t: `${name} has a question for you below` },
+        ],
+      }
+    case "paused":
+      return {
+        dock: "paused",
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Where is the space going under /var/log?" },
+          {
+            k: "work",
+            title: "Ran a command",
+            sub: "1 step",
+            steps: [
+              {
+                kind: "command",
+                t: "Ran a command",
+                input: "du -sh /var/log/* | sort -h | tail -3",
+                output: ["2.1G /var/log/nginx", "1.4G /var/log/postgres", "0.7G /var/log/app"],
+                exit: 0,
+              },
+            ],
+          },
+          {
+            k: "bot",
+            t: "Nginx has 2.1 GB of rotated logs, Postgres 1.4 GB and the app 0.7 GB. Clean up the rotated files older than 90 days?",
+          },
         ],
       }
     case "failed":

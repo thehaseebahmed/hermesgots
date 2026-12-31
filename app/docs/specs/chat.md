@@ -71,6 +71,8 @@ unlike its line here fails the tests.
 
 ### When things go wrong, and the bigger picture
 
+- **A held queue** · `paused` · Works today
+  A turn the server lost holds the session’s queue. In the composer’s place, a card names the lost turn — Lost when the server restarted — and each message waiting behind it, Waiting, with one Discard lost turn button; the composer is not drawn beside it, because anything typed there would queue behind the same lost turn and never run. The lost message stays in the transcript. When the host stops answering, the card stays and says the queue can’t be cleared right now.
 - **Didn’t send** · `failed` · Works today
   The message stays marked “Not sent”, with Try again under it, as today.
 - **A failed turn** · `failedturn` · New in the app
