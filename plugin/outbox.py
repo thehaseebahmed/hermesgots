@@ -29,7 +29,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import bot_chat, builds, chats, events, link, ticker
+from . import bot_chat, builds, chats, events, host_sessions, link, ticker
 from .profile_scope import same_home
 from .store import connect, db_path, home_of
 
@@ -484,9 +484,8 @@ def state(runs: List[Dict[str, Any]], resumed_at: int) -> str:
 async def session_ids(adapter: Any, session_id: str) -> set:
     """The session and the live one compression moved it to: a run's status names the latter."""
     ids = {session_id}
-    open_db = getattr(adapter, "_ensure_session_db_async", None)
     try:
-        db = await open_db() if callable(open_db) else None
+        db = await host_sessions.open_async(adapter)
         resolve = getattr(db, "resolve_resume_session_id", None)
         if callable(resolve):
             tip = await asyncio.to_thread(resolve, session_id)

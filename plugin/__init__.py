@@ -77,6 +77,7 @@ from . import (
     github,
     host_account,
     host_model,
+    host_sessions,
     hermes_media,
     library,
     link,
@@ -746,8 +747,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             tasks.append(asyncio.ensure_future(retry_labelled_sources(failed)))
         # A chat's title lands after the turn that caused it, sometimes long after the app was put
         # away; it is noted for every device, listening or not; see stream.py.
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        title_db = await open_db() if callable(open_db) else None
+        title_db = await host_sessions.open_async(adapter)
         if title_db is not None:
             # The reader hands back its task, so the shutdown below cancels it with the rest.
             tasks.append(stream.watch_titles(store_path(), title_db, home))
@@ -1367,14 +1367,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         whose real work (a canvas's record, a delete's rows) is already done, and a Hermes from
         before the store was reachable this way is no reason to refuse either.
         """
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        if not callable(open_db):
-            return None
-        try:
-            return await open_db()
-        except Exception:
-            logger.debug("gots: couldn't open Hermes's session store", exc_info=True)
-            return None
+        return await host_sessions.open_async(adapter)
 
     def mcp_route(
         call: Any,
@@ -2709,8 +2702,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         asked_id = request.match_info["session_id"]
         session_id = asked_id
         path = store_path()
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        db = await open_db() if callable(open_db) else None
+        db = await host_sessions.open_async(adapter)
         resolve = getattr(db, "resolve_resume_session_id", None)
         if callable(resolve):
             # Compression moves a chat to a child session; its newest calls are recorded there.
@@ -2825,8 +2817,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         session_id = request.match_info["session_id"]
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        db = await open_db() if callable(open_db) else None
+        db = await host_sessions.open_async(adapter)
         found = None
         if db is not None:
             resolve = getattr(db, "resolve_resume_session_id", None)
@@ -2860,8 +2851,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         # Resolved here for the same reason as store_path().
         home = Path(get_hermes_home())
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        session_db = await open_db() if callable(open_db) else None
+        session_db = await host_sessions.open_async(adapter)
         return await asyncio.to_thread(list_with_clones, home, session_db)
 
     async def list_projects(request: "web.Request") -> "web.Response":
@@ -3389,8 +3379,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response({"object": "gots.afk.bot", **found})
 
     async def session_db():
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        return await open_db() if callable(open_db) else None
+        return await host_sessions.open_async(adapter)
 
     async def workspace_response(record: Dict[str, Any] | None):
         return web.json_response(

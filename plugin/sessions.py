@@ -25,13 +25,14 @@ import re
 import secrets
 import sqlite3
 import subprocess
+import threading
 import time
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
-from . import approvals, chats, events, projectstore, push
+from . import approvals, chats, events, host_sessions, projectstore, push
 from .store import DEFAULT_MODE, connect
 
 logger = logging.getLogger(__name__)
@@ -657,8 +658,24 @@ def _clear_cwd(session_id: str) -> None:
 
 def stamp(db: Any, record: Dict[str, Any]) -> bool:
     """Writes the worktree onto the Hermes session row, so Hermes groups it under the project too."""
+    if not record.get("path"):
+        return False
+    update = getattr(db, "update_cwd", None)
+    if callable(update):
+        try:
+            return bool(
+                update(
+                    record["session_id"],
+                    record["path"],
+                    git_branch=record["branch"],
+                    git_repo_root=record["repo_root"],
+                )
+            )
+        except Exception:
+            logger.debug("gots: couldn't stamp the worktree on %s", record["session_id"], exc_info=True)
+            return False
     write = getattr(db, "_execute_write", None)
-    if not callable(write) or not record.get("path"):
+    if not callable(write):
         return False
 
     def run(conn):
@@ -1804,10 +1821,36 @@ def before_llm(**kwargs: Any) -> None:
     try:
         path, home = _paths()
         record = path.exists() and record_for(path, home, kwargs.get("session_id") or "")
-        if record and record["plan_pending"]:
+        if not record:
+            return
+        if record["plan_pending"]:
             set_plan_pending(path, record["session_id"], False)
+        db = host_sessions.open_sync(adapter)
+        if db is not None:
+            _stamp_once(db, record)
     except Exception:
         logger.debug("gots: pre_llm_call failed", exc_info=True)
+
+
+# The rows this process already stamped at a turn's start: `pre_llm_call` fires before every model
+# call, and the host's write bumps the git metadata generation on each one.
+_stamped_once: Set[Tuple[str, str, str, str]] = set()
+_stamped_lock = threading.Lock()
+
+
+def _stamp_once(db: Any, record: Dict[str, Any]) -> None:
+    key = (
+        str(record.get("session_id")),
+        str(record.get("path")),
+        str(record.get("branch")),
+        str(record.get("repo_root")),
+    )
+    with _stamped_lock:
+        if key in _stamped_once:
+            return
+    if stamp(db, record):
+        with _stamped_lock:
+            _stamped_once.add(key)
 
 
 def after_llm(**kwargs: Any) -> None:
@@ -1858,7 +1901,7 @@ def after_run(**kwargs: Any) -> None:
             return
         if record["mode"] == "plan" and outcome(**kwargs).finished:
             set_plan_pending(path, record["session_id"], True)
-        db = getattr(adapter, "_session_db", None)
+        db = host_sessions.open_sync(adapter)
         if db is not None:
             stamp(db, record)
     except Exception:
