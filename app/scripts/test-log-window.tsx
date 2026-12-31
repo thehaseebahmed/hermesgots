@@ -158,7 +158,7 @@ test("a sent message lands at the bottom of a long chat", async () => {
     await until(() => sent("A new message"), "the sent message is drawn")
     const last = rowsDrawn().at(-1)
     assert.match(last?.textContent ?? "", /A new message/, "the sent message is the last row drawn")
-    assert.ok(rowsDrawn().length <= BUDGET, "the log still draws only its near rows")
+    assert.ok(rowsDrawn().length <= BUDGET + 1, "the log still draws only its near rows")
   })
 })
 

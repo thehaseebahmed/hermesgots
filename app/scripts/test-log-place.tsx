@@ -14,21 +14,25 @@ import { BOTS } from "@/components/bots"
 import { LiveChatLog } from "@/components/chat-log"
 import { FOLD_MS } from "@/lib/motion"
 import { click, find, mount } from "./component-kit"
+import { watchBoxes, type Watched } from "./test-observer"
 
 const VIEW = 600
 const ROW = 100
 const noop = () => undefined
 
+let watching: Watched | undefined
 let restore: (() => void) | undefined
 afterEach(() => {
   restore?.()
   restore = undefined
+  watching?.restore()
+  watching = undefined
 })
 
 /** `turns` turns, a question and an answer each, the last of them made with a stretch of work. */
 function chat(turns: number) {
   const at = Date.now() - 100_000
-  const list = Array.from({ length: turns }, (_, n) => ({
+  let list = Array.from({ length: turns }, (_, n) => ({
     user: `Question ${n}`,
     at: at + n,
     done: true,
@@ -54,7 +58,7 @@ function chat(turns: number) {
     ],
   })) as unknown as Turn[]
   const make = (): ChatSnapshot => ({ ...readOnlySnapshot([]), read: true, turns: list })
-  const snap = make()
+  let snap = make()
   const listeners = new Set<() => void>()
   return {
     subscribe: (one: () => void) => {
@@ -62,6 +66,15 @@ function chat(turns: number) {
       return () => listeners.delete(one)
     },
     get: () => snap,
+    /** The bot answers once more, with nothing asked. */
+    arrive() {
+      list = [
+        ...list,
+        { ...list[0], user: "", at: Date.now(), parts: [{ kind: "text", text: "News" }] } as Turn,
+      ]
+      snap = make()
+      for (const one of [...listeners]) one()
+    },
   }
 }
 
@@ -267,5 +280,19 @@ test("a row above changing height in the middle of a scroll moves the reader by 
     const was = page.at(reading)
     await page.grow(ids[1], 240, -10)
     assert.equal(page.at(reading), was + 10)
+  })
+})
+
+test("a new row leaves the rows on screen mounted", async () => {
+  watching = watchBoxes()
+  const driver = chat(60)
+  await mountLog(driver, async () => {
+    await watching!.see((at) => at === 1)
+    const before = [...document.querySelectorAll<HTMLElement>("[data-row]")]
+    assert.ok(before.length > 12, "the reader's run and the newest one are drawn")
+    await act(async () => driver.arrive())
+    assert.match(find('[role="log"]')!.textContent!, /News/, "the new row is drawn")
+    const gone = before.filter((row) => !row.isConnected).map((row) => row.dataset.row)
+    assert.deepEqual(gone, [], "no row on screen is drawn afresh")
   })
 })

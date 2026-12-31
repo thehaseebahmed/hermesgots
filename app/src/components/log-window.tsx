@@ -6,8 +6,9 @@
  * rows until it is drawn once. The newest run always stays drawn, so the end is there to pin to and
  * a sent message lands at it, and so does a run the keyboard is in.
  *
- * Runs are cut from the newest row upwards, so an older page landing above the list never moves an
- * existing run's boundary or key: its measured height stays with it through the walk.
+ * Runs are first cut from the newest row upwards and start at the same rows from then on. A row
+ * arriving below or an older page landing above never moves a run's start, which is its key, so no
+ * row on screen is drawn afresh and a measured height stays with its run.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
@@ -25,8 +26,36 @@ const estimate = (rows: number) => rows * ((window.innerHeight || 844) / RUN) + 
 
 const NO_HEIGHTS: Record<string, number> = {}
 
+interface Cut {
+  /** The run's first row id. */
+  key: string
+  /** That row's index in the whole list. */
+  from: number
+  len: number
+}
+
+/**
+ * Cuts `ids` into runs. One that `had` holds starts where it did, and goes on into a new run past
+ * `RUN` rows; the rows above the first of them are cut from it upwards.
+ */
+function cutRuns(ids: readonly string[], had: readonly Cut[]): Cut[] {
+  const keys = new Set(had.map((run) => run.key))
+  const kept = ids.flatMap((id, at) => (keys.has(id) ? [at] : []))
+  const starts: number[] = []
+  for (let end = kept[0] ?? ids.length; end > 0; end -= RUN) starts.unshift(Math.max(0, end - RUN))
+  kept.forEach((start, i) => {
+    const end = kept[i + 1] ?? ids.length
+    for (let at = start; at < end; at += RUN) starts.push(at)
+  })
+  return starts.map((from, i) => ({
+    key: ids[from],
+    from,
+    len: (starts[i + 1] ?? ids.length) - from,
+  }))
+}
+
 export interface LogRun<T> {
-  /** What tells this run from the next: its first and last row ids and how many rows it holds. */
+  /** What tells this run from the next: the id of its first row. */
   key: string
   /** Index of the run's first row in the whole list. */
   from: number
@@ -65,18 +94,15 @@ export function useLogWindow<T extends { row: { id: string } }>({
   const watching = typeof IntersectionObserver !== "undefined"
   /** The rows' ids, which tell a new list from the same list with a row's words changed. */
   const ids = list.map((one) => one.row.id).join("|")
-  const shape = useMemo(() => {
-    const out: { from: number; len: number }[] = []
-    for (let end = list.length; end > 0; end -= RUN) {
-      const from = Math.max(0, end - RUN)
-      out.unshift({ from, len: end - from })
-    }
-    return out.map(({ from, len }) => ({
-      ...{ from, len },
-      key: `${list[from].row.id}:${list[from + len - 1].row.id}:${len}`,
-    }))
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the ids say when the rows' order or count moved
-  }, [ids])
+  const [cut, setCut] = useState<{ for?: object; ids: string; runs: Cut[] }>({ ids: "", runs: [] })
+  let shape = cut.runs
+  if (cut.for !== chat || cut.ids !== ids) {
+    shape = cutRuns(
+      list.map((one) => one.row.id),
+      cut.for === chat ? cut.runs : [],
+    )
+    setCut({ for: chat, ids, runs: shape })
+  }
   /** The runs whose rows are drawn now, by their key. */
   const [near, setNear] = useState<ReadonlySet<string>>(new Set())
   const [nearFor, setNearFor] = useState(chat)
@@ -118,7 +144,8 @@ export function useLogWindow<T extends { row: { id: string } }>({
           drawn:
             !watching ||
             near.has(one.key) ||
-            one.from + one.len === list.length ||
+            // The newest run can hold a single row, so the one above it is drawn with it.
+            list.length - one.from - one.len < RUN ||
             (keep !== undefined && entries.some((entry) => entry.row.id === keep)),
         }
       }),
@@ -194,7 +221,8 @@ export function useLogWindow<T extends { row: { id: string } }>({
         return { for: chat, by }
       })
     }
-    for (const key of [...registers.current.keys()]) if (!live.has(key)) registers.current.delete(key)
+    for (const key of [...registers.current.keys()])
+      if (!live.has(key)) registers.current.delete(key)
   }, [runs, heights, shape, chat])
   const drawn = useMemo(
     () =>
