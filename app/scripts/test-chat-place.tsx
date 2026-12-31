@@ -2229,36 +2229,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
     },
   })
   mic()
-  const realAudio = globalThis.AudioContext
-  const realGetContext = window.HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
-    configurable: true,
-    writable: true,
-    value: () => null,
-  })
-  let capture: ((event: unknown) => void) | undefined
-  class FakeAudio {
-    sampleRate = 16000
-    destination = {}
-    createMediaStreamSource() {
-      return { connect() {}, disconnect() {} }
-    }
-    createScriptProcessor() {
-      return {
-        connect() {},
-        disconnect() {},
-        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
-          capture = fn
-        },
-      }
-    }
-    createAnalyser() {
-      return { fftSize: 512, getByteTimeDomainData() {} }
-    }
-    async close() {}
-    async resume() {}
-  }
-  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  const audio = liveAudio()
   try {
     await mount(screen, async () => {
       await settle()
@@ -2270,10 +2241,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       )
       assert.ok(fake.seen.some((line) => /\/live\/start$/.test(line)))
       await act(async () => allowLive())
-      await act(async () => {
-        capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
-      })
-      await settle()
+      await audio.feed()
       assert.ok(
         voiceBar()?.textContent?.includes("heating"),
         "partial transcript appears before Stop",
@@ -2310,8 +2278,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 2)
     })
   } finally {
-    globalThis.AudioContext = realAudio
-    window.HTMLCanvasElement.prototype.getContext = realGetContext
+    audio.restore()
     await db.conversations.clear()
     await db.profiles.clear()
   }
