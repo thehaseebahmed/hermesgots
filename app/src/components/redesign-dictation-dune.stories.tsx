@@ -113,3 +113,19 @@ export const CloudStreaming: Story = {
     </div>
   ),
 }
+
+/** While the host tidies a live cloud take, the corner names that wait and the words stay. */
+export const CloudTidying: Story = {
+  render: () => (
+    <div className="w-full max-w-[500px]">
+      <LocalVoiceBar
+        state="hearing"
+        hosted
+        words={["Let's", "move", "the", "meeting", "to", "Friday"]}
+        onCancel={() => undefined}
+        onStop={() => undefined}
+        onSend={() => undefined}
+      />
+    </div>
+  ),
+}
