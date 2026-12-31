@@ -777,6 +777,7 @@ export class ChatDriver {
   }
 
   private async readChat() {
+    this.stopPending()
     this.alive = new AbortController()
     this.reconciled = undefined
     this.answered = undefined
@@ -794,7 +795,11 @@ export class ChatDriver {
       return this.apply({ type: "transcript", rows: [], more: false })
     }
     this.chatId = chat.id
+    const wasSession = this.session
     this.session = chat.hermesSessionId
+    if (wasSession !== undefined && wasSession !== this.session)
+      this.set({ pending: undefined, pendingStale: false })
+    this.pendingMisses = 0
     this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
     this.picked = chat.modelChoice !== undefined
     this.set({ pick: this.pick })
@@ -855,7 +860,7 @@ export class ChatDriver {
     void this.readBeside()
     void this.readFailure()
     void this.readCompactions()
-    void this.readPending()
+    void this.readPendingQueue()
     this.startPending()
     const { run, ended } = (await live) ?? {}
     if (
@@ -1373,7 +1378,11 @@ export class ChatDriver {
       ...(this.thinking ? { thinking: this.thinking } : {}),
     })
     this.chatId = chat.id
+    const wasSession = this.session
     this.session = chat.hermesSessionId
+    if (wasSession !== undefined && wasSession !== this.session)
+      this.set({ pending: undefined, pendingStale: false })
+    this.pendingMisses = 0
     this.copy = new SessionCopy(this.session)
     await this.copy.load()
     this.copy.confirm()
@@ -1595,7 +1604,7 @@ export class ChatDriver {
    * advertises `pending`: a turn a restart lost and the messages fenced behind it. A read the host
    * didn't answer twice in a row marks the card stale, so its control is not promised to work.
    */
-  private async readPending() {
+  private async readPendingQueue() {
     const session = this.session
     if (!session) return
     const { signal } = this.alive
@@ -1619,7 +1628,7 @@ export class ChatDriver {
     const tick = () => {
       this.pendingTimer = window.setTimeout(() => {
         const visible = typeof document === "undefined" || document.visibilityState === "visible"
-        if (!this.alive.signal.aborted && visible && !this.snap.busy) void this.readPending()
+        if (!this.alive.signal.aborted && visible && !this.snap.busy) void this.readPendingQueue()
         tick()
       }, CHAT_IDLE_MS)
     }
