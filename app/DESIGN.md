@@ -803,7 +803,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions (including same-element `[data-closing].m-scrim`/`.m-roster`), and stops the group transforms. The status pill snaps away and back, and the Roster drop snaps rather than transitions. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
 | Motion tokens | All patterns | Have | `:root` in `src/index.css` sets the M3 legacy duration and easing tokens; `EXIT_MS` matches `--dur-short4`. |
 | Every tap | Pressed state layer | Have | `watchPresses` in `src/lib/press.ts` sets `data-pressed` on the closest control under the finger; `[data-pressed]` in `src/index.css` draws `currentColor` at `--press-alpha` 10% as a background image, and the release animates `--press-alpha` to 0 over 375ms (100ms under reduced motion). The control's `scale` animates from its own to that times `sinkScale` (longer sides 3px in, floor 0.94) and back, composing with its own `transform`; the curves are read from the easing tokens. `scripts/test-press.tsx` pins the timings and what never lights. |
-| Places row pill, Roster row under the finger, coins, ring and caret | State motion | Out of scope | The pill uses 200ms `transition-transform`; the Roster row uses `transition-transform` with `motion-reduce:transition-none`; coins use the `.bc-*` loops. These are not screen transitions. |
+| Places row pill, Roster row under the finger, thread header pill, coins, ring and caret | State motion | Out of scope | The pill uses 200ms `transition-transform`; the Roster row uses `transition-transform` with `motion-reduce:transition-none`; the thread header pill's width glides from its old to its new width over `--dur-short4` on `--ease-standard` when a title or line resizes it (`PILL_RESIZE_MS` in `src/components/thread-bar.tsx`, pinned by `scripts/test-thread-bar.tsx`), snapping under reduced motion; coins use the `.bc-*` loops. These are not screen transitions. |
 
 - **Every tap lights what it pressed.** The control under the finger takes Material 3's pressed
   state layer, its own ink at 10% over its surface (`[data-pressed]`, drawn by `watchPresses` in
@@ -824,6 +824,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   for its menu. A ring sweeps linearly while you hold.
 - **Roster grows** from the face in 200ms, rows following 24ms apart, while the status pill under the face folds away and Roster closes 24px to sit under the coin. The row under a sliding finger lifts to 102% in 140ms.
 - **The rail peeks** in after 350ms and takes 75ms to appear.
+- **The thread header pill resizes smoothly.** When a thread's title, progress line or project line
+  changes the pill's width, it glides from the old width to the new over `--dur-short4` (200ms) on
+  `--ease-standard` instead of snapping; the coin, ring and words stay put. A pill that swaps between
+  a div and a button while the start's coin flies starts from its own width, and reduced motion
+  snaps it.
 - **Layers enter and leave.** A sheet, scrim, drawer, panel and Roster enter on `--dur-medium2`
   (300ms) with `--ease-emphasized-decelerate` and leave on `--dur-short4` (200ms) with
   `--ease-emphasized-accelerate`; Roster grows from the face in 200ms and its rows follow 24ms

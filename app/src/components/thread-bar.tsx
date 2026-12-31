@@ -6,10 +6,10 @@
  * opens the work sheet and its line says what is happening.
  */
 import { ArrowLeftIcon, EllipsisIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { useCoinFlying } from "@/lib/motion"
+import { reducedMotion, useCoinFlying } from "@/lib/motion"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
@@ -40,6 +40,48 @@ const LINE_TONE: Record<ThreadProgress["lineTone"], string> = {
 /** The line's colour and weight for a progress tone, shared with the Screens prototype. */
 // oxlint-disable-next-line react/only-export-components
 export const progressLineClass = (tone: ThreadProgress["lineTone"]) => LINE_TONE[tone]
+
+/** How long the pill takes to glide to its new width: `--dur-short4` in `src/index.css`. */
+export const PILL_RESIZE_MS = 200
+
+/**
+ * The header pill keeps its own width, sized to its coin, title and line. When a new title, line or
+ * progress line changes that width, it glides from the old width to the new one on the standard
+ * curve instead of snapping. A remounted pill (the phone pill swaps between a div and a button
+ * while the coin flies) starts from its own width, and reduced motion snaps.
+ */
+function usePillResize(key: string, flying: boolean) {
+  const pill = useRef<HTMLElement | null>(null)
+  const last = useRef<{ el: HTMLElement; key: string; width: number } | null>(null)
+  const running = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    const el = pill.current
+    if (!el) return
+    const before = last.current
+    if (!before || before.el !== el) {
+      running.current?.cancel()
+      running.current = null
+      last.current = { el, key, width: el.getBoundingClientRect().width }
+      return
+    }
+    if (before.key === key) return
+    running.current?.cancel()
+    running.current = null
+    const width = el.getBoundingClientRect().width
+    last.current = { el, key, width }
+    if (width === before.width || reducedMotion() || typeof el.animate !== "function") return
+    const easing =
+      getComputedStyle(document.documentElement).getPropertyValue("--ease-standard").trim() ||
+      "cubic-bezier(0.2, 0, 0, 1)"
+    running.current = el.animate(
+      [{ width: `${before.width}px` }, { width: `${width}px` }],
+      { duration: PILL_RESIZE_MS, easing },
+    )
+  }, [key, flying])
+  return useCallback((el: HTMLElement | null) => {
+    pill.current = el
+  }, [])
+}
 
 /** The 36px progress ring round a 28px coin, and the dot that says how a pull request's checks stand. */
 export function ProgressRing({
@@ -131,6 +173,8 @@ export function ThreadBar({
   // While the start's coin flies into this header, the pill stays one element so the coin the
   // transition is travelling to is never swapped out from under it.
   const flying = useCoinFlying()
+  const widthKey = `${title}\u0000${line ?? ""}\u0000${phone && progress ? progress.line : ""}\u0000${phone ? "phone" : "wide"}`
+  const pillRef = usePillResize(widthKey, flying)
   const pill = cn(
     "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md",
     phone && progress && "text-left",
@@ -206,11 +250,20 @@ export function ThreadBar({
           )}
         </span>
         {phone && progress && !flying ? (
-          <button type="button" aria-label={progress.label} onClick={progress.open} className={pill}>
+          <button
+            type="button"
+            ref={pillRef}
+            data-thread-pill=""
+            aria-label={progress.label}
+            onClick={progress.open}
+            className={pill}
+          >
             {inner}
           </button>
         ) : (
-          <div className={pill}>{inner}</div>
+          <div ref={pillRef} data-thread-pill="" className={pill}>
+            {inner}
+          </div>
         )}
         {onMenu ? (
           <FloatButton

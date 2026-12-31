@@ -131,7 +131,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- The first send of a new session flies the start's coin into the thread header it creates: Material's container transform (`morphCoin` in `src/lib/motion.ts`, `data-morph="coin"` in `src/index.css`), where the coin is the one continuous element and the page fades through behind it. The blank New code session's send, a blank new thread's first send, and Lineup's New code session start's send all use it in place of the forward slide; a start dialog closes inside that one coin transition.
+- The first send of a new session flies the start's coin into the thread header it creates: Material's container transform (`morphCoin` in `src/lib/motion.ts`, `data-morph="coin"` in `src/index.css`), where the coin is the one continuous element and the page fades through behind it. The blank New code session's send, a blank new thread's first send, and Lineup's New code session start's send all use it in place of the forward slide; a start dialog closes inside that one coin transition. The header pill's title or progress line changes glide its width from the old to the new over `--dur-short4` on `--ease-standard`, snapping under reduced motion.
 - A sub-agent's chat whose transcript is still being read draws skeleton rows, then fades the transcript in. The new-thread project picker’s “Reading projects…” wait draws skeleton rows too. A code session’s own thread draws the same chat-shaped skeleton while its newest page is read or when the device has no copy of it. Under reduced motion the rows do not pulse and the content appears without a fade.
 
 ### What this needs, honestly
