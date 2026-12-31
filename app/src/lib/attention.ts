@@ -19,8 +19,12 @@ export interface News {
   unread: number
 }
 
-/** Whether a chat's last run ended past its read point, as a thread row's dot reads it. */
+/**
+ * Whether a chat's last run ended past its read point, as a thread row's dot reads it. A resolved
+ * session is never unread: its run can end after the reader has closed it.
+ */
 export function unreadOf(chat: Conversation, runs: Pick<LiveRuns, "ended">): boolean {
+  if (chat.resolvedAt) return false
   const ended = runs.ended[chat.hermesSessionId] ?? 0
   const readAt = typeof chat.readAt === "number" ? chat.readAt : 0
   return ended > readAt && ended > chat.createdAt
