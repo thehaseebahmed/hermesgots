@@ -44,6 +44,7 @@ import { prsIn, sessionRepos, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
 import {
+  atWork,
   codeBoardOf,
   codeLead,
   DONE_FIRST,
@@ -153,7 +154,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   )
   const now = useMinute()
   const prRead = useSessionPrs(host, !newSession && has(F.prs), sessions, now)
-  const working = sessions.map((c) => c.hermesSessionId).filter((id) => runs.running.has(id))
+  const working = sessions.map((c) => c.hermesSessionId).filter((id) => atWork(runs, id))
   const todos = useWorkingTodos(host ? [{ host, sessions: working }] : [])
 
   const [chip, setChip] = useState("all")
@@ -182,7 +183,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       at: c.updatedAt,
       resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
       wait: runs.waiting[id],
-      running: runs.running.has(id) || helpers > 0 || (runs.jobs[id]?.length ?? 0) > 0,
+      running: atWork(runs, id),
       unread: unreadOf(c, ended),
       helpers,
       jobs: runs.jobs[id]?.length,
