@@ -32,6 +32,7 @@ import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
 import { QueuePausedCard } from "@/components/docked-cards"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
+import { NoMainCard } from "@/components/no-main-card"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
 import { usePickKeys } from "@/components/use-pick-keys"
@@ -83,7 +84,7 @@ import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { afterPageMoves, morphCoin, useHoldPage } from "@/lib/motion"
-import { useOnline } from "@/lib/use-reach"
+import { useOnline, useReach } from "@/lib/use-reach"
 import { Draft, useDraftWith } from "@/lib/draft"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
@@ -486,6 +487,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
+  const reach = useReach(host)
+  // A bot's Chat with no Main on this device opens on its own once its host answers: the list is
+  // asked again, and the plugin mints the Main (ADR 0361).
+  useEffect(() => {
+    if (!driver || !snap?.noMain || !snap.away || reach !== "online") return
+    void driver.open()
+  }, [driver, snap?.noMain, snap?.away, reach])
   const info = usePluginInfo(host)
   const usageOffered = info?.features.includes("usage") === true
   const fallbacksOffered = info?.features.includes("fallbacks") === true
@@ -1185,7 +1193,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       if (driver) await markSend(() => driver.send(words, { files: [], mentions: [] }))
     },
     quote,
-    dock: dockWith({}),
+    dock:
+      snap?.noMain && snap.away && driver ? (
+        <NoMainCard onRetry={() => driver.open()} />
+      ) : (
+        dockWith({})
+      ),
     dockWith,
     sheet: sheetWith({}),
     sheetWith,

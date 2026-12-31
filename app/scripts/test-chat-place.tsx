@@ -12,6 +12,7 @@ import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { forgetModelMenus } from "@/lib/use-model-menu"
 import { refreshRuns } from "@/lib/live-runs"
+import { forgetReach, noteAnswer } from "@/lib/reach"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, leave, mount, paste, settle } from "./component-kit"
@@ -27,6 +28,7 @@ const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
 const realAudio = (globalThis as { Audio?: unknown }).Audio
 afterEach(async () => {
   globalThis.fetch = realFetch
+  forgetReach()
   await db.settings.clear()
   forgetModelMenus()
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
@@ -642,6 +644,7 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Move",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -695,6 +698,7 @@ test("a side thread's turn carries the todo_list hint, and a queued one does", a
     profileId: "p1",
     hermesSessionId: "gots-car",
     title: "Car insurance renewal",
+    main: true,
     createdAt: 1,
     updatedAt: 2,
     changedAt: 1,
@@ -839,6 +843,7 @@ test("a question whose wait ran out sends its question and the answer as a messa
     profileId: "p1",
     hermesSessionId: "s1",
     title: "GIF",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -996,6 +1001,7 @@ test("a picked @ thread is accented in the message text", async () => {
     profileId: "p1",
     hermesSessionId: "gots-home",
     title: "Home",
+    main: true,
     createdAt: 1,
     updatedAt: 3,
     changedAt: 1,
@@ -1135,6 +1141,7 @@ test("a chat's stored pick names the model while the switch is on", async () => 
     profileId: "p1",
     hermesSessionId: "gots-pick-on",
     title: "Pick",
+    main: true,
     modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
     createdAt: 1,
     updatedAt: 2,
@@ -1173,6 +1180,7 @@ test("the Developer switch shows the composer's model pill, and a pick rides the
     profileId: "p1",
     hermesSessionId: "gots-choose",
     title: "Choose",
+    main: true,
     createdAt: 1,
     updatedAt: 2,
     changedAt: 1,
@@ -1234,6 +1242,7 @@ test("choosing the bot's own model clears this chat's pick to the empty marker",
     profileId: "p1",
     hermesSessionId: "gots-own",
     title: "Own",
+    main: true,
     modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
     createdAt: 1,
     updatedAt: 2,
@@ -1678,6 +1687,7 @@ test("a reply ends on Copy, Read it aloud and Make it a thread, then how long ag
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1737,6 +1747,7 @@ test("on a Gots CLI host a reply ends on Copy and Make it a thread, with no Read
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1777,6 +1788,7 @@ test("on a Gots CLI host that lists speak a reply offers Read it aloud", async (
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1817,6 +1829,7 @@ test("your own message ends on its age, Read it aloud and Copy, and offers no th
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1909,6 +1922,7 @@ test("a reply block copies and reads aloud its words through the host's voice", 
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1949,6 +1963,7 @@ test("reading a second reply aloud speaks it while the first is still playing", 
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -2699,6 +2714,7 @@ async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
     profileId: "p1",
     title: "Backups",
     hermesSessionId: "s1",
+    main: true,
     createdAt: 1,
     updatedAt: 2,
     changedAt: 2,
@@ -3903,4 +3919,69 @@ test("a place's box keeps the app's column on a tablet's 768 px", async () => {
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("a bot's Chat with no Main says it couldn't open while the bot is offline, and opens when the host answers", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "Hi", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Hello there", timestamp: 2, finish_reason: "stop" },
+  ])
+  const answer = globalThis.fetch
+  let down = true
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (down) throw new TypeError("Failed to fetch")
+    if (String(input).endsWith("/api/plugins/gots/chats")) {
+      return new Response(
+        JSON.stringify({
+          chats: {
+            "main-hermes-s-main": {
+              at: 1,
+              value: {
+                title: "Bot Chat",
+                hermesSessionId: "s-main",
+                createdAt: 1,
+                updatedAt: 2,
+                changedAt: 1,
+                main: true,
+              },
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    }
+    return answer(input, init)
+  }) as typeof fetch
+  const text = () => document.body.textContent ?? ""
+  const card = () => text().includes("Chat couldn’t be opened because the bot is offline.")
+  try {
+    await mount(screen, async () => {
+      await until(() => card(), "the Chat says it couldn't open because the bot is offline")
+      assert.equal(find("form textarea"), null, "no field: there is nothing to send into")
+      assert.equal(text().includes("isn’t on your device yet"), false, "no endless skeleton")
+      // A press asks again, and the screen stays up while the host still cannot answer.
+      const again = [...document.querySelectorAll("button")].find(
+        (one) => one.textContent === "Try again",
+      )
+      assert.ok(again, "Try again is offered")
+      await click(again)
+      await until(() => card() && text().includes("Try again"), "the same screen stands")
+
+      // The host answers: its list mints the Main and the Chat opens it on its own.
+      down = false
+      await act(async () => noteAnswer({ baseUrl: `${HOST}/v1` }))
+      await until(() => text().includes("Hello there"), "the Main opens")
+      assert.equal(card(), false, "the card goes once the chat is open")
+      assert.ok(find("form textarea"), "the box is back")
+      const main = (await db.conversations.where("profileId").equals("p1").toArray()).find(
+        (one) => one.main,
+      )
+      assert.equal(main?.hermesSessionId, "s-main", "the Chat opened the host's Main")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })

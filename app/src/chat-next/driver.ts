@@ -113,6 +113,11 @@ export interface ChatSnapshot {
   origin: number
   /** The host could not be reached on the last try. */
   away: boolean
+  /**
+   * The bot's Chat has no Main on this device yet: the chat list was asked and its host did not
+   * answer with one (ADR 0361). The Chat opens no other chat and shows what to do about it.
+   */
+  noMain: boolean
   /** This device has a copy of this chat's thread, even when it holds no rows of it yet. */
   hasCopy: boolean
   /**
@@ -329,6 +334,7 @@ export class ChatDriver {
       stopped: new Set<number>(),
       origin: 0,
       away: false,
+      noMain: false,
       hasCopy: false,
       answers: [],
     }
@@ -746,7 +752,8 @@ export class ChatDriver {
 
   /**
    * The chat this opens, as `opens` names it. A thread or Main not here yet (a first load, or an
-   * address opened before the list has merged) waits once on the host's list.
+   * address opened before the list has merged) waits once on the host's list — which mints the
+   * bot's Main for a bot that has none.
    */
   private async chatToOpen() {
     if (this.opens === null) return undefined
@@ -758,7 +765,7 @@ export class ChatDriver {
       return db.conversations.get(this.opens)
     }
     const main = await mainChat(this.profileId)
-    if (main?.main) return main
+    if (main) return main
     await syncChats([this.profileId])
     return mainChat(this.profileId)
   }
@@ -768,6 +775,11 @@ export class ChatDriver {
 
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
+    // An open already under way is doing this same work: a retry press and the host's answer can
+    // both ask at once, and one read answers for both. An open whose page was closed is not: it
+    // gives way, so a mount that closed its driver and opened it again (a strict double render)
+    // still opens the chat.
+    if (this.opening && !this.alive.signal.aborted) return
     this.opening += 1
     try {
       await this.readChat()
@@ -791,9 +803,10 @@ export class ChatDriver {
     if (signal.aborted) return
     if (!chat) {
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
-      this.set({ read: true })
+      this.set({ read: true, noMain: this.opens === undefined })
       return this.apply({ type: "transcript", rows: [], more: false })
     }
+    this.set({ noMain: false })
     this.chatId = chat.id
     const wasSession = this.session
     this.session = chat.hermesSessionId

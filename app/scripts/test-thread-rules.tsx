@@ -4,6 +4,7 @@ import test from "node:test"
 
 import { pillFilter, todayGroups, type Thread } from "@/components/threads-data"
 import { archiveClock, CHAT_FIELDS } from "@/lib/chat-sync"
+import { botChat, botWords } from "@/lib/chats"
 import type { Conversation } from "@/lib/db"
 import { NO_RUNS, parseLiveRuns, reasonText, type LiveRuns } from "@/lib/live-runs"
 import { lineupLines } from "@/lib/lineup-lines"
@@ -370,6 +371,61 @@ test("beside Today the places leave its waits to it, and Bots keeps its own", ()
   assert.equal(at(false).code.line, "1 needs you", "the rail and the dock have no Today to say it")
   assert.equal(at(true).code.line, "1 unread", "a waiting row's news is Today's too")
   assert.equal(at(true).chat.line, "1 needs you", "a main chat is in no Today")
+})
+
+test("the bot's Chat opens its Main whatever state it is in", () => {
+  // Main has no words yet and a call's chat is newer with a line: the bot's Chat is still Main.
+  const main = chat({
+    id: "main-p1-local-bot",
+    title: "Bot Chat",
+    main: true,
+    hermesSessionId: "local-bot",
+    createdAt: NOW,
+    updatedAt: NOW,
+    changedAt: NOW,
+  })
+  const call = chat({
+    id: "call-1",
+    title: "Call",
+    hermesSessionId: "gots-call-1",
+    createdAt: NOW,
+    updatedAt: NOW + 1,
+    changedAt: NOW,
+    lastLine: "You: hey, can you help?",
+  })
+  assert.equal(botChat([main, call], "p1")?.id, main.id, "the bot's Chat is the Main")
+})
+
+test("a bot's row says its Main's words, else its newest chat's", () => {
+  const main = chat({
+    id: "main-p1-local-bot",
+    title: "Bot Chat",
+    main: true,
+    hermesSessionId: "local-bot",
+    createdAt: NOW,
+    updatedAt: NOW,
+    changedAt: NOW,
+  })
+  const older = chat({ id: "t1", updatedAt: NOW - 2 * HOUR, lastLine: "The older words" })
+  const newer = chat({ id: "t2", updatedAt: NOW - HOUR, lastLine: "The newer words" })
+  const room = chat({ id: "r1", updatedAt: NOW, lastLine: "The room's words", room: { id: "r1" } })
+  assert.equal(
+    botWords([main, older, newer, room], "p1"),
+    "The newer words",
+    "a silent Main leaves the bot's words in its newest own chat",
+  )
+  assert.equal(
+    botWords([{ ...main, lastLine: "The Main's words" }, older, newer], "p1"),
+    "The Main's words",
+    "a Main with words of its own speaks for the bot",
+  )
+  assert.equal(botWords([main], "p1"), undefined, "a bot with no words anywhere says none")
+})
+
+test("a bot with no Main yet opens no other chat", () => {
+  const older = chat({ id: "t1", updatedAt: NOW - 2 * HOUR, lastLine: "Yesterday" })
+  const newer = chat({ id: "t2", updatedAt: NOW - HOUR, lastLine: "Today" })
+  assert.equal(botChat([older, newer], "p1"), undefined, "the host's next list mints a Main")
 })
 
 test("a bot's row that stands for one of its chats is counted once", () => {
