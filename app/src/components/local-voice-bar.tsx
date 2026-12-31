@@ -134,7 +134,7 @@ export function LocalVoiceBar({
       >
         <div className="w-full">
           <DictationDune
-            look="glyphs"
+            look="dots"
             words={words}
             beforeWords={beforeWords}
             afterWords={afterWords}

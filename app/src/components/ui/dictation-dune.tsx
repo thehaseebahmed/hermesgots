@@ -2,9 +2,9 @@
 // 330 more hand-made React components at https://studios.lou15.com/?ref=21st-code
 //
 // Adapted for Gots: sized to the composer box, the canvas effect steps aside when a test DOM has
-// no 2d context, the transcript scrolls with the words, and a footer slot carries the app's own
-// controls. The animation itself (the mound, the grains and the words sharpening into text) is
-// the shared component's.
+// no 2d context, the transcript scrolls with the words, the dot look matches Android's Dune, and a
+// footer slot carries the app's own controls. The animation itself (the mound, the grains and the
+// words sharpening into text) is the shared component's.
 
 import * as React from "react"
 
@@ -30,7 +30,7 @@ export interface DictationDuneHandle {
 }
 
 export interface DictationDuneProps {
-  /** What the mound is built from: "glyphs" (small text characters) or "dots" (a grid of round dots). */
+  /** What the mound is built from: "dots" (a grid of round dots, as Android's Dune draws it) or "glyphs" (small text characters). Defaults to "dots". */
   look?: DictationDuneLook
   /** Controlled transcript text. Words you append fly in from the mound; pair it with onTranscript. */
   value?: string
@@ -199,7 +199,7 @@ function planDemo(text: string) {
 export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDuneProps>(
   function DictationDune(
     {
-      look = "glyphs",
+      look = "dots",
       value,
       defaultValue = "",
       words,
@@ -1438,6 +1438,7 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
         data-mode={mode}
+        data-look={look}
       >
         <style>{css}</style>
         <div

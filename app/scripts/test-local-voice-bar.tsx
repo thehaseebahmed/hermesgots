@@ -55,6 +55,10 @@ test("a local take's words stream into the Dune transcript with its controls", a
     if (!box) return
     assert.equal(box.getAttribute("role"), "group")
     assert.equal(box.getAttribute("aria-label"), "Talking to the bot")
+    assert.ok(
+      panel()?.querySelector('[data-look="dots"]'),
+      "the Dune mound uses the dots look, as Android's does",
+    )
     assert.match(box.textContent ?? "", /Pack\s+the/, "the streamed words are in the transcript")
     assert.ok(control("Cancel") && control("Stop") && control("Send"), "the three controls draw")
     await act(async () => add?.())
@@ -158,7 +162,10 @@ test("the transcript keeps four whole lines above the composer's controls", asyn
       const s = parseFloat(root.style.getPropertyValue("--s"))
       const height = parseFloat(text.style.height)
       const line = 20.5 * s
-      assert.ok(Math.abs(height / line - 4) < 0.001, "the viewport is four whole lines, not a cut one")
+      assert.ok(
+        Math.abs(height / line - 4) < 0.001,
+        "the viewport is four whole lines, not a cut one",
+      )
       assert.equal(text.style.bottom, "auto", "the viewport is sized by its lines, not stretched")
       const clearance = parseFloat(box.style.height) - 2 - parseFloat(text.style.top) - height
       assert.ok(
