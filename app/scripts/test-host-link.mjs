@@ -5,6 +5,7 @@ import test from "node:test"
 import {
   HostLinkError,
   hostBotId,
+  linkErrorText,
   linkHost,
   normalizeHostAddress,
   parseHostLink,
@@ -405,4 +406,19 @@ test("link refusal messages do not say Hermes or plugin", async () => {
       return true
     },
   )
+})
+
+test("a failed link says why in words a reader can act on", () => {
+  const away = "Couldn’t reach that host. Check the address and that the host is running."
+  assert.equal(linkErrorText(new TypeError("Failed to fetch")), away)
+  assert.equal(linkErrorText(new DOMException("signal timed out", "TimeoutError")), away)
+  assert.equal(
+    linkErrorText(new HostLinkError("Unauthorized", { status: 401 })),
+    "The host didn’t accept that key.",
+  )
+  assert.equal(
+    linkErrorText(new HostLinkError("Only the default profile can link.", { code: "not_default_profile" })),
+    "Only the default profile can link.",
+  )
+  assert.equal(linkErrorText("not an error"), away)
 })

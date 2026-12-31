@@ -6,24 +6,16 @@ import { useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { HostLinkError, parseHostLink } from "@/lib/link-host"
+import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry } from "@/lib/link-host-runtime"
 import type { LinkState } from "@/lib/setup-threads"
 import { play } from "@/lib/sounds"
 import { cn } from "@/lib/utils"
-import { spoken } from "@/lib/words"
 
 const ROW =
   "flex h-12 items-center pl-4 focus-within:ring-[3px] focus-within:ring-ring/60 focus-within:ring-inset"
 const FIELD =
   "h-full flex-1 rounded-none border-0 bg-transparent px-0 pr-4 text-base focus-visible:ring-0 md:text-base dark:bg-transparent"
-
-/** What a refused key says. The host only answers with its status. */
-function linkErrorText(reason: unknown) {
-  if (reason instanceof HostLinkError && reason.status === 401)
-    return "The host didn’t accept that key."
-  return spoken(reason, "Couldn’t reach that host. Check the address and that the host is running.")
-}
 
 /** The two fields and their button. The whole `gots://link` address pasted in either fills both. */
 export function HostFields({

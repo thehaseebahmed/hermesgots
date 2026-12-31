@@ -10,6 +10,7 @@ import type { Profile } from "./db.ts"
 import { normalizeWebAddress } from "./host-url.ts"
 import { readLocal, writeLocal } from "./local.ts"
 import type { SyncServerRecord } from "./setup-step.ts"
+import { spoken } from "./words.ts"
 
 export interface HostLinkHost {
   baseUrl: string
@@ -59,6 +60,13 @@ export class HostLinkError extends Error {
     this.code = code
     this.syncServer = syncServer
   }
+}
+
+/** What a failed link says: a refused key has its own words, and a network failure says what to check. */
+export function linkErrorText(reason: unknown): string {
+  if (reason instanceof HostLinkError && reason.status === 401)
+    return "The host didn’t accept that key."
+  return spoken(reason, "Couldn’t reach that host. Check the address and that the host is running.")
 }
 
 function anotherGroupError(syncServer?: string) {
