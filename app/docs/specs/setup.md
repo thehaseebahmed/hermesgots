@@ -46,8 +46,8 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 - One card holds the step's words and controls. On a phone it is a sheet at the foot of the
   page. From 768px it floats there, 460px wide on every step. From 1024px it stands in the middle of
   the page, under the mark or the bots, with the cable coming in from both sides while linking.
-- **Only the threads grow with the display.** The card, the coins and the words keep one size from
-  1024px up.
+- **Only the threads grow with the display.** The card and the words keep one size from 1024px up,
+  and the coins stop at their largest; a short window makes the mark and the middle coin smaller.
 - The headline is one line each for its two halves on a phone and one line across at 26px from
   768px.
 - The bot in the middle is as large as fits: up to 76% of the width or 40% of the

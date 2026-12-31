@@ -107,7 +107,8 @@ export function SetupView(props: SetupViewProps) {
         key={step}
         data-threads="card"
         className={cn(
-          "setup-card rounded-t-[28px] bg-background px-5 pt-5 pb-[max(24px,var(--safe-bottom))] md:mx-auto md:mb-8 md:w-[460px] md:rounded-3xl md:p-6 md:ring-1 md:ring-border lg:mb-0",
+          "setup-card rounded-t-[28px] bg-background px-5 pt-5 pb-[max(24px,var(--safe-bottom))] md:mx-auto md:mb-8 md:w-[460px] md:rounded-3xl md:p-6 md:ring-1 md:ring-border",
+          step !== "meet" && "lg:mb-0",
           step === "welcome" && "pt-6",
         )}
       >
