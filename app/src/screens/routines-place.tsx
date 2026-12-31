@@ -34,7 +34,6 @@ import {
 import type { Bot } from "@/components/bots"
 import type { Part } from "@/components/lineup-gather"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
-import { CoinFace } from "@/components/coin-face"
 import { AskBox, PageSheet, PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -49,7 +48,7 @@ import {
   useSelectionScope,
 } from "@/components/selection"
 import { SheetRow } from "@/components/sheets"
-import { ThreadBar } from "@/components/thread-bar"
+import { HeadCoin, ThreadBar } from "@/components/thread-bar"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readSkills, type Connection } from "@/chat-next/api"
 import { ChatDriver } from "@/chat-next/driver"
@@ -126,6 +125,8 @@ export interface RoutinesPlaceOptions extends PlaceStartOptions {
   onAsk: (words: string) => void
   onBack: () => void
   onSearch: () => void
+  /** Opens the bot's profile from a run header's coin. */
+  onProfile?: () => void
   /** The routines home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
   /** Lineup shows this bot's routines among every bot's, so each names its bot. */
@@ -186,7 +187,7 @@ interface Asking {
 
 // oxlint-disable-next-line react/only-export-components
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
-  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo, homeRow, lineup } = options
+  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, onProfile, backTo, homeRow, lineup } = options
   /** Lineup's rows are every bot's, so each says whose it is. */
   const tag = lineup ? `${bot.name} · ` : ""
   const coin = lineup && bot
@@ -695,7 +696,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             name={r.name}
             backLabel={backTo}
             sub={words(r)}
-            face={<CoinFace coin={bot} size={phone ? 32 : 36} />}
+            face={<HeadCoin bot={bot} size={phone ? 32 : 36} onProfile={onProfile} />}
             bot={bot.name}
             standing={st}
             why={failWords(streakOf(r, runsOf(r)), r.lastStatus === "delivery_failed")}
@@ -783,6 +784,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
         }`}
         backTo={backTo ?? runRoutine.name}
         onBack={() => onOpen(undefined)}
+        onProfile={onProfile}
       />
     ) : undefined
 

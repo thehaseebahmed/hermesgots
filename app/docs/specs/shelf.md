@@ -62,7 +62,7 @@ named, tagged or started unlike its line here fails the tests.
 
 - A place, after Meetings. Its count is what you haven’t read.
 - Opens on the pick, then the list, with the start box at the bottom offering Ask, Save and Upload.
-- An item opens full size. Its answer opens full size too.
+- An item opens full size. Its answer opens full size too. On a phone an item's or answer's header coin opens the bot's profile with the face morph.
 
 ### Saving
 

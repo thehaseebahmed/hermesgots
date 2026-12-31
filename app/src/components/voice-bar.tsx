@@ -1,8 +1,8 @@
 /**
- * The composer's hosted voice surface, drawn inside the same two-row `ComposerBox`: row one carries
- * the live mic level and elapsed time (or the transcribing line, or why a take failed); row two
- * keeps Cancel on the left and Stop + Send (or Retry) on the right in the exact 44 px slots the
- * typing composer uses, so switching to voice never collapses or jumps the box.
+ * The composer's voice bar, drawn inside the same `ComposerBox`: Cancel sits on the left, the
+ * waveform and elapsed time (or the transcribing line, or why a take failed) sit in the centre,
+ * and Stop + Send (or Retry) sit on the right in the exact 44 px slots the typing composer uses,
+ * so switching to voice never jumps the controls.
  */
 import { ArrowUpIcon, RotateCwIcon, SquareIcon, XIcon } from "lucide-react"
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react"
@@ -10,7 +10,7 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from "react"
 import { Elapsed, Meter } from "@/components/take-meter"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
-import { COMPOSER_CONTROLS_ROW, COMPOSER_STATUS_ROW } from "./composer"
+import { COMPOSER_CONTROLS_ROW } from "./composer"
 
 export type VoiceState = "listening" | "hearing" | "failed"
 
@@ -22,6 +22,7 @@ export function VoiceBar({
   levels,
   startedAt,
   failure,
+  writing,
   onCancel,
   onStop,
   onSend,
@@ -29,6 +30,7 @@ export function VoiceBar({
   stopGuideAnchor,
   retryGuideAnchor,
   onRetry,
+  under = false,
 }: {
   ariaLabel?: string
   state: VoiceState
@@ -36,6 +38,8 @@ export function VoiceBar({
   startedAt?: number
   /** Why the take failed: the bar's one line while it is failed. */
   failure?: string
+  /** What is written while the take is finishing, where a local take says "Writing" or "Tidying". */
+  writing?: string
   onCancel: () => void
   onStop: () => void
   onSend: () => void
@@ -44,6 +48,8 @@ export function VoiceBar({
   stopGuideAnchor?: string
   retryGuideAnchor?: string
   onRetry: () => void
+  /** Drawn under the words field rather than in its place: one controls row, no composer-height pad. */
+  under?: boolean
 }) {
   // Escape cancels the take, read before anything else that listens for it.
   useEffect(() => {
@@ -72,34 +78,8 @@ export function VoiceBar({
       aria-label={ariaLabel}
       data-slot="voice-bar"
       onPointerDownCapture={() => (pressed.current = true)}
-      className="flex flex-col"
+      className={cn("flex flex-col justify-center", under ? "min-h-[50px]" : "min-h-[90px]")}
     >
-      <div className={COMPOSER_STATUS_ROW}>
-        {failed ? (
-          <p
-            role="alert"
-            className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-destructive-ink"
-          >
-            {failure ?? "Couldn’t write down what you said."}
-          </p>
-        ) : (
-          <>
-            <div
-              aria-live="polite"
-              className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
-            >
-              {hearing ? (
-                <span className="text-sm text-muted-foreground motion-safe:animate-pulse">
-                  Writing down what you said…
-                </span>
-              ) : (
-                <Meter levels={levels} />
-              )}
-            </div>
-            {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}
-          </>
-        )}
-      </div>
       <div className={COMPOSER_CONTROLS_ROW}>
         <button
           type="button"
@@ -109,7 +89,28 @@ export function VoiceBar({
         >
           <XIcon className="size-5" />
         </button>
-        <span className="ml-auto flex shrink-0 items-center gap-0.5">
+        <div
+          aria-live="polite"
+          className="flex h-6 min-w-0 flex-1 items-center justify-center gap-3 overflow-hidden px-2"
+        >
+          {failed ? (
+            <p role="alert" className="min-w-0 truncate text-sm leading-snug text-destructive-ink">
+              {failure ?? "Couldn’t write down what you said."}
+            </p>
+          ) : hearing ? (
+            <span className="min-w-0 truncate text-sm text-muted-foreground motion-safe:animate-pulse">
+              {writing ?? "Writing down what you said…"}
+            </span>
+          ) : (
+            <>
+              <span className="flex shrink-0 items-center gap-[3px]">
+                <Meter levels={levels} />
+              </span>
+              {startedAt !== undefined && <Elapsed since={startedAt} />}
+            </>
+          )}
+        </div>
+        <span className="flex shrink-0 items-center gap-0.5">
           {failed ? (
             <button
               type="button"

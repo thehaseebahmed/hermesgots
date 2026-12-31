@@ -41,18 +41,11 @@ function sessionOf(entry: ChatEntry | undefined): string | undefined {
   }
 }
 
-/** A chat a routine may land in: one of the bot's own conversations, never a room or a session's. */
-const plainChat = (value: Record<string, unknown>) =>
-  !value.room && !value.projectId && !value.canvasId && !value.routine && !value.hidden
-
-const updatedOf = (value: Record<string, unknown>) =>
-  typeof value.updatedAt === "number" ? value.updatedAt : 0
-
 /**
  * The chat a ref names in this bot's list. A ref naming no chat lands in Main, because a lost answer
- * is worse than a wrong chat. Main is the record flagged `main`, else the chat the app's own Chat
- * opens when nothing is flagged (`mainChat` in `app/src/lib/chats.ts`): the newest plain chat.
- * Null when the bot has no chat at all.
+ * is worse than a wrong chat. Main is the record flagged `main` — the chat the app's own Chat opens
+ * too (`mainChat` in `app/src/lib/chats.ts`) — and null when nothing is flagged, so the caller mints
+ * the host's own Main (`ownMain`).
  */
 export function chatForRef(chats: ChatDoc, ref: string): ChatTarget | null {
   const named = ref.trim()
@@ -63,17 +56,13 @@ export function chatForRef(chats: ChatDoc, ref: string): ChatTarget | null {
       if (sessionOf(entry) === named) return { chatId, session: named }
     }
   }
-  let newest: (ChatTarget & { at: number }) | undefined
   for (const [chatId, entry] of Object.entries(chats)) {
     const value = valueOf(entry)
     const session = sessionOf(entry)
     if (!value || !session) continue
     if (value.main === true) return { chatId, session }
-    if (!plainChat(value)) continue
-    const at = updatedOf(value)
-    if (!newest || at > newest.at) newest = { chatId, session, at }
   }
-  return newest ? { chatId: newest.chatId, session: newest.session } : null
+  return null
 }
 
 /**

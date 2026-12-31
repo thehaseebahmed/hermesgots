@@ -97,7 +97,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- Opening Profile from the face is the container transform: the face stays continuously visible as it grows from the header to its 104 px place. The source page holds under the profile until it has loaded, then leaves; Back brings the chat page back before the face shrinks, with the chat greeting face waiting until the face has landed. On desktop the sidebar stays still while its active-row highlight fades out and fades back in.
+- Opening Profile from the face, or from a non-main-chat header's bot coin, is the container transform: the face stays continuously visible as it grows from the header to its 104 px place. The source page holds under the profile until it has loaded, then leaves; Back brings the source page back before the face shrinks, with the chat greeting face waiting until the face has landed on the main chat. On desktop the sidebar stays still while its active-row highlight fades out and fades back in.
 - Moving between Profile, Upcoming and Browser slides the old tab body 64px out in the tabs' order while fading it out, then slides the new body in from the opposite side while fading it in, clipped to the body's box so the two never ghost. Under reduced motion the slide is dropped and the fade stays brief.
 - A tab or subpage that waits on a host read — Upcoming, Browser, the profile subpages and the model picker — draws skeleton rows, then fades the content in. A model picker refresh draws the skeleton rows again until the host answers. Under reduced motion the rows do not pulse and content appears without a fade.
 

@@ -29,8 +29,10 @@ import { VoiceProvider } from "@/components/block-actions"
 import { LiveChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
+import { QueuePausedCard } from "@/components/docked-cards"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
+import { NoMainCard } from "@/components/no-main-card"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
 import { usePickKeys } from "@/components/use-pick-keys"
@@ -51,6 +53,7 @@ import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
+import { pausedQueue } from "@/chat-next/pending"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { settledWork, type Doing } from "@/chat-next/rows"
 import type { Conversation, ModelChoice } from "@/lib/db"
@@ -61,6 +64,7 @@ import {
   expectWorking,
   expectWorkingUntilSeen,
   onRunsAnswer,
+  refreshRuns,
   settleWorking,
   useHostRuns,
 } from "@/lib/live-runs"
@@ -80,7 +84,7 @@ import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { afterPageMoves, morphCoin, useHoldPage } from "@/lib/motion"
-import { useOnline } from "@/lib/use-reach"
+import { useOnline, useReach } from "@/lib/use-reach"
 import { Draft, useDraftWith } from "@/lib/draft"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
@@ -278,6 +282,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const ends = useMemo(() => endedWith(live.ended, news), [live, news])
   // The page's own reading, which a word of a reply leaves alone: the log follows the words itself.
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.page ?? noSnapshot)
+  const paused = pausedQueue(snap?.pending)
+  const discardLost = async () => {
+    if (!driver || !paused) return
+    if (!(await driver.discardLost(paused.lost)))
+      throw new Error("Couldn’t discard the lost turn.")
+    // The turn a discard frees starts a beat later: asked for, the shared poll joins it at once.
+    if (profile) refreshRuns(profile)
+  }
   // A chat opened from a list holds the page change until it draws its rows (the device's copy, or
   // the host's first page), so it slides in whole instead of as a blank that fills in after it lands.
   useHoldPage(onScreen && driverFor !== null && (!snap || snap.thread.status === "loading"))
@@ -475,6 +487,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
+  const reach = useReach(host)
+  // A bot's Chat with no Main on this device opens on its own once its host answers: the list is
+  // asked again, and the plugin mints the Main (ADR 0361).
+  useEffect(() => {
+    if (!driver || !snap?.noMain || !snap.away || reach !== "online") return
+    void driver.open()
+  }, [driver, snap?.noMain, snap?.away, reach])
   const info = usePluginInfo(host)
   const usageOffered = info?.features.includes("usage") === true
   const fallbacksOffered = info?.features.includes("fallbacks") === true
@@ -1010,6 +1029,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }) =>
     slot && !waiting ? (
       slot
+    ) : paused ? (
+      <QueuePausedCard
+        rows={paused.rows}
+        stale={Boolean(snap?.pendingStale)}
+        onDiscard={discardLost}
+      />
     ) : waiting && !own ? (
       <PromptDock
         botName={bot.name}
@@ -1044,6 +1069,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         draftGuideAnchor={practising ? "host-stt-draft" : undefined}
         fieldGuideAnchor={practising ? "host-stt-text" : undefined}
         voice={voiceTake.voice}
+        voiceField={voiceTake.field}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         autoFocus={opens === null && onScreen && !practising}
         files={files}
@@ -1167,7 +1193,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       if (driver) await markSend(() => driver.send(words, { files: [], mentions: [] }))
     },
     quote,
-    dock: dockWith({}),
+    dock:
+      snap?.noMain && snap.away && driver ? (
+        <NoMainCard onRetry={() => driver.open()} />
+      ) : (
+        dockWith({})
+      ),
     dockWith,
     sheet: sheetWith({}),
     sheetWith,

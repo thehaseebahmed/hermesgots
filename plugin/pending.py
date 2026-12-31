@@ -21,7 +21,7 @@ import importlib
 import logging
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -34,20 +34,22 @@ LOST = "unknown"
 # How much of each held message crosses to the app: a row draws one line of `ROW_TEXT_CHARS` (200)
 # and never reads past it, so the envelope is cut here.
 WIRE_TEXT = 400
-# What this route needs from Hermes, module by module — the read AND the restore. `available` reads
-# the list, so a host missing one advertises no feature rather than answering an empty queue it
-# never looked at.
+# What this route needs from Hermes beyond the ledger: modules, then names on them. `available`
+# reads the list, so a host missing one advertises no feature rather than answering an empty queue
+# it never looked at.
 #
-# The ledger's own readers moved: Hermes 0.23 took them out of the top-level module and into the
-# persistence package's authority, whose private module is what carries them now. A host on either
-# side of that move is a host to serve, so the entry names both homes, newest first, and the first
-# that imports is the one asked.
+# A current Hermes keeps the ledger on the authority's own persistence store (`authority.persistence`,
+# a SQLiteStore whose `admissions` repository lists and gets a row). Hermes 0.23 had moved the
+# readers out of the top-level module into the persistence package's private `_admission_store`; the
+# older top-level `hermes_state_runtime` carried them before that. The store comes first, then the
+# module readers, so a host on any of the three sides is served.
+STORE = ("gateway.session_persistence", "persistence.sqlite.authority.admissions")
+STORE_METHODS = ("list", "get")
 LEDGER = ("persistence.sqlite.authority._admission_store", "hermes_state_runtime")
-BUILT_INS: Tuple[Tuple[Union[str, Tuple[str, ...]], Tuple[str, ...]], ...] = (
-    (LEDGER, ("get_session_admission", "list_session_admissions")),
-    ("gateway.session_authorities", ("authority_for_home", "owner_scope")),
-    ("gateway.session_contract", ("SessionRef",)),
-    ("gateway.session_api", ("restore_api_session",)),
+BUILT_INS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
+    (("gateway.session_authorities",), ("authority_for_home", "owner_scope")),
+    (("gateway.session_contract",), ("SessionRef",)),
+    (("gateway.session_api",), ("restore_api_session",)),
 )
 # The write is a method on the authority, not a module symbol, so the gate asks the class that
 # defines it: a host that can read a queue but never clear one would hide the composer behind a card
@@ -63,18 +65,81 @@ class PendingError(Exception):
         self.status = status
 
 
+def _module(*names: str) -> Tuple[Optional[Any], str]:
+    """The first of ``names`` that imports, or ``None`` with every import error joined."""
+    tried = []
+    for name in names:
+        try:
+            return importlib.import_module(name), ""
+        except ImportError as error:
+            tried.append(str(error))
+    return None, "; ".join(tried)
+
+
 def _ledger() -> Any:
     """The module holding the ledger's own readers on this host, or a refusal naming the absence.
 
-    Same two homes ``BUILT_INS`` names: whichever of them imports is the one asked, and a host with
+    Same two homes ``LEDGER`` names: whichever of them imports is the one asked, and a host with
     neither is one this route can't speak for.
     """
-    for module in LEDGER:
-        try:
-            return importlib.import_module(module)
-        except ImportError:
-            continue
-    raise PendingError("This Hermes can't read a session's queue.", 501)
+    module, _ = _module(*LEDGER)
+    if module is None:
+        raise PendingError("This Hermes can't read a session's queue.", 501)
+    return module
+
+
+def _repo(owner: Any) -> Any:
+    """The authority's persistence admission repository, or ``None`` on an older Hermes."""
+    store = getattr(owner, "persistence", None)
+    repo = getattr(store, "admissions", None)
+    if all(callable(getattr(repo, name, None)) for name in STORE_METHODS):
+        return repo
+    return None
+
+
+def _plain(row: Any) -> Any:
+    """One row as ``view`` reads it: a dict as the module readers answer, else the store's record."""
+    if isinstance(row, dict) or row is None:
+        return row
+    admission_id = getattr(row, "admission_id", None)
+    if not isinstance(admission_id, str):
+        return row
+    status = getattr(row, "status", None)
+    return {
+        "admission_id": admission_id,
+        "target_session_id": getattr(row, "target_session_id", None),
+        "status": getattr(status, "value", status),
+        "payload": getattr(row, "payload", None),
+        "generation": getattr(row, "generation", None),
+    }
+
+
+def _store_door() -> Optional[str]:
+    """Why the authority's persistence store can't list and get admissions, or ``None`` when it can."""
+    persistence, tried = _module(STORE[0])
+    if persistence is None or not callable(getattr(persistence, "authority_persistence", None)):
+        return f"this Hermes has no session persistence module ({tried})"
+    module, tried = _module(STORE[1])
+    if module is None:
+        return f"this Hermes has no admission repository module ({tried})"
+    repo = getattr(module, "SQLiteAdmissionRepository", None)
+    if not all(callable(getattr(repo, name, None)) for name in STORE_METHODS):
+        return (
+            "this Hermes's admission repository has moved "
+            f"({module.__name__}.SQLiteAdmissionRepository)"
+        )
+    return None
+
+
+def _ledger_door() -> Optional[str]:
+    """Why the module readers can't list and get admissions here, or ``None`` when they can."""
+    module, tried = _module(*LEDGER)
+    if module is None:
+        return f"this Hermes has no session admission ledger ({tried})"
+    for name in ("get_session_admission", "list_session_admissions"):
+        if not hasattr(module, name):
+            return f"this Hermes's session ledger has moved ({module.__name__}.{name})"
+    return None
 
 
 def available() -> Optional[str]:
@@ -84,15 +149,9 @@ def available() -> Optional[str]:
     read — the claim the app draws a card from — or draw a card whose only control can never work.
     """
     for modules, names in BUILT_INS:
-        found, tried = None, []
-        for module in (modules if isinstance(modules, tuple) else (modules,)):
-            try:
-                found = importlib.import_module(module)
-                break
-            except ImportError as error:
-                tried.append(str(error))
+        found, tried = _module(*modules)
         if found is None:
-            return f"This Hermes has no session admission ledger ({'; '.join(tried)})."
+            return f"This Hermes has no session admission ledger ({tried})."
         for name in names:
             if not hasattr(found, name):
                 return f"This Hermes's session ledger has moved ({found.__name__}.{name})."
@@ -103,6 +162,9 @@ def available() -> Optional[str]:
         return f"This Hermes has no session admission ledger ({error})."
     if not callable(getattr(defined, method, None)):
         return f"This Hermes's session ledger has moved ({module}.{holder}.{method})."
+    store, ledger = _store_door(), _ledger_door()
+    if store is not None and ledger is not None:
+        return f"This Hermes's session ledger has moved ({ledger})"
     return None
 
 
@@ -194,9 +256,13 @@ def read(owner: Any, session_id: str) -> Dict[str, Any]:
     """A session's pending rows, read from the ledger beside the authority that owns them."""
     if owner is None:
         raise PendingError("This Hermes can't read a session's queue.", 501)
-    ledger = _ledger()
+    repo = _repo(owner)
     try:
-        rows = ledger.list_session_admissions(owner.db, session_id=session_id)
+        if repo is not None:
+            rows = repo.list(session_id=session_id, pending_only=True)
+            rows = [_plain(row) for row in rows] if isinstance(rows, (list, tuple)) else rows
+        else:
+            rows = _ledger().list_session_admissions(owner.db, session_id=session_id)
     except Exception:
         logger.warning("gots: couldn't read the pending rows for %s", session_id, exc_info=True)
         raise PendingError("The host couldn't read this session's queue.", 502)
@@ -241,9 +307,15 @@ async def discard(owner: Any, session_id: str, admission_id: str) -> Dict[str, A
     resolve = getattr(owner, "resolve_unknown_as_owner", None)
     if not callable(resolve):
         raise PendingError("This Hermes can't discard a lost turn.", 501)
-    get_session_admission = _ledger().get_session_admission
+    repo = _repo(owner)
+
+    def find() -> Any:
+        if repo is not None:
+            return repo.get(admission_id=admission_id)
+        return _ledger().get_session_admission(owner.db, admission_id=admission_id)
+
     try:
-        row = await asyncio.to_thread(get_session_admission, owner.db, admission_id=admission_id)
+        row = _plain(await asyncio.to_thread(find))
     except Exception:
         logger.warning("gots: couldn't read a lost turn on %s", session_id, exc_info=True)
         raise PendingError("The host couldn't read this session's queue.", 502)

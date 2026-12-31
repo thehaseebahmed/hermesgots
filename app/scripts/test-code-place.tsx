@@ -2345,10 +2345,17 @@ test("a phone code session's pill carries the ring and line, opens the work shee
           pill.getAttribute("aria-label"),
           "Smoother drawer. 5 of 7 steps done. Now: Compare the cover. Open the work.",
         )
-        assert.ok(pill.querySelector('svg[viewBox="0 0 36 36"]'), "the ring wraps the coin")
+        assert.ok(
+          head.querySelector('[data-thread-pill] svg[viewBox="0 0 36 36"]'),
+          "the ring wraps the coin",
+        )
+        assert.ok(
+          head.querySelector('button[aria-label="Hermes’s profile"] svg[viewBox="0 0 36 36"]'),
+          "the ring stays on the coin button",
+        )
         await click(pill)
         const sheet = find('[role="dialog"][aria-label="The work"]')
-        assert.ok(sheet, "a tap anywhere on the pill opens the work sheet")
+        assert.ok(sheet, "a tap on the pill's text opens the work sheet")
         assert.equal(sheet.querySelector("h2")?.textContent, "The work")
         const sub = sheet.querySelector("header p")
         assert.equal(sub?.textContent, "Gots · feat/smoother-drawer")

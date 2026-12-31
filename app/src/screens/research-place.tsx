@@ -136,6 +136,8 @@ export interface ResearchPlaceOptions extends PlaceStartOptions {
   backTo?: string
   onBack: () => void
   onSearch: () => void
+  /** Opens the bot's profile from a mission header's coin. */
+  onProfile?: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
   /** Lineup shows this bot's missions among every bot's, so each card names its bot. */
@@ -237,7 +239,7 @@ function feedFrom(m: HostMission): FeedItem[] {
 }
 
 export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
-  const { onScreen, open, onOpen, fill, backTo, onBack, onSearch, homeRow, lineup } = options
+  const { onScreen, open, onOpen, fill, backTo, onBack, onSearch, onProfile, homeRow, lineup } = options
   const startPage = useLiveStart(options)
   const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
@@ -825,6 +827,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
           setSheet("claim")
         },
         onRetry: () => tryAgain(x),
+        onProfile,
         onLocate:
           x.type === "visit" && has("research_visit_points")
             ? (part) => locatePart(x, part)

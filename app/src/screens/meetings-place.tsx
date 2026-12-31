@@ -157,6 +157,8 @@ export interface MeetingsPlaceOptions extends PlaceStartOptions {
   onStart: (projectId: string, words: string) => void
   onBack: () => void
   onSearch: () => void
+  /** Opens the bot's profile from a meeting page's coin. */
+  onProfile?: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
   /** Lineup shows this bot's meetings among every bot's, so each card names its bot. */
@@ -242,7 +244,7 @@ interface Sending {
 
 // oxlint-disable-next-line react/only-export-components
 export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
-  const { onScreen, open, onOpen, onStart, backTo, onBack, onSearch, homeRow, lineup } = options
+  const { onScreen, open, onOpen, onStart, backTo, onBack, onSearch, onProfile, homeRow, lineup } = options
   // A meeting recorded on the start page records in its full box; once it, or an upload, is being
   // sent it shows on the list, and a transcript or a question opens its meeting, the coin flying
   // into its header.
@@ -787,6 +789,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         error={x.error}
         backLabel={backTo}
         onBack={() => onOpen(undefined)}
+        onProfile={onProfile}
         onMenu={openMenu}
         onTryAgain={() => tryAgain(x)}
       />
@@ -802,6 +805,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             onOpen(undefined)
           }}
           onCopy={notes ? () => copy(x) : undefined}
+          onProfile={onProfile}
           onMenu={openMenu}
         />
         {detailFailed ? (
