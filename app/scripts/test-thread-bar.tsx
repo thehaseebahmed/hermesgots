@@ -115,7 +115,19 @@ test("a phone code session keeps the coin and the work press as separate buttons
       const work = head.querySelector<HTMLElement>('button[aria-label^="Smoother drawer."]')
       const coin = head.querySelector<HTMLElement>('button[aria-label="Hermes’s profile"]')
       assert.ok(work, "the work sheet is a button")
-      assert.match(work.className, /after:-inset-y-1\.5/, "its press reaches 44 px")
+      assert.ok(work.classList.contains("h-12"), "its box fills the pill's height")
+      assert.ok(work.classList.contains("rounded-r-full"), "its right end follows the pill's border")
+      assert.ok(work.classList.contains("pr-4"), "it owns the pill's right padding")
+      assert.ok(work.classList.contains("-ml-1"), "it reaches the coin's press edge")
+      assert.ok(work.classList.contains("pl-1"), "and keeps the words where they stood")
+      assert.equal(
+        work.classList.contains("after:-inset-y-1.5"),
+        false,
+        "the box itself carries the 44 px press",
+      )
+      const pill = head.querySelector<HTMLElement>("[data-thread-pill]")!
+      assert.equal(pill.classList.contains("pr-4"), false, "the pill carries no right padding outside the title")
+      assert.equal(pill.classList.contains("py-1.5"), false, "the pill carries no vertical padding outside the title")
       assert.ok(coin, "the coin is its own button")
       assert.ok(coin.contains(work) === false, "the two buttons do not nest")
       assert.ok(work.contains(coin) === false, "neither one wraps the other")
@@ -127,6 +139,34 @@ test("a phone code session keeps the coin and the work press as separate buttons
         head.querySelector("[data-thread-pill]")?.classList.contains("h-12"),
         "the pill keeps its height",
       )
+    },
+  )
+})
+
+test("a plain phone pill's title is a profile button that fills the pill's end", async () => {
+  let profiled = 0
+  await mount(
+    bar({ progress: null, onMenu: () => {}, onProfile: () => { profiled += 1 } }),
+    async () => {
+      const head = document.querySelector("[data-thread-head]")!
+      const title = head.querySelector<HTMLElement>(
+        'button[aria-label="Smoother drawer. Open Hermes’s profile"]',
+      )
+      assert.ok(title, "the title is a button that names the profile")
+      assert.ok(title.classList.contains("h-12"), "its box fills the pill's height")
+      assert.ok(title.classList.contains("rounded-r-full"), "its right end follows the pill's border")
+      assert.ok(title.classList.contains("pr-4"), "it owns the pill's right padding")
+      assert.ok(title.classList.contains("-ml-1"), "it reaches the coin's press edge")
+      assert.ok(title.classList.contains("pl-1"), "and keeps the words where they stood")
+      const pill = head.querySelector<HTMLElement>("[data-thread-pill]")!
+      assert.equal(pill.classList.contains("pr-4"), false, "the pill carries no right padding outside the title")
+      assert.equal(pill.classList.contains("py-1.5"), false, "the pill carries no vertical padding outside the title")
+      assert.equal(title.querySelector("h2")?.textContent, "Smoother drawer")
+      await click(title)
+      assert.equal(profiled, 1, "a press opens the profile")
+      const coin = head.querySelector<HTMLElement>('button[aria-label="Hermes’s profile"]')
+      assert.ok(coin, "the coin keeps its own profile button")
+      assert.ok(coin.contains(title) === false, "the two buttons do not nest")
     },
   )
 })

@@ -139,6 +139,39 @@ export function ProgressRing({
   )
 }
 
+/**
+ * The title side of a phone header pill: its box fills the pill's height and rounded right end, so
+ * the press layer lights the whole title side out to the pill's border. `offset` carries the
+ * negative margin and matching padding that reach the coin's press edge without moving the words.
+ */
+export function PillTitleButton({
+  label,
+  onClick,
+  offset,
+  children,
+}: {
+  /** Read out as the button's accessible name. */
+  label: string
+  onClick: () => void
+  /** The classes that join the box to the coin's press edge. */
+  offset: string
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "flex h-12 min-w-0 flex-1 items-center rounded-r-full py-1.5 pr-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        offset,
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
 export function ThreadBar({
   bot,
   title,
@@ -179,9 +212,13 @@ export function ThreadBar({
   const flying = useCoinFlying()
   const widthKey = `${title}\u0000${line ?? ""}\u0000${phone && progress ? progress.line : ""}\u0000${phone ? "phone" : "wide"}`
   const pillRef = usePillResize(widthKey)
+  // A phone's title is a button when it does something: the work sheet on a code session, the
+  // bot's profile on a thread, a session or a run with nothing more to open. Its own box owns the
+  // pill's right end, so the press layer lights the whole title side up to the border.
+  const titleButton = Boolean(phone && !flying && (progress || onProfile))
   const pill = cn(
-    "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md",
-    phone && progress && "text-left",
+    "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md",
+    titleButton ? "pl-1.5" : "py-1.5 pr-4 pl-1.5",
   )
   const text = (
     <div className="min-w-0">
@@ -253,17 +290,22 @@ export function ThreadBar({
             </span>
           )}
         </span>
-        {phone && progress && !flying ? (
+        {titleButton ? (
           <div ref={pillRef} data-thread-pill="" className={pill}>
             {coin}
-            <button
-              type="button"
-              aria-label={progress.label}
-              onClick={progress.open}
-              className="relative flex min-w-0 flex-1 items-center text-left after:absolute after:-inset-y-1.5 after:right-0 after:left-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {text}
-            </button>
+            {progress ? (
+              <PillTitleButton label={progress.label} onClick={progress.open} offset="-ml-1 pl-1">
+                {text}
+              </PillTitleButton>
+            ) : (
+              <PillTitleButton
+                label={`${title}. Open ${bot.name}’s profile`}
+                onClick={onProfile!}
+                offset="-ml-1 pl-1"
+              >
+                {text}
+              </PillTitleButton>
+            )}
           </div>
         ) : (
           <div ref={pillRef} data-thread-pill="" className={pill}>

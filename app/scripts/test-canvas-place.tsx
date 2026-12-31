@@ -373,6 +373,45 @@ test("a canvas header's coin opens the bot profile with the face morph", async (
   }
 })
 
+test("a canvas phone pill's title opens the profile and fills the pill's end", async () => {
+  const vt = installViewTransitions()
+  try {
+    await onCanvas(
+      "canvas-title",
+      ["canvas"],
+      async () => {
+        await until(
+          () => Boolean(find('button[aria-label="Plant log. Open Hermes’s profile"]')),
+          "the canvas pill draws its profile title",
+        )
+        const title = find('button[aria-label="Plant log. Open Hermes’s profile"]')
+        assert.ok(title.classList.contains("h-12"), "its box fills the pill's height")
+        assert.ok(title.classList.contains("rounded-r-full"), "its right end follows the pill's border")
+        assert.ok(title.classList.contains("pr-4"), "it owns the pill's right padding")
+        assert.ok(title.classList.contains("-ml-0.5"), "it reaches the coin's press edge")
+        assert.ok(title.classList.contains("pl-0.5"), "and keeps the words where they stood")
+        const pill = title.parentElement!
+        assert.match(pill.className, /rounded-full/, "the title sits in the header pill")
+        assert.equal(pill.classList.contains("pr-4"), false, "the pill carries no right padding outside the title")
+        assert.equal(pill.classList.contains("py-1.5"), false, "the pill carries no vertical padding outside the title")
+        const coin = find('button[aria-label="Hermes’s profile"]')
+        assert.ok(coin, "the coin keeps its own profile button")
+        assert.ok(coin.contains(title) === false, "the two buttons do not nest")
+        await click(title)
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+        await vt.endAll()
+        assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears")
+      },
+      [RECORD],
+      { at: "/bot/p1/canvas/c1", extra: pageRead(RECORD) },
+    )
+  } finally {
+    vt.restore()
+  }
+})
+
 test("a host without Canvas says to update its plugin", async () => {
   await onCanvas("bare", [], async () => {
     assert.match(main(), /doesn’t have Canvas yet/)

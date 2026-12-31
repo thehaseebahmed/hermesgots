@@ -823,7 +823,8 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   carries the row's padding and rounded corners itself, never a wrapper around it, and stands 2px
   clear of the hairlines between rows; a tappable head inside a padded card reaches into the
   card's padding (`-m-2 p-2 rounded-2xl`), so the layer lights a rounded box rather than the bare
-  lines of text.
+  lines of text. A phone header pill's title side follows the same rule: its button owns the pill's
+  right padding and rounded right end, so the layer lights the whole title side out to the border.
 - **Hold is 450ms** (`HOLD_MS` in `src/lib/press-hold.ts`). Hold the face for Roster; hold a message
   for its menu. A ring sweeps linearly while you hold.
 - **Roster grows** from the face in 200ms, rows following 24ms apart, while the status pill under the face folds away and Roster closes 24px to sit under the coin. The row under a sliding finger lifts to 102% in 140ms.
