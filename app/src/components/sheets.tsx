@@ -524,7 +524,7 @@ export function RepoSheet({
               onCheckedChange={() => onToggle(repo.path)}
             >
               <FolderGit2Icon />
-              {repo.name}
+              <span className="min-w-0 flex-1 wrap-anywhere">{repo.name}</span>
             </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuGroup>
