@@ -12,6 +12,7 @@ import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { forgetModelMenus } from "@/lib/use-model-menu"
 import { refreshRuns } from "@/lib/live-runs"
+import { forgetReach, noteAnswer } from "@/lib/reach"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, leave, mount, paste, settle } from "./component-kit"
@@ -27,6 +28,7 @@ const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
 const realAudio = (globalThis as { Audio?: unknown }).Audio
 afterEach(async () => {
   globalThis.fetch = realFetch
+  forgetReach()
   await db.settings.clear()
   forgetModelMenus()
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
@@ -3659,4 +3661,69 @@ test("a place's box keeps the app's column on a tablet's 768 px", async () => {
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("a bot's Chat with no Main says its host couldn't make one, and opens it when the host answers", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "Hi", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Hello there", timestamp: 2, finish_reason: "stop" },
+  ])
+  const answer = globalThis.fetch
+  let down = true
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (down) throw new TypeError("Failed to fetch")
+    if (String(input).endsWith("/api/plugins/gots/chats")) {
+      return new Response(
+        JSON.stringify({
+          chats: {
+            "main-hermes-s-main": {
+              at: 1,
+              value: {
+                title: "Bot Chat",
+                hermesSessionId: "s-main",
+                createdAt: 1,
+                updatedAt: 2,
+                changedAt: 1,
+                main: true,
+              },
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    }
+    return answer(input, init)
+  }) as typeof fetch
+  const text = () => document.body.textContent ?? ""
+  const card = () => text().includes("This bot’s host couldn’t make a chat.")
+  try {
+    await mount(screen, async () => {
+      await until(() => card(), "the Chat says the host couldn't make a chat")
+      assert.equal(find("form textarea"), null, "no field: there is nothing to send into")
+      assert.equal(text().includes("isn’t on your device yet"), false, "no endless skeleton")
+      // A press asks again, and the screen stays up while the host still cannot answer.
+      const again = [...document.querySelectorAll("button")].find(
+        (one) => one.textContent === "Try again",
+      )
+      assert.ok(again, "Try again is offered")
+      await click(again)
+      await until(() => card() && text().includes("Try again"), "the same screen stands")
+
+      // The host answers: its list mints the Main and the Chat opens it on its own.
+      down = false
+      await act(async () => noteAnswer({ baseUrl: `${HOST}/v1` }))
+      await until(() => text().includes("Hello there"), "the Main opens")
+      assert.equal(card(), false, "the card goes once the chat is open")
+      assert.ok(find("form textarea"), "the box is back")
+      const main = (await db.conversations.where("profileId").equals("p1").toArray()).find(
+        (one) => one.main,
+      )
+      assert.equal(main?.hermesSessionId, "s-main", "the Chat opened the host's Main")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })

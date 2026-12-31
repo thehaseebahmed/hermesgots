@@ -286,9 +286,10 @@ test("a bot's Chat is its Main, and a bot with none asks the host for one", asyn
   await mount(app("/all/chat"), async () => {
     await says("No messages yet")
     await until(() => rows().some((one) => one?.startsWith("Chat, Ben.")), "Ben's row is there")
-    assert.ok(rows().includes("Chat, Ada. No messages yet."), rows().join(" | "))
+    assert.ok(rows().includes("Chat, Ada. Clean the disk."), rows().join(" | "))
     assert.equal((await mainChat("ada"))?.id, "m1", "a silent Main stays the bot's Chat")
     assert.equal(await mainChat("ben"), undefined, "no Main yet means no other chat stands in")
+    assert.ok(rows().includes("Chat, Ben. No messages yet."), rows().join(" | "))
     await click(button(/^Chat, Ben\./))
     await at("/bot/ben/chat")
     assert.ok(asked.some((one) => one === "POST ben chats"), "the list was asked, which mints a Main")
