@@ -52,34 +52,82 @@ test("on a phone the pill with progress is a button that opens the work and show
   await mount(bar({ progress: progress(), onMenu: () => {} }), async () => {
     const pill = document.querySelector('[data-thread-head] button[aria-label^="Smoother drawer."]')
     assert.ok(pill, "the pill is a button named for the session and its progress")
+    const head = document.querySelector("[data-thread-head]")!
     assert.equal(
       pill.getAttribute("aria-label"),
       "Smoother drawer. 5 of 7 steps done. Now: Update the changelog. Open the work.",
     )
     assert.match(pill.textContent ?? "", /5 of 7 · Update the changelog/)
     assert.doesNotMatch(pill.textContent ?? "", /Gots · feat\/smoother-drawer/)
-    assert.ok(pill.classList.contains("h-12"), "the pill keeps its height")
-    assert.ok(pill.querySelector('svg[viewBox="0 0 36 36"]'), "the ring is drawn round the coin")
+    assert.ok(head.querySelector("[data-thread-pill]")?.classList.contains("h-12"), "the pill keeps its height")
+    assert.ok(head.querySelector('svg[viewBox="0 0 36 36"]'), "the ring is drawn round the coin")
     assert.equal(
-      pill.querySelector("[data-progress-arc]")?.getAttribute("stroke-width"),
+      head.querySelector("[data-progress-arc]")?.getAttribute("stroke-width"),
       "1.5",
       "the ring is half the 3px track it first drew",
     )
     assert.equal(
-      pill.querySelector('svg[viewBox="0 0 36 36"] circle')?.getAttribute("stroke-width"),
+      head.querySelector('svg[viewBox="0 0 36 36"] circle')?.getAttribute("stroke-width"),
       "1.5",
       "both the track and the arc keep the same thinner stroke",
     )
     assert.ok(
-      pill.querySelector('svg[viewBox="0 0 36 36"]')?.getAttribute("aria-hidden") === "true",
+      head.querySelector('svg[viewBox="0 0 36 36"]')?.getAttribute("aria-hidden") === "true",
       "the ring is hidden from screen readers",
     )
-    assert.match(pill.querySelector("[data-progress-arc]")?.getAttribute("class") ?? "", /stroke-success/)
+    assert.match(head.querySelector("[data-progress-arc]")?.getAttribute("class") ?? "", /stroke-success/)
     await act(async () => {
       ;(pill as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }))
     })
     assert.equal(opened, 1, "a tap anywhere on the pill opens the work sheet")
   })
+})
+
+test("the coin in a thread header is a profile button when one opens", async () => {
+  let opened = 0
+  await mount(
+    bar({ onProfile: () => { opened += 1 } }),
+    async () => {
+      const coin = document.querySelector<HTMLElement>(
+        '[data-thread-head] button[aria-label="Hermes’s profile"]',
+      )
+      assert.ok(coin, "the coin is a button that names the profile")
+      assert.ok(
+        coin.querySelector("[data-bot-face][data-thread-coin]"),
+        "the same element is both the face morph source and the header coin",
+      )
+      assert.match(coin.className, /before:-inset-1/, "its press reaches 44 px")
+      await click(coin)
+      assert.equal(opened, 1, "a press opens the profile")
+    },
+  )
+})
+
+test("a phone code session keeps the coin and the work press as separate buttons", async () => {
+  opened = 0
+  let profiled = 0
+  await mount(
+    bar(
+      { progress: progress(), onMenu: () => {}, onProfile: () => { profiled += 1 } },
+    ),
+    async () => {
+      const head = document.querySelector("[data-thread-head]")!
+      const work = head.querySelector<HTMLElement>('button[aria-label^="Smoother drawer."]')
+      const coin = head.querySelector<HTMLElement>('button[aria-label="Hermes’s profile"]')
+      assert.ok(work, "the work sheet is a button")
+      assert.ok(coin, "the coin is its own button")
+      assert.ok(coin.contains(work) === false, "the two buttons do not nest")
+      assert.ok(work.contains(coin) === false, "neither one wraps the other")
+      await click(work)
+      assert.equal(opened, 1, "the work press still opens the work sheet")
+      await click(coin)
+      assert.equal(profiled, 1, "the coin opens the profile")
+      assert.ok(
+        head.querySelector("[data-thread-pill]")?.classList.contains("h-12"),
+        "the pill keeps its height",
+      )
+    },
+  )
 })
 
 test("on a tablet or desktop the pill keeps the project and branch and is not a button", async () => {
