@@ -71,6 +71,8 @@ unlike its line here fails the tests.
 
 ### When things go wrong, and the bigger picture
 
+- **A held queue** · `paused` · Works today
+  A turn the server lost holds the session’s queue. In the composer’s place, a card names the lost turn — Lost when the server restarted — and each message waiting behind it, Waiting, with one Discard lost turn button; the composer is not drawn beside it, because anything typed there would queue behind the same lost turn and never run. The lost message stays in the transcript. When the host stops answering, the card stays and says the queue can’t be cleared right now.
 - **Didn’t send** · `failed` · Works today
   The message stays marked “Not sent”, with Try again, a play symbol, and Remove, a trash symbol, under it, as today.
 - **A failed turn** · `failedturn` · New in the app
@@ -197,7 +199,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - A message that didn’t send stays put, marked “Not sent”, with Try again, a play symbol, and Remove, a trash symbol. A failed run shows the host’s own reason: a classified provider failure draws a short reason with its hint (retryable, limit reset, attempts) and the host’s words underneath; a class the app doesn’t know, or an older host with none, shows the host’s words alone.
 - Offline host: grey face and “Hermes is offline”, or “You’re offline” for your phone. Sends fail rather than wait, because nothing holds them.
-- After a server restart, today’s paused queue becomes the same edge note, with one button to let go of the lost message.
+- After a server restart, a queue Hermes holds behind a lost turn takes the composer’s place with a card naming the lost turn and the messages behind it — one labelled Lost when the server restarted, the rest Waiting — and one Discard lost turn button; the composer is not drawn beside it, since anything typed there would queue behind the same lost turn and never run.
 - The usage limit notice sits on that edge too, so warnings always come from the same place.
 - Read-only, resolved and archived sessions belong to threads, so they come in Detail 3.
 
