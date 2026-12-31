@@ -497,9 +497,9 @@ def one(path: Path, chat_id: str) -> Optional[Dict[str, Any]]:
 def by_session(path: Path, session_id: str) -> Optional[Dict[str, Any]]:
     """A chat's record, read by the Hermes session it is about; None when no open chat is that one.
 
-    Two keys exist and a caller holding only a session id can't tell which it has: AFK's record is
-    keyed by the session id itself, and one the app made is keyed by the chat id with the session in
-    its ``hermesSessionId``. So the cheap read comes first, and the value-keyed one after it — a
+    Two keys exist and a caller holding only a session id can't tell which it has: a record keyed by
+    the session id itself (``gots-…``), and one the app made, keyed by the chat id with the session
+    in its ``hermesSessionId``. So the cheap read comes first, and the value-keyed one after it — a
     single query against ``chat_session``, SQLite's own reader of the JSON, rather than a walk of
     the whole list, because the delegation sweep asks this per conversation on every look. A closed
     record is no chat: a resolved or archived session is over, and nothing posts a run of it.
@@ -572,8 +572,8 @@ def choice(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
     """The model a chat is pinned to — ``{"provider", "model"}`` — or None when it pins none.
 
     The app writes the user's pick as ``modelChoice``, and so does a thread's first message: it is
-    the one place a session's model is kept, which is what lets a run of that session — AFK's, or a
-    subagent's wake — name it instead of taking whatever the profile's Default model is today. A
+    the one place a session's model is kept, which is what lets a run of that session — a wake, or a
+    queued message — name it instead of taking whatever the profile's Default model is today. A
     half-written pick pins nothing: a run told a model with no provider is refused, not guessed at.
     """
     value = entry.get("value") if isinstance(entry, dict) else None
@@ -604,9 +604,9 @@ def pin_fields(pinned: Optional[Dict[str, str]], *, choice: bool = False) -> Dic
     """A session's pick as the dict it rides on, or nothing when the session keeps none.
 
     A run names it ``model`` and ``provider``; a chat record names the pick itself as
-    ``modelChoice``. Three seams write that conditional spread otherwise — a run's body in ``afk``,
-    a wake's in ``delegation``, and the record ``afk.publish`` makes — and a key they spell
-    differently is a pin that never reaches the run it was read for.
+    ``modelChoice``. Two seams write that conditional spread otherwise — a run's body in ``builds``
+    and ``outbox`` — and the record carries the pick itself. A key they spell differently is a pin
+    that never reaches the run it was read for.
     """
     if not pinned:
         return {}
@@ -724,7 +724,7 @@ def closed(entry: Optional[Dict[str, Any]]) -> bool:
 
     The app writes those marks and the chat list carries them to every device, which is why they are
     the answer to "is this session over" for anything running on the host: a merge resolves a session
-    by the same reading, and AFK gives a closed session's task back by it. An archive is one of them
+    by the same reading. An archive is one of them
     — a session put away is over as far as the host is concerned, and a legacy ``discardedAt`` (the
     mark the app wrote before a session's archive was the same archive a chat has) reads the same.
     """

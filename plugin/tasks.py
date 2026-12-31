@@ -171,22 +171,6 @@ def read(hermes_home: Path, folders: Iterable[Any]) -> Dict[str, Any]:
     return {"repos": repos, **groups(found)} if repos else empty()
 
 
-def frontier(hermes_home: Path, folders: Iterable[Any]) -> List[Dict[str, Any]]:
-    """Every task in the frontier with its issue's body, oldest first.
-
-    The sweep's read rather than the sheet's: a pass filling several places takes all of them from
-    one read of GitHub rather than reading the repository again for each. The bodies come off the
-    same read, so each task claimed opens its run with the text it was judged by, while the rows
-    nothing claims are dropped by the caller and their bodies never copied into an answer.
-    """
-    _, found = _gather(hermes_home, folders)
-    bodies = {(row["repo"], row["number"]): row.get("body") or "" for row in found}
-    return [
-        {**row, "body": bodies.get((row["repo"], row["number"]), "")}
-        for row in groups(found)["ready"]
-    ]
-
-
 def _gather(hermes_home: Path, folders: Iterable[Any]) -> Tuple[List[str], List[Dict[str, Any]]]:
     """Every candidate task the project's repositories hold, with its blockers, and the repos read."""
     repos = repos_of(folders)

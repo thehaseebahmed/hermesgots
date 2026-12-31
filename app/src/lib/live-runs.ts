@@ -100,7 +100,7 @@ export function parseLiveRuns(body: unknown): LiveRuns {
     else if (wait.kind === "stalled")
       waiting[id] = {
         kind: "stalled",
-        reason: typeof wait.reason === "string" ? wait.reason : "AFK stopped.",
+        reason: typeof wait.reason === "string" ? wait.reason : "The run stopped.",
         project,
       }
     if (waiting[id] && typeof wait.ends_at === "number") waiting[id].endsAt = wait.ends_at - skew

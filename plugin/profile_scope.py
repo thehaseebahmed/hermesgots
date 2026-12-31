@@ -1,7 +1,7 @@
 """This home's own scope, for work a request did not scope: built from a home, or carried onto a thread.
 
 The plugin can run inside one Hermes process serving several profiles. A read made outside a request
-— a project clone in a background thread, an AFK sweep on the gateway's loop — inherits no scope, so
+— a project clone in a background thread, a wake on the gateway's loop — inherits no scope, so
 ``get_secret`` raises ``UnscopedSecretError`` under multiplexing, and a read that quietly succeeds
 answers the launch profile's key for every home.
 

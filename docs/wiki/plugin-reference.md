@@ -55,7 +55,7 @@ It answers with the plugin's version and a list of the features this host offers
 
 | Route | What it's for |
 | --- | --- |
-| `projects`, `github`, `prs`, `closes` | Code projects, repositories and pull requests |
+| `projects`, `github`, `prs`, `closes` | Code projects, repositories, their ready issues and pull requests |
 | `research` | Research jobs, from the brief to the result |
 | `canvases`, `gallery` | Canvases, their versions and data, and ready-made ones |
 | `cron/runs`, `cron/jobs` | Routines and their history |
@@ -85,7 +85,6 @@ It answers with the plugin's version and a list of the features this host offers
 
 | Route | What it's for |
 | --- | --- |
-| `projects/…/afk`, `afk`, `projects/…/tasks` | Working through a project's GitHub issues while you're away |
 | `charm`, `talk` | Gots Charm, a hardware gadget that was dropped |
 
 ## Settings the plugin reads
