@@ -87,6 +87,7 @@ export const MyBubble = memo(function MyBubble({
   waiting = false,
   at,
   picks,
+  todo,
 }: {
   text: string
   /** The `/skill` and `@reference` names to accent in the words, as the composer did. */
@@ -104,6 +105,8 @@ export const MyBubble = memo(function MyBubble({
   onRemove?: () => void
   /** Try again or Send now can't be pressed yet, while the bot is still at work. */
   waiting?: boolean
+  /** What to do before a failed one can go, such as updating the host. */
+  todo?: string
   /** When you sent it, in ms: the age a sent message carries under its bubble. */
   at?: number
 }) {
@@ -190,10 +193,14 @@ export const MyBubble = memo(function MyBubble({
           )}
         </div>
       )}
+      {failed && todo && (
+        <p className={cn(cap, "mr-0.5 text-right text-xs text-muted-foreground")}>{todo}</p>
+      )}
     </div>
   )
 }, (a, b) =>
   a.text === b.text &&
+  a.todo === b.todo &&
   a.state === b.state &&
   a.botName === b.botName &&
   a.at === b.at &&

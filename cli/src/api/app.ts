@@ -824,7 +824,7 @@ export function createApp(options: CreateAppOptions): Hono {
   const handleGetChats = async (c: Context, profileName: string) => {
     const auth = await requireProfileKey(c, profileName)
     if (!auth.ok) return auth.response
-    const chats = await store.readChats(profileName)
+    const chats = await store.listChats(profileName)
     return c.json({ object: "gots.chats", chats })
   }
   const handleMergeChats = async (c: Context, profileName: string) => {

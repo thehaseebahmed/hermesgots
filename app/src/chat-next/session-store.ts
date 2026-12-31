@@ -5,8 +5,8 @@
  */
 import Dexie from "dexie"
 
-import type { LiveTurn } from "@/lib/chat-records"
-import { db, type SessionRow, type SessionState } from "@/lib/db"
+import type { LiveTurn, Unsent } from "@/lib/chat-records"
+import { db, mainlessKey, type SessionRow, type SessionState } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { FLUSH_INTERVAL_MS } from "@/lib/freshness"
 import { rowText } from "@/lib/row-text"
@@ -195,6 +195,36 @@ export async function loadSession(session: string): Promise<{
     record,
     hasCopy: record !== undefined || rows.length > 0 || Boolean(archived?.length),
   }
+}
+
+/** The messages a bot with no Main yet couldn't be sent, kept until its Main comes. */
+export async function readMainless(profileId: string): Promise<Unsent[]> {
+  return (await db.sessionStates.get(mainlessKey(profileId)))?.unsent ?? []
+}
+
+export async function keepMainless(profileId: string, change: (rows: Unsent[]) => Unsent[]) {
+  const session = mainlessKey(profileId)
+  await db.transaction("rw", db.sessionStates, async () => {
+    const unsent = change(await readMainless(profileId))
+    if (unsent.length) await db.sessionStates.put({ session, unsent })
+    else await db.sessionStates.delete(session)
+  })
+}
+
+/** Moves those messages into the Main's own copy, now that it is here. */
+export async function landMainless(profileId: string, session: string) {
+  await db.transaction("rw", db.sessionStates, async () => {
+    const waited = await readMainless(profileId)
+    if (!waited.length) return
+    const held = await db.sessionStates.get(session)
+    await db.sessionStates.put({
+      ...held,
+      session,
+      // What the host had to do first is done: it has made a Main.
+      unsent: [...(held?.unsent ?? []), ...waited.map(({ todo: _done, ...row }) => row)],
+    })
+    await db.sessionStates.delete(mainlessKey(profileId))
+  })
 }
 
 /**

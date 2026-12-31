@@ -67,6 +67,14 @@ export const SendStates: Story = {
         onAgain={() => {}}
         onRemove={() => {}}
       />
+      <MyBubble
+        text="Waits for an update"
+        state="failed"
+        todo="Update gots on box.example.com to use this chat."
+        botName="Hermes"
+        onAgain={() => {}}
+        onRemove={() => {}}
+      />
     </>
   ),
 }

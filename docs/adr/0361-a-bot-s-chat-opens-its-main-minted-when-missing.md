@@ -11,8 +11,18 @@ the call's transcript instead of the Bot Chat.
 
 When a bot has no Main on the device, the app opens no other chat. It asks the host's list, and the
 plugin mints a Main: the gateway's Bot Chat when the host can mint one, else Gots's own Main (ADR
-0160). The Gots CLI host keeps the same rule for routine answers: a ref naming no chat lands in the
-flagged Main, and the host mints its own Main (`ownMain`) when nothing is flagged.
+0160). The Gots CLI host keeps the same rule: its chat list always answers with a flagged Main, minting its
+own (`withMain`) when none is flagged, and a routine's ref naming no chat lands there too. That Main's
+id carries the host's address, because the app keys every bot's chats in one table and two hosts often
+have a profile of one name. A Main under v0.1.0-beta's id, which named the profile alone, moves to the
+host's own id and keeps its session, so its words stay.
+
+**A first message waits for the Main.** One sent before the device holds a Main asks the host's list and
+goes to the Main it names, with the model and thinking level picked meanwhile. Where none comes, the
+message stays as not sent, with Try again, and no thread is made. The device keeps it, and moves it into
+the Main once one comes. A Gots CLI host that answers a list
+with no Main is from before this rule, so the message also says to update it: the one reason drawn
+beside "Not sent", which otherwise says no more.
 
 **A bot's row says the bot's newest words.** Lineup's row for a bot opens its Main, so its line used to
 be the Main's own `lastLine`; a silent Main then drew `No messages yet` over a bot whose words were in
@@ -38,6 +48,8 @@ more.
   over threads full of its words.
 - **Show a skeleton while the host is away.** Rejected: the skeleton said the chat was loading when
   there was no chat to open, and gave the reader no way to ask again.
+- **Start a thread when the host names no Main.** Rejected: each visit's first message started another
+  thread, and none of them was the bot's Chat.
 
 ## Consequences
 

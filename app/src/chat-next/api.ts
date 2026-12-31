@@ -70,6 +70,8 @@ const within = (signal?: AbortSignal, timeoutMs = READ_TIMEOUT_MS) =>
 export class HostAway extends Error {}
 /** A 409 on a run start: whatever the host says of it, where it says anything. */
 export class HostRefused extends Error {}
+/** A host too old for what was asked: its message says what to update. */
+export class HostOutdated extends HostRefused {}
 /**
  * A run the host no longer has (404 `run_not_found`). Nothing to watch, only the transcript to read.
  * The current chat screen answers the same 404 by polling instead (`chat.ts`).
