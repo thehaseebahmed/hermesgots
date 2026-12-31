@@ -936,12 +936,17 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             ))}
           {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
           {tab === "browser" && host && has(PHONE_FEATURE) && (
-            <PhoneHere key={bot.id} name={name} host={host} onOpen={() => onSettings("phone")} />
+            <PhoneHere
+              key={`phone:${bot.id}`}
+              name={name}
+              host={host}
+              onOpen={() => onSettings("phone")}
+            />
           )}
           {tab === "browser" &&
             (host && has(BROWSE_FEATURE) ? (
               <OpenTabsHere
-                key={bot.id}
+                key={`browse:${bot.id}`}
                 name={name}
                 host={host}
                 onOpen={options.onBrowserTab}
