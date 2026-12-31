@@ -1361,6 +1361,20 @@ kbd:not(:where(.ss-stage *)) {
   font-size: 0.875rem;
 }
 
+.footer-brand .footer-powered {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.footer-brand .footer-powered a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.footer-brand .footer-powered a:hover {
+  color: var(--ink);
+}
+
 .footer-social {
   display: flex;
   gap: 0.25rem;
