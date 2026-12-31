@@ -214,7 +214,7 @@ const WORK: ActivityWork = {
   done: true,
 }
 
-/** A simple chat's finished reply: prose, with the work pill under its actions row. */
+/** A simple chat's last finished reply: prose, with the work pill under its actions row. */
 export const CalmReply: Story = {
   render: () => (
     <ActivityReveal work={WORK}>

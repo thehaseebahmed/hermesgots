@@ -1,5 +1,5 @@
 /**
- * A simple chat keeps its steps out of the stream: each reply carries a pill for the stretch of
+ * A simple chat keeps its steps out of the stream: its last reply carries a pill for the stretch of
  * work that made it, and the pill opens the rail. The rail is the same WorkRow a code session shows
  * inline.
  */
@@ -67,11 +67,13 @@ test("a finished reply shows its work pill and the pill opens the activity", asy
   )
 })
 
-test("a simple chat pairs each reply with the work above it, and leaves the work out", () => {
+test("a simple chat keeps the work pill only on its last reply", () => {
+  const other = { ...work, id: "w2", title: "Worked for 3s" }
   const rows: ChatRow[] = [
-    { k: "bot", id: "b1", t: "Good morning." },
     work,
-    { k: "bot", id: "b2", t: "Backup finished." },
+    { k: "bot", id: "b1", t: "Backup finished." },
+    other,
+    { k: "bot", id: "b2", t: "All clean." },
     { k: "day", id: "d2", t: "Today" },
   ]
   const shown = withWork(rows)
@@ -80,8 +82,15 @@ test("a simple chat pairs each reply with the work above it, and leaves the work
     ["b1", "b2", "d2"],
     "no work row is drawn in the stream",
   )
-  assert.equal(shown[0].work, undefined, "a reply with no work above it carries none")
-  assert.deepEqual(shown[1].work, work, "the reply after it carries the work")
+  assert.equal(shown[0].work, undefined, "an older reply carries none")
+  assert.deepEqual(shown[1].work, other, "the last reply carries its work")
+  const plain = withWork([
+    work,
+    { k: "bot", id: "p1", t: "One." },
+    { k: "bot", id: "p2", t: "Two." },
+  ])
+  assert.equal(plain[0].work, undefined, "an older reply with work above it still carries none")
+  assert.equal(plain[1].work, undefined, "a last reply with no work above it carries none")
 })
 
 
@@ -243,6 +252,18 @@ test("a thread's revealed work pill opens the activity panel beside it", async (
     },
     { id: 3, role: "tool", tool_call_id: "c1", content: "ok", timestamp: 3 },
     { id: 4, role: "assistant", content: "All green.", finish_reason: "stop", timestamp: 4 },
+    { id: 5, role: "user", content: "Run tests", timestamp: 5 },
+    {
+      id: 6,
+      role: "assistant",
+      content: "",
+      timestamp: 6,
+      tool_calls: [
+        { id: "c2", function: { name: "terminal", arguments: '{"command":"pnpm test"}' } },
+      ],
+    },
+    { id: 7, role: "tool", tool_call_id: "c2", content: "ok", timestamp: 7 },
+    { id: 8, role: "assistant", content: "All tests pass.", finish_reason: "stop", timestamp: 8 },
   ]
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -279,15 +300,31 @@ test("a thread's revealed work pill opens the activity panel beside it", async (
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => /All green/.test(find('[role="log"]')?.textContent ?? ""), "the thread is read")
-        const pill = [...document.querySelectorAll("button")].find((one) =>
+        await until(
+          () => /All tests pass/.test(find('[role="log"]')?.textContent ?? ""),
+          "the thread is read",
+        )
+        const pills = [...document.querySelectorAll("button")].filter((one) =>
           /Worked for/.test(one.textContent ?? ""),
         )
-        assert.ok(pill, "the reply shows its work pill")
-        await click(pill)
+        assert.equal(pills.length, 1, "only the last reply shows a work pill")
+        const lastText = [...(find('[role="log"]')?.querySelectorAll("p") ?? [])].find((p) =>
+          /All tests pass/.test(p.textContent ?? ""),
+        )
+        assert.ok(lastText, "the last reply is drawn")
+        assert.equal(
+          lastText.compareDocumentPosition(pills[0]) & 4,
+          4,
+          "the pill stands under the last reply",
+        )
+        await click(pills[0])
         const panel = find('aside[aria-label="Activity"]')
         assert.ok(panel, "the activity panel opens beside the thread")
-        assert.match(panel.textContent ?? "", /pnpm lint|Ran a command/, "it shows the work's step")
+        assert.match(
+          panel.textContent ?? "",
+          /pnpm test|Ran a command/,
+          "it shows the last work's step",
+        )
         await click(find('[aria-label="Close activity"]'))
         assert.equal(find('aside[aria-label="Activity"]'), null, "closing it leaves the panel")
       },

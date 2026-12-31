@@ -1,7 +1,7 @@
 /**
- * What a simple chat's finished reply carries, and how it opens. A calm reply is prose, with one
- * quiet pill under it — how long the bot worked — and the pill opens the rail: the steps as a
- * list, the way a code session's work panel lists what it touched, in a sheet on a phone and in a
+ * What a calm chat's finished reply carries, and how it opens. A calm chat is prose, with one quiet
+ * pill under its last reply — how long the bot worked — and the pill opens the rail: the steps as
+ * a list, the way a code session's work panel lists what it touched, in a sheet on a phone and in a
  * panel beside the chat on a bigger screen. A code session is not calm: its work block is in the
  * stream, where a developer reads it.
  */
