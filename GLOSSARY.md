@@ -344,6 +344,10 @@ _Avoid_: share target, share dialog, share screen
 The machine a bot's Hermes runs on: where its profiles, its MCP servers and the keys they use live.
 _Avoid_: server, backend, machine
 
+**Hermes sign-in**:
+Proving to a host that you may use it, with the login its Hermes already has: a username and password, Nous Portal or an identity provider of your own. It links the host to Gots, as a QR code or an API key does, and it is not an **Account session**: signing in to a host says nothing about who you are to Gots.
+_Avoid_: Hermes Auth, host login, host account
+
 **External agent**:
 A remote agent a bot hands messages to or from on its host: a direct OpenAI or Anthropic API endpoint, an A2A agent, or an MCP endpoint. OpenAI and Anthropic sit behind Developer's **OpenAI & Anthropic agents** switch, off by default; off, those types and their rows hide on the host page and @ menu while stored records and host routes stay. A2A and MCP are not gated (ADR 0298).
 _Avoid_: third-party bot, integration agent
