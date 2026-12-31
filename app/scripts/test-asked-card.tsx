@@ -185,7 +185,7 @@ test("a timed-out set sends one numbered message from one Send", async () => {
       assert.equal(sends().length, 1, "the set has one Send, at the end of the card")
       assert.equal(sends()[0]?.hasAttribute("disabled"), true, "nothing picked is nothing to send")
       await click(button("Yes, as a draft"))
-      assert.equal(sends()[0]?.hasAttribute("disabled"), true, "one pick alone waits for Send")
+      assert.equal(sends()[0]?.hasAttribute("disabled"), false, "one pick alone makes Send live")
       await click(button("Tests"))
       await click(button("Build"))
       await click(sends()[0]!)

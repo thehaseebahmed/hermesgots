@@ -196,36 +196,76 @@ test("an answer the app recorded for itself reads as the picks it sent, not the 
 // and an older result with no responses.
 import { answerText, receiptOf } from "../src/lib/clarify-receipt.ts"
 
-test("an answer sent for a timed-out question is the question, then the answer", () => {
+test("an answer sent for a timed-out set is numbered pairs separated by a blank line", () => {
   const question = "Record a demo GIF for the PR?"
   assert.equal(
-    answerText(question, ["Yes"]),
-    `${question}\nYes`,
-    "the question, then the answer on its own line",
+    answerText([{ at: 0, question, answers: ["Yes"] }]),
+    `Q1. ${question}\nA1. Yes`,
+    "the question and the answer carry their number",
   )
   assert.equal(
-    answerText(`  ${question}  `, [" Yes "]),
-    `${question}\nYes`,
+    answerText([{ at: 0, question: `  ${question}  `, answers: [" Yes "] }]),
+    `Q1. ${question}\nA1. Yes`,
     "the question and the answer are trimmed, never sent with the room around them",
   )
   assert.equal(
-    answerText("Which checks should run on it?", ["Lint", "Tests", " Build "]),
-    "Which checks should run on it?\nLint, Tests, Build",
+    answerText([
+      { at: 0, question: "Which checks should run on it?", answers: ["Lint", "Tests", " Build "] },
+    ]),
+    "Q1. Which checks should run on it?\nA1. Lint, Tests, Build",
     "several picks read as one line, in the order they were picked",
   )
   assert.equal(
-    answerText("Which checks should run on it?", ["Lint"], "and the docs check too"),
-    "Which checks should run on it?\nLint\nand the docs check too",
+    answerText([
+      {
+        at: 0,
+        question: "Which checks should run on it?",
+        answers: ["Lint"],
+        words: "and the docs check too",
+      },
+    ]),
+    "Q1. Which checks should run on it?\nA1. Lint\nand the docs check too",
     "words of your own go on a line after the picks, so nothing given is dropped",
   )
   assert.equal(
-    answerText("Record a demo GIF for the PR?", [], " Yes, on the settings screen "),
-    "Record a demo GIF for the PR?\nYes, on the settings screen",
+    answerText([
+      { at: 0, question: "Record a demo GIF for the PR?", answers: [], words: " Yes, on the settings screen " },
+    ]),
+    "Q1. Record a demo GIF for the PR?\nA1. Yes, on the settings screen",
     "words alone are the answer",
   )
-  assert.equal(answerText("", ["Yes"]), "Yes", "a question with no words sends its answer alone")
-  assert.equal(answerText("Record a demo GIF for the PR?", []), "", "nothing picked is no message")
-  assert.equal(answerText(question, ["  "]), "", "words of only space are no message either")
+  assert.equal(
+    answerText([
+      { at: 0, question: "Open it as a draft?", answers: ["Yes"] },
+      { at: 1, question: "Which checks should run on it?", answers: ["Tests"], words: "and the docs" },
+    ]),
+    "Q1. Open it as a draft?\nA1. Yes\n\nQ2. Which checks should run on it?\nA2. Tests\nand the docs",
+    "each answered question is a numbered pair, with a blank line between pairs",
+  )
+  assert.equal(
+    answerText([{ at: 1, question: "Which checks should run on it?", answers: ["Tests"] }]),
+    "Q2. Which checks should run on it?\nA2. Tests",
+    "a pair keeps the question's place in the set",
+  )
+  assert.equal(
+    answerText([
+      { at: 0, question: "Open it as a draft?", answers: [] },
+      { at: 1, question: "Which checks should run on it?", answers: ["Tests"] },
+    ]),
+    "Q2. Which checks should run on it?\nA2. Tests",
+    "a question left blank is no pair",
+  )
+  assert.equal(answerText([{ at: 0, question: "", answers: ["Yes"] }]), "", "no question is no message")
+  assert.equal(
+    answerText([{ at: 0, question, answers: [] }]),
+    "",
+    "nothing picked is no message",
+  )
+  assert.equal(
+    answerText([{ at: 0, question, answers: ["  "] }]),
+    "",
+    "words of only space are no message either",
+  )
 })
 
 const reply = (responses, outcome = "submitted") => JSON.stringify({ responses, outcome })
