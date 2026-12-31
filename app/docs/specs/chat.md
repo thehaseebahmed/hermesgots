@@ -197,7 +197,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - A message that didn’t send stays put, marked “Not sent”, with Try again. A failed run shows the host’s own reason: a classified provider failure draws a short reason with its hint (retryable, limit reset, attempts) and the host’s words underneath; a class the app doesn’t know, or an older host with none, shows the host’s words alone.
 - Offline host: grey face and “Hermes is offline”, or “You’re offline” for your phone. Sends fail rather than wait, because nothing holds them.
-- After a server restart, today’s paused queue becomes the same edge note, with one button to let go of the lost message.
+- After a server restart, a queue Hermes holds behind a lost turn takes the composer’s place with a card naming the lost turn and the messages behind it — one labelled Lost when the server restarted, the rest Waiting — and one Discard lost turn button; the composer is not drawn beside it, since anything typed there would queue behind the same lost turn and never run.
 - The usage limit notice sits on that edge too, so warnings always come from the same place.
 - Read-only, resolved and archived sessions belong to threads, so they come in Detail 3.
 

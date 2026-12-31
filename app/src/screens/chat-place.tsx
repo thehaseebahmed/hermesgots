@@ -29,6 +29,7 @@ import { VoiceProvider } from "@/components/block-actions"
 import { LiveChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
+import { QueuePausedCard } from "@/components/docked-cards"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
@@ -51,6 +52,7 @@ import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
+import { pausedQueue } from "@/chat-next/pending"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { settledWork, type Doing } from "@/chat-next/rows"
 import type { Conversation, ModelChoice } from "@/lib/db"
@@ -61,6 +63,7 @@ import {
   expectWorking,
   expectWorkingUntilSeen,
   onRunsAnswer,
+  refreshRuns,
   settleWorking,
   useHostRuns,
 } from "@/lib/live-runs"
@@ -278,6 +281,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const ends = useMemo(() => endedWith(live.ended, news), [live, news])
   // The page's own reading, which a word of a reply leaves alone: the log follows the words itself.
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.page ?? noSnapshot)
+  const paused = pausedQueue(snap?.pending)
+  const discardLost = async () => {
+    if (!driver || !paused) return
+    if (!(await driver.discardLost(paused.lost)))
+      throw new Error("Couldn’t discard the lost turn.")
+    // The turn a discard frees starts a beat later: asked for, the shared poll joins it at once.
+    if (profile) refreshRuns(profile)
+  }
   // A chat opened from a list holds the page change until it draws its rows (the device's copy, or
   // the host's first page), so it slides in whole instead of as a blank that fills in after it lands.
   useHoldPage(onScreen && driverFor !== null && (!snap || snap.thread.status === "loading"))
@@ -1010,6 +1021,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }) =>
     slot && !waiting ? (
       slot
+    ) : paused ? (
+      <QueuePausedCard
+        rows={paused.rows}
+        stale={Boolean(snap?.pendingStale)}
+        onDiscard={discardLost}
+      />
     ) : waiting && !own ? (
       <PromptDock
         botName={bot.name}
