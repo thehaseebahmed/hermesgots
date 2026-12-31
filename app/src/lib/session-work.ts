@@ -348,6 +348,11 @@ export function codeLine(project: string, detail?: string): string {
   return detail ? `${project} - ${detail}` : project
 }
 
+/** What a working row says its session is on: its step, its background jobs, or only that it works. */
+export function workingStep(card: Pick<CodeCard, "steps" | "jobs">): string {
+  return card.steps?.now ?? (card.jobs ? jobWords(card.jobs) : "Working")
+}
+
 /** The Needs you card's first line: what the session wants. */
 export function needWords(card: CodeCard): string {
   const wait = card.wait
