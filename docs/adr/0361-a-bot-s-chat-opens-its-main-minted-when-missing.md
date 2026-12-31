@@ -47,3 +47,7 @@ more.
   Main when its host answers, or after *Try again*.
 - A routine answer for a bot with nothing flagged goes to the host's minted Main, not to its newest
   plain chat.
+- The dev mock mirrors the host: its chat list mints a Main when none is flagged (unless
+  `MOCK_NO_MAIN=1`), `POST /__mock/chats { profile }` seeds one profile's list, and
+  `POST /__mock/away { on, profile? }` drops that host's answers so the no-Main card and the recovery
+  can be seen in the app.

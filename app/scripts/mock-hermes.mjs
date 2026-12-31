@@ -50,6 +50,14 @@
 // default); it is noted into the events ledger like the plugin's watcher notes it (stream.py), so a
 // stream that was away replays it from its cursor. POST /__mock/events closes the open change
 // streams, as a connection dying does; a flow holds the next one back with page.route.
+// The chat list answers with a Main like the plugin's (ADR 0361): an answer that names no record
+// flagged `main` mints one first — the mock's own, titled Bot Chat and sessioned from the profile
+// (`gots-main-<profile>`), so a bot with no Main on a device opens the chat the host made for it.
+// MOCK_NO_MAIN=1 is a host that names none and mints none. POST /__mock/chats { chats, remove?,
+// profile? } seeds one profile's list (`profile` picks it, the default profile when left out) and
+// POST /__mock/away { on, profile? } stops the mock answering — every route, or only that profile's
+// `/p/<profile>/` and plugin paths — by dropping the connection as a host that is not running does;
+// the control answers while away, and `{ on: false }` gives the host back.
 // Say "draw a diagram" and the reply's mermaid fence is held open, its closer released by one POST
 // /__mock/diagram and the words after it by a second: the code-before-frame state is one a flow
 // reads rather than one it has to be quick enough to see.
@@ -803,6 +811,13 @@ function jobRecord(job) {
 }
 
 const PLUGIN = process.env.MOCK_NO_PLUGIN !== "1"
+// The chat list's Main: as on Hermes with the plugin, an answer that names no record flagged `main`
+// mints one (ADR 0361). MOCK_NO_MAIN=1 is a host that neither names nor mints one.
+const MINT_MAIN = process.env.MOCK_NO_MAIN !== "1"
+// Hosts told to stop answering (`POST /__mock/away`): true for the whole mock, or the profiles whose
+// paths alone are away while the rest of the mock still answers.
+let AWAY = false
+const awayProfiles = new Set()
 // The bot's browser (browser_gots.py): MOCK_BROWSER=off is a host that can't offer it — no Chromium,
 // or a terminal in a sandbox the browser's port is not reachable from — so `browser` is missing from
 // the features and the screen draws the pane naming the host it asked.
@@ -2092,6 +2107,38 @@ function recordRoutine(req, body) {
 function chatStore(key = "") {
   if (!pluginChatLists.has(key)) pluginChatLists.set(key, key ? new Map() : pluginChats)
   return pluginChatLists.get(key)
+}
+
+/** The session a minted Main carries: derived from the bot (its profile), never from the clock. */
+const mintedMainSession = (key) => `gots-main-${key || "local"}`
+
+/** The record id a minted Main is keyed by: the bot and the session, as the plugin keys its own. */
+const mintedMainId = (key) => `main-${key || "local"}-${mintedMainSession(key)}`
+
+/**
+ * The host's Main minted when a list answer names none flagged `main` (ADR 0361), as the plugin's
+ * own_main does: a Gots chat of the bot's own, titled Bot Chat, written once and read by every
+ * answer after it. Returns whether it wrote one.
+ */
+function ensureMain(store, key) {
+  for (const entry of store.values())
+    if (entry && !entry.deleted && entry.value && entry.value.main === true) return false
+  if (!MINT_MAIN) return false
+  const id = mintedMainId(key)
+  const now = Date.now()
+  const held = store.get(id)
+  const at = Math.max(now, (held?.at ?? 0) + 1)
+  store.set(id, {
+    at,
+    value: {
+      title: "Bot Chat",
+      hermesSessionId: mintedMainSession(key),
+      createdAt: now,
+      updatedAt: now,
+      main: true,
+    },
+  })
+  return true
 }
 
 const STEER_OPEN =
@@ -4096,7 +4143,7 @@ const hostModel = (key) => hostModels.get(key ?? "")?.model ?? configuredModel(k
 const hostProvider = (key) => hostModels.get(key ?? "")?.provider ?? null
 // The profile a request is for, from its `/p/<name>/` segment (the default profile has none). The
 // plugin's own routes carry it after `/api/plugins/gots`, so it is matched anywhere in the path.
-const PROFILE_PATH = /(?:^|\/)p\/([^/]+)(?=\/)/
+const PROFILE_PATH = /^\/p\/([^/]+)(?=\/)/
 const profileOf = (req) => PROFILE_PATH.exec(req.url ?? "")?.[1] ?? ""
 // The fallback models the plugin's `fallbacks` route recorded, per profile.
 const fallbacksOf = new Map()
@@ -5057,7 +5104,21 @@ const runStatus = (run) => ({
 http
   .createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`)
-    if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
+    // Dev only: the switch that tells this host to stop answering (`POST /__mock/away { on, profile? }`)
+    // and the state read back with `GET`. It answers while away, or a flow could not call the host back.
+    if (url.pathname === "/__mock/away") {
+      if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
+      if (req.method === "POST") {
+        const { on = true, profile: whose } = await readBody(req)
+        if (typeof whose === "string" && whose) {
+          if (on === false) awayProfiles.delete(whose)
+          else awayProfiles.add(whose)
+        } else {
+          AWAY = on !== false
+        }
+      }
+      return json(res, 200, { object: "mock.away", away: AWAY, profiles: [...awayProfiles] })
+    }
     if (
       PLUGIN &&
       /^(?:\/p\/[^/]+\/api\/plugins\/gots\/sync(?:\/|$)|\/api\/plugins\/gots\/p\/[^/]+\/sync(?:\/|$))/.test(
@@ -5073,7 +5134,15 @@ http
     // The plugin's own prefix carries the profile, since Hermes's /p/<profile>/ catch-all comes first.
     const pluginProfile = /^\/api\/plugins\/gots\/p\/([^/]+)(?=\/)/.exec(url.pathname)?.[1]
     if (pluginProfile)
-      url.pathname = `/api/plugins/gots${url.pathname.slice(pluginProfile.length + 23)}`
+      url.pathname = `/api/plugins/gots${url.pathname.slice(`/api/plugins/gots/p/${pluginProfile}`.length)}`
+    // A host told to be away drops the connection as one that is not running does, so a client sees a
+    // failed request rather than a status it could read as the host answering badly.
+    const gone =
+      AWAY ||
+      (profile !== undefined && awayProfiles.has(profile)) ||
+      (pluginProfile !== undefined && awayProfiles.has(pluginProfile))
+    if (gone) return void req.socket.destroy()
+    if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
     if (url.pathname === "/health")
       return json(res, 200, { status: "ok", platform: "mock-hermes", version: HERMES_VERSION })
     if (url.pathname === "/v1/models") {
@@ -7444,7 +7513,9 @@ http
             changed = true
           }
         }
-        if (changed) noteEvent("chats", undefined, key)
+        if (ensureMain(chatList, key) || changed) noteEvent("chats", undefined, key)
+      } else if (ensureMain(chatList, key)) {
+        noteEvent("chats", undefined, key)
       }
       return json(res, 200, {
         object: "gots.chats",
@@ -8170,22 +8241,23 @@ http
       }
       return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking, ended })
     }
-    // Dev only: POST { remove: [ids] } takes chats out of the plugin's list, and { chats } puts the list
-    // back to what a flow says it is. The list is one the mock keeps between flows, so a flow that seeds
-    // a bot's **Main** leaves every later flow's device reading a second Main for its bot — a state the
-    // app has no rule for. A flow that writes one here takes it out again when it is done with it.
+    // Dev only: POST { remove: [ids], profile?, chats? } takes chats out of the plugin's list, and
+    // { chats } puts the list back to what a flow says it is — the default profile's, or `profile`'s.
+    // The list is one the mock keeps between flows, so a flow that seeds a bot's **Main** leaves every
+    // later flow's device reading a second Main for its bot — a state the app has no rule for. A flow
+    // that writes one here takes it out again when it is done with it.
     if (url.pathname === "/__mock/chats" && req.method === "POST") {
-      const { chats, remove = [] } = await readBody(req)
+      const { chats, remove = [], profile: whose = "" } = await readBody(req)
       if (chats !== undefined && (typeof chats !== "object" || chats === null))
         return json(res, 400, { error: { message: "chats must be an object" } })
-      const store = chatStore("")
+      const store = chatStore(whose)
       if (chats) {
         store.clear()
         for (const [id, entry] of Object.entries(chats)) store.set(id, entry)
       }
       for (const id of remove) store.delete(id)
-      noteEvent("chats")
-      return json(res, 200, { object: "gots.chats", count: store.size })
+      noteEvent("chats", undefined, whose)
+      return json(res, 200, { object: "gots.chats", profile: whose, count: store.size })
     }
     // Dev only: POST { session, ms } makes runs/live answer without a session for that long — a host
     // whose answer misses a working run, which is the gap the app must never read as an end.
