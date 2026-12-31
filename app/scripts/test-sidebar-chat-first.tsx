@@ -148,15 +148,15 @@ test("the sidebar lists no All threads row", async () => {
   })
 })
 
-test("the foot is one row: Settings, the search field, then the plus", async () => {
+test("the foot is one row: New, then Usage and Settings", async () => {
   const went: string[] = []
   await mount(
     <DeviceProvider device="desktop">
       <SidebarFoot
+        usage={{ onOpen: () => went.push("usage") }}
         onNewThread={() => went.push("thread")}
         onNewCode={() => went.push("code")}
         onSettings={() => went.push("settings")}
-        onSearch={() => went.push("search")}
       />
     </DeviceProvider>,
     async () => {
@@ -166,8 +166,21 @@ test("the foot is one row: Settings, the search field, then the plus", async () 
       )
       assert.deepEqual(
         labels,
-        ["Settings", "Search", "New thread or code session"],
-        "Settings first, the search field in the middle, the plus at the end",
+        ["New thread or code session", "Usage", "Settings"],
+        "New first, then Usage and Settings on the right",
+      )
+      const start = find('button[aria-label="New thread or code session"]')
+      assert.match(start?.textContent ?? "", /New/, "New carries its word")
+      assert.ok(start?.querySelector("svg"), "and its plus")
+      assert.equal(
+        start?.className.includes("flex-1"),
+        true,
+        "and fills the row's left side",
+      )
+      assert.equal(
+        find('button[aria-label="Search"]'),
+        null,
+        "no search in the foot",
       )
       assert.equal(find('button[aria-label="Open the sidebar"]'), null, "nothing opens or folds")
       assert.equal(

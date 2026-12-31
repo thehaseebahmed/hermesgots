@@ -322,14 +322,12 @@ export function SidebarFrame({
   onNewThread,
   onNewCode,
   onSettings,
-  onSearch,
 }: {
   children: ReactNode
   usage?: UsageEntry
   onNewThread?: () => void
   onNewCode?: () => void
   onSettings?: () => void
-  onSearch?: () => void
 }) {
   return (
     <aside
@@ -344,7 +342,6 @@ export function SidebarFrame({
         onNewThread={onNewThread}
         onNewCode={onNewCode}
         onSettings={onSettings}
-        onSearch={onSearch}
       />
     </aside>
   )
@@ -408,15 +405,14 @@ export function DockedSidebar({
 }
 
 /**
- * The foot the sidebar and the phone's menu share: Settings, Usage where the screen has one, Search,
- * and the two New actions.
+ * The foot the sidebar and the phone's menu share: New, then Usage where the screen has one, and
+ * Settings.
  */
 export function SidebarFoot({
   usage,
   onNewThread,
   onNewCode,
   onSettings,
-  onSearch,
 }: {
   /** Offers Usage beside Settings; the app leaves it out until it has the screen. */
   usage?: UsageEntry
@@ -425,12 +421,13 @@ export function SidebarFoot({
   /** Opens the picker that starts a code session. */
   onNewCode?: () => void
   onSettings?: () => void
-  onSearch?: () => void
 }) {
   return (
     <div className="relative shrink-0">
       <div className="relative border-t border-border px-3 py-2">
         <div className="flex items-center gap-2">
+          <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
+          {usage && <UsageButton {...usage} />}
           <button
             type="button"
             aria-label="Settings"
@@ -439,11 +436,6 @@ export function SidebarFoot({
           >
             <SettingsIcon className="size-5" aria-hidden />
           </button>
-          {usage && <UsageButton {...usage} />}
-          <div className="min-w-0 flex-1">
-            <SearchAnywhere label="Search" onClick={onSearch} />
-          </div>
-          <NewChatButton onNewThread={onNewThread} onNewCode={onNewCode} />
         </div>
       </div>
     </div>
@@ -468,9 +460,10 @@ export function NewChatButton({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
+        className="inline-flex h-11 min-w-0 flex-1 shrink-0 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold text-(--hub-fg) hover:opacity-90"
       >
         <PlusIcon className="size-5" aria-hidden />
+        New
       </button>
       <Presence>
         {open && (
@@ -501,9 +494,10 @@ export function NewChatButton({
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
+            className="inline-flex h-11 w-16 shrink-0 items-center justify-center gap-1 rounded-full bg-(--hub-soft) text-xs font-semibold text-(--hub-fg) hover:opacity-90"
           >
-            <PlusIcon className="size-5" aria-hidden />
+            <PlusIcon className="size-4" aria-hidden />
+            New
           </button>
           {open && (
             <div
@@ -544,9 +538,10 @@ export function NewChatButton({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="New thread or code session"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90 data-[popup-open]:opacity-90"
+        className="inline-flex h-11 min-w-0 flex-1 shrink-0 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold text-(--hub-fg) hover:opacity-90 data-[popup-open]:opacity-90"
       >
         <PlusIcon className="size-5" aria-hidden />
+        New
       </DropdownMenuTrigger>
       <DropdownMenuContent aria-label="New" side="top" align="end" sideOffset={6} className="p-1.5">
         <DropdownMenuItem

@@ -407,7 +407,6 @@ function WideSide({
   onCard,
   chrome,
   onSearch,
-  noSearch,
   noThreads,
   threads,
   onNewThread,
@@ -439,7 +438,6 @@ function WideSide({
       onNewThread={onNewThread}
       onNewCode={onNewCode}
       onSettings={onSettings}
-      onSearch={noSearch ? undefined : onSearch}
     >
       <PlaceList
         {...chrome.list}
