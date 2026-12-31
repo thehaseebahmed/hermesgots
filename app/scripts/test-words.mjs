@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { oneLine } from "../src/lib/words.ts"
+import { oneLine, spoken } from "../src/lib/words.ts"
 
 test("runs of whitespace become one space, and nothing typed is lost", () => {
   assert.equal(oneLine("  plan my   trip \n\n today "), "plan my trip today")
@@ -23,4 +23,13 @@ test("a cut line ends in an ellipsis, and the cut line is the length asked for",
   assert.equal(cut?.length, 2000, "the limit includes the ellipsis, as the host's does")
   assert.ok(cut?.endsWith("…"))
   assert.equal(oneLine("short", 2000), "short", "and a line inside the limit keeps its end")
+})
+
+test("a network failure speaks in the caller's words, not the browser's sentence", () => {
+  const away = "Couldn’t reach it."
+  assert.equal(spoken(new TypeError("Failed to fetch"), away), away)
+  assert.equal(spoken(new DOMException("signal timed out", "TimeoutError"), away), away)
+  assert.equal(spoken(new DOMException("The operation was aborted.", "AbortError"), away), away)
+  assert.equal(spoken(new Error("The host said no."), away), "The host said no.")
+  assert.equal(spoken("nonsense", away), away)
 })

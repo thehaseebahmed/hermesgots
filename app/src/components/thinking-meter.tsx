@@ -68,7 +68,7 @@ export function ThinkingMeter({
       )}
     >
       <Bars level={level} />
-      {EFFORT_WORDS[level]}
+      <span className="hidden min-[320px]:inline">{EFFORT_WORDS[level]}</span>
     </button>
   )
 }

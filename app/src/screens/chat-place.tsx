@@ -539,7 +539,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
   // A coding session is a project's thread: its work stays in the stream. Everything else is a
-  // simple chat, and its steps wait behind a tap on the reply they made.
+  // simple chat, and its steps fold into a pill under its last reply.
   const chatRow = useChat(opens)
   // An open chat is read: its newest run end moves its read point while the reader can see it, so
   // the dot a list draws clears here and travels to the host. The moment is the host's own end, so

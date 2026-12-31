@@ -719,6 +719,10 @@ export function settledWork(work: WorkRowForChat): WorkRowForChat {
   }
 }
 
+/**
+ * Pairs a simple chat's work rows with the reply they made, and keeps only the last reply's: older
+ * replies are prose, so the chat shows one work pill instead of one under every reply.
+ */
 export function withWork(rows: ChatRow[]) {
   const shown: { row: ChatRow; work?: WorkRowForChat }[] = []
   let pending: WorkRowForChat | undefined
@@ -731,7 +735,8 @@ export function withWork(rows: ChatRow[]) {
     // The live tab stands under its work, which is still the next reply's.
     if (row.k !== "browsing" && row.k !== "phoning") pending = undefined
   }
-  return shown
+  const last = shown.findLastIndex(({ row }) => row.k === "bot")
+  return shown.map(({ row, work }, at) => (at === last ? { row, work } : { row }))
 }
 
 /** A message on screen, and how many rows stood below it. */

@@ -13,7 +13,7 @@ import { isDesktop } from "@/lib/desktop"
 import { completeLocalHostMigration, localHostState } from "@/lib/desktop-local-host"
 import { noteHistoryLocation } from "@/lib/history-motion"
 import { layoutNow } from "@/lib/layout-choice"
-import { parseHostLink } from "@/lib/link-host"
+import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry, linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
 import { RETURN_PATH, handedOver } from "@/lib/mcp-access"
 import { onAppLink } from "@/lib/native"
@@ -103,7 +103,7 @@ function Arrivals() {
             void navigate("/")
           })
           .catch((error: unknown) => {
-            tell.error(error instanceof Error ? error.message : "Couldn’t link the host.")
+            tell.error(linkErrorText(error))
           })
         return true
       }

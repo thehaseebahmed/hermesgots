@@ -186,7 +186,7 @@ export function ChatLog({
   cards?: ThreadLaunch[]
   /** Opens a side thread the card names. */
   onOpenThread?: (id: string) => void
-  /** A simple chat: its steps stay out of the stream, behind a tap on the reply they made. */
+  /** A simple chat: its steps stay out of the stream, in a pill under its last reply. */
   calm?: boolean
   /** Whether a compaction draws its divider: a bot's Main, one long chat by design, draws none. */
   seams?: boolean
@@ -255,7 +255,7 @@ export function ChatLog({
       routineRuns,
     ],
   )
-  /** A simple chat's rows, each reply carrying the stretch of work that made it; a code
+  /** A simple chat's rows, the last reply carrying the stretch of work that made it; a code
    * session's rows as they are, its work block in place. */
   // A message naming a `/word` asks for the bot's skills, read once and shared with the composer, so
   // its bubble lights the skill the way the composer did.
