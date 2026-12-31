@@ -13,7 +13,7 @@ same sync group as a bot host. The old `<code> --site <url>` link is refused, an
 gets a registry link any more (ADR 0281).
 
 **Where it starts:** setup's link step on a device that holds nothing yet
-(`app/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
+(`app/src/components/setup/setup.tsx`, steps `welcome`, `link`, `meet`, ending with
 `setupDone`), the Hosts page's **Link a host** row
 (`app/src/screens/settings-place.tsx`), the New bot sheet's **Link a host** panel when it has
 no linked host or through its **Link another host** button
@@ -22,7 +22,7 @@ no linked host or through its **Link another host** button
 that Mac and run the same link with the address and key it answers (ADR 0345, `docs/agents/desktop.md`). The link step shows
 `hermes gots link` and the inline **Host address** and **API key** fields (`LinkHostForm` in
 `app/src/components/link-host-form.tsx`), which run the same link flow as the QR deep link; no
-sheet stands in front of them. A `gots://link` arrival is handled in `app/src/App.tsx` beside
+sheet stands in front of them, and the whole `gots://link` address pasted in either fills both. A `gots://link` arrival is handled in `app/src/App.tsx` beside
 the canvas link, and Android's manifest declares the `gots`/`link` intent filter. Settings has a
 **Hosts** page listing every linked host and its bots, marking the host that matches the stored sync
 server with a **Sync server** badge, and holding **Forget this device**.
@@ -122,7 +122,7 @@ config and per-profile 256-bit keys under `~/.gots/` (`0700`/`0600`), and serves
 `sync_host`, `profiles_list`, `profiles_rename`, `push`, `push_ntfy` (and `registry_push` once the account gives it a
 host credential) and an optional `runtime` (`"claude"` or `"codex"`; absent means
 Hermes). Setup's link step shows `hermes gots link`, and shows `gots link` beside it once
-`SHOW_GOTS_CLI_LINK` (`components/setup/setup.tsx`) is turned on after the first npm release;
+`SHOW_GOTS_CLI_LINK` (`components/link-step.tsx`) is turned on after the first npm release;
 `linkHost` falls back to `Claude`, `Codex` or `Hermes` when `display_name` is absent. `gots link --name [profile=]name` calls each bot the link adds — bare for the default bot, `profile=` for another it serves — and `POST profiles/rename` renames one afterwards, which is what the app's own rename posts to; both write the display name alone, so a bot's address, key and chats stay where they are (ADR 0348). `gots status` reports the host URL,
 health, detected agents and whether each one's config was found, live runs and next routine without
 printing API keys.

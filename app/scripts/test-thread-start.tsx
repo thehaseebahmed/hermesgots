@@ -202,6 +202,46 @@ test("a project with two or more repositories offers them on a second chip besid
   )
 })
 
+test("a long repository name in the wider screen's menu sits in a shrinkable wrapper", async () => {
+  const long = "hermesagentconfigurationverylongrepositoryname_underscore"
+  await mount(
+    <DeviceProvider device="tablet">
+      <Starter
+        repos={[
+          { name: long, path: "/w/long" },
+          { name: "app", path: "/w/app" },
+        ]}
+      />
+    </DeviceProvider>,
+    async () => {
+      await click(find('button[aria-label="Repositories: All repos"]'))
+      await until(() => Boolean(find('[role="menuitemcheckbox"]')), "the repository menu opens")
+      const menu = find('[data-slot="dropdown-menu-content"]')
+      assert.match(
+        menu?.className ?? "",
+        /w-max/,
+        "the menu sizes to its names instead of a fixed width",
+      )
+      assert.match(menu?.className ?? "", /min-w-60/, "a short list keeps the 240px menu")
+      assert.match(menu?.className ?? "", /max-w-80/, "a long list stops expanding at 320px")
+      const row = [...document.querySelectorAll('[role="menuitemcheckbox"]')].find((one) =>
+        one.textContent?.includes(long),
+      )
+      assert.ok(row, "the long repository has a checked row")
+      const name = [...(row?.querySelectorAll("span") ?? [])].find(
+        (span) => span.textContent === long,
+      )
+      assert.ok(name, "the repository name sits in its own element, not a bare text node")
+      assert.match(name?.className ?? "", /min-w-0/, "the name can shrink inside the row")
+      assert.match(
+        name?.className ?? "",
+        /wrap-anywhere/,
+        "an unbroken name can break inside the row",
+      )
+    },
+  )
+})
+
 test("a project with one repository draws no repository chip", async () => {
   await mount(
     <DeviceProvider device="phone">

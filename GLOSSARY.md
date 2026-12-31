@@ -69,7 +69,7 @@ The profiles a linked host serves, read by the app from `GET profiles` as bots: 
 _Avoid_: registry bots, adopted profiles
 
 **Setup**:
-The first run, one step at a time: welcome, link a host, find the bots it brings and meet them. Its last step writes `setupDone`, which is what stops the app asking again; a device that was set up before opens straight into its chats.
+The first run, one step at a time: welcome, link a host and meet the bots it brings. Its last step writes `setupDone`, which is what stops the app asking again; a device that was set up before opens straight into its chats.
 _Avoid_: onboarding, wizard, first-run flow
 
 **Derived fact**:

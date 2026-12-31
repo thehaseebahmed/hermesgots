@@ -475,7 +475,7 @@ Three rules carry most of it.
 - **Motion answers "is something happening".** A bot's coin moves with what the bot is doing and
   keeps still when it is idle. A sheet, the menu, Roster or a page moves as it comes and goes, so
   you see where it came from. Nothing else animates for show, but for the weather a place's home
-  screen has now and then (**Weather**, under Chat).
+  screen has now and then (**Weather**, under Chat) and the threads behind setup (**Setup**).
 - **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
   interface.
 
@@ -779,6 +779,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Settings to an option, and Back to the list | Forward and backward | Have | `openSettings` and `leaveSettings` in `bot-hub.tsx` use `changePage(..., "settings", dir)`. The list and each option are real routes under one stationary sidebar; `:root[data-page="settings"]` slides the page 48px by `--page-dir`, old out on `--dur-short4` accelerate and new in on `--dur-medium2` decelerate. Back from the list to the hub is top level again. |
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and an opaque `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`; the incoming page slides over the outgoing page without a fade of its own. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
+| Setup to the first chat | Container transform | Have | `finish` in `src/components/setup/setup.tsx` calls `morphFace`; the coin in the middle and the chat's header face share `[data-bot-face]`, and the change resolves once the header has drawn. |
 | Bot switch, sidebar list and page | Top level | Have | `swapBot` sets `data-swap="bot"` with no direction. `:root[data-swap="bot"]` names `hub-side` and `hub-page` and stills their groups; `m-page-top-out` (`--dur-short3`, accelerate) fades the old list and page out, then `m-page-top-in` (`--dur-short3`, decelerate, `--dur-short3` delay) fades the new ones in. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. |
 | Threads filter pills inside All | Lateral | Have | `pickPill` in `src/components/threads-screen.tsx` calls `swapTabsAcross` over `PILLS`, setting `data-swap="tabs"` and `--swap-dir`; the named body fades/slides 64px. |
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
@@ -1049,6 +1050,15 @@ On three days of each week the box on a place's home screen has weather: a sun r
 phone while the row glides into the full box. It never takes a tap, keeps the box's words above
 4.5:1, and is a still picture under reduced motion. No other box has it. Its colours are the `--wx-*`
 tokens in `src/components/composer-weather.css`. Six more weathers wait in Storybook.
+
+### Setup
+
+First run has threads behind it: lines that run into the app mark, gather into a cable while a host
+is linked and ring the bots that joined, in the first bot's colour (ADR 0361). They say where the link
+stands, so no words or drawing repeat it. `--thread-from`, `--thread-mid` and `--thread-to` are the app
+mark's sweep, lighter in dark mode, and `--thread-light` is what runs along them; no other screen uses
+these. Every control works from its first frame, and reduced motion draws one still picture a step.
+See [`docs/specs/setup.md`](docs/specs/setup.md).
 
 ### Rows, cards, sheets and fields
 
