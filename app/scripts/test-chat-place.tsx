@@ -611,14 +611,21 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
     await submit()
     assert.match(log(), /Turn the heating down/)
     assert.match(log(), /Not sent/)
+    assert.match(
+      find('[role="log"] button[aria-label="Try again"] svg')?.getAttribute("class") ?? "",
+      /lucide-play/,
+      "Try again is a play symbol",
+    )
+    assert.match(
+      find('[role="log"] button[aria-label="Remove"] svg')?.getAttribute("class") ?? "",
+      /lucide-trash-2/,
+      "Remove is a trash symbol",
+    )
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       fake.seen.push(`${init?.method ?? "GET"} ${String(input).replace(HOST, "")}`)
       return new Promise(() => undefined)
     }) as typeof fetch
-    const again = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent === "Try again",
-    )
-    await click(again ?? null)
+    await click(find('[role="log"] button[aria-label="Try again"]'))
     assert.equal(fake.seen.filter((line) => line === "POST /v1/runs").length, 2)
   })
   await db.conversations.clear()
@@ -918,6 +925,16 @@ test("a message sent while the bot works waits as next, or goes into the reply r
       { role: "user", content: "And the videos" },
     ])
     assert.match(log(), /Next up, after Hermes finishes/, "it waits as next")
+    assert.match(
+      find('[role="log"] button[aria-label="Send now"] svg')?.getAttribute("class") ?? "",
+      /lucide-play/,
+      "Send now is a play symbol",
+    )
+    assert.match(
+      find('[role="log"] button[aria-label="Remove"] svg')?.getAttribute("class") ?? "",
+      /lucide-trash-2/,
+      "Remove is a trash symbol",
+    )
     await type("Skip the screenshots")
     await click(button("Right now"))
     assert.ok(find('[aria-label="Send now"]'))

@@ -11,11 +11,14 @@ import {
   ChevronRightIcon,
   FileIcon,
   LayersIcon,
+  PlayIcon,
+  Trash2Icon,
   XIcon,
 } from "lucide-react"
 import { memo, useId } from "react"
 
 import type { Step } from "@/chat-next/rows"
+import { Button } from "@/components/ui/button"
 import { equal } from "@/lib/equal"
 import type { PickNames } from "@/lib/remark-picks"
 import { mediaImages } from "@/lib/media-parts"
@@ -68,7 +71,10 @@ export const AccountLine = memo(function AccountLine({ label }: { label: string 
 
 export type SendState = "sent" | "queued" | "failed" | "steer"
 
-/** Your message. Queued ones wait outlined with Send now and Remove; failed ones keep Retry. */
+/** The same mark and 44 px press a message's other symbol buttons wear, so the row stays one shape. */
+const ACTION = "relative text-muted-foreground after:absolute after:-inset-1.5 after:content-['']"
+
+/** Your message. Queued ones wait outlined with a play symbol for Send now and a trash symbol for Remove; failed ones keep a play symbol for Try again and a trash symbol for Remove. */
 export const MyBubble = memo(function MyBubble({
   text,
   state = "sent",
@@ -153,28 +159,34 @@ export const MyBubble = memo(function MyBubble({
         <MyActions id={`${blockId}-me`} text={text} at={at} />
       )}
       {(queued || failed) && (
-        <div className="flex items-center gap-1 text-xs">
+        <div className="mr-0.5 flex items-center gap-1 text-xs">
           <span className={failed ? "font-medium text-destructive-ink" : "text-muted-foreground"}>
             {failed ? "Not sent" : `Next up, after ${botName} finishes`}
           </span>
           {onAgain && (
-            <button
+            <Button
               type="button"
-              onClick={onAgain}
+              variant="ghost"
+              size="icon-sm"
+              className={ACTION}
+              aria-label={failed ? "Try again" : "Send now"}
               disabled={waiting}
-              className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50 disabled:hover:bg-muted"
+              onClick={onAgain}
             >
-              {failed ? "Try again" : "Send now"}
-            </button>
+              <PlayIcon />
+            </Button>
           )}
           {onRemove && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
+              className={ACTION}
+              aria-label="Remove"
               onClick={onRemove}
-              className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
             >
-              Remove
-            </button>
+              <Trash2Icon />
+            </Button>
           )}
         </div>
       )}
