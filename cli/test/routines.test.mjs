@@ -638,6 +638,38 @@ test("a chat list with no Main is answered with the host's own", async () => {
   }
 })
 
+test("a Main an older host named by its profile alone is given an id of this host's", async () => {
+  const rt = await createRuntime()
+  try {
+    // v0.1.0-beta's id for a "default" profile, the same on every host.
+    const session = "gots-main-7505d64a54e0"
+    const old = `main-default-${session}`
+    const at = Date.now() + 60_000
+    const value = { title: "Main", hermesSessionId: session, main: true, thinking: "high" }
+    const send = async (chats) =>
+      (
+        await apiJson(rt, "/api/plugins/gots/chats", {
+          method: "POST",
+          body: JSON.stringify({ chats }),
+        })
+      ).body.chats
+    const chats = await send({ [old]: { at, value } })
+    assert.equal(chats[old].deleted, true, "the shared id goes")
+    assert.ok(chats[old].at > at, "past the clock every device holds it at")
+    const mains = Object.entries(chats).filter(([, entry]) => entry.value?.main)
+    assert.equal(mains.length, 1)
+    assert.notEqual(mains[0][0], old)
+    assert.deepEqual(mains[0][1].value, value, "with its words and everything it held")
+    assert.deepEqual(
+      await send({ [old]: { at, value } }),
+      chats,
+      "a device's old copy changes nothing",
+    )
+  } finally {
+    await rt.cleanup()
+  }
+})
+
 test("a chat list that names a Main is given no other", async () => {
   const rt = await createRuntime()
   try {

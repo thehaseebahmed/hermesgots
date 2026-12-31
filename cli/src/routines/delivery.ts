@@ -65,6 +65,11 @@ export function chatForRef(chats: ChatDoc, ref: string): ChatTarget | null {
   return null
 }
 
+const digestOf = (text: string) => createHash("sha1").update(text).digest("hex").slice(0, 12)
+
+const mainIdOf = (profile: string, session: string) =>
+  `main-${profile.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 120) || "x"}-${session}`
+
 /**
  * The main chat this host makes for a bot with none. Its ids come from the host's address and the
  * bot's name, never the clock, so a list wiped clean makes the same one again (the plugin's
@@ -76,24 +81,33 @@ function ownMain(
   profile: string,
   now: number,
 ): { chatId: string; session: string; value: Record<string, unknown> } {
-  const digest = createHash("sha1").update(`${hostUrl}:${profile}`).digest("hex").slice(0, 12)
-  const session = `gots-main-${digest}`
-  const safe = profile.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 120) || "x"
+  const session = `gots-main-${digestOf(`${hostUrl}:${profile}`)}`
   return {
-    chatId: `main-${safe}-${session}`,
+    chatId: mainIdOf(profile, session),
     session,
     value: { title: "Main", hermesSessionId: session, createdAt: now, updatedAt: now },
   }
 }
 
+/** The id v0.1.0-beta gave a Main it made: the profile's name alone, so every host's was the same. */
+const sharedMainId = (profile: string) => mainIdOf(profile, `gots-main-${digestOf(profile)}`)
+
 /**
  * The list with the bot's Main in it: as it came when one is flagged, else with the host's own
  * (`ownMain`). A record of that Main which was removed or lost its flag is dated past that change, so
- * every device's merge takes it back.
+ * every device's merge takes it back. A Main under the id every host shared moves to this host's own,
+ * keeping its session and so its words.
  */
 export function withMain(hostUrl: string, profile: string, chats: ChatDoc, now: number): ChatDoc {
-  if (chatForRef(chats, "main")) return chats
+  const flagged = chatForRef(chats, "main")
+  const shared = sharedMainId(profile)
+  if (flagged && flagged.chatId !== shared) return chats
   const { chatId, session, value } = ownMain(hostUrl, profile, now)
+  if (flagged) {
+    const was = chats[shared]
+    const at = Math.max(was.at + 1, now)
+    return { ...chats, [shared]: { at, deleted: true }, [chatId]: { at, value: was.value } }
+  }
   const held = chats[chatId]
   return {
     ...chats,

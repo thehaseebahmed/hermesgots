@@ -359,7 +359,8 @@ export class HostStore {
   /** The list a device is answered with, holding one Main always: the bot's own is made if missing. */
   async listChats(profileName: string): Promise<ChatDoc> {
     const chats = await this.readChats(profileName)
-    return chatForRef(chats, "main") ? chats : this.mergeProfileChats(profileName, {})
+    const whole = await this.#withMain(profileName, chats, Date.now())
+    return whole === chats ? chats : this.mergeProfileChats(profileName, {})
   }
 
   async mergeProfileChats(profileName: string, incoming: unknown): Promise<ChatDoc> {
