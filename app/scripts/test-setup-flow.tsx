@@ -508,3 +508,31 @@ test("a face another bot wears, seen or hidden, can't be picked", async () => {
     },
   )
 })
+
+test("a host that cannot be reached is named in the product's words", async () => {
+  await clearDevice()
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new TypeError("Failed to fetch")
+  }) as typeof fetch
+  try {
+    await mount(<LinkHostForm />, async () => {
+      await type('input[aria-label="Host address"]', "https://offline.example")
+      await type('input[aria-label="API key"]', "key-1")
+      const link = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Link",
+      )
+      await click(link ?? null)
+      await until(() => Boolean(find('[role="alert"]')), "the alert appears")
+      assert.equal(
+        find('[role="alert"]')?.textContent,
+        "Couldn’t reach that host. Check the address and that the host is running.",
+        "the alert says what failed and what to check",
+      )
+      assert.equal(/Failed to fetch/.test(words()), false, "not the browser's own message")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
