@@ -67,6 +67,7 @@ with no row fails the gates.
 | `src/lib/dictations-host.ts` | cached | History's rows keep their last answer, so the page opens with the host away (step 5). |
 | `src/lib/host-agents.ts` | cached | Peers, external agents and the mention roster keep their last answer (step 5). |
 | `src/lib/host-config.ts` | cached | A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5). |
+| `src/lib/hermes-sign-in.ts` | online-only | Signing in with Hermes is an exchange with the host that has to answer; with no host the form says it could not reach it, and nothing is queued. |
 | `src/lib/job-output.ts` | online-only | A running job's output is the host's answer now; the view says it could not read the job when the host is away. |
 | `src/lib/link-host-runtime.ts` | online-only | Linking is one exchange with a host that has to answer; there is nothing to keep. |
 | `src/lib/live-runs.ts` | online-only | What a run is doing now is the host's answer and nobody else's; a poll that cannot land says nothing rather than the last thing it said. |

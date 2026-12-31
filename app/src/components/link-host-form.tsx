@@ -1,13 +1,17 @@
 /**
  * Manual host linking: the host's address and API key, run through the same link flow as the
- * `gots://link` QR deep link. Drawn inside the page that links a host, never in a sheet of its own.
+ * `gots://link` QR deep link. On the web it also offers to sign in with the host's Hermes. Drawn
+ * inside the page that links a host, never in a sheet of its own.
  */
 import { useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { isDesktop } from "@/lib/desktop"
+import { LINK_RETURN_PATH, startHermesSignIn } from "@/lib/hermes-sign-in"
 import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry } from "@/lib/link-host-runtime"
+import { isNative } from "@/lib/platform"
 import type { LinkState } from "@/lib/setup-threads"
 import { play } from "@/lib/sounds"
 import { cn } from "@/lib/utils"
@@ -17,12 +21,36 @@ const ROW =
 const FIELD =
   "h-full flex-1 rounded-none border-0 bg-transparent px-0 pr-4 text-base focus-visible:ring-0 md:text-base dark:bg-transparent"
 
+const SIGN_IN =
+  "flex h-11 items-center justify-center gap-2 rounded-full bg-secondary px-6 text-base font-semibold whitespace-nowrap text-secondary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
+
+/** Words that may name a command in backticks, which is set in code type. */
+export function Said({ children }: { children: string }) {
+  return children.split("`").map((part, index) =>
+    index % 2 ? (
+      <code key={index} className="font-mono text-[0.92em]">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  )
+}
+
+/** The host's sign-in, as the form offers it: where it leads is shown before it is opened. */
+export interface SignInOffer {
+  busy?: boolean
+  found?: { webapp: string; page: string }
+  onStart: () => void
+}
+
 /** The two fields and their button. The whole `gots://link` address pasted in either fills both. */
 export function HostFields({
   url,
   hostKey,
   busy = false,
   error,
+  signIn,
   onChange,
   onSubmit,
 }: {
@@ -30,6 +58,8 @@ export function HostFields({
   hostKey: string
   busy?: boolean
   error?: string
+  /** Absent where this app can't sign in with Hermes. */
+  signIn?: SignInOffer
   onChange: (url: string, key: string) => void
   onSubmit: () => void
 }) {
@@ -83,7 +113,7 @@ export function HostFields({
       </div>
       {error && (
         <p role="alert" className="m-0 text-sm leading-snug font-medium text-destructive-ink">
-          {error}
+          <Said>{error}</Said>
         </p>
       )}
       <button
@@ -100,6 +130,27 @@ export function HostFields({
           "Link"
         )}
       </button>
+      {signIn &&
+        (signIn.found ? (
+          <>
+            <p className="m-0 text-center font-mono text-[13px] break-all text-muted-foreground">
+              {signIn.found.webapp}
+            </p>
+            <a href={signIn.found.page} className={SIGN_IN}>
+              Open sign-in page
+            </a>
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={!url.trim() || busy || signIn.busy}
+            onClick={signIn.onStart}
+            className={SIGN_IN}
+          >
+            {signIn.busy && <Spinner className="size-[18px]" />}
+            Sign in with Hermes
+          </button>
+        ))}
     </form>
   )
 }
@@ -116,6 +167,25 @@ export function LinkHostForm({
   const [key, setKey] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [signingIn, setSigningIn] = useState(false)
+  const [found, setFound] = useState<SignInOffer["found"] & { typed: string }>()
+  // Step 3 gives the native apps a way back. Without Web Crypto, as on plain http, there is no
+  // challenge to make.
+  const signsIn = !isNative() && !isDesktop() && Boolean(globalThis.crypto?.subtle)
+  const startSignIn = async () => {
+    setSigningIn(true)
+    setError(undefined)
+    try {
+      const started = await startHermesSignIn(url, `${location.origin}${LINK_RETURN_PATH}`)
+      setFound({ ...started, typed: url })
+    } catch (reason) {
+      setError(linkErrorText(reason))
+      onState?.("failed")
+      play("failure")
+    } finally {
+      setSigningIn(false)
+    }
+  }
   const submit = async () => {
     setBusy(true)
     setError(undefined)
@@ -141,6 +211,16 @@ export function LinkHostForm({
       hostKey={key}
       busy={busy}
       error={error}
+      signIn={
+        signsIn
+          ? {
+              busy: signingIn,
+              // An address typed since is another host's.
+              found: found?.typed === url ? found : undefined,
+              onStart: () => void startSignIn(),
+            }
+          : undefined
+      }
       onChange={(nextUrl, nextKey) => {
         setUrl(nextUrl)
         setKey(nextKey)

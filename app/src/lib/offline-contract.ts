@@ -224,6 +224,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5).",
   },
   {
+    item: "src/lib/hermes-sign-in.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "Signing in with Hermes is an exchange with the host that has to answer; with no host the form says it could not reach it, and nothing is queued.",
+  },
+  {
     item: "src/lib/job-output.ts",
     kind: "host-read",
     contract: "online-only",

@@ -8,8 +8,10 @@ import { HostFields } from "@/components/link-host-form"
 import { LinkStep } from "@/components/link-step"
 import { SetupView, type SetupBot } from "@/components/setup/setup-view"
 import { ThisMacSetup } from "@/components/this-mac"
+import { HermesReturnView, type ReturnView } from "@/screens/hermes-return"
 import type { LocalHostState } from "@/lib/desktop-local-host"
 import { READY_FACES, faceOf, readyFace, sameFace } from "@/lib/face"
+import { SIGN_IN_WORDS } from "@/lib/hermes-sign-in"
 import { faceType } from "@/lib/new-face"
 import type { Step } from "@/lib/setup-step"
 import type { LinkState } from "@/lib/setup-threads"
@@ -29,6 +31,11 @@ export type SetupStart =
   | "link"
   | "linking"
   | "wrong"
+  | "asking"
+  | "hermes"
+  | "no-hermes"
+  | "address"
+  | "start-again"
   | "mac"
   | "one"
   | "four"
@@ -42,6 +49,11 @@ const STEPS: Record<SetupStart, Step> = {
   link: "link",
   linking: "link",
   wrong: "link",
+  asking: "link",
+  hermes: "link",
+  "no-hermes": "link",
+  address: "link",
+  "start-again": "link",
   mac: "mac",
   one: "meet",
   four: "meet",
@@ -49,6 +61,12 @@ const STEPS: Record<SetupStart, Step> = {
   synced: "meet",
   unsaved: "meet",
 }
+
+const RETURNS: Partial<Record<SetupStart, ReturnView>> = {
+  address: { kind: "ask", typed: "https://hermes.local", named: "http://homelab.local:8642" },
+  "start-again": { kind: "failed", said: SIGN_IN_WORDS.start_again },
+}
+const SIGN_IN_PAGE = { webapp: "http://hermes.local:9120", page: "#" }
 
 const THIS_MAC: LocalHostState = {
   setUp: false,
@@ -63,11 +81,19 @@ const THIS_MAC: LocalHostState = {
 export function SetupPreview({ start }: { start: SetupStart }) {
   const [step, setStep] = useState<Step>(STEPS[start])
   const [link, setLink] = useState<LinkState>(
-    start === "linking" ? "linking" : start === "wrong" ? "failed" : "idle",
+    start === "linking"
+      ? "linking"
+      : start === "wrong" || start === "no-hermes"
+        ? "failed"
+        : "idle",
   )
   const typed = start === "linking" || start === "wrong"
-  const [url, setUrl] = useState(typed ? "https://hermes.local" : "")
+  const addressed = typed || start === "asking" || start === "hermes" || start === "no-hermes"
+  const [url, setUrl] = useState(addressed ? "https://hermes.local" : "")
   const [key, setKey] = useState(typed ? "wrong" : "")
+  const [found, setFound] = useState(start === "hermes" ? SIGN_IN_PAGE : undefined)
+  const [noSignIn, setNoSignIn] = useState(start === "no-hermes")
+  const [view, setView] = useState(RETURNS[start])
   const [asked, setAsked] = useState(false)
   const [copies, setCopies] = useState(0)
   const [bots, setBots] = useState(start === "one" ? FOUR.slice(0, 1) : FOUR)
@@ -102,6 +128,20 @@ export function SetupPreview({ start }: { start: SetupStart }) {
     setStep(next)
   }
   const used = new Set(bots.filter((one) => one !== own).map((one) => faceType(one.face)))
+  const linkError =
+    link !== "failed"
+      ? undefined
+      : noSignIn
+        ? SIGN_IN_WORDS.no_sign_in
+        : "The host didn’t accept that key."
+  if (view)
+    return (
+      <HermesReturnView
+        view={view}
+        onSend={() => setView(undefined)}
+        onLeave={() => setView(undefined)}
+      />
+    )
   return (
     <SetupView
       step={step}
@@ -114,8 +154,11 @@ export function SetupPreview({ start }: { start: SetupStart }) {
               url={url}
               hostKey={key}
               busy={link === "linking"}
-              error={link === "failed" ? "The host didn’t accept that key." : undefined}
+              error={linkError}
+              signIn={{ found, busy: start === "asking", onStart: () => setFound(SIGN_IN_PAGE) }}
               onChange={(nextUrl, nextKey) => {
+                setFound(undefined)
+                setNoSignIn(false)
                 setUrl(nextUrl)
                 setKey(nextKey)
                 setLink("idle")

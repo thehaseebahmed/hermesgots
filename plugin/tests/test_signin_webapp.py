@@ -15,17 +15,19 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
 
 from plugin import signin
-from plugin.tests.signin_host import API_KEY, APP_ORIGIN, HOST_URL, PASSWORD
+from plugin.tests.signin_host import API_KEY, APP_ORIGIN, HOST_URL, PASSWORD, free_port
 
 HERMES = importlib.util.find_spec("hermes_cli") is not None
 PAGE = "/dashboard-plugins/gots/signin.html"
 GRANT = "/api/plugins/gots/signin/grant"
 TRADE = "/api/plugins/gots/signin/trade"
+WEBAPP = "/api/plugins/gots/signin/webapp"
 RETURN = f"{APP_ORIGIN}/link/return"
 
 
@@ -240,6 +242,35 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
         self.assertEqual(other.status_code, 403)
         mirrored = TRADE.replace("/signin", "/p/alpha/signin")
         self.assertIn(httpx.post(self.host.api + mirrored, json={}).status_code, (404, 405))
+
+    def test_the_api_server_names_the_webapp_to_sign_in_on(self) -> None:
+        import httpx
+        import yaml
+
+        config = self.host.home / "config.yaml"
+        before = config.read_text()
+        self.addCleanup(config.write_text, before)
+
+        def ask(**webapp) -> dict:
+            if webapp:
+                changed = yaml.safe_load(before)
+                changed["webapp"].update(webapp)
+                config.write_text(yaml.safe_dump(changed))
+                time.sleep(signin.WEBAPP_SECONDS + 0.5)
+            answer = httpx.get(self.host.api + WEBAPP, headers={"Origin": APP_ORIGIN}, timeout=30)
+            self.assertEqual(answer.status_code, 200)
+            self.assertEqual(answer.headers["access-control-allow-origin"], APP_ORIGIN)
+            return answer.json()
+
+        found = ask()
+        self.assertEqual(found, {"url": self.host.web})
+        login = httpx.get(f"{found['url']}/login", params={"next": PAGE})
+        self.assertEqual(login.status_code, 200)
+
+        public = "https://hermes.example"
+        self.assertEqual(ask(public_url=public), {"url": public})
+        self.assertEqual(ask(host="127.0.0.1"), {"reason": "webapp_off"})
+        self.assertEqual(ask(port=free_port()), {"reason": "webapp_unreachable"})
 
     def test_the_hermes_dashboard_gets_no_tab_and_no_load_error(self) -> None:
         browser = Browser(self.host)

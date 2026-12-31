@@ -30,13 +30,14 @@ def free_port() -> int:
         return held.getsockname()[1]
 
 
-def prepare(root: Path, home: Path, isolation: str, root_isolation: str) -> None:
+def prepare(root: Path, home: Path, isolation: str, root_isolation: str, web_port: int) -> None:
     from plugins.dashboard_auth.basic import hash_password
     import yaml
 
     config = {
         # A sandbox terminal, so loading Gots starts no Chromium download.
         "terminal": {"backend": "docker"},
+        "webapp": {"enabled": True, "host": "0.0.0.0", "port": web_port},
         "dashboard": {
             "basic_auth": {
                 "username": "admin",
@@ -123,12 +124,11 @@ def redirect_provider() -> None:
     register_provider(Provider())
 
 
-def serve_webapp(home: Path) -> str:
+def serve_webapp(home: Path, port: int) -> str:
     """The web app set up as the gateway's Webapp mount binds it, on a gated listener."""
     import uvicorn
     from hermes_cli import web_server as web
 
-    port = free_port()
     base = f"http://127.0.0.1:{port}"
     state = web.app.state
     state.auth_required = True
@@ -170,7 +170,8 @@ def main() -> None:
     home.mkdir(parents=True, exist_ok=True)
     os.environ["HERMES_HOME"] = str(home)
     logging.basicConfig(level=logging.DEBUG, stream=sys.stderr)
-    prepare(root, home, isolation, root_isolation)
+    web_port = free_port()
+    prepare(root, home, isolation, root_isolation, web_port)
 
     from hermes_logging import setup_logging
 
@@ -179,7 +180,7 @@ def main() -> None:
 
     discover_plugins()
     redirect_provider()
-    asyncio.run(serve(home, serve_webapp(home)))
+    asyncio.run(serve(home, serve_webapp(home, web_port)))
 
 
 if __name__ == "__main__":

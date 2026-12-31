@@ -13,6 +13,7 @@ import { isDesktop } from "@/lib/desktop"
 import { completeLocalHostMigration, localHostState } from "@/lib/desktop-local-host"
 import { noteHistoryLocation } from "@/lib/history-motion"
 import { layoutNow } from "@/lib/layout-choice"
+import { LINK_RETURN_PATH } from "@/lib/hermes-sign-in"
 import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry, linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
 import { RETURN_PATH, handedOver } from "@/lib/mcp-access"
@@ -34,6 +35,9 @@ const ShareScreen = lazy(() =>
 )
 
 const McpReturn = lazy(() => import("@/screens/mcp-return").then((m) => ({ default: m.McpReturn })))
+const HermesReturn = lazy(() =>
+  import("@/screens/hermes-return").then((m) => ({ default: m.HermesReturn })),
+)
 
 /** Addresses from links made by earlier versions, which pushes still carry, each answered here. */
 const LEGACY = [
@@ -189,6 +193,14 @@ export default function App() {
           element={
             <Suspense fallback={<Mark />}>
               <McpReturn />
+            </Suspense>
+          }
+        />
+        <Route
+          path={LINK_RETURN_PATH}
+          element={
+            <Suspense fallback={<Mark />}>
+              <HermesReturn />
             </Suspense>
           }
         />

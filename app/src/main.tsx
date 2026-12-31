@@ -6,6 +6,7 @@ import { Toaster } from "sonner"
 
 import App from "@/App"
 import { handleDesktop } from "@/lib/desktop"
+import { takeSignInReturn } from "@/lib/hermes-sign-in"
 import { LOCAL_PREFIX } from "@/lib/local"
 import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
 import { isNative, markNativeScrollbars } from "@/lib/platform"
@@ -20,6 +21,8 @@ import { startSync } from "@/lib/sync"
 import { applyStoredTheme } from "@/lib/theme"
 import { startBoot } from "@/lib/boot"
 
+// First, so a sign-in's code is out of the address bar before anything asks anyone for anything.
+takeSignInReturn()
 readAhead()
 markNativeScrollbars()
 applyStoredTheme()

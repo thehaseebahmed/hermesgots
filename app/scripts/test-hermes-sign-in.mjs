@@ -1,0 +1,190 @@
+import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import test, { beforeEach } from "node:test"
+
+import { readSignInReturn, startHermesSignIn, tradeSignIn } from "../src/lib/hermes-sign-in.ts"
+
+const HOST = "https://host.example"
+const WEBAPP = "https://hermes.example/webapp"
+const RETURN_TO = "https://app.hermesgots.dev/link/return"
+const CODE = "c".repeat(43)
+
+const items = new Map()
+Object.defineProperty(globalThis, "localStorage", {
+  value: {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => items.set(key, String(value)),
+    removeItem: (key) => items.delete(key),
+  },
+  configurable: true,
+})
+beforeEach(() => items.clear())
+
+/** A host that answers each `METHOD url` with a status and a body, and keeps what it was sent. */
+function fakeHost(answers) {
+  const calls = []
+  globalThis.fetch = async (url, init = {}) => {
+    const request = `${init.method ?? "GET"} ${url}`
+    calls.push({ request, headers: new Headers(init.headers), body: init.body })
+    const answer = answers[request]
+    if (answer instanceof Error) throw answer
+    if (!answer) throw new TypeError(`no answer to ${request}`)
+    const [status, body] = answer
+    return new Response(JSON.stringify(body), { status })
+  }
+  return calls
+}
+
+const asked = `GET ${HOST}/api/plugins/gots/signin/webapp`
+const traded = `POST ${HOST}/api/plugins/gots/signin/trade`
+const offers = { [asked]: [200, { url: WEBAPP }], [traded]: [200, { key: "host-key" }] }
+
+/** What the sign-in page is opened with, as Hermes' login page hands it on. */
+function opened(page) {
+  const url = new URL(page)
+  const next = new URL(url.searchParams.get("next"), url)
+  return { at: `${url.origin}${url.pathname}`, path: next.pathname, values: next.searchParams }
+}
+
+const returned = (state, url = HOST) => new URLSearchParams({ code: CODE, state, url }).toString()
+
+test("a Hermes sign-in links the host", async () => {
+  const calls = fakeHost(offers)
+
+  const started = await startHermesSignIn(" host.example/ ", RETURN_TO)
+
+  assert.equal(started.webapp, WEBAPP)
+  const page = opened(started.page)
+  assert.equal(page.at, `${WEBAPP}/login`)
+  assert.equal(page.path, "/dashboard-plugins/gots/signin.html")
+  assert.equal(page.values.get("return_to"), RETURN_TO)
+  const state = page.values.get("state")
+  assert.match(state, /^[A-Za-z0-9_-]{16,128}$/)
+
+  const back = readSignInReturn(returned(state))
+  assert.equal(back.kind, "ready")
+  assert.deepEqual(await tradeSignIn(back.claim), { url: HOST, key: "host-key" })
+
+  const sent = JSON.parse(calls.at(-1).body)
+  assert.equal(sent.code, CODE)
+  assert.match(sent.secret, /^[A-Za-z0-9_-]{43}$/)
+  assert.equal(
+    page.values.get("challenge"),
+    createHash("sha256").update(sent.secret, "ascii").digest("base64url"),
+  )
+  assert.deepEqual(
+    calls.map(({ headers }) => headers.has("Authorization")),
+    [false, false],
+  )
+  assert.equal(items.size, 0, "the pending sign-in is removed once used")
+})
+
+test("each reason has its own message", async () => {
+  const timeout = new DOMException("timed out", "TimeoutError")
+  const health = `GET ${HOST}/health`
+  const healthy = { [health]: [200, { status: "ok" }] }
+  const tooOld = "Signing in needs Hermes 1.0 or newer. Use the QR code or API key."
+  const unsupported = "This host cannot sign in with Hermes. Use the QR code or API key."
+  const cases = [
+    [{ [asked]: [200, { reason: "hermes_too_old" }] }, tooOld],
+    [
+      { [asked]: [200, { reason: "no_sign_in" }] },
+      "This host has no Hermes sign-in. Run `hermes gots link` on it.",
+    ],
+    [
+      { [asked]: [200, { reason: "webapp_off" }] },
+      "Hermes' web interface is off or private. Run `hermes gots link` on the host.",
+    ],
+    [
+      { [asked]: [200, { reason: "webapp_unreachable" }] },
+      "Hermes' web interface does not answer. Restart the gateway.",
+    ],
+    [{ [asked]: [404, {}] }, unsupported],
+    // Hermes' API server sends no CORS headers on its 404, so a browser only sees a failed request.
+    [healthy, unsupported],
+    [{ [asked]: [200, { reason: "a reason from a newer plugin" }] }, unsupported],
+    [{}, "Couldn’t reach the host."],
+    [{ [asked]: timeout, ...healthy }, "Couldn’t reach the host."],
+    [{ [asked]: [500, { error: { message: "/root/.hermes" } }] }, "The host couldn’t sign you in."],
+    [{ [asked]: [200, { url: "javascript:alert(1)" }] }, "The host couldn’t sign you in."],
+  ]
+  for (const [answers, message] of cases) {
+    fakeHost(answers)
+    await assert.rejects(startHermesSignIn(HOST, RETURN_TO), { message }, message)
+    assert.equal(items.size, 0, "nothing is kept for a host that offers no sign-in")
+  }
+})
+
+/** Starts a sign-in and answers the state its page was opened with. */
+async function startedState(address = HOST) {
+  const { page } = await startHermesSignIn(address, RETURN_TO)
+  return opened(page).values.get("state")
+}
+
+test("a return the app did not start links nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 })
+  const calls = fakeHost(offers)
+
+  assert.deepEqual(readSignInReturn(returned("s".repeat(43))), { kind: "refused" })
+  assert.equal(calls.length, 0, "a device that started nothing asks nobody")
+
+  const state = await startedState()
+  const sent = calls.length
+  for (const params of [
+    "",
+    returned("s".repeat(43)),
+    new URLSearchParams({ state, url: HOST }).toString(),
+    new URLSearchParams({ code: CODE, state }).toString(),
+  ])
+    assert.deepEqual(readSignInReturn(params), { kind: "refused" }, params)
+  const back = readSignInReturn(returned(state))
+  assert.equal(back.kind, "ready", "a stranger's return leaves the sign-in waiting")
+
+  t.mock.timers.tick(15 * 60_000)
+  assert.deepEqual(readSignInReturn(returned(state)), { kind: "refused" })
+  await assert.rejects(tradeSignIn(back.claim), { code: "start_again" })
+  assert.equal(items.size, 0)
+  assert.equal(calls.length, sent, "nothing was sent for any of them")
+})
+
+test("a sign-in trades once, and a refused trade says what to do", async () => {
+  const calls = fakeHost(offers)
+  const back = readSignInReturn(returned(await startedState()))
+  const trades = () => calls.filter(({ request }) => request === traded).length
+
+  await tradeSignIn(back.claim)
+  await assert.rejects(tradeSignIn(back.claim), { code: "start_again" })
+  assert.equal(trades(), 1)
+
+  for (const [answer, code] of [
+    [[403, { error: { code: "code_refused" } }], "start_again"],
+    [[429, { error: { code: "too_many_attempts" } }], "too_many_attempts"],
+    [[503, { error: { code: "no_key" } }], "no_key"],
+    [[403, { error: { code: "forbidden", message: "/root" } }], "refused"],
+    [[200, {}], "refused"],
+    [new TypeError("offline"), "unreachable"],
+  ]) {
+    fakeHost({ ...offers, [traded]: answer })
+    const again = readSignInReturn(returned(await startedState()))
+    await assert.rejects(tradeSignIn(again.claim), { code }, code)
+    assert.equal(items.size, 0, "the pending sign-in is spent either way")
+  }
+})
+
+test("a different host address asks first", async () => {
+  const calls = fakeHost(offers)
+  const state = await startedState()
+
+  for (const same of ["https://HOST.example/", `${HOST}/v1`, "https://host.example:443"])
+    assert.equal(readSignInReturn(returned(state, same)).kind, "ready", same)
+
+  const sent = calls.length
+  const back = readSignInReturn(returned(state, "http://other.example:8642/"))
+  assert.equal(back.kind, "ask")
+  assert.equal(back.named, "http://other.example:8642")
+  assert.equal(back.claim.address, HOST)
+  assert.equal(calls.length, sent, "asking sends nothing")
+
+  assert.deepEqual(await tradeSignIn(back.claim), { url: HOST, key: "host-key" })
+  assert.equal(calls.at(-1).request, traded, "the trade goes to the typed address alone")
+})

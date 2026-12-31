@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import http.server
 import json
 import os
 import secrets
+import socket
 import stat
 import sys
+import threading
 import unittest
 import urllib.parse
 from contextvars import ContextVar
@@ -221,6 +224,7 @@ class WhoMayGrantTest(unittest.TestCase):
         self.assertEqual(self.status(signin.require_default_profile, named, root), 403)
 
 TRADE_PATH = plugin.PREFIX + "/signin/trade"
+WEBAPP_PATH = plugin.PREFIX + "/signin/webapp"
 API_KEY = "k" * 64
 
 
@@ -329,6 +333,159 @@ class TradeRouteTest(unittest.TestCase):
         mirrored = mirrored_paths(self.app)
         self.assertIn(plugin.PREFIX + "/p/{profile}/info", mirrored, "the mirror ran")
         self.assertEqual([path for path in mirrored if "/signin/" in path], [])
+
+
+class WebappListener:
+    """``gateway.webapp_listener`` as far as the route reads it, with the settings a case gives."""
+
+    def __init__(self, case: unittest.TestCase, origin: str) -> None:
+        self.settings = SimpleNamespace(enabled=True, host="0.0.0.0", port=9120, public_url="")
+        module = ModuleType("gateway.webapp_listener")
+        module.webapp_settings = lambda home: self.settings
+        module.dial_origin = lambda host, port: origin
+        module.bind_origin = lambda host, port: (
+            None if host in ("0.0.0.0", "::", "127.0.0.1") else f"http://{host}:{port}"
+        )
+        planted = patch.dict(sys.modules, {"gateway.webapp_listener": module})
+        planted.start()
+        case.addCleanup(planted.stop)
+
+
+class Providers:
+    """A Webapp's ``/api/auth/providers`` on loopback."""
+
+    def __init__(self, case: unittest.TestCase) -> None:
+        self.status, self.body, self.asked = 200, b'{"providers": [{"name": "basic"}]}', []
+        providers = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                providers.asked.append(self.path)
+                self.send_response(providers.status)
+                self.end_headers()
+                self.wfile.write(providers.body)
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+        case.addCleanup(server.server_close)
+        case.addCleanup(server.shutdown)
+        self.origin = f"http://127.0.0.1:{server.server_port}"
+
+
+class WhereToSignInRouteTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.home = temp_hermes_home(self)
+        self.providers = Providers(self)
+        self.listener = WebappListener(self, self.providers.origin)
+        adapter = RouteAdapter()
+        adapter.denied = {"status": 401, "payload": {}}
+        self.app = wire(self, adapter)
+
+    def ask(self, host: str = "host.example:8642") -> dict:
+        request = FakeWeb.Request()
+        request.match_info = {}
+        request.headers = {"Host": host}
+        return asyncio.run(route(self.app, WEBAPP_PATH, "GET")(request))
+
+    def fresh(self, called: str = "host.example:8642", **settings) -> dict:
+        """The answer of a host that holds no earlier one."""
+        for name, value in settings.items():
+            setattr(self.listener.settings, name, value)
+        self.app = wire(self, RouteAdapter())
+        return self.ask(called)["payload"]
+
+    def test_a_public_url_is_the_address_without_a_key(self) -> None:
+        self.listener.settings.public_url = "https://hermes.example/webapp"
+
+        answer = self.ask()
+
+        self.assertEqual(answer["status"], 200)
+        self.assertEqual(answer["payload"], {"url": "https://hermes.example/webapp"})
+        self.assertEqual(answer["headers"], {"Cache-Control": "no-store"})
+        self.assertEqual(self.providers.asked, ["/api/auth/providers"])
+
+    def test_a_wildcard_bind_answers_the_name_the_app_called(self) -> None:
+        for called, url in (
+            ("host.example:8642", "http://host.example:9120"),
+            ("192.168.1.5", "http://192.168.1.5:9120"),
+            ("[fd7a::5]:8642", "http://[fd7a::5]:9120"),
+            ("my_box:8642", "http://my_box:9120"),
+        ):
+            self.assertEqual(self.fresh(called), {"url": url}, called)
+
+    def test_a_bound_address_is_the_address(self) -> None:
+        self.listener.settings.host = "100.64.1.5"
+        self.assertEqual(self.fresh(), {"url": "http://100.64.1.5:9120"})
+
+    def test_a_host_name_no_address_can_hold_is_refused(self) -> None:
+        for called in (
+            "", "evil.example/path", "user@evil.example", "a b", "evil.example:80:90", "[host]",
+            "[fe80::1%eth0]", "evil.example?x=1", "-" * 300, "evil.example\n.x", "a..b",
+        ):
+            answer = self.ask(called)
+            self.assertEqual(answer["status"], 400, repr(called))
+            self.assertNotIn("url", answer["payload"])
+
+    def test_a_webapp_that_is_off_or_private_is_not_asked(self) -> None:
+        for settings in (
+            {"enabled": False},
+            {"enabled": True, "host": "127.0.0.1"},
+            {"host": "::1"},
+            {"host": "localhost"},
+        ):
+            self.assertEqual(self.fresh(**settings), {"reason": "webapp_off"}, settings)
+        self.assertEqual(self.providers.asked, [])
+        public = "https://hermes.example"
+        self.assertEqual(self.fresh(public_url=public), {"url": public})
+
+    def test_a_webapp_with_no_login_says_so(self) -> None:
+        self.providers.status = 503
+        self.assertEqual(self.fresh(), {"reason": "no_sign_in"})
+        self.providers.status, self.providers.body = 200, b'{"providers": []}'
+        self.assertEqual(self.fresh(), {"reason": "no_sign_in"})
+
+    def test_a_webapp_that_does_not_answer_says_so(self) -> None:
+        self.providers.status = 500
+        self.assertEqual(self.fresh(), {"reason": "webapp_unreachable"})
+        self.providers.status = 200
+        for body in (b"<html>", b"[]", b"{}" ):
+            self.providers.body = body
+            self.assertIn(self.fresh()["reason"], ("webapp_unreachable", "no_sign_in"), body)
+        with socket.socket() as held:
+            held.bind(("127.0.0.1", 0))
+            WebappListener(self, f"http://127.0.0.1:{held.getsockname()[1]}")
+            self.assertEqual(self.fresh(), {"reason": "webapp_unreachable"})
+
+    def test_a_hermes_with_no_webapp_is_too_old(self) -> None:
+        with patch.dict(sys.modules, {"gateway.webapp_listener": None}):
+            self.assertEqual(self.fresh(), {"reason": "hermes_too_old"})
+
+    def test_a_hermes_the_plugin_cannot_read_answers_a_reason(self) -> None:
+        def broken(home):
+            raise RuntimeError("config.yaml cannot be read")
+
+        sys.modules["gateway.webapp_listener"].webapp_settings = broken
+
+        self.assertEqual(self.fresh(), {"reason": "webapp_off"})
+
+    def test_callers_share_one_look_at_the_webapp_for_a_few_seconds(self) -> None:
+        with patch.object(signin.time, "monotonic", return_value=50.0):
+            for name in ("a.example", "b.example"):
+                self.assertEqual(self.ask(name)["payload"], {"url": f"http://{name}:9120"})
+        self.assertEqual(len(self.providers.asked), 1)
+        with patch.object(signin.time, "monotonic", return_value=56.0):
+            self.ask()
+        self.assertEqual(len(self.providers.asked), 2)
+
+    def test_a_named_profile_is_not_told_and_the_route_has_no_profile_address(self) -> None:
+        named = self.home / "profiles" / "alpha"
+        named.mkdir(parents=True)
+        with patch.object(sys.modules["hermes_constants"], "get_hermes_home", lambda: str(named)):
+            self.assertEqual(self.ask()["status"], 403)
+        self.assertEqual([path for path in mirrored_paths(self.app) if "/signin/" in path], [])
 
 
 if __name__ == "__main__":

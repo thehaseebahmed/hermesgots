@@ -15,6 +15,16 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
   The cable plugs in and light runs down it.
 - **A refused key** · `wrong` · New in the app
   The cable springs back out and its lines turn red. The words say why, and both fields keep what was typed.
+- **Asking where to sign in** · `asking` · New in the app
+  **Sign in with Hermes** turns its loader while the typed host answers.
+- **Signing in with Hermes** · `hermes` · New in the app
+  On the web, **Sign in with Hermes** under Link asks the typed host where its sign-in is. The address it answers stands in its place, over **Open sign-in page**.
+- **A host with no Hermes sign-in** · `no-hermes` · New in the app
+  The same refusal as a wrong key, with the reason this host can't sign in.
+- **Another address signed you in** · `address` · New in the app
+  Back from the host, when it names another address than the one typed: both are shown, and nothing is sent until **Send code**.
+- **A sign-in to start again** · `start-again` · New in the app
+  A return this device didn't start, or one it has used: one line and **Go to Gots**.
 - **Setting up this Mac** · `mac` · New in the app · desktop
   The Mac app’s own setup in the same card, with the same cable.
 - **One bot joined** · `one` · New in the app
@@ -27,6 +37,13 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
   From a second device: nothing to pick, so the card is a heading and its button. A tap on a bot still opens the picker.
 - **A change that wasn’t saved** · `unsaved` · New in the app
   The bot it concerns comes to the middle with the reason, and Skip opens Gots without the change.
+
+## Hermes sign-in
+
+- The button is drawn wherever the address and key are asked for: here, the New bot sheet and the
+  Hosts page. The Android and Mac apps, and a page with no Web Crypto (plain `http`), draw none.
+- `/link/return` stands outside first run, so a device that holds nothing finishes there and goes on
+  to meet its bot.
 
 ## Threads
 

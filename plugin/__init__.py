@@ -4222,6 +4222,21 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     setattr(trade_sign_in, "gots_mirror", False)
     app.router.add_post(f"{PREFIX}/signin/trade", trade_sign_in)
 
+    webapp = signin.Webapp()
+
+    async def sign_in_webapp(request: "web.Request") -> "web.Response":
+        # No key, as above. It names the Webapp's address or one reason, and nothing else.
+        try:
+            home = profile_home()
+            signin.require_default_profile(home)
+            answer = await webapp.address(home, request.headers.get("Host", ""))
+        except signin.Refused as refusal:
+            return _error(web, str(refusal), refusal.status, refusal.code)
+        return web.json_response(answer, headers={"Cache-Control": "no-store"})
+
+    setattr(sign_in_webapp, "gots_mirror", False)
+    app.router.add_get(f"{PREFIX}/signin/webapp", sign_in_webapp)
+
     app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(read_sync_doc))
     for method in ("POST", "PUT"):
         app.router.add_route(

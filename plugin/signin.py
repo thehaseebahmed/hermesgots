@@ -7,20 +7,28 @@ separate processes, so a code is a file.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
+import http.client
+import ipaddress
 import json
+import logging
 import os
 import re
 import secrets
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Optional
 
 from . import credentials, link, store
 from .host_env import profile_name
+
+logger = logging.getLogger(__name__)
 
 CODE_SECONDS = 120
 RETURN_PATH = "/link/return"
@@ -31,6 +39,12 @@ ATTEMPTS_SECONDS = 60
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 _STATE = re.compile(r"[A-Za-z0-9_-]{16,128}")
 _WEB_ORIGIN = re.compile(r"https?://[A-Za-z0-9._:\[\]-]+")
+# The address route takes no key, so callers share one look at the Webapp for this long.
+WEBAPP_SECONDS = 5
+PROVIDERS_TIMEOUT_SECONDS = 3
+MAX_PROVIDERS_BYTES = 64 * 1024
+_HOST_HEADER = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[^:\[\]]+)(?::[0-9]{1,5})?")
+_HOST_NAME = re.compile(r"[A-Za-z0-9_-]{1,63}(?:\.[A-Za-z0-9_-]{1,63})*\.?")
 
 
 class Refused(Exception):
@@ -185,3 +199,76 @@ def trade(home: Path, raw: bytes) -> str:
     if not key:
         raise Refused(503, "no_key", "Run `hermes gots link` on this host, then try again.")
     return key
+
+
+def _providers_reason(origin: str) -> Optional[str]:
+    """Why the Webapp at ``origin`` offers no sign-in, or None where it does."""
+    # Loopback, so no proxy from the environment stands between.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f"{origin}/api/auth/providers", timeout=PROVIDERS_TIMEOUT_SECONDS) as answer:
+            offered = json.loads(answer.read(MAX_PROVIDERS_BYTES)).get("providers")
+    except urllib.error.HTTPError as error:
+        error.close()
+        # Hermes answers 503 where no provider is registered.
+        return "no_sign_in" if error.code == 503 else "webapp_unreachable"
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return "webapp_unreachable"
+    return None if offered else "no_sign_in"
+
+
+def _find_webapp(home: Path) -> dict:
+    """The Webapp's address, its port where only the caller knows the host name, or why neither."""
+    try:
+        # Missing before Hermes 1.0, which has no Webapp.
+        from gateway.webapp_listener import bind_origin, dial_origin, webapp_settings
+    except ImportError:
+        return {"reason": "hermes_too_old"}
+    try:
+        settings = webapp_settings(home)
+        private = settings.host in ("127.0.0.1", "::1", "localhost") and not settings.public_url
+        if not settings.enabled or private:
+            return {"reason": "webapp_off"}
+        reason = _providers_reason(dial_origin(settings.host, settings.port))
+        if reason:
+            return {"reason": reason}
+        url = settings.public_url or bind_origin(settings.host, settings.port)
+        return {"url": url} if url else {"port": settings.port}
+    except Exception:
+        logger.debug("gots: couldn't read the Webapp's address", exc_info=True)
+        return {"reason": "webapp_off"}
+
+
+def _called_name(host_header: str) -> str:
+    """The host name the app called, fit to put in an address."""
+    matched = _HOST_HEADER.fullmatch(host_header)
+    name = matched.group(1) if matched and len(host_header) <= 260 else ""
+    if name.startswith("["):
+        try:
+            ipaddress.IPv6Address(name[1:-1])
+            return name
+        except ValueError:
+            pass
+    if not _HOST_NAME.fullmatch(name):
+        raise Refused(400, "bad_request", "Invalid host.")
+    return name
+
+
+class Webapp:
+    """Where to sign in, looked up once for every caller of the next few seconds."""
+
+    def __init__(self) -> None:
+        self._found: dict = {}
+        self._until = 0.0
+        self._lock = asyncio.Lock()
+
+    async def address(self, home: Path, host_header: str) -> dict:
+        """``{"url"}``, or ``{"reason"}`` where this host offers no sign-in."""
+        async with self._lock:
+            if time.monotonic() >= self._until:
+                self._found = await asyncio.to_thread(_find_webapp, home)
+                self._until = time.monotonic() + WEBAPP_SECONDS
+            found = self._found
+        if "port" not in found:
+            return found
+        return {"url": f"http://{_called_name(host_header)}:{found['port']}"}
