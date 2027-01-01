@@ -24,6 +24,33 @@ from plugin import llm_accounts
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
 CODEX_HINT = "Signed in through the default profile; disconnect it there."
+START_ANSWER: Dict[str, Any] = {
+    "session_id": "sid-1",
+    "flow": "device_code",
+    "user_code": "ABCD-1234",
+    "verification_url": "https://portal.nousresearch.com/device?code=ABCD-1234",
+    "expires_in": 600,
+    "poll_interval": 5,
+}
+POLL_ANSWER: Dict[str, Any] = {
+    "session_id": "sid-1",
+    "status": "pending",
+    "reason": None,
+    "error_message": None,
+    "account_email": None,
+    "retryable": None,
+    "retry_after": None,
+    "expires_at": 1900000000.0,
+}
+
+
+class Refused(Exception):
+    """FastAPI's HTTPException as the host raises it: a status and a sentence."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
 
 
 def catalog() -> List[Dict[str, Any]]:
@@ -54,15 +81,20 @@ def host_oauth(
     rows: Optional[List[Dict[str, Any]]] = None,
     state: Optional[Dict[str, Dict[str, Any]]] = None,
     hints: Optional[Dict[str, Optional[str]]] = None,
+    start_error: Optional[Exception] = None,
+    poll_error: Optional[Exception] = None,
+    poll_answer: Optional[Dict[str, Any]] = None,
 ) -> Any:
     """Plant the host's dashboard OAuth modules, with the rows and states a case hands in.
 
-    Returns a ``patch.dict`` for ``sys.modules``. The session registry is a real dict with a lock,
-    so the cancel and poll cases act on the same shape the host's workers write.
+    Returns a ``patch.dict`` for ``sys.modules`` carrying the planted ``oauth`` module and its
+    ``calls`` log on the patch itself. The session registry is a real dict with a lock, so the
+    cancel and poll cases act on the same shape the host's workers write.
     """
     listed = catalog() if rows is None else rows
     by_id = statuses() if state is None else state
     hint_of = {"nous": None, "openai-codex": CODEX_HINT} if hints is None else hints
+    calls: Dict[str, List[Any]] = {"start": [], "poll": [], "cleared": []}
 
     oauth = ModuleType("hermes_cli.web_routers.oauth")
     oauth._build_oauth_catalog = lambda: listed
@@ -73,15 +105,40 @@ def host_oauth(
     oauth._oauth_sessions = {}
     oauth._oauth_sessions_lock = threading.Lock()
 
+    async def _start(provider_id: str, profile: Optional[str] = None) -> Dict[str, Any]:
+        calls["start"].append((provider_id, profile))
+        if start_error is not None:
+            raise start_error
+        return dict(START_ANSWER)
+
+    async def _poll(
+        provider_id: str,
+        session_id: str,
+        profile: Optional[str] = None,
+        wait: float = 0,
+    ) -> Dict[str, Any]:
+        calls["poll"].append((provider_id, session_id, profile, wait))
+        if poll_error is not None:
+            raise poll_error
+        return dict(POLL_ANSWER if poll_answer is None else poll_answer)
+
+    oauth._start_device_code_flow = _start
+    oauth.poll_oauth_session = _poll
+
     routers = ModuleType("hermes_cli.web_routers")
     routers.oauth = oauth
     auth = ModuleType("hermes_cli.auth")
-    auth.clear_provider_auth = lambda provider_id: True
+
+    def _clear(provider_id: str) -> bool:
+        calls["cleared"].append(provider_id)
+        return True
+
+    auth.clear_provider_auth = _clear
     auth.invalidate_nous_auth_status_cache = lambda: None
     hermes = ModuleType("hermes_cli")
     hermes.web_routers = routers
     hermes.auth = auth
-    return mock.patch.dict(
+    patch = mock.patch.dict(
         sys.modules,
         {
             "hermes_cli": hermes,
@@ -90,6 +147,9 @@ def host_oauth(
             "hermes_cli.auth": auth,
         },
     )
+    patch.oauth = oauth
+    patch.calls = calls
+    return patch
 
 
 class ReadTest(unittest.TestCase):
@@ -136,6 +196,79 @@ class ReadTest(unittest.TestCase):
                 llm_accounts.read()
 
 
+class StartTest(unittest.TestCase):
+    """A sign-in started, polled and cancelled through the host's own session machinery."""
+
+    def test_start_answers_the_host_code_and_link(self) -> None:
+        planted = host_oauth()
+        with planted:
+            session = asyncio.run(llm_accounts.start("nous"))
+        self.assertEqual(
+            session,
+            {
+                "session_id": "sid-1",
+                "user_code": "ABCD-1234",
+                "verification_url": "https://portal.nousresearch.com/device?code=ABCD-1234",
+                "expires_in": 600,
+                "poll_interval": 5,
+            },
+        )
+        self.assertEqual(planted.calls["start"], [("nous", None)])
+
+    def test_start_refuses_an_unknown_provider(self) -> None:
+        planted = host_oauth()
+        with planted:
+            with self.assertRaises(ValueError) as refused:
+                asyncio.run(llm_accounts.start("mystery"))
+        self.assertIn("mystery", str(refused.exception))
+        self.assertEqual(planted.calls["start"], [], "the host starter stays unasked")
+
+    def test_start_refuses_a_provider_on_another_flow(self) -> None:
+        with host_oauth():
+            with self.assertRaises(ValueError) as refused:
+                asyncio.run(llm_accounts.start("anthropic"))
+        self.assertIn("doesn't sign in with a code", str(refused.exception))
+
+    def test_start_answers_the_host_refusal_sentence(self) -> None:
+        planted = host_oauth(start_error=Refused(400, "device auth is off on this Portal"))
+        with planted:
+            with self.assertRaises(ValueError) as refused:
+                asyncio.run(llm_accounts.start("nous"))
+        self.assertEqual(str(refused.exception), "device auth is off on this Portal")
+
+    def test_poll_answers_the_host_session_status(self) -> None:
+        answer = {**POLL_ANSWER, "status": "approved", "account_email": "a@example.com"}
+        planted = host_oauth(poll_answer=answer)
+        with planted:
+            session = asyncio.run(llm_accounts.poll("nous", "sid-1", 25))
+        self.assertEqual(session["status"], "approved")
+        self.assertEqual(session["account_email"], "a@example.com")
+        self.assertNotIn("handoff", session, "the session carries the display fields alone")
+        self.assertEqual(planted.calls["poll"], [("nous", "sid-1", None, 25.0)])
+
+    def test_poll_answers_the_host_refusal_sentence(self) -> None:
+        planted = host_oauth(poll_error=Refused(404, "Session not found or expired"))
+        with planted:
+            with self.assertRaises(ValueError) as refused:
+                asyncio.run(llm_accounts.poll("nous", "sid-9"))
+        self.assertEqual(str(refused.exception), "Session not found or expired")
+
+    def test_cancel_marks_the_session_cancelled(self) -> None:
+        planted = host_oauth()
+        with planted:
+            held = {"status": "pending"}
+            planted.oauth._oauth_sessions["sid-1"] = held
+            self.assertTrue(llm_accounts.cancel("sid-1"))
+            self.assertTrue(held["cancelled"])
+            self.assertNotIn("sid-1", planted.oauth._oauth_sessions)
+            self.assertFalse(llm_accounts.cancel("sid-1"), "a stale Cancel is not a refusal")
+
+    def test_cancel_refuses_no_session_named(self) -> None:
+        with host_oauth():
+            with self.assertRaises(ValueError):
+                llm_accounts.cancel("")
+
+
 class RouteTest(unittest.TestCase):
     def setUp(self) -> None:
         temp_hermes_home(self)
@@ -146,16 +279,18 @@ class RouteTest(unittest.TestCase):
         path: str,
         body: Optional[Dict[str, Any]] = None,
         query: Optional[Dict[str, str]] = None,
+        method: Optional[str] = None,
+        params: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         request = FakeWeb.Request()
-        request.match_info, request.headers = {}, {}
+        request.match_info, request.headers = dict(params or {}), {}
         request.query = dict(query or {})
 
         async def read() -> Optional[Dict[str, Any]]:
             return body
 
         request.json = read
-        method = "POST" if body is not None else None
+        method = method or ("POST" if body is not None else None)
         return asyncio.run(route(self.app, plugin.PREFIX + path, method)(request))
 
     def test_the_accounts_route_answers_the_block(self) -> None:
@@ -168,3 +303,57 @@ class RouteTest(unittest.TestCase):
             [row["id"] for row in read["payload"]["accounts"]], ["nous", "openai-codex"]
         )
         self.assertIn("llm_accounts", advertised)
+
+    def test_the_start_route_answers_a_session(self) -> None:
+        planted = host_oauth()
+        with planted:
+            started = self.call(
+                "/llm-providers/accounts/{target}/start", method="POST", params={"target": "nous"}
+            )
+        self.assertEqual(started["status"], 200)
+        self.assertEqual(started["payload"]["object"], "gots.llm_accounts.session")
+        self.assertEqual(started["payload"]["session"]["user_code"], "ABCD-1234")
+        self.assertEqual(
+            started["payload"]["session"]["verification_url"],
+            "https://portal.nousresearch.com/device?code=ABCD-1234",
+        )
+        self.assertEqual(planted.calls["start"], [("nous", None)])
+
+    def test_the_start_route_refuses_an_unknown_provider(self) -> None:
+        with host_oauth():
+            refused = self.call(
+                "/llm-providers/accounts/{target}/start",
+                method="POST",
+                params={"target": "mystery"},
+            )
+        self.assertEqual(refused["status"], 400)
+        self.assertIn("mystery", refused["payload"]["error"]["message"])
+
+    def test_the_poll_route_answers_the_session_status(self) -> None:
+        answer = {**POLL_ANSWER, "status": "approved", "account_email": "a@example.com"}
+        planted = host_oauth(poll_answer=answer)
+        with planted:
+            polled = self.call(
+                "/llm-providers/accounts/{target}/poll/{session}",
+                method="GET",
+                params={"target": "nous", "session": "sid-1"},
+                query={"wait": "25"},
+            )
+        self.assertEqual(polled["status"], 200)
+        self.assertEqual(polled["payload"]["object"], "gots.llm_accounts.session")
+        self.assertEqual(polled["payload"]["session"]["status"], "approved")
+        self.assertEqual(polled["payload"]["session"]["account_email"], "a@example.com")
+        self.assertEqual(planted.calls["poll"], [("nous", "sid-1", None, 25.0)])
+
+    def test_the_cancel_route_answers_ok(self) -> None:
+        planted = host_oauth()
+        with planted:
+            planted.oauth._oauth_sessions["sid-1"] = {"status": "pending"}
+            cancelled = self.call(
+                "/llm-providers/accounts/sessions/{session}",
+                method="DELETE",
+                params={"session": "sid-1"},
+            )
+        self.assertEqual(cancelled["status"], 200)
+        self.assertTrue(cancelled["payload"]["ok"])
+        self.assertNotIn("sid-1", planted.oauth._oauth_sessions)

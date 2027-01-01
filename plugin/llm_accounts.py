@@ -62,9 +62,18 @@ def available() -> Optional[str]:
     try:
         oauth = _oauth()
         oauth._build_oauth_catalog()
-        for name in ("_resolve_provider_status", "_oauth_provider_disconnect_hint"):
+        for name in (
+            "_resolve_provider_status",
+            "_oauth_provider_disconnect_hint",
+            "_start_device_code_flow",
+            "poll_oauth_session",
+        ):
             if not callable(getattr(oauth, name, None)):
                 raise AttributeError(name)
+        if not isinstance(getattr(oauth, "_oauth_sessions", None), dict):
+            raise AttributeError("_oauth_sessions")
+        if getattr(oauth, "_oauth_sessions_lock", None) is None:
+            raise AttributeError("_oauth_sessions_lock")
         from hermes_cli import auth
 
         if not callable(getattr(auth, "clear_provider_auth", None)):
@@ -120,3 +129,112 @@ def read() -> Dict[str, Any]:
         if row is not None:
             rows.append(row)
     return {"accounts": rows}
+
+
+def _catalog_entry(oauth: Any, target: str) -> Dict[str, Any]:
+    """The device-code catalog row a slug names, or a ``ValueError`` naming it.
+
+    The catalog is asked every time, never restated: a slug this Hermes doesn't list, and one it
+    lists on another flow, are each refused in a sentence the reader can act on. Only a device-code
+    provider can start, poll or cancel through this module, so a PKCE or external provider is
+    refused here rather than sent to a starter that would refuse it differently.
+    """
+    wanted = str(target or "").strip()
+    if not wanted:
+        raise ValueError("No provider account was named.")
+    for entry in oauth._build_oauth_catalog():
+        if not isinstance(entry, dict) or str(entry.get("id") or "").strip() != wanted:
+            continue
+        if entry.get("flow") != DEVICE_CODE:
+            name = str(entry.get("name") or wanted)
+            raise ValueError(f"{name} doesn't sign in with a code.")
+        return entry
+    raise ValueError(f"{wanted} isn't a provider account this Hermes knows.")
+
+
+# The fields of a sign-in session the app draws: its status word, the host's message for a
+# failure, the account the sign-in named, and the retry words for a refused attempt. A token
+# never rides any of them.
+SESSION_FIELDS = (
+    "session_id",
+    "status",
+    "reason",
+    "error_message",
+    "account_email",
+    "retryable",
+    "retry_after",
+    "expires_at",
+)
+
+
+async def start(target: str) -> Dict[str, Any]:
+    """Start one provider account's device-code sign-in on the host.
+
+    The host's own starter registers the session, spawns its poller and answers the code and the
+    link the reader finishes the sign-in with. A host refusal (an HTTPException a starter raises)
+    leaves here as a ``ValueError`` carrying its sentence, which the route answers as a 400.
+    """
+    oauth = _oauth()
+    entry = _catalog_entry(oauth, target)
+    try:
+        started = await oauth._start_device_code_flow(entry["id"], profile=None)
+    except Exception as error:
+        detail = _host_refusal(error)
+        if detail is None:
+            raise
+        raise ValueError(detail) from error
+    if not isinstance(started, dict):
+        raise ValueError(f"{entry.get('name') or entry['id']} didn't answer a sign-in code.")
+    return {
+        "session_id": str(started.get("session_id") or ""),
+        "user_code": str(started.get("user_code") or ""),
+        "verification_url": str(started.get("verification_url") or ""),
+        "expires_in": int(started.get("expires_in") or 0),
+        "poll_interval": int(started.get("poll_interval") or 0),
+    }
+
+
+async def poll(target: str, session: str, wait: float = 0) -> Dict[str, Any]:
+    """Read one sign-in session's state, long-polling for at most ``wait`` seconds.
+
+    The host's own poll route is the reader: it answers once the session leaves ``pending`` or
+    when the wait runs out, and it owns every status word the app draws. Only the session's
+    display fields leave here.
+    """
+    oauth = _oauth()
+    entry = _catalog_entry(oauth, target)
+    session_id = str(session or "").strip()
+    if not session_id:
+        raise ValueError("No sign-in session was named.")
+    try:
+        answer = await oauth.poll_oauth_session(
+            entry["id"], session_id, profile=None, wait=max(0.0, float(wait or 0))
+        )
+    except Exception as error:
+        detail = _host_refusal(error)
+        if detail is None:
+            raise
+        raise ValueError(detail) from error
+    if not isinstance(answer, dict):
+        raise ValueError("The host didn't answer that sign-in.")
+    return {name: answer.get(name) for name in SESSION_FIELDS}
+
+
+def cancel(session: str) -> bool:
+    """Cancel one pending sign-in in the host's session registry.
+
+    The session dict is marked first and then dropped under the host's own lock, so a poller
+    thread still holding that dict stops instead of completing a sign-in the reader abandoned.
+    A session the host no longer holds answers ``False``: a stale screen's Cancel is the same
+    answer rather than a refusal.
+    """
+    oauth = _oauth()
+    session_id = str(session or "").strip()
+    if not session_id:
+        raise ValueError("No sign-in session was named.")
+    with oauth._oauth_sessions_lock:
+        held = oauth._oauth_sessions.get(session_id)
+        if held is not None:
+            held["cancelled"] = True
+            oauth._oauth_sessions.pop(session_id, None)
+    return held is not None

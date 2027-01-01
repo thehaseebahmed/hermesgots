@@ -5334,6 +5334,87 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
     app.router.add_get(f"{PREFIX}/llm-providers/accounts", accounts_read)
 
+    async def accounts_start(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = str(request.match_info.get("target") or "").strip()
+        scope = profile_scope()
+
+        async def run() -> Dict[str, Any]:
+            # The host's starter spawns its poller on a copy of this context, so the sign-in lands
+            # in the profile the request named.
+            with scope():
+                return await llm_accounts.start(target)
+
+        try:
+            session = await run()
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't start a provider account sign-in", exc_info=True)
+            return _error(web, "The host couldn't start that sign-in.", 502)
+        return web.json_response({"object": "gots.llm_accounts.session", "session": session})
+
+    async def accounts_poll(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = str(request.match_info.get("target") or "").strip()
+        session_id = str(request.match_info.get("session") or "").strip()
+        try:
+            wait = max(0.0, float(request.query.get("wait") or 0))
+        except (TypeError, ValueError):
+            wait = 0.0
+        scope = profile_scope()
+
+        async def run() -> Dict[str, Any]:
+            with scope():
+                return await llm_accounts.poll(target, session_id, wait)
+
+        try:
+            answer = await run()
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't read a provider account sign-in", exc_info=True)
+            return _error(web, "The host couldn't read that sign-in.", 502)
+        return web.json_response({"object": "gots.llm_accounts.session", "session": answer})
+
+    async def accounts_cancel(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        session_id = str(request.match_info.get("session") or "").strip()
+        scope = profile_scope()
+
+        def run() -> bool:
+            with scope():
+                return llm_accounts.cancel(session_id)
+
+        try:
+            cancelled = await asyncio.to_thread(run)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't cancel a provider account sign-in", exc_info=True)
+            return _error(web, "The host couldn't cancel that sign-in.", 502)
+        return web.json_response({"object": "gots.llm_accounts.session", "ok": cancelled})
+
+    app.router.add_post(f"{PREFIX}/llm-providers/accounts/{{target}}/start", accounts_start)
+    app.router.add_get(
+        f"{PREFIX}/llm-providers/accounts/{{target}}/poll/{{session}}", accounts_poll
+    )
+    app.router.add_delete(
+        f"{PREFIX}/llm-providers/accounts/sessions/{{session}}", accounts_cancel
+    )
+
     async def queue_response(session_id: str, path: Path) -> "web.Response":
         found = await asyncio.to_thread(outbox.read, path, session_id)
         runs = outbox.session_runs(adapter, await outbox.session_ids(adapter, session_id))
