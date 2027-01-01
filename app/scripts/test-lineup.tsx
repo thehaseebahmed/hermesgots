@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import test, { afterEach, beforeEach } from "node:test"
 import { act, useEffect } from "react"
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
+import { toast } from "sonner"
 
 import { together, type Gathered, type Part } from "@/components/lineup-gather"
 import type { Bot } from "@/components/bots"
@@ -944,6 +945,7 @@ test("a bot let go on with other repositories shows them first, then starts in i
     }
     await until(chip("app"), "the chip shows Ada's repository")
     await type("Fix the login")
+    const toasts = toast.getHistory().length
     await fan()
     await pick("Ben")
     await until(chip("All repos"), "the chip shows Ben's own")
@@ -951,6 +953,7 @@ test("a bot let go on with other repositories shows them first, then starts in i
       (await db.conversations.toArray()).find((one) => one.projectId === "site")
     await settle()
     assert.equal(await started(), undefined, "the words wait")
+    assert.equal(toast.getHistory().length, toasts, "the switch raises no toast")
     assert.equal(document.querySelector("textarea")?.value, "Fix the login")
     await act(async () => {
       find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
