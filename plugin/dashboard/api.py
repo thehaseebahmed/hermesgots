@@ -76,7 +76,11 @@ async def check_grant(request: Request) -> JSONResponse:
                 raise signin.Refused(400, "bad_request", f"Invalid {name}.")
             asked[name] = query.get(name)
         signin.check(home, **asked, webapp=request.url.hostname or "")
-        skip = signin.skipped_press(asked["return_to"], _password_session(request.state))
+        skip = (
+            signin.skipped_press(asked["return_to"], _password_session(request.state))
+            if signin.knows_address(home, asked["host"])
+            else "never"
+        )
         # An app older than `host` sends none, and the page posts back only what it was given.
         return {**{name: value for name, value in asked.items() if value is not None}, "skip": skip}
 

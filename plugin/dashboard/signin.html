@@ -83,6 +83,7 @@
 </style>
 <main>
   <h1>Link Gots to this host</h1>
+  <p id="linking" hidden>The host is<code id="host"></code></p>
   <p id="destination" hidden>The code goes to<code id="return-to"></code></p>
   <p id="status" role="status"></p>
   <button id="link" type="button" hidden>Link</button>
@@ -134,6 +135,8 @@
   function offerLink() {
     document.getElementById('return-to').textContent = checked.return_to
     destination.hidden = false
+    document.getElementById('host').textContent = checked.host ?? ''
+    document.getElementById('linking').hidden = !checked.host
     link.hidden = false
   }
 

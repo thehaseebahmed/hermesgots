@@ -263,6 +263,20 @@ class SignInPageTest(unittest.TestCase):
 
         self.assert_waits_for_the_press()
 
+    def test_a_waiting_page_names_the_host_it_links(self) -> None:
+        host = "http://host.example:9999"
+        self.check = (200, {**ASKED, "host": host, "skip": "never"})
+
+        self.open()
+
+        self.assert_waits_for_the_press()
+        self.assertEqual(self.page.inner_text("#host"), host)
+
+    def test_a_page_told_no_host_names_none(self) -> None:
+        self.open()
+
+        self.assertFalse(self.page.is_visible("#linking"))
+
     def test_a_sign_in_through_another_site_keeps_the_press(self) -> None:
         self.native()
 
