@@ -73,7 +73,8 @@ code at the typed address for the API key. From there it is the link below. The 
 key a QR code gives, so ending its access means changing the key. A Gots CLI host has no Hermes
 sign-in, and a Nous-hosted instance (`*.agents.nousresearch.com`) is refused before any request.
 What a sign-in still needs from the host: the plugin, a running API server the device reaches, and a
-Webapp with a login.
+Webapp with a login the device reaches; the app tries the sign-in page before it opens a tab and
+says Hermes' own message when it does not answer.
 
 **What the app does with a link.** `linkHost` (`app/src/lib/link-host.ts`) normalizes the
 address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`; a local,

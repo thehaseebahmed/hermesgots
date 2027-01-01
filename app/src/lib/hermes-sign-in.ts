@@ -180,7 +180,22 @@ async function webappOf(address: string): Promise<string> {
   // It is opened in this tab, so only an address this app would call.
   const webapp = typeof url === "string" ? normalizeWebAddress(url) : undefined
   if (!webapp) throw new SignInError("refused")
+  // The host probes its own Webapp on the address it binds, which this device may not reach.
+  if (!(await loginAnswers(webapp))) throw new SignInError("webapp_unreachable")
   return webapp
+}
+
+/** Whether the sign-in page answers from this device, whatever it says: no-cors reads none of it. */
+async function loginAnswers(webapp: string) {
+  try {
+    await fetch(`${webapp}/login`, {
+      mode: "no-cors",
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**

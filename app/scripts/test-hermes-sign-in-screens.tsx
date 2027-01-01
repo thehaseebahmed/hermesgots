@@ -107,6 +107,22 @@ test("each reason has its own message", async () => {
   }
 })
 
+test("a sign-in page this device cannot reach is said in the app", async (t) => {
+  const left = t.mock.method(thisTab, "go", () => {})
+  fakeHost({
+    "/login": () => {
+      throw new TypeError("refused")
+    },
+  })
+  await mount(<LinkHostForm />, async () => {
+    await type("Host address", HOST)
+    await click(button("Sign in with Hermes"))
+    await until(() => alert() === drawn(SIGN_IN_WORDS.webapp_unreachable), "it is said")
+    assert.equal(left.mock.callCount(), 0, "no tab opens for a page that cannot answer")
+    assert.equal(button("Sign in with Hermes")?.disabled, false, "and it can be tried again")
+  })
+})
+
 const field = (label: string) => find(`input[aria-label="${label}"]`) as HTMLInputElement | null
 const OTHER_WAY = "Sign in with API key instead"
 
