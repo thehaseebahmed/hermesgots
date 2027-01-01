@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import threading
 import time
@@ -24,6 +25,7 @@ from .store import connect, db_path
 logger = logging.getLogger(__name__)
 
 ID_PREFIX = "pending-"
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 _lock = threading.Lock()
 _running: Dict[tuple, threading.Event] = {}
@@ -34,8 +36,21 @@ def is_pending_id(project_id: str) -> bool:
     return project_id.startswith(ID_PREFIX)
 
 
+def _valid_slug(slug: str) -> bool:
+    return isinstance(slug, str) and bool(_SLUG.fullmatch(slug))
+
+
 def _folder(hermes_home: Path, slug: str) -> Path:
-    return hermes_home / "projects" / slug
+    if not _valid_slug(slug):
+        raise ValueError(f"Invalid project slug: {slug!r}")
+    root = (hermes_home / "projects").resolve()
+    raw = hermes_home / "projects" / slug
+    if raw.is_symlink():
+        raise ValueError(f"Invalid project slug: {slug!r}")
+    folder = raw.resolve()
+    if folder.parent != root:
+        raise ValueError(f"Invalid project slug: {slug!r}")
+    return folder
 
 
 def _row(row: tuple) -> Dict[str, Any]:
@@ -242,6 +257,8 @@ def _restart(hermes_home: Path, clone: Dict[str, Any]) -> None:
 
 def retry(hermes_home: Path, slug: str) -> Optional[Dict[str, Any]]:
     """Starts a failed project over. None when there's no failed project of that slug."""
+    if not _valid_slug(slug):
+        return None
     clone = _get(hermes_home, slug)
     if clone is None or clone["status"] != "failed":
         return None
@@ -252,12 +269,19 @@ def retry(hermes_home: Path, slug: str) -> Optional[Dict[str, Any]]:
 
 def dismiss(hermes_home: Path, slug: str) -> bool:
     """Drops a pending or failed project, stopping its clone. False when there's none."""
+    if not _valid_slug(slug):
+        return False
+    try:
+        folder = _folder(hermes_home, slug)
+    except ValueError:
+        return False
     with _lock:
         cancel = _running.get((str(hermes_home), slug))
     if cancel is not None:
         cancel.set()
     found = _delete(hermes_home, slug)
-    shutil.rmtree(_folder(hermes_home, slug), ignore_errors=True)
+    if found:
+        shutil.rmtree(folder, ignore_errors=True)
     return found
 
 
