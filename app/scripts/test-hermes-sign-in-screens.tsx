@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
-import test, { afterEach, beforeEach } from "node:test"
+import test, { afterEach, beforeEach, type TestContext } from "node:test"
+import { act } from "react"
 
 import { LinkHostForm } from "@/components/link-host-form"
 import { db } from "@/lib/db"
+import { thisTab } from "@/lib/open-link"
 import { SIGN_IN_WORDS, startHermesSignIn, takeSignInReturn } from "@/lib/hermes-sign-in"
 import { click, find, mount, until } from "./component-kit"
 import {
@@ -31,21 +33,27 @@ const alert = () => find('[role="alert"]')?.textContent ?? ""
 /** A message as it is drawn: its commands are set in code type, without their backticks. */
 const drawn = (message: string) => message.replaceAll("`", "")
 
-/** Types the host, presses Sign in with Hermes, and answers the state the page is opened with. */
-async function startSignIn() {
-  let state = ""
+const signInButton = () => button("Sign in with Hermes")
+
+/** Types the host, presses Sign in with Hermes once, and answers the page this tab leaves for. */
+async function startSignIn(t: TestContext) {
+  const left = t.mock.method(thisTab, "go", () => {})
   await mount(<LinkHostForm />, async () => {
     await type("Host address", "host.example")
-    await click(button("Sign in with Hermes"))
-    await until(() => Boolean(find("a[href]")), "the sign-in page can be opened")
-    assert.ok(words().includes(WEBAPP), "the address it opens is shown")
-    const page = new URL(find("a[href]")!.getAttribute("href")!)
-    assert.equal(`${page.origin}${page.pathname}`, `${WEBAPP}/login`)
-    const opened = new URL(page.searchParams.get("next")!, page).searchParams
-    assert.equal(opened.get("return_to"), `${location.origin}/link/return`)
-    state = opened.get("state")!
+    await click(signInButton())
+    await until(() => left.mock.callCount() === 1, "this tab leaves for the sign-in page")
+    assert.equal(signInButton()?.disabled, true, "busy until the page is gone")
+    const restored = Object.assign(new Event("pageshow"), { persisted: true })
+    await act(async () => void window.dispatchEvent(restored))
+    assert.equal(signInButton()?.disabled, false, "and not once the person comes back to it")
   })
-  return state
+  const page = new URL(left.mock.calls[0].arguments[0])
+  assert.equal(`${page.origin}${page.pathname}`, `${WEBAPP}/login`)
+  const opened = new URL(page.searchParams.get("next")!, page).searchParams
+  assert.equal(opened.get("return_to"), `${location.origin}/link/return`)
+  assert.equal(opened.get("host"), HOST)
+  left.mock.restore()
+  return opened.get("state")!
 }
 
 /** The browser arriving back from the host's page. */
@@ -54,9 +62,9 @@ function comeBack(state: string, url = HOST) {
   history.replaceState(null, "", `/link/return#${values}`)
 }
 
-test("a Hermes sign-in links the host", async () => {
+test("a Hermes sign-in links the host", async (t) => {
   const asked = fakeHost()
-  comeBack(await startSignIn())
+  comeBack(await startSignIn(t))
   takeSignInReturn()
   assert.equal(location.hash, "", "the code leaves the address bar before the app draws")
 
@@ -122,9 +130,9 @@ test("a return the app did not start links nothing", async () => {
   assert.equal(await db.profiles.count(), 0)
 })
 
-test("leaving a stranger's return keeps the sign-in this device is waiting on", async () => {
+test("leaving a stranger's return keeps the sign-in this device is waiting on", async (t) => {
   fakeHost()
-  await startSignIn()
+  await startSignIn(t)
   comeBack("s".repeat(43))
 
   await mount(app("/link/return"), async () => {
@@ -135,9 +143,9 @@ test("leaving a stranger's return keeps the sign-in this device is waiting on", 
   assert.ok(localStorage.getItem("gots-next:hermes-sign-in"))
 })
 
-test("a different host address asks first", async () => {
+test("a different host address asks first", async (t) => {
   const asked = fakeHost()
-  comeBack(await startSignIn(), "https://elsewhere.example")
+  comeBack(await startSignIn(t), "https://elsewhere.example")
 
   await mount(app("/link/return"), async () => {
     await until(() => Boolean(button("Send code")), "it asks")
@@ -147,7 +155,7 @@ test("a different host address asks first", async () => {
   assert.equal(trades(asked).length, 0, "cancelling sends nothing")
   assert.equal(localStorage.getItem("gots-next:hermes-sign-in"), null)
 
-  comeBack(await startSignIn(), "https://elsewhere.example")
+  comeBack(await startSignIn(t), "https://elsewhere.example")
   await mount(app("/link/return"), async () => {
     await until(() => Boolean(button("Send code")), "it asks again")
     await click(button("Send code"))
@@ -157,9 +165,9 @@ test("a different host address asks first", async () => {
   assert.ok(asked.every(({ url }) => !url.includes("elsewhere.example")))
 })
 
-test("Cancel gives up only the sign-in on its screen", async () => {
+test("Cancel gives up only the sign-in on its screen", async (t) => {
   fakeHost()
-  comeBack(await startSignIn(), "https://elsewhere.example")
+  comeBack(await startSignIn(t), "https://elsewhere.example")
 
   await mount(app("/link/return"), async () => {
     await until(() => Boolean(button("Send code")), "it asks")
@@ -171,9 +179,9 @@ test("Cancel gives up only the sign-in on its screen", async () => {
   assert.match(localStorage.getItem("gots-next:hermes-sign-in") ?? "", /second\.example/)
 })
 
-test("a host that refuses the link says why and offers a way on", async () => {
+test("a host that refuses the link says why and offers a way on", async (t) => {
   fakeHost({ "/info": () => new Response("{}", { status: 401 }) })
-  comeBack(await startSignIn())
+  comeBack(await startSignIn(t))
 
   await mount(app("/link/return"), async () => {
     await until(() => Boolean(button("Go to Gots")) && alert() !== "", "the refusal is shown")
@@ -194,12 +202,12 @@ test("the desktop app opens the sign-in page with the shell, and says when it ca
   }
   try {
     await mount(<LinkHostForm />, async () => {
+      const press = () => click(button("Sign in with Hermes"))
+      const free = () => until(() => button("Sign in with Hermes")?.disabled === false, "free")
       await type("Host address", HOST)
-      await click(button("Sign in with Hermes"))
-      await until(() => Boolean(button("Open sign-in page")), "the sign-in page can be opened")
-      assert.equal(find("a[href]"), null, "nothing would open it in the app's own window")
-
-      await click(button("Open sign-in page"))
+      await press()
+      await until(() => invoked.length === 1, "the shell opens the page at the one press")
+      await free()
       const [command, args] = invoked[0]
       assert.equal(command, "plugin:opener|open_url")
       const page = new URL((args as { url: string }).url)
@@ -208,12 +216,13 @@ test("the desktop app opens the sign-in page with the shell, and says when it ca
       assert.equal(alert(), "")
 
       opens = false
-      await click(button("Open sign-in page"))
-      assert.equal(alert(), SIGN_IN_WORDS.no_browser)
-      assert.ok(button("Open sign-in page"), "and it can be tried again")
+      await press()
+      await until(() => alert() === SIGN_IN_WORDS.no_browser, "it says why")
+      await free()
 
       opens = true
-      await click(button("Open sign-in page"))
+      await press()
+      await until(() => invoked.length === 3, "and it can be tried again")
       assert.equal(alert(), "")
     })
   } finally {

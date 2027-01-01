@@ -77,6 +77,36 @@ export function isDefaultProfile(bot: { baseUrl: string; hermesProfile?: string 
   return profileSlugOf(bot).toLowerCase() === "default"
 }
 
+/** Whether a URL's host name is this device itself, as a browser on https still calls over http. */
+export function isLoopbackHost(hostname: string) {
+  const name = hostname.toLowerCase().replace(/\.$/, "")
+  return (
+    name === "localhost" ||
+    name.endsWith(".localhost") ||
+    name === "[::1]" ||
+    /^127\.\d+\.\d+\.\d+$/.test(name)
+  )
+}
+
+/** Whether a URL's host name is on this device, its own network or a tailnet. */
+export function isLocalHost(hostname: string) {
+  const name = hostname.toLowerCase().replace(/\.$/, "")
+  if (isLoopbackHost(name)) return true
+  // Unique local and link-local IPv6; Tailscale's addresses are among the former.
+  if (name.startsWith("[")) return /^\[(f[cd]|fe[89ab])/.test(name)
+  const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(name)
+  if (ip) {
+    const [first, second] = [Number(ip[1]), Number(ip[2])]
+    return (
+      first === 10 ||
+      (first === 192 && second === 168) ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 100 && second >= 64 && second <= 127)
+    )
+  }
+  return !name.includes(".") || /\.(local|lan|home\.arpa|ts\.net)$/.test(name)
+}
+
 /**
  * A web address as this app stores one: scheme (https where none is typed), host and port, any
  * path under it, no trailing slash and no `/v1` API suffix; or undefined where it names no http(s)

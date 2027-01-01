@@ -73,7 +73,6 @@ const LINKS: Partial<Record<SetupStart, LinkState>> = {
 }
 const WRONG_KEY = "The host didn’t accept that key."
 const REFUSALS: Partial<Record<SetupStart, string>> = { "no-hermes": SIGN_IN_WORDS.no_sign_in }
-const SIGN_IN_PAGE = { webapp: "http://hermes.local:9120", page: "#" }
 
 const THIS_MAC: LocalHostState = {
   setUp: false,
@@ -92,7 +91,7 @@ export function SetupPreview({ start }: { start: SetupStart }) {
   const addressed = typed || start === "asking" || start === "hermes" || start === "no-hermes"
   const [url, setUrl] = useState(addressed ? "https://hermes.local" : "")
   const [key, setKey] = useState(typed ? "wrong" : "")
-  const [found, setFound] = useState(start === "hermes" ? SIGN_IN_PAGE : undefined)
+  const [signingIn, setSigningIn] = useState(start === "asking")
   const [refusal, setRefusal] = useState(REFUSALS[start] ?? WRONG_KEY)
   const [view, setView] = useState(RETURNS[start])
   const [asked, setAsked] = useState(false)
@@ -150,9 +149,9 @@ export function SetupPreview({ start }: { start: SetupStart }) {
               hostKey={key}
               busy={link === "linking"}
               error={link === "failed" ? refusal : undefined}
-              signIn={{ found, busy: start === "asking", onStart: () => setFound(SIGN_IN_PAGE) }}
+              signIn={{ busy: signingIn, onStart: () => setSigningIn(true) }}
               onChange={(nextUrl, nextKey) => {
-                setFound(undefined)
+                setSigningIn(false)
                 setRefusal(WRONG_KEY)
                 setUrl(nextUrl)
                 setKey(nextKey)

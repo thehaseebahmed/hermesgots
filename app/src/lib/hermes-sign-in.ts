@@ -8,8 +8,14 @@
 import { toBase64Url } from "./base64url.ts"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "./freshness.ts"
 import { normalizeWebAddress, pluginRoot } from "./host-url.ts"
-import { hostLinkValues, invalidAddressError, normalizeHostAddress } from "./link-host.ts"
+import {
+  hostLinkValues,
+  invalidAddressError,
+  normalizeHostAddress,
+  reachedAddress,
+} from "./link-host.ts"
 import { readLocal, writeLocal } from "./local.ts"
+import { HOST_UNREACHABLE } from "./words.ts"
 
 /** Where a sign-in comes back to in the Android and desktop apps (`link.DEEP_LINK` in the plugin). */
 export const LINK_RETURN_URL = "gots://link"
@@ -24,7 +30,7 @@ export const SIGN_IN_WORDS = {
   webapp_off: "Hermes' web interface is off or private. Run `hermes gots link` on the host.",
   webapp_unreachable: "Hermes' web interface does not answer. Restart the gateway.",
   unsupported: "This host cannot sign in with Hermes. Use the QR code or API key.",
-  unreachable: "Couldn’t reach the host. Check the address.",
+  unreachable: HOST_UNREACHABLE,
   no_browser: "Couldn’t open the browser. Try again.",
   refused: "The host couldn’t sign you in. Try again.",
   not_kept: "This device couldn’t keep the sign-in. Use the QR code or API key.",
@@ -70,12 +76,6 @@ export type SignInReturn =
   | { kind: "ready"; claim: SignInClaim }
   /** The host that signed the person in calls itself `named`, not the address they typed. */
   | { kind: "ask"; claim: SignInClaim; named: string }
-
-/** Where to sign in: the host's Webapp, and the page on it to open. */
-export interface SignInPage {
-  webapp: string
-  page: string
-}
 
 let returned = ""
 let linking = false
@@ -177,7 +177,7 @@ async function webappOf(address: string): Promise<string> {
   const { url, reason } = await answerOf(response)
   if (url === undefined)
     throw new SignInError(REASONS.find((one) => one === reason) ?? "unsupported")
-  // It is shown and then opened in this tab, so both get the one address this app would call.
+  // It is opened in this tab, so only an address this app would call.
   const webapp = typeof url === "string" ? normalizeWebAddress(url) : undefined
   if (!webapp) throw new SignInError("refused")
   return webapp
@@ -185,10 +185,10 @@ async function webappOf(address: string): Promise<string> {
 
 /**
  * Asks the host at the typed address where to sign in, keeps the pending sign-in, and answers the
- * Webapp's address and the page on it to open, which returns to `returnTo`.
+ * page on its Webapp to open, which returns to `returnTo`.
  */
-export async function startHermesSignIn(typed: string, returnTo: string): Promise<SignInPage> {
-  const address = normalizeHostAddress(typed)
+export async function startHermesSignIn(typed: string, returnTo: string): Promise<string> {
+  const address = await reachedAddress(typed, returnTo === LINK_RETURN_URL)
   if (!address) throw invalidAddressError()
   const webapp = await webappOf(address)
   const pending: Pending = { address, state: randomToken(), secret: randomToken(), at: Date.now() }
@@ -196,12 +196,13 @@ export async function startHermesSignIn(typed: string, returnTo: string): Promis
     return_to: returnTo,
     state: pending.state,
     challenge: await challengeOf(pending.secret),
+    host: address,
   })
   const record = JSON.stringify(pending)
   writeLocal(PENDING_KEY, record)
   // A sign-in that isn't kept can't finish, and its return would only ask to start another.
   if (readLocal(PENDING_KEY) !== record) throw new SignInError("not_kept")
-  return { webapp, page: `${webapp}/login?next=${encodeURIComponent(`${PAGE}?${query}`)}` }
+  return `${webapp}/login?next=${encodeURIComponent(`${PAGE}?${query}`)}`
 }
 
 /** What the parameters of a return (`code`, `state`, `url`) are to this device. Asks nobody. */

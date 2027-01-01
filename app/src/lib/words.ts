@@ -16,6 +16,11 @@ export const NOT_SENT = "Not sent"
 
 export const FAILED = "Failed"
 
+/** A host that didn't answer the app: gone, mistyped, or refusing the app's origin, which a browser
+ * can't tell apart. */
+export const HOST_UNREACHABLE =
+  "Couldn’t reach the host. Check the address, and that Gots is installed on it."
+
 /** A call nobody ran: never a failure (ADR 0098). */
 export const REFUSED = "Refused"
 

@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react"
 import { db, saveLocalProfile } from "@/lib/db"
 import { giveHostCredential, hostOf } from "@/lib/account-hosts"
 import { isSignedIn } from "@/lib/account-state"
+import { isDesktop } from "@/lib/desktop"
 import {
   HostLinkError,
   linkHost,
@@ -16,6 +17,7 @@ import {
   type HostLinkConnect,
   type LinkedHost,
 } from "@/lib/link-host"
+import { isNative } from "@/lib/platform"
 import { PluginRefused, pluginCall } from "@/lib/plugin-info"
 import { syncNow } from "@/lib/sync"
 import { mergeLinkedBot } from "@/lib/sync-bots"
@@ -38,6 +40,7 @@ const connect: HostLinkConnect = async (host, path, options) => {
 export async function linkHostFromInput(input: { url: string; key: string }): Promise<LinkedHost> {
   const linked = await linkHost(input, {
     connect,
+    app: isNative() || isDesktop(),
     saveBot: async (bot) => {
       // Pull the synced bots first: on a new device, the bot this link is adding may already have
       // a name, coin face and preferences saved on the sync host, and the link must keep them. A

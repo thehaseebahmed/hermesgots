@@ -411,7 +411,7 @@ test("link refusal messages do not say Hermes or plugin", async () => {
 })
 
 test("a failed link says why in words a reader can act on", () => {
-  const away = "Couldn’t reach that host. Check the address and that the host is running."
+  const away = "Couldn’t reach the host. Check the address, and that Gots is installed on it."
   assert.equal(linkErrorText(new TypeError("Failed to fetch")), away)
   assert.equal(linkErrorText(new DOMException("signal timed out", "TimeoutError")), away)
   assert.equal(
@@ -423,4 +423,46 @@ test("a failed link says why in words a reader can act on", () => {
     "Only the default profile can link.",
   )
   assert.equal(linkErrorText("not an error"), away)
+})
+
+const answering = {
+  "GET /info": INFO,
+  "GET /sync/group": { hostId: "host-1", group: null },
+  "POST /sync/group": { hostId: "host-1", group: "group-1" },
+}
+
+test("a typed address and key reach a local host that answers over http alone", async () => {
+  memoryStorage()
+  const probed = []
+  globalThis.fetch = async (url) => {
+    probed.push(String(url))
+    if (String(url).startsWith("https:")) throw new TypeError("refused")
+    return new Response("{}")
+  }
+  const { calls, connect } = fakeHost(answering)
+
+  const { server } = await linkHost(
+    { url: "192.168.1.5:8642", key: "k" },
+    { connect, saveBot: () => {} },
+  )
+
+  assert.equal(server.url, "http://192.168.1.5:8642")
+  assert.equal(calls[0].host.baseUrl, "http://192.168.1.5:8642/v1")
+  assert.deepEqual(probed, [
+    "https://192.168.1.5:8642/health",
+    "http://192.168.1.5:8642/health",
+  ])
+})
+
+test("a Nous Portal host is refused before any request, however it arrives", async () => {
+  memoryStorage()
+  const { calls, connect } = fakeHost(answering)
+  globalThis.fetch = async () => assert.fail("nothing is sent")
+
+  for (const url of ["abc.agents.nousresearch.com", "https://abc.agents.nousresearch.com:443"])
+    await assert.rejects(linkHost({ url, key: "k" }, { connect, saveBot: () => {} }), {
+      code: "nous_hosted",
+      message: "Hosts on Nous Portal can’t be linked yet.",
+    })
+  assert.equal(calls.length, 0)
 })

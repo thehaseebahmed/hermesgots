@@ -355,6 +355,26 @@ test("the whole link pasted in either field fills both", async () => {
   })
 })
 
+test("an address typed with no scheme is linked, not held back by the browser", async () => {
+  const realFetch = globalThis.fetch
+  const asked: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    asked.push(String(input))
+    throw new TypeError("Failed to fetch")
+  }) as typeof fetch
+  try {
+    await mount(<LinkHostForm />, async () => {
+      await type('input[aria-label="Host address"]', "127.0.0.1:8642")
+      await type('input[aria-label="API key"]', "key-1")
+      await click(button("Link"))
+      await until(() => Boolean(find('[role="alert"]')), "the host was asked")
+    })
+    assert.ok(asked.includes("http://127.0.0.1:8642/health"), asked.join())
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 test("a host in another sync group names its sync server in the alert", async () => {
   await clearDevice()
   const realFetch = globalThis.fetch
@@ -526,7 +546,7 @@ test("a host that cannot be reached is named in the product's words", async () =
       await until(() => Boolean(find('[role="alert"]')), "the alert appears")
       assert.equal(
         find('[role="alert"]')?.textContent,
-        "Couldn’t reach that host. Check the address and that the host is running.",
+        "Couldn’t reach the host. Check the address, and that Gots is installed on it.",
         "the alert says what failed and what to check",
       )
       assert.equal(/Failed to fetch/.test(words()), false, "not the browser's own message")
