@@ -28,7 +28,7 @@ export const SIGN_IN_WORDS = {
   hermes_too_old: "Signing in needs Hermes 1.0 or newer. Use the QR code or API key.",
   no_sign_in: "This host has no Hermes sign-in. Run `hermes gots link` on it.",
   webapp_off: "Hermes' web interface is off or private. Run `hermes gots link` on the host.",
-  webapp_unreachable: "Hermes' web interface does not answer. Restart the gateway.",
+  webapp_unreachable: "Couldn’t open the sign-in page. Check your connection and try again.",
   unsupported: "This host cannot sign in with Hermes. Use the QR code or API key.",
   unreachable: HOST_UNREACHABLE,
   no_browser: "Couldn’t open the browser. Try again.",

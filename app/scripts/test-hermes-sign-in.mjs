@@ -115,7 +115,7 @@ test("each reason has its own message", async () => {
     ],
     [
       { [asked]: [200, { reason: "webapp_unreachable" }] },
-      "Hermes' web interface does not answer. Restart the gateway.",
+      "Couldn’t open the sign-in page. Check your connection and try again.",
     ],
     [{ [asked]: [404, {}] }, unsupported],
     // Hermes' API server sends no CORS headers on its 404, so a browser only sees a failed request.
@@ -162,7 +162,7 @@ test("a sign-in page this device cannot reach is said in the app", async () => {
     const calls = fakeHost({ [asked]: [200, { url: WEBAPP }], [login]: failed })
     await assert.rejects(startHermesSignIn(HOST, RETURN_TO), {
       code: "webapp_unreachable",
-      message: "Hermes' web interface does not answer. Restart the gateway.",
+      message: "Couldn’t open the sign-in page. Check your connection and try again.",
     })
     assert.ok(calls.some(({ request }) => request === login), "the page is asked before a tab opens")
     assert.equal(items.size, 0, "nothing is kept for a page that cannot be reached")
