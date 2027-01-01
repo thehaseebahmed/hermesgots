@@ -53,6 +53,9 @@ interface Host {
   createdAt: number
   /** When this host last had a push sent for it, which is the gap a push is throttled by. */
   pushedAt?: number
+  /** Identity-verified provider and picture captured when a user minted or rotated this host. */
+  provider?: string
+  pictureUrl?: string
 }
 
 interface TokenEntry {
@@ -201,7 +204,9 @@ async function read<T>(store: RegistryStore, key: string) {
 
 /** A host caller resolved from its token: a new credential, a retired legacy token, or neither. */
 export type HostAuth =
-  { kind: "credential"; userId: string; hostId: string } | { kind: "retired" } | { kind: "unknown" }
+  | { kind: "credential"; userId: string; hostId: string; provider?: string; pictureUrl?: string }
+  | { kind: "retired" }
+  | { kind: "unknown" }
 
 /** Resolves a host bearer token against the new credential records, with legacy tokens refused. */
 export async function resolveHost(store: RegistryStore, token: string): Promise<HostAuth> {
@@ -212,7 +217,13 @@ export async function resolveHost(store: RegistryStore, token: string): Promise<
     // authority on which token is current, so an orphan entry never resolves.
     const host = await read<Host>(store, `users/${entry.data.userId}/hosts/${entry.data.hostId}`)
     if (host?.data.tokenHash === hash)
-      return { kind: "credential", userId: entry.data.userId, hostId: entry.data.hostId }
+      return {
+        kind: "credential",
+        userId: entry.data.userId,
+        hostId: entry.data.hostId,
+        ...(host.data.provider ? { provider: host.data.provider } : {}),
+        ...(host.data.pictureUrl ? { pictureUrl: host.data.pictureUrl } : {}),
+      }
     return { kind: "unknown" }
   }
   const legacy = await read<TokenEntry>(store, `tokens/${hash}`)
@@ -406,9 +417,9 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
       const deviceId = input?.deviceId
       if (typeof deviceId !== "string" || !ID.test(deviceId)) return error("Invalid device id", 400)
       const meta: { provider?: string; pictureUrl?: string; hostId?: string } = { hostId }
-      const provider = cleanProvider(input?.provider)
+      const provider = cleanProvider(auth.provider)
       if (provider) meta.provider = provider
-      const picture = cleanPicture(input?.pictureUrl)
+      const picture = cleanPicture(auth.pictureUrl)
       if (picture) meta.pictureUrl = picture
       return json(await enrollSignedInDevice(store, userId, deviceId, meta, now))
     }
@@ -739,9 +750,13 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
     }
     const token = randomToken()
     const tokenHash = await sha256(token)
+    const provider = cleanProvider(caller.provider) ?? existing?.provider
+    const picture = cleanPicture(caller.pictureUrl) ?? existing?.pictureUrl
     await store.setJSON(`host_credentials/${tokenHash}`, { userId, hostId } satisfies TokenEntry)
     await store.setJSON(`users/${userId}/hosts/${hostId}`, {
       ...(existing ?? {}),
+      ...(provider ? { provider } : {}),
+      ...(picture ? { pictureUrl: picture } : {}),
       tokenHash,
       createdAt: existing?.createdAt ?? now,
     } satisfies Host)

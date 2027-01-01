@@ -60,7 +60,7 @@ export default async (req: Request) => {
     const device = await resolveDeviceSession(registry, deviceToken)
     if (!device) return Response.json({ error: "Sign in first" }, { status: 401 })
     caller = {
-      kind: "user",
+      kind: "device",
       userId: device.userId,
       ...(device.provider ? { provider: device.provider } : {}),
       ...(device.pictureUrl ? { pictureUrl: device.pictureUrl } : {}),

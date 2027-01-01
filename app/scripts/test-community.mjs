@@ -784,3 +784,63 @@ test("an id is looked up under its own spelling, then without a snapshot date", 
   assert.deepEqual(modelKeys("claude-sonnet-4-5-latest"), ["claude-sonnet-4-5-latest", "claude-sonnet-4-5"])
   assert.deepEqual(modelKeys("claude-opus-5-5"), ["claude-opus-5-5"])
 })
+
+test("a device token cannot bind a GitHub identity via join, me, or name", async () => {
+  const env = setup()
+  const deviceGithub = {
+    kind: "device",
+    userId: "u-spoof",
+    provider: "github",
+    pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+  }
+  const joinRes = await call(env, deviceGithub, "POST", "join", {}, async () => "octocat")
+  assert.equal(joinRes.status, 403)
+  assert.equal(env.registry.data.has("community/accounts/u-spoof"), false)
+  assert.equal(env.registry.data.has("community/owners/octocat"), false)
+
+  // Even after joining via Google, a device token carrying GitHub metadata must not bind account.github.
+  const deviceGoogle = {
+    kind: "device",
+    userId: "g-dev",
+    provider: "google",
+    pictureUrl: "https://lh3.googleusercontent.com/a/abc",
+  }
+  const googleJoin = await call(env, deviceGoogle, "POST", "join", {})
+  assert.equal(googleJoin.status, 200)
+  assert.equal(googleJoin.body.via, "google")
+  assert.equal(googleJoin.body.github, undefined)
+
+  const deviceEscalated = { ...deviceGithub, userId: "g-dev" }
+  let githubLookups = 0
+  const lookup = async () => {
+    githubLookups += 1
+    return "octocat"
+  }
+  const meRes = await call(env, deviceEscalated, "GET", "me", undefined, lookup)
+  assert.equal(meRes.status, 200)
+  assert.equal(meRes.body.github, undefined)
+  const nameRes = await call(
+    env,
+    deviceEscalated,
+    "POST",
+    "name",
+    { login: "octocat" },
+    lookup,
+    async (login) => login === "octocat",
+  )
+  assert.equal(nameRes.status, 409)
+  assert.equal(githubLookups, 0)
+  assert.equal(env.registry.data.get("community/accounts/g-dev")?.github, undefined)
+
+  // Leaving still works for a device token.
+  const leaveRes = await call(env, deviceGoogle, "POST", "leave", {})
+  assert.equal(leaveRes.status, 200)
+  assert.equal(env.registry.data.has("community/accounts/g-dev"), false)
+
+  // Real Identity callers still bind GitHub normally.
+  const realJoin = await call(env, user, "POST", "join", {}, async () => "octocat")
+  assert.equal(realJoin.status, 200)
+  assert.equal(realJoin.body.login, "octocat")
+  assert.equal(realJoin.body.via, "github")
+})
+

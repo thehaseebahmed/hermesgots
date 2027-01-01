@@ -56,6 +56,7 @@ export interface Member {
 
 export type Caller =
   | { kind: "user"; userId: string; pictureUrl?: string; provider?: string }
+  | { kind: "device"; userId: string; pictureUrl?: string; provider?: string }
   | { kind: "host"; token: string }
   | null
 
@@ -796,7 +797,7 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     return error("Not found", 404)
   }
 
-  if (caller?.kind !== "user") return error("Sign in first", 401)
+  if (caller?.kind !== "user" && caller?.kind !== "device") return error("Sign in first", 401)
   const { userId } = caller
   const account = await read<Account>(ctx.registry, accountKey(userId))
 
@@ -821,12 +822,17 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     if (!account) return json({ joined: false })
     // A GitHub sign-in that reaches this account is the proof its login is theirs, so it is kept the
     // first time one does: the name can then be changed to it, or from it (`learnGithub`).
-    const github = account.github ?? (await learned(ctx, caller, account))
+    const github = account.github ?? (caller.kind === "user" ? await learned(ctx, caller, account) : null)
     return joined(account.login, account.via, github)
   }
 
   if (op === "POST join") {
-    if (account) return joined(account.login, account.via, await learned(ctx, caller, account))
+    if (account)
+      return joined(
+        account.login,
+        account.via,
+        caller.kind === "user" ? await learned(ctx, caller, account) : account.github,
+      )
     // A Google sign-in names nobody publicly, so the name is asked for or minted here.
     if (caller.provider === "google") {
       const input = await body(req)
@@ -849,6 +855,9 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
         minted: true,
       } satisfies Account)
       return joined(login, "google", null, true)
+    }
+    if (caller.kind !== "user") {
+      return error("Sign in with GitHub directly to join the leaderboard.", 403)
     }
     const id = AVATAR_ID.exec(caller.pictureUrl ?? "")?.[1]
     if (!id) return error("Couldn't read your GitHub account from your sign-in.", 422)
@@ -876,7 +885,7 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
   // theirs to show or put away. An account GitHub named at sign-in keeps the login it signed in with.
   if (op === "POST name") {
     if (!account) return error("This account hasn't joined the leaderboard", 403)
-    const github = account.github ?? (await learned(ctx, caller, account))
+    const github = account.github ?? (caller.kind === "user" ? await learned(ctx, caller, account) : null)
     const named = account.minted === true || (account.via ?? "github") === "google"
     if (!named) return error("This account is shown by its GitHub username.", 409)
     const input = await body(req)
