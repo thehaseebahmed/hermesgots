@@ -7,6 +7,7 @@ import { BookmarkPlusIcon, CheckIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
+import { HubScope } from "./hub-scope"
 import { INPUT } from "./page-frame"
 import { KindChip } from "./shelf-parts"
 import { type ShelfItem } from "./shelf-data"
@@ -81,7 +82,7 @@ function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode 
     <div
       className={cn(
         "max-w-[85%] rounded-[22px] px-4 py-2.5",
-        mine ? "self-end bg-foreground text-background" : "self-start bg-muted",
+        mine ? "self-end bg-(--hub-soft)" : "self-start bg-muted",
       )}
     >
       {children}
@@ -101,7 +102,7 @@ export function ChatMock({
 }) {
   const bot = botById("hermes")
   return (
-    <div className="flex size-full flex-col bg-background">
+    <HubScope bot={bot} className="flex size-full flex-col bg-background text-foreground">
       <header className="flex items-center gap-3 px-4 pt-6 pb-3">
         <CoinFace coin={bot} size={36} label={bot.name} />
         <span className="font-semibold">{bot.name}</span>
@@ -141,6 +142,6 @@ export function ChatMock({
           ))}
         </div>
       </div>
-    </div>
+    </HubScope>
   )
 }

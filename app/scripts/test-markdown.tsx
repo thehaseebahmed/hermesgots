@@ -81,6 +81,14 @@ test("a line you typed is a line, in your own words", async () => {
   })
 })
 
+test("your bubble wears the bot's soft wash, not the muted plate", async () => {
+  await mount(<MyBubble text="one" botName="Hermes" />, async () => {
+    const drawn = bubble()
+    assert.ok(drawn?.classList.contains("bg-(--hub-soft)"), "the bubble wears the bot's wash")
+    assert.equal(drawn?.classList.contains("bg-muted"), false, "not the muted plate")
+  })
+})
+
 test("a bot's reply keeps its own white space", async () => {
   await mount(<BotText text={"one\ntwo"} />, async () => {
     const reply = find('[data-slot="markdown"]')

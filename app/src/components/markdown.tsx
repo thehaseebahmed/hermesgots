@@ -99,7 +99,8 @@ const PARTS: Components = {
 /**
  * Your own bubble's parts: the page's, except that the words keep no white space of their own — the
  * bubble is a normal-classed box, and `pre-wrap` on top of `remarkBreaks` would draw every typed
- * line twice — and a code span is a chip on the page's colour, since the bubble is `bg-muted`.
+ * line twice — and a code span is a chip on the page's colour, since the bubble wears the bot's wash
+ * (`--hub-soft`).
  */
 const BUBBLE_PARTS: Components = {
   ...PARTS,

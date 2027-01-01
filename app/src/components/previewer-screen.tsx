@@ -8,6 +8,7 @@ import { useState } from "react"
 
 import { BOTS } from "./bots"
 import { BotText, DayLine, MyBubble } from "./chat-parts"
+import { HubScope } from "./hub-scope"
 import { Presence } from "./presence"
 import { Previewer, type NoteTab, type PreviewFile } from "./previewer"
 import { useDevice } from "./responsive"
@@ -165,7 +166,10 @@ export function PreviewerScreen({ start = "image" }: { start?: PreviewerStart })
   // both, so Write shows on either here.
   const saves = start === "write" || start === "soul" || start === "discard"
   return (
-    <div className="relative flex size-full flex-col overflow-hidden bg-background text-foreground">
+    <HubScope
+      bot={HERMES}
+      className="relative flex size-full flex-col overflow-hidden bg-background text-foreground"
+    >
       <header className="flex h-14 shrink-0 items-center px-4 pt-[var(--safe-top)] font-semibold">
         {HERMES.name}
       </header>
@@ -218,6 +222,6 @@ export function PreviewerScreen({ start = "image" }: { start?: PreviewerStart })
           />
         )}
       </Presence>
-    </div>
+    </HubScope>
   )
 }

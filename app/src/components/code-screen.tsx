@@ -905,7 +905,7 @@ function SessionPage({
           )}
         >
           <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
-            <p className="max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5">{s.ask}</p>
+            <p className="max-w-[85%] self-end rounded-[22px] bg-(--hub-soft) px-4 py-2.5">{s.ask}</p>
             {s.said && <p className="leading-relaxed">{s.said}</p>}
             {s.tools.length > 0 && (
               <div className="flex flex-col">
@@ -920,7 +920,7 @@ function SessionPage({
                 key={i}
                 className={cn(
                   "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
-                  m.me ? "max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5" : "",
+                  m.me ? "max-w-[85%] self-end rounded-[22px] bg-(--hub-soft) px-4 py-2.5" : "",
                 )}
               >
                 {m.t}
