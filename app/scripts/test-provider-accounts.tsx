@@ -61,6 +61,7 @@ function fakeHost({
   poll?: (call: number) => Record<string, unknown>
 } = {}) {
   const calls = {
+    reads: 0,
     starts: [] as string[],
     polls: [] as { url: string; wait: string | null }[],
     cancels: [] as string[],
@@ -99,8 +100,10 @@ function fakeHost({
           endpoints: [],
         },
       })
-    if (url.endsWith("/llm-providers/accounts") && method === "GET")
+    if (url.endsWith("/llm-providers/accounts") && method === "GET") {
+      calls.reads += 1
       return json({ object: "gots.llm_accounts", accounts: state.accounts })
+    }
     if (url.endsWith("/llm-providers/accounts/nous/start") && method === "POST") {
       calls.starts.push(url)
       return json({
@@ -386,5 +389,42 @@ test("a host hint stands in place of Sign out", async () => {
       )
     },
     { accounts },
+  )
+})
+
+test("the profile lists a signed-in account", async () => {
+  const accounts = accountsOf({
+    nous: { status: { logged_in: true, account_tier: "pro", free_tier: false } },
+  })
+  await withBot(
+    async () => {
+      await until(
+        () => (matching("Nous Portal")?.textContent ?? "").includes("pro"),
+        "the signed-in account row on the profile",
+      )
+      assert.equal(
+        matching("ChatGPT or Codex Subscription"),
+        null,
+        "a signed-out account stays off the profile list",
+      )
+      assert.ok(matching("Add new provider"), "the Providers section keeps its adding row")
+    },
+    { open: false, accounts },
+  )
+})
+
+test("a signed-out account stays off the profile list", async () => {
+  await withBot(
+    async (mock) => {
+      await until(() => mock.calls.reads >= 1, "the profile's accounts read")
+      await settle()
+      assert.equal(
+        matching("Nous Portal"),
+        null,
+        "a signed-out account is not one of the bot's providers yet",
+      )
+      assert.ok(matching("Add new provider"), "the Providers section still stands")
+    },
+    { open: false, accounts: accountsOf() },
   )
 })

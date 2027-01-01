@@ -15,6 +15,7 @@ import {
   CpuIcon,
   HeartIcon,
   LifeBuoyIcon,
+  LogInIcon,
   NetworkIcon,
   PencilIcon,
   PlusIcon,
@@ -90,7 +91,8 @@ import {
   subpageTitle,
   type ProfileSubpage,
 } from "@/lib/profile-subpages"
-import { LLM_ACCOUNTS } from "@/lib/llm-accounts"
+import { accountRows, LLM_ACCOUNTS } from "@/lib/llm-accounts"
+import { useProviderAccounts } from "@/lib/llm-accounts-host"
 import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
 import { STT_KEYS, sttProviderRows } from "@/lib/stt-providers"
@@ -399,6 +401,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
 
   const providers = useProviders(host, name, has(LLM_PROVIDERS) && !settings)
+  const accountsOn = has(LLM_ACCOUNTS) && !settings
+  const accounts = useProviderAccounts(host, name, accountsOn)
   // Dictation's switch is the host's own `stt.enabled`, read from its Speech-to-text tab.
   const hearing = has(CONFIG_TABS.stt.feature) && !settings && host
   const stt = useRead(
@@ -589,6 +593,12 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
   const keyed =
     providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
+  // The provider accounts the host holds a sign-in for: a row each, as the Providers page lists
+  // them under its Accounts caption. A signed-out account is not one of the bot's providers yet.
+  const accountKeyed =
+    accountsOn && accounts.read.state === "read"
+      ? accountRows(accounts.read.value).filter((row) => row.value)
+      : []
   // Speech-to-text providers live under the same Providers caption, read where the host writes keys.
   const speechOn = has(STT_KEYS) && !settings
   const speech = useSttProviders(host, name, speechOn)
@@ -859,8 +869,17 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                     />
                   </SettingsSection>
                 )}
-                {(has(LLM_PROVIDERS) || speechOn) && (
+                {(has(LLM_PROVIDERS) || speechOn || accountsOn) && (
                   <SettingsSection title="Providers">
+                    {accountKeyed.map((one) => (
+                      <SettingsRow
+                        key={one.target}
+                        icon={LogInIcon}
+                        title={one.title}
+                        value={one.value}
+                        onClick={openProviders}
+                      />
+                    ))}
                     {keyed.map((one) => (
                       <SettingsRow
                         key={one.target}
@@ -883,7 +902,13 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                       icon={PlusIcon}
                       title="Add new provider"
                       setupAnchor="host-stt-add-provider"
-                      sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
+                      sub={
+                        providers.read.state === "failed"
+                          ? "Couldn’t read its keys"
+                          : accounts.read.state === "failed"
+                            ? "Couldn’t read its accounts"
+                            : undefined
+                      }
                       onClick={openProviders}
                     />
                   </SettingsSection>
