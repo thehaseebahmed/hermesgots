@@ -310,9 +310,11 @@ def _post_hermes_completion(
     )
     if status >= 400:
         detail = raw.decode("utf-8", errors="replace").strip()[:300]
-        raise external_agents.ExternalAgentError(
+        err = external_agents.ExternalAgentError(
             f"Target Hermes bot answered HTTP {status}: {detail or 'request failed'}", 502
         )
+        err.upstream_status = status  # type: ignore[attr-defined]
+        raise err
     try:
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as err:
@@ -334,6 +336,14 @@ def _find_local_bot(home: Path, target: str) -> Optional[_LocalBot]:
     return None
 
 
+def _valid_sub_profile(raw: str) -> Optional[str]:
+    """A peer sub-profile slug, lower-cased, or None where it is not a safe single path segment."""
+    cleaned = raw.strip().lower()
+    if not cleaned or cleaned in (".", "..") or "/" in cleaned:
+        return None
+    return cleaned if external_agents.SLUG_RE.match(cleaned) else None
+
+
 def _find_peer(home: Path, target: str) -> Optional[_PeerTarget]:
     entries = _merged_bot_peers(home)
     if not entries:
@@ -351,14 +361,22 @@ def _find_peer(home: Path, target: str) -> Optional[_PeerTarget]:
             continue
         name = str(meta.get("name") or pid).strip()
         if pid.lower() == needle or name.lower() == needle:
-            sub_clean = sub.strip() or None
-            return _PeerTarget(peer_id=pid, label=sub_clean or name or pid, url=url, sub_profile=sub_clean)
+            if not sub.strip():
+                return _PeerTarget(peer_id=pid, label=name or pid, url=url, sub_profile=None)
+            sub_clean = _valid_sub_profile(sub)
+            if sub_clean is None:
+                return None
+            if sub_clean == "default":
+                return _PeerTarget(peer_id=pid, label=name or pid, url=url, sub_profile=None)
+            return _PeerTarget(peer_id=pid, label=sub_clean, url=url, sub_profile=sub_clean)
         if not sub:
             sub_profiles = meta.get("profiles")
             if isinstance(sub_profiles, list):
                 for entry in sub_profiles:
                     if isinstance(entry, str) and entry.strip().lower() == needle:
-                        clean = entry.strip()
+                        clean = _valid_sub_profile(entry)
+                        if clean is None or clean == "default":
+                            continue
                         return _PeerTarget(peer_id=pid, label=clean, url=url, sub_profile=clean)
     return None
 
@@ -371,6 +389,30 @@ def _external_home_for(home: Path, normalized_id: str) -> Optional[Path]:
     if root is not None and external_agents.get_agent(db_path(root), normalized_id) is not None:
         return root
     return None
+
+
+def _peer_defined_in_home(home: Path, peer_id: str) -> bool:
+    """Whether this profile's own ``config.yaml`` defines (or overrides) the peer entry."""
+    own = _read_config(home).get("bot_peers")
+    return isinstance(own, dict) and peer_id in own
+
+
+def _read_peer_key(home: Path, peer_id: str) -> str:
+    """A peer's key from the profile's `.env`; the host root's only for a root-only peer."""
+    try:
+        lookup = credentials.env_lookup()
+        # Every merged peer name guards the legacy collapse: host-a owns host.a's old variable.
+        names = tuple(_merged_bot_peers(home))
+        with profile_scope(home):
+            key = peers.read_key(lookup, peer_id, names).strip()
+        if not key and not _peer_defined_in_home(home, peer_id):
+            root = _host_root(home)
+            if root is not None:
+                with profile_scope(root):
+                    key = peers.read_key(lookup, peer_id, names).strip()
+        return key
+    except ImportError:
+        return ""
 
 
 def ask_any(
@@ -412,6 +454,11 @@ def ask_any(
     kind = ""
     resolved_id = agent_id
     label = agent_id
+    peer_match: Optional[_PeerTarget] = None
+    peer_root: Optional[str] = None
+    peer_sub: Optional[str] = None
+    peer_key = ""
+    failed_profile_key = ""
 
     local_match = _find_local_bot(home, agent_id)
     if local_match is not None:
@@ -423,27 +470,29 @@ def ask_any(
     else:
         peer_match = _find_peer(home, agent_id)
         if peer_match is not None:
-            base_url = external_agents.validate_url(peer_match.url)
-            if peer_match.sub_profile:
-                base_url = f"{base_url.rstrip('/')}/p/{urllib.parse.quote(peer_match.sub_profile, safe='')}"
-            key = ""
-            try:
-                lookup = credentials.env_lookup()
-                env_name = peers.env_key(peer_match.peer_id)
-                with profile_scope(home):
-                    key = str(lookup(env_name) or "").strip()
-                if not key:
-                    root = _host_root(home)
-                    if root is not None:
-                        with profile_scope(root):
-                            key = str(lookup(env_name) or "").strip()
-            except ImportError:
-                key = ""
+            peer_root = external_agents.validate_url(peer_match.url)
+            base_url = peer_root
+            peer_sub = peer_match.sub_profile
+            if peer_sub:
+                base_url = f"{peer_root.rstrip('/')}/p/{urllib.parse.quote(peer_sub, safe='')}"
+            peer_key = _read_peer_key(home, peer_match.peer_id)
+            profile_key = ""
+            if peer_sub:
+                profile_key = peers.cached_profile_key(peer_root, peer_key, peer_sub) if peer_key else ""
+                if not profile_key and peer_key:
+                    fresh = peers.fetch_profiles(
+                        peer_root, peer_key, http_post, timeout_s=peers.PROFILE_LIST_TIMEOUT_S
+                    )
+                    profile_key = peers.profile_key_from(fresh, peer_sub)
+                    if profile_key:
+                        peers.remember_profile_key(peer_root, peer_key, peer_sub, profile_key)
+            key = profile_key or peer_key
             auth = f"Bearer {key}" if key else None
             kind = "peer"
+            failed_profile_key = profile_key
             resolved_id = (
-                f"{peer_match.peer_id}/{peer_match.sub_profile}"
-                if peer_match.sub_profile
+                f"{peer_match.peer_id}/{peer_sub}"
+                if peer_sub
                 else peer_match.peer_id
             )
             label = peer_match.label
@@ -454,15 +503,42 @@ def ask_any(
             404,
         )
 
-    reply = _post_hermes_completion(
-        base_url,
-        auth,
-        message=cleaned_message,
-        context=context,
-        caller_profile=profile,
-        hop_count=hop_count,
-        http_post=http_post,
-    )
+    post_kwargs: Dict[str, Any] = {
+        "message": cleaned_message,
+        "context": context,
+        "caller_profile": profile,
+        "hop_count": hop_count,
+        "http_post": http_post,
+    }
+    try:
+        reply = _post_hermes_completion(base_url, auth, **post_kwargs)
+    except external_agents.ExternalAgentError as err:
+        if not (
+            kind == "peer"
+            and failed_profile_key
+            and getattr(err, "upstream_status", None) == 401
+            and peer_root
+            and peer_key
+            and peer_match is not None
+            and peer_sub
+        ):
+            raise
+        peers.forget_profile_key(peer_root, peer_key, peer_sub)
+        refreshed = peers.profile_key_from(
+            peers.fetch_profiles(
+                peer_root, peer_key, http_post, timeout_s=peers.PROFILE_LIST_TIMEOUT_S
+            ),
+            peer_sub,
+        )
+        retry_key = ""
+        if refreshed and refreshed != failed_profile_key:
+            peers.remember_profile_key(peer_root, peer_key, peer_sub, refreshed)
+            retry_key = refreshed
+        elif peer_key != failed_profile_key:
+            retry_key = peer_key
+        if not retry_key:
+            raise
+        reply = _post_hermes_completion(base_url, f"Bearer {retry_key}", **post_kwargs)
     return {"agent": resolved_id, "name": label, "kind": kind, "reply": reply}
 
 
