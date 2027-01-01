@@ -492,10 +492,21 @@ test("only an app's https page tries a typed address over http", async () => {
   }
 })
 
-test("a link that names no scheme leaves it open, as a typed address does", () => {
+test("a link that names no scheme leaves it open at parse time; confirm pins HTTPS", () => {
   const link = (url) => parseHostLink(`gots://link?${new URLSearchParams({ url, key: "k" })}`).url
   assert.equal(link("192.168.1.5:8642/"), "192.168.1.5:8642")
   assert.equal(link("https://192.168.1.5:8642/"), "https://192.168.1.5:8642")
+  assert.deepEqual(
+    describeHostLink({ url: link("192.168.1.5:8642/"), key: "k" }, { syncServer: null, signedIn: false }),
+    {
+      origin: "https://192.168.1.5:8642",
+      address: "https://192.168.1.5:8642",
+      plainHttp: false,
+      schemeLabel: "HTTPS",
+      syncImpact: "Becomes this device’s sync server",
+      sharesAccount: false,
+    },
+  )
 })
 
 test("a Nous Portal host is refused before any request, however it arrives", async () => {
@@ -511,7 +522,7 @@ test("a Nous Portal host is refused before any request, however it arrives", asy
   assert.equal(calls.length, 0)
 })
 
-test("receiveHostLink holds valid key links in memory and ignores code or invalid links", () => {
+test("receiveHostLink holds valid key links in memory and clears only the exact arrival reference", () => {
   clearPendingHostLink()
   assert.equal(receiveHostLink("gots://canvas?id=1"), false)
   assert.equal(
@@ -521,12 +532,17 @@ test("receiveHostLink holds valid key links in memory and ignores code or invali
   assert.equal(peekPendingHostLink(), null)
 
   assert.equal(receiveHostLink("gots://link?url=http%3A%2F%2Fbox.example%3A8642&key=secret"), true)
-  assert.deepEqual(peekPendingHostLink(), { url: "http://box.example:8642", key: "secret" })
+  const first = peekPendingHostLink()
+  assert.deepEqual(first, { url: "http://box.example:8642", key: "secret" })
 
-  // Clearing a different target must leave the current link intact.
-  clearPendingHostLink({ url: "https://other.example", key: "secret" })
-  assert.ok(peekPendingHostLink())
-  clearPendingHostLink({ url: "http://box.example:8642", key: "secret" })
+  // Receiving the same URL and key again replaces the reference, so releasing the first leaves the second intact.
+  assert.equal(receiveHostLink("gots://link?url=http%3A%2F%2Fbox.example%3A8642&key=secret"), true)
+  const second = peekPendingHostLink()
+  assert.notEqual(second, first)
+  clearPendingHostLink(first)
+  assert.equal(peekPendingHostLink(), second)
+
+  clearPendingHostLink(second)
   assert.equal(peekPendingHostLink(), null)
 })
 

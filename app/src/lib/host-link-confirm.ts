@@ -42,14 +42,18 @@ export function peekPendingHostLink(): PendingHostLink | null {
   return pending
 }
 
-/** Drops the pending host link (or only `target`, so a newer link is never cleared by mistake). */
+/** Drops the pending host link (or only `target`, so a newer arrival is never cleared even with the same values). */
 export function clearPendingHostLink(target?: PendingHostLink): void {
-  if (!target || (pending && pending.url === target.url && pending.key === target.key)) {
+  if (!target || pending === target) {
     pending = null
   }
 }
 
-/** Summarizes the target origin, transport security, sync-group and account impact to confirm. */
+/**
+ * Summarizes the target origin, transport security, sync-group and account impact to confirm.
+ * Omitted schemes normalize to HTTPS and stay pinned to HTTPS on confirm; an HTTP-only host must
+ * carry `http://` explicitly in the deep link.
+ */
 export function describeHostLink(
   input: PendingHostLink,
   context: { syncServer: SyncServerRecord | null; signedIn: boolean },

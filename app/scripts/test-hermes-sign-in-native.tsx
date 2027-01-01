@@ -41,7 +41,7 @@ const promise = (name: string) => ({ name, rtype: "promise" })
   },
 }
 
-const { act } = await import("react")
+const { StrictMode, act } = await import("react")
 const { LinkHostForm } = await import("@/components/link-host-form")
 const { db } = await import("@/lib/db")
 const { SIGN_IN_WORDS } = await import("@/lib/hermes-sign-in")
@@ -404,6 +404,90 @@ test("account impact appears if sign-in restores while confirmation is open", as
   } finally {
     setAccount(previousAccount)
   }
+})
+
+test("credential handoff does not run when sign-in finishes after confirming without the Account row", async () => {
+  const asked = fakeHost()
+  const baseFetch = globalThis.fetch
+  const { currentAccount, setAccount } = await import("@/lib/account-state")
+  const { clearPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
+  const previousAccount = currentAccount()
+  setAccount({ status: "loading" })
+  let flipped = false
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+    if (!flipped && url.endsWith("/info")) {
+      flipped = true
+      setAccount({
+        status: "signed-in",
+        accountId: "acc-1",
+        user: { id: "u1", email: "user@example.com", appMetadata: {}, userMetadata: {} } as never,
+      })
+    }
+    return baseFetch(input, init)
+  }
+  try {
+    const link = `gots://link?${new URLSearchParams({ url: HOST, key: "typed-key" })}`
+    await mount(app(), async () => {
+      await openWhileRunning(link)
+      await until(() => Boolean(button("Link host")), "it asks before linking")
+      assert.ok(!words().includes("Shares an account host credential"))
+      await click(button("Link host"))
+      for (let i = 0; i < 100 && !(await hostBot()); i += 1)
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+    })
+    assert.ok(flipped, "sign-in settled mid-link")
+    assert.equal(
+      asked.some(({ url }) => url.includes("/.netlify/functions/registry") && url.includes("route=host")),
+      false,
+      "must not mint a host credential when Account row was not confirmed",
+    )
+    assert.equal(
+      asked.some(({ url }) => url.endsWith("/api/plugins/gots/account")),
+      false,
+      "must not post an account credential when Account row was not confirmed",
+    )
+  } finally {
+    setAccount(previousAccount)
+  }
+})
+
+test("leaving confirmation clears the pending link without clearing a newer arrival", async () => {
+  fakeHost()
+  const { clearPendingHostLink, peekPendingHostLink, receiveHostLink } = await import(
+    "@/lib/host-link-confirm"
+  )
+  clearPendingHostLink()
+  const first = `gots://link?${new URLSearchParams({ url: "https://first.example", key: "k1" })}`
+
+  await mount(<StrictMode>{app()}</StrictMode>, async () => {
+    await openWhileRunning(first)
+    await until(() => Boolean(button("Link host")), "it shows confirmation")
+    assert.ok(peekPendingHostLink() !== null, "StrictMode mount keeps the captured link alive")
+  })
+  assert.equal(peekPendingHostLink(), null, "unmounting clears the captured link")
+
+  await mount(app("/link/confirm"), async () => {
+    await until(
+      () => words().includes("That host link is no longer waiting."),
+      "remounting /link/confirm finds no stale link",
+    )
+  })
+
+  // If a newer link arrives (even with the same url/key) while confirmation is open, leaving the
+  // old screen must preserve the newer arrival.
+  const newer = `gots://link?${new URLSearchParams({ url: "https://first.example", key: "k1" })}`
+  let secondRef: ReturnType<typeof peekPendingHostLink> = null
+  await mount(app(), async () => {
+    await openWhileRunning(first)
+    await until(() => Boolean(button("Link host")), "first confirmation is open")
+    assert.equal(receiveHostLink(newer), true)
+    secondRef = peekPendingHostLink()
+  })
+  assert.equal(peekPendingHostLink(), secondRef, "unmounting old screen preserves newer arrival")
+  clearPendingHostLink()
 })
 
 test("another host address asks first in the app too", async () => {
