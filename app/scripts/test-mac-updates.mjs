@@ -120,5 +120,17 @@ test("the shell reads the same two feeds the workflows publish", () => {
   // checks an address nothing writes to.
   const update = readFileSync(new URL("../src-tauri/src/update.rs", import.meta.url), "utf8")
   assert.ok(update.includes(`"${FEED}"`), "Releases")
-  assert.ok(update.includes(`"${LATEST_FEED}"`), "Latest")
+  assert.ok(update.includes(`"${LATEST_FEED}"`), "Dev")
+})
+
+test("the shell follows Dev only while Developer settings is on, and registers the mirror command", () => {
+  const update = readFileSync(new URL("../src-tauri/src/update.rs", import.meta.url), "utf8")
+  assert.match(update, /with_file_name\("update-developer"\)/, "the flag is its own file")
+  assert.match(update, /fn developer_enabled\(app: &AppHandle\) -> bool/)
+  assert.match(update, /fn active_channel\(app: &AppHandle\) -> Channel/)
+  assert.match(update, /if developer_enabled\(app\) \{\s*stored_channel\(app\)\s*\} else \{\s*Channel::Stable\s*\}/)
+  assert.match(update, /pub fn set_update_developer\(/)
+  assert.match(update, /channel: Mutex::new\(active_channel\(app\)\)/, "boot checks use the active channel")
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8")
+  assert.match(lib, /update::set_update_developer,/, "the page's mirror command is registered")
 })

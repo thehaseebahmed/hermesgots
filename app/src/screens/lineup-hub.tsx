@@ -36,6 +36,7 @@ import { useThreadsList } from "@/components/threads-screen"
 import { StartBack } from "@/components/thread-bar"
 import { useBotsActivity } from "@/lib/bot-activity"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
+import { useUpdatesMirror } from "@/lib/use-updates-mirror"
 import type { Profile } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots } from "@/lib/hub-bots"
 import { useHubNavigation } from "@/lib/hub-navigation"
@@ -171,6 +172,7 @@ function LineupFor({
   const { visit, back, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
   useBubbleTakeaways()
+  useUpdatesMirror()
   const [savedOrder, saveOrder, pinCount] = usePlaceOrder(LINEUP_ID)
   const placeCanvases = usePlaceCanvases()
   /** The canvases added to Places, less any this device knows are gone. */

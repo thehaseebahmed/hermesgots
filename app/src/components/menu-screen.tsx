@@ -44,7 +44,6 @@ export type MenuStart =
   | "edit"
   | "settings"
   | "settings-mac"
-  | "settings-android"
   | "signin"
   | "full"
   | "more"
@@ -83,7 +82,6 @@ const DRAWN: Record<MenuStart, Device> = {
   edit: "phone",
   settings: "phone",
   "settings-mac": "phone",
-  "settings-android": "phone",
   signin: "phone",
   "phone-super": "phone",
   rail: "tablet",
@@ -113,7 +111,6 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   edit: "edit",
   settings: "full",
   "settings-mac": "full",
-  "settings-android": "full",
   signin: "full",
   "phone-super": "desktop-super",
 }
@@ -127,7 +124,6 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />
     if (moment === "settings-mac") return <PhoneSettings updates />
-    if (moment === "settings-android") return <PhoneSettings updates phone />
     if (moment === "signin") return <PhoneSignIn />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
@@ -176,7 +172,7 @@ const readStable = async () => "stable" as const
 const writeNothing = async () => undefined
 const upToDate = async () => undefined
 
-function PhoneSettings({ updates = false, phone = false }: { updates?: boolean; phone?: boolean }) {
+function PhoneSettings({ updates = false }: { updates?: boolean }) {
   const [tour, setTour] = useState(false)
   const account = [
     { icon: UserIcon, title: "Account", sub: "ada@example.com" },
@@ -212,12 +208,7 @@ function PhoneSettings({ updates = false, phone = false }: { updates?: boolean; 
         <SettingsSection title="This device">
           {rows(device)}
           {updates && (
-            <UpdateChannelRow
-              read={readStable}
-              write={writeNothing}
-              check={upToDate}
-              phone={phone}
-            />
+            <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />
           )}
         </SettingsSection>
         <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />

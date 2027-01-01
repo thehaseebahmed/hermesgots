@@ -736,8 +736,12 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Developer settings**:
-This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone or in the Mac app while it is on, the **Smart model** row, then **Dictation test** wherever a local model can run. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone or in the Mac app while it is on, the **Smart model** row, then **Dictation test** wherever a local model can run. It also gates the Updates row's channel picker (ADR 0367). The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
 _Avoid_: labs, experiments, feature toggles
+
+**Update channel**:
+Which native build the Mac and Android apps update themselves to: **Stable**, each release, or **Dev**, every merge to main (stored as `latest`, ADR 0311, ADR 0360). The picker is drawn only while **Developer settings** is on; off, the Updates row keeps its subtitle and check button but draws no trigger, sheet or menu, and the updater follows Stable even when a Dev channel is stored, returning to the stored choice when Developer settings turns on (ADR 0367).
+_Avoid_: nightly, preview, beta channel
 
 **Smart Cleanup**:
 The local model that tidies a local take's words on the phone or the Mac. It is shown and runs only while Developer settings' **Smart Cleanup** switch is on — off, the Cleanup row and the Model sheet's Cleanup section (Normal and Smart) are hidden, local takes skip the Smart step, and the phone's Bubble refuses it; the stored choice and a downloaded model stay untouched. A dictation already logged keeps its **Cleaned up** block and its Smart level when the switch is off.

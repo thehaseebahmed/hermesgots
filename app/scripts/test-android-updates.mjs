@@ -12,7 +12,7 @@ import { join } from "node:path"
 import test from "node:test"
 
 import { FEED, FEED_NAME, LATEST_FEED, buildFeed } from "./android-updates.mjs"
-import { checkForUpdate, setUpdateChannel, updateChannel } from "../src/lib/updates.ts"
+import { checkForUpdate, setUpdateChannel, setUpdateDeveloper, updateChannel } from "../src/lib/updates.ts"
 
 const WORKFLOWS = new URL("../../.github/workflows/", import.meta.url)
 const ANDROID = new URL("../android/app/src/main/", import.meta.url)
@@ -169,6 +169,9 @@ function fakeBridge(overrides = {}) {
     setChannel: async (options) => {
       calls.push(options)
     },
+    setDeveloper: async (options) => {
+      calls.push(options)
+    },
     checkForUpdate: async () => ({ version: "0.2.0" }),
     ...overrides,
   }
@@ -203,6 +206,14 @@ test("setting and checking go to the Android bridge", async () => {
   assert.deepEqual(bridge.calls, [{ channel: "latest" }])
   assert.equal(await checkForUpdate(bridge), "0.2.0")
   assert.equal(await checkForUpdate(fakeBridge({ checkForUpdate: async () => ({}) })), undefined)
+})
+
+test("Developer settings mirrors the updater flag to the Android bridge", async () => {
+  const bridge = fakeBridge()
+  await setUpdateDeveloper(true, bridge)
+  await setUpdateDeveloper(false, bridge)
+  assert.deepEqual(bridge.calls, [{ on: true }, { on: false }])
+  assert.equal(await setUpdateDeveloper(true, undefined), undefined, "a browser has no updater")
 })
 
 test("the Android bridge's refusals reach the caller, and no bridge refuses", async () => {
@@ -243,7 +254,7 @@ test("the Mac shell's answer comes first when both runtimes are present", async 
 test("the Android plugin, activity, manifest and updater hold their contract", () => {
   const plugin = readFileSync(new URL("UpdatePlugin.kt", NATIVE), "utf8")
   assert.match(plugin, /@CapacitorPlugin\(name = "Updates"\)/)
-  for (const method of ["channel", "setChannel", "checkForUpdate"]) {
+  for (const method of ["channel", "setChannel", "setDeveloper", "checkForUpdate"]) {
     assert.match(plugin, new RegExp(`fun ${method}\\(call: PluginCall\\)`), method)
   }
   assert.match(plugin, /call\.reject\("no such channel"\)/)
@@ -260,9 +271,15 @@ test("the Android plugin, activity, manifest and updater hold their contract", (
   const manager = readFileSync(new URL("UpdateManager.kt", NATIVE), "utf8")
   assert.match(manager, /application\/vnd\.android\.package-archive/)
   assert.match(manager, /Settings\.ACTION_MANAGE_UNKNOWN_APP_SOURCES/)
+  assert.match(manager, /private const val KEY_DEVELOPER = "developer"/, "Developer settings is mirrored")
+  assert.match(manager, /fun activeChannel\(context: Context\): UpdateChannel/, "checks use the active channel")
+  assert.match(manager, /readFeed\(activeChannel\(context\)\.feed\(\)\)/, "a check reads the active channel's feed")
+  assert.match(manager, /fun setDeveloper\(context: Context, on: Boolean\)/, "the plugin can mirror the flag")
   const rules = readFileSync(new URL("UpdateRules.kt", NATIVE), "utf8")
   assert.ok(rules.includes(`"${FEED}"`), "Stable reads the feed the release publishes")
-  assert.ok(rules.includes(`"${LATEST_FEED}"`), "Latest reads the feed the merge publishes")
+  assert.ok(rules.includes(`"${LATEST_FEED}"`), "Dev reads the feed the merge publishes")
+  assert.match(rules, /fun active\(word: String\?, developer: Boolean\): UpdateChannel/)
+  assert.match(rules, /if \(developer\) stored\(word\) else STABLE/, "hidden Developer settings follows Stable")
 })
 
 test("the Settings row asks the shared updates module, not a Mac-only one", () => {
@@ -271,16 +288,31 @@ test("the Settings row asks the shared updates module, not a Mac-only one", () =
     "utf8",
   )
   assert.match(row, /from "@\/lib\/updates"/)
-  assert.match(row, /import \{ isNative \} from "@\/lib\/platform"/)
   assert.doesNotMatch(row, /Capacitor\.isNativePlatform\(\)/)
-  assert.ok(row.includes("Which builds this phone installs"))
-  assert.ok(row.includes("Which builds this Mac installs"))
+  assert.ok(row.includes('"Check & install app updates"'))
+  assert.ok(row.includes("useDeveloperShown"))
+  assert.ok(row.includes('title: "Dev"'))
 })
 
 test("the Android page bridge reads the platform once, through the app's own rule", () => {
   const updates = readFileSync(new URL("../src/lib/updates.ts", import.meta.url), "utf8")
   assert.match(updates, /import \{ isNative \} from "\.\/platform\.ts"/)
   assert.doesNotMatch(updates, /Capacitor\.isNativePlatform\(\)/)
+})
+
+test("the hubs mirror Developer settings to the updater so Dev is active only while it is on", () => {
+  const hook = readFileSync(
+    new URL("../src/lib/use-updates-mirror.ts", import.meta.url),
+    "utf8",
+  )
+  assert.match(hook, /developerShown\(await getSettings\(\)\)/)
+  assert.match(hook, /void setUpdateDeveloper\(developer\)/)
+  for (const hub of ["bot-hub.tsx", "lineup-hub.tsx"]) {
+    const source = readFileSync(new URL(`../src/screens/${hub}`, import.meta.url), "utf8")
+    assert.match(source, /useUpdatesMirror\(\)/, `${hub} runs the updater mirror`)
+  }
+  const desktop = readFileSync(new URL("../src/lib/desktop.ts", import.meta.url), "utf8")
+  assert.match(desktop, /invoke\("set_update_developer", \{ on \}\)/)
 })
 
 test("a channel switch clears on the updater's own thread, and a failed launch keeps the build", () => {

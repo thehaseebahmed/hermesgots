@@ -31,6 +31,13 @@ enum class UpdateChannel {
         }
 
         fun stored(word: String?): UpdateChannel = parse(word) ?: STABLE
+
+        /**
+         * The channel a check follows while Developer settings is on or off: Dev only while the
+         * flag is on, Stable otherwise even when a Dev channel is stored (ADR 0367).
+         */
+        fun active(word: String?, developer: Boolean): UpdateChannel =
+            if (developer) stored(word) else STABLE
     }
 }
 

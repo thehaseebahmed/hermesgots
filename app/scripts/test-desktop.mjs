@@ -15,6 +15,7 @@ import {
   openInBrowser,
   openLinksOutside,
   setUpdateChannel,
+  setUpdateDeveloper,
   updateChannel,
 } from "../src/lib/desktop.ts"
 
@@ -160,6 +161,17 @@ test("a picked channel goes to the shell by the command's own argument name", as
   await setUpdateChannel("latest", shell)
   assert.deepEqual(shell.calls, [{ command: "set_update_channel", args: { channel: "latest" } }])
   await assert.rejects(setUpdateChannel("stable", undefined))
+})
+
+test("Developer settings mirrors the updater flag to the shell by the command's own argument name", async () => {
+  const shell = fakeShell()
+  await setUpdateDeveloper(true, shell)
+  await setUpdateDeveloper(false, shell)
+  assert.deepEqual(shell.calls, [
+    { command: "set_update_developer", args: { on: true } },
+    { command: "set_update_developer", args: { on: false } },
+  ])
+  assert.equal(await setUpdateDeveloper(true, undefined), undefined, "a browser has no updater")
 })
 
 test("a check answers the version it installed, or nothing when this is the channel's build", async () => {

@@ -136,8 +136,9 @@ export function handleDesktop() {
 }
 
 /**
- * Which builds the native apps update to: Stable, the releases, or Latest, every merge (ADR 0311,
- * ADR 0360). The Mac app's commands are below; the Android app's channel lives in `updates.ts`.
+ * Which builds the native apps update to: Stable, the releases, or Dev (stored as "latest"), every
+ * merge (ADR 0311, ADR 0360, ADR 0367). The Mac app's commands are below; the Android app's channel
+ * lives in `updates.ts`.
  */
 export type UpdateChannel = "stable" | "latest"
 
@@ -161,6 +162,12 @@ export async function updateChannel(runtime = shell()): Promise<UpdateChannel | 
 export async function setUpdateChannel(channel: UpdateChannel, runtime = shell()) {
   if (!runtime) throw new Error("Updates are the Mac app's")
   await runtime.invoke("set_update_channel", { channel })
+}
+
+/** Mirrors Developer settings to the shell: off, the updater follows Stable while Dev stays stored. */
+export async function setUpdateDeveloper(on: boolean, runtime = shell()) {
+  if (!runtime) return
+  await runtime.invoke("set_update_developer", { on })
 }
 
 /**

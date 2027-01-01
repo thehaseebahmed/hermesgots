@@ -44,6 +44,7 @@ object UpdateManager {
     private const val TAG = "GotsUpdates"
     private const val PREFS = "gots-updates"
     private const val KEY_CHANNEL = "channel"
+    private const val KEY_DEVELOPER = "developer"
     private const val KEY_PENDING = "pending"
     private const val FIRST_CHECK_MS = 30_000L
     private const val EVERY_MS = 6 * 60 * 60 * 1000L
@@ -71,6 +72,13 @@ object UpdateManager {
 
     fun channel(context: Context): UpdateChannel =
         UpdateChannel.stored(prefs(context).getString(KEY_CHANNEL, null))
+
+    /** The channel checks follow: Dev only while mirrored Developer settings is on, else Stable. */
+    fun activeChannel(context: Context): UpdateChannel =
+        UpdateChannel.active(
+            prefs(context).getString(KEY_CHANNEL, null),
+            prefs(context).getBoolean(KEY_DEVELOPER, false),
+        )
 
     /** Starts the checks, once, at boot. */
     @JvmStatic
@@ -108,16 +116,34 @@ object UpdateManager {
     fun setChannel(context: Context, word: String): Boolean {
         val next = UpdateChannel.parse(word) ?: return false
         val app = context.applicationContext
-        val previous = channel(app)
+        val previous = activeChannel(app)
         prefs(app).edit().putString(KEY_CHANNEL, next.word()).apply()
         submitCheck(
             app,
             callback = {},
             beforeCheck = {
-                if (previous != next) clearUpdates(app)
+                if (previous != activeChannel(app)) clearUpdates(app)
             },
         )
         return true
+    }
+
+    /**
+     * Mirrors Developer settings: off, the stored Dev choice lies dormant and checks follow Stable;
+     * on, the stored channel is followed again, checking at once when the active channel moves.
+     */
+    fun setDeveloper(context: Context, on: Boolean) {
+        val app = context.applicationContext
+        val previous = activeChannel(app)
+        prefs(app).edit().putBoolean(KEY_DEVELOPER, on).apply()
+        val next = activeChannel(app)
+        if (previous != next) {
+            submitCheck(
+                app,
+                callback = {},
+                beforeCheck = { clearUpdates(app) },
+            )
+        }
     }
 
     /** Checks the picked channel now; the callback runs on the manager's thread. */
@@ -205,7 +231,7 @@ object UpdateManager {
     }
 
     private fun checkOnce(context: Context): UpdateResult {
-        val body = readFeed(channel(context).feed())
+        val body = readFeed(activeChannel(context).feed())
         val feed = UpdateRules.parseFeed(body) ?: throw IOException("the update feed is unreadable")
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val currentVersion = info.versionName ?: ""

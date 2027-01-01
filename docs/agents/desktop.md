@@ -221,10 +221,12 @@ The app updates itself from the repository's GitHub releases, without the App St
 checks its channel's feed thirty seconds after launch, every six hours and when the channel
 changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
 dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
-`update_channel`, `set_update_channel` and `check_for_update` commands) picks the channel, and its
-check button checks and installs at once: **Stable**, the newest
-release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
-merge's `macos.yml` run replaces. The Android app shares the same row and two channels, through
+`update_channel`, `set_update_channel`, `set_update_developer` and `check_for_update` commands) picks
+the channel while Developer settings is on (ADR 0367), and its check button checks and installs at
+once: **Stable**, the newest release, or **Dev** (stored as `latest`), `mac.json` on the rolling
+`latest` pre-release, whose Mac files every merge's `macos.yml` run replaces. Off Developer settings
+the updater follows Stable while `update-channel` stays stored, and `useUpdatesMirror` keeps the
+shell's `update-developer` flag in step. The Android app shares the same row and two channels, through
 `src/lib/updates.ts` and its own `android.json` feeds (ADR 0360).
 
 `macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches

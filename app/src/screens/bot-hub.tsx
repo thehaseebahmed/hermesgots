@@ -57,6 +57,7 @@ import type { SessionMode } from "@/lib/session-work"
 import { quoteText } from "@/lib/words"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
+import { useUpdatesMirror } from "@/lib/use-updates-mirror"
 import { useBotsActivity } from "@/lib/bot-activity"
 import type { ModelChoice, Profile } from "@/lib/db"
 import type { Thinking } from "@/lib/thinking-level"
@@ -324,6 +325,7 @@ function BotHubFor({
   // The Bubble's bot stays mirrored to the phone wherever the hub goes, and kept takes drain home.
   useBubbleMirror()
   useBubbleTakeaways()
+  useUpdatesMirror()
   const device = useDevice()
   const [savedOrder, saveOrder, pinCount] = usePlaceOrder(lineup ? LINEUP_ID : bot.id)
   const placeCanvases = usePlaceCanvases()
