@@ -4231,7 +4231,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         """What ``hermes gots link`` would have done that needs no question (ADR 0365)."""
         try:
             if await asyncio.to_thread(link.adopt_url, home, url):
-                await asyncio.to_thread(host_env.enable_platform, home)
+                await asyncio.to_thread(host_env.enable_platform, home, unless_off=True)
                 await arm_served_profiles(adapter)
         except Exception:
             logger.warning("gots: signed in, but couldn't set this host up", exc_info=True)

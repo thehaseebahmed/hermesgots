@@ -395,6 +395,38 @@ class NeverLinkedTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HERMES, "Hermes is not installed")
+class PlatformTurnedOffTest(unittest.TestCase):
+    """A first sign-in asks the owner nothing, so it leaves what they turned off as it is."""
+
+    def enable(self, home: Path, unless_off: bool) -> bool:
+        """In a process of its own, so Hermes' modules stay out of the faked tests here."""
+        code = (
+            "import sys; from pathlib import Path; from plugin import host_env; "
+            f"sys.exit(0 if host_env.enable_platform(Path(sys.argv[1]), unless_off={unless_off}) else 3)"
+        )
+        ran = subprocess.run(
+            [sys.executable, "-c", code, str(home)],
+            cwd=Path(__file__).resolve().parents[2], env={**os.environ, "HERMES_HOME": str(home)},
+            capture_output=True, text=True,
+        )
+        self.assertIn(ran.returncode, (0, 3), ran.stderr)
+        return ran.returncode == 0
+
+    def test_only_the_link_command_turns_it_back_on(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        home = Path(folder.name)
+        config = home / "config.yaml"
+        config.write_text("platforms:\n  gots:\n    enabled: false\n")
+        before = config.read_text()
+
+        self.assertFalse(self.enable(home, unless_off=True))
+        self.assertEqual(config.read_text(), before)
+        self.assertTrue(self.enable(home, unless_off=False))
+        self.assertNotEqual(config.read_text(), before)
+
+
+@unittest.skipUnless(HERMES, "Hermes is not installed")
 class NoLoginTest(unittest.TestCase):
     """Hermes serves no Webapp that needs a sign-in and has none."""
 

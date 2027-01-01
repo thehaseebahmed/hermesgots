@@ -522,7 +522,7 @@ class TradeRouteTest(unittest.TestCase):
             calls.append("armed")
         for target, name, fake in (
             (plugin, "arm_served_profiles", arm),
-            (plugin.host_env, "enable_platform", lambda home: calls.append("platform")),
+            (plugin.host_env, "enable_platform", lambda home, unless_off: calls.append(("platform", unless_off))),
         ):
             patched = patch.object(target, name, fake)
             patched.start()
@@ -537,7 +537,7 @@ class TradeRouteTest(unittest.TestCase):
         self.assertEqual(self.trade(saved)["status"], 200)
 
         self.assertEqual(link.load_state(self.home)["url"], TYPED)
-        self.assertEqual(calls, ["platform", "armed"])
+        self.assertEqual(calls, [("platform", True), "armed"])
 
     def test_a_saved_address_is_never_overwritten(self) -> None:
         calls = self.linked()
