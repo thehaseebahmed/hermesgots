@@ -3,7 +3,7 @@
  * same link flow as the `gots://link` QR deep link. Drawn inside the page that links a host, never
  * in a sheet of its own.
  */
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { Said } from "@/components/said"
 import { Input } from "@/components/ui/input"
@@ -16,7 +16,7 @@ import {
   startHermesSignIn,
 } from "@/lib/hermes-sign-in"
 import { linkErrorText, parseHostLink } from "@/lib/link-host"
-import { linkHostFromEntry } from "@/lib/link-host-runtime"
+import { linkedHosts, linkHostFromEntry } from "@/lib/link-host-runtime"
 import { openLink, thisTab } from "@/lib/open-link"
 import { isNative } from "@/lib/platform"
 import type { LinkState } from "@/lib/setup-threads"
@@ -71,6 +71,7 @@ export function HostFields({
   const [wantsKey, setWantsKey] = useState(startKeyed || hostKey !== "")
   const keyed = wantsKey || !signIn
   const waiting = busy || Boolean(signIn?.busy)
+  const errorId = useId()
   const can = url.trim() !== "" && (!keyed || hostKey.trim() !== "") && !waiting
   const change = (nextUrl: string, nextKey: string, typed: string) => {
     const link = parseHostLink(typed.trim())
@@ -106,6 +107,8 @@ export function HostFields({
           <span className="w-[78px] shrink-0 text-[15px] font-semibold">Address</span>
           <Input
             aria-label="Host address"
+            aria-describedby={error ? errorId : undefined}
+            readOnly={waiting}
             type="url"
             inputMode="url"
             autoComplete="off"
@@ -121,6 +124,7 @@ export function HostFields({
             <span className="w-[78px] shrink-0 text-[15px] font-semibold">API key</span>
             <Input
               aria-label="API key"
+              readOnly={waiting}
               type="password"
               autoComplete="off"
               spellCheck={false}
@@ -133,11 +137,15 @@ export function HostFields({
         )}
       </div>
       {error && (
-        <p role="alert" className="m-0 text-sm leading-snug font-medium text-destructive-ink">
+        <p
+          id={errorId}
+          role="alert"
+          className="m-0 text-sm leading-snug font-medium text-destructive-ink"
+        >
           <Said>{error}</Said>
         </p>
       )}
-      <button type="submit" disabled={!can} className={MAIN}>
+      <button type="submit" disabled={!can} aria-busy={waiting} className={MAIN}>
         {waiting && <Spinner className="size-[18px]" />}
         {!keyed ? "Sign in with Hermes" : busy ? "Linking…" : "Link"}
       </button>
@@ -173,6 +181,11 @@ export function LinkHostForm({
     onState?.("failed")
     play("failure")
   }
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => void (closed.current = true)
+  }, [])
   // A page brought back from the back-forward cache is as it was left: busy leaving.
   useEffect(() => {
     const back = (event: PageTransitionEvent) => event.persisted && setSigningIn(false)
@@ -186,11 +199,15 @@ export function LinkHostForm({
       const page = await startHermesSignIn(
         url,
         inApp ? LINK_RETURN_URL : `${location.origin}${LINK_RETURN_PATH}`,
+        await linkedHosts(),
       )
+      // Whoever closed the form while the host was asked has given this sign-in up.
+      if (closed.current) return
       // The web leaves this page, so it stays busy until it is gone.
       if (!inApp) return thisTab.go(page)
       if (!(await openLink(page))) fail(new SignInError("no_browser"))
     } catch (reason) {
+      if (closed.current) return
       fail(reason)
     }
     setSigningIn(false)

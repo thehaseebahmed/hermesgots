@@ -36,11 +36,17 @@ const connect: HostLinkConnect = async (host, path, options) => {
   }
 }
 
+/** The addresses of the hosts this device holds a bot of. */
+export async function linkedHosts(): Promise<string[]> {
+  return (await db.profiles.toArray()).map(({ baseUrl }) => baseUrl)
+}
+
 /** The one link flow both a QR deep link and a typed address and key run. */
 export async function linkHostFromInput(input: { url: string; key: string }): Promise<LinkedHost> {
   const linked = await linkHost(input, {
     connect,
     app: isNative() || isDesktop(),
+    linked: await linkedHosts(),
     saveBot: async (bot) => {
       // Pull the synced bots first: on a new device, the bot this link is adding may already have
       // a name, coin face and preferences saved on the sync host, and the link must keep them. A

@@ -185,10 +185,14 @@ async function webappOf(address: string): Promise<string> {
 
 /**
  * Asks the host at the typed address where to sign in, keeps the pending sign-in, and answers the
- * page on its Webapp to open, which returns to `returnTo`.
+ * page on its Webapp to open, which returns to `returnTo`. `linked` are this device's hosts.
  */
-export async function startHermesSignIn(typed: string, returnTo: string): Promise<string> {
-  const address = await reachedAddress(typed, returnTo === LINK_RETURN_URL)
+export async function startHermesSignIn(
+  typed: string,
+  returnTo: string,
+  linked: string[] = [],
+): Promise<string> {
+  const address = await reachedAddress(typed, { app: returnTo === LINK_RETURN_URL, linked })
   if (!address) throw invalidAddressError()
   const webapp = await webappOf(address)
   const pending: Pending = { address, state: randomToken(), secret: randomToken(), at: Date.now() }

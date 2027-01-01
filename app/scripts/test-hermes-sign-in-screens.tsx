@@ -44,6 +44,8 @@ async function startSignIn(t: TestContext) {
     await click(signInButton())
     await until(() => left.mock.callCount() === 1, "this tab leaves for the sign-in page")
     assert.equal(signInButton()?.disabled, true, "busy until the page is gone")
+    await act(async () => void window.dispatchEvent(new Event("pageshow")))
+    assert.equal(signInButton()?.disabled, true, "a page shown for the first time changes nothing")
     const restored = Object.assign(new Event("pageshow"), { persisted: true })
     await act(async () => void window.dispatchEvent(restored))
     assert.equal(signInButton()?.disabled, false, "and not once the person comes back to it")
@@ -133,6 +135,90 @@ test("the form shows one way in at a time and keeps the typed address", async ()
     await until(() => alert() !== "", "this side's button signs in")
     await click(button(OTHER_WAY))
     assert.equal(alert(), "", "one side's refusal does not follow to the other")
+  })
+})
+
+/** A host whose answer about signing in waits for `release`. */
+function slowHost() {
+  let release = () => {}
+  const gate = new Promise<void>((done) => (release = done))
+  fakeHost()
+  const answer = globalThis.fetch
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/signin/webapp")) await gate
+    return answer(input, init)
+  }
+  const settled = () => act(() => new Promise<void>((done) => setTimeout(done, 50)))
+  return { release: () => (release(), settled()) }
+}
+
+test("the address and the way in hold still while the host is asked", async (t) => {
+  const left = t.mock.method(thisTab, "go", () => {})
+  const { release } = slowHost()
+  await mount(<LinkHostForm />, async () => {
+    await type("Host address", HOST)
+    assert.equal(field("Host address")?.readOnly, false)
+    await click(signInButton())
+    assert.equal(field("Host address")?.readOnly, true)
+    assert.equal((button(OTHER_WAY) as HTMLButtonElement).disabled, true)
+    await release()
+    assert.equal(left.mock.callCount(), 1)
+  })
+})
+
+test("a form closed while the host is asked leaves for nowhere", async (t) => {
+  const left = t.mock.method(thisTab, "go", () => {})
+  const { release } = slowHost()
+  await mount(<LinkHostForm />, async () => {
+    await type("Host address", HOST)
+    await click(signInButton())
+  })
+  await release()
+  assert.equal(left.mock.callCount(), 0)
+})
+
+test("the form never takes a host linked over https down to http", async (t) => {
+  const left = t.mock.method(thisTab, "go", () => {})
+  const asked: string[] = []
+  globalThis.fetch = async (input) => {
+    asked.push(String(input))
+    throw new TypeError("refused")
+  }
+  const address = "localhost:8642"
+  for (const scheme of ["http", "https"]) {
+    asked.length = 0
+    await db.profiles.put({
+      id: "held",
+      name: "Held",
+      baseUrl: `${scheme}://${address}/v1`,
+      apiKey: "k",
+      model: "",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await mount(<LinkHostForm />, async () => {
+      await type("Host address", address)
+      await click(signInButton())
+      await until(() => alert() !== "", "nothing answers")
+    })
+    assert.equal(
+      asked.some((url) => url.startsWith("http:")),
+      scheme === "http",
+      scheme,
+    )
+  }
+  assert.equal(left.mock.callCount(), 0)
+})
+
+test("a refusal is tied to the address field", async () => {
+  fakeHost({ "/signin/webapp": () => json({ reason: "no_sign_in" }) })
+  await mount(<LinkHostForm />, async () => {
+    await type("Host address", HOST)
+    assert.equal(field("Host address")?.getAttribute("aria-describedby"), null)
+    await click(signInButton())
+    await until(() => alert() !== "", "it is refused")
+    const described = field("Host address")?.getAttribute("aria-describedby")
+    assert.equal(document.getElementById(described ?? "")?.getAttribute("role"), "alert")
   })
 })
 

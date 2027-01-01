@@ -93,7 +93,7 @@ export function isLocalHost(hostname: string) {
   const name = hostname.toLowerCase().replace(/\.$/, "")
   if (isLoopbackHost(name)) return true
   // Unique local and link-local IPv6; Tailscale's addresses are among the former.
-  if (name.startsWith("[")) return /^\[(f[cd]|fe[89ab])/.test(name)
+  if (name.startsWith("[")) return /^\[(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(name)
   const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(name)
   if (ip) {
     const [first, second] = [Number(ip[1]), Number(ip[2])]
@@ -104,7 +104,8 @@ export function isLocalHost(hostname: string) {
       (first === 100 && second >= 64 && second <= 127)
     )
   }
-  return !name.includes(".") || /\.(local|lan|home\.arpa|ts\.net)$/.test(name)
+  // "homelab" is a name on this network; "com." is the public one, spelled out.
+  return !hostname.includes(".") || /\.(local|lan|home\.arpa|ts\.net)$/.test(name)
 }
 
 /**
@@ -114,7 +115,8 @@ export function isLocalHost(hostname: string) {
  */
 export function normalizeWebAddress(value: string): string | undefined {
   const typed = value.trim()
-  if (!typed) return undefined
+  // "http//box" and "https:box" are a mistyped scheme, never a host by that name.
+  if (!typed || (!schemeOf(typed) && /^https?[:/]/i.test(typed))) return undefined
   let url: URL
   try {
     url = new URL(schemeOf(typed) ? typed : `https://${typed}`)

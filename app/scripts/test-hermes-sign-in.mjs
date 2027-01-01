@@ -275,6 +275,7 @@ test("a local address with no scheme that https does not answer is tried over ht
     "homelab:8642",
     "homelab.local:8642",
     "[fd7a:115c:a1e0::1]:8642",
+    "[fe80::1]:8642",
   ]) {
     httpOnly(address)
     assert.equal(hostOf(await startHermesSignIn(address, LINK_RETURN_URL)), `http://${address}`)
@@ -290,6 +291,11 @@ test("a public address, and a scheme someone typed, are never changed", async ()
     "172.32.0.1:8642",
     "https://192.168.1.5:8642",
     "ts.net.evil.example",
+    "homelab.dev",
+    "com.",
+    "[2001:db8::1]:8642",
+    "[fd::1]:8642",
+    "[fe8::1]:8642",
   ]) {
     const calls = httpOnly(typed.replace("https://", ""))
     await assert.rejects(startHermesSignIn(typed, LINK_RETURN_URL), { code: "unreachable" }, typed)
@@ -324,6 +330,28 @@ test("an address that answers over https stays on https", async () => {
   )
 })
 
+test("a host linked over https is never asked over http", async () => {
+  for (const linked of ["https://192.168.1.5:8642/v1", "https://192.168.1.5:8642/p/alpha/v1"]) {
+    const calls = httpOnly("192.168.1.5:8642")
+    await assert.rejects(startHermesSignIn("192.168.1.5:8642", LINK_RETURN_URL, [linked]), {
+      code: "unreachable",
+    })
+    assert.ok(calls.every(({ request }) => !request.includes(" http:")))
+  }
+  httpOnly("192.168.1.5:8642")
+  const others = ["https://192.168.1.5:8643/v1", "http://192.168.1.5:8642/v1"]
+  const page = await startHermesSignIn("192.168.1.5:8642", LINK_RETURN_URL, others)
+  assert.equal(hostOf(page), "http://192.168.1.5:8642")
+})
+
+test("a mistyped scheme is not taken for a host's name", async () => {
+  for (const typed of ["http//box:8642", "https/box", "http:/box", "HTTPS:box"]) {
+    const calls = fakeHost({})
+    await assert.rejects(startHermesSignIn(typed, LINK_RETURN_URL), { code: "invalid_address" })
+    assert.equal(calls.length, 0, typed)
+  }
+})
+
 test("another port on the same machine is another host", async () => {
   fakeHost(offers)
   const back = readSignInReturn(returned(await startedState(), `${HOST}:8643`))
@@ -340,4 +368,8 @@ test("a Nous Portal host is refused before anything is sent", async () => {
     assert.equal(calls.length, 0)
     assert.equal(items.size, 0)
   }
+  fakeHost({})
+  await assert.rejects(startHermesSignIn("abc.agents.nousresearch.com.example", RETURN_TO), {
+    code: "unreachable",
+  })
 })
