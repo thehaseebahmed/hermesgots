@@ -740,7 +740,7 @@ This device's app-side feature switches, hidden until five quick taps on the ver
 _Avoid_: labs, experiments, feature toggles
 
 **Update channel**:
-Which native build the Mac and Android apps update themselves to: **Stable**, each release, or **Dev**, every merge to main (stored as `latest`, ADR 0311, ADR 0360). The picker is drawn only while **Developer settings** is on; off, the Updates row keeps its subtitle and check button but draws no trigger, sheet or menu, and a stored channel stays as it was (ADR 0367).
+Which native build the Mac and Android apps update themselves to: **Stable**, each release, or **Dev**, every merge to main (stored as `latest`, ADR 0311, ADR 0360). The picker is drawn only while **Developer settings** is on; off, the Updates row keeps its subtitle and check button but draws no trigger, sheet or menu, and the updater follows Stable even when a Dev channel is stored, returning to the stored choice when Developer settings turns on (ADR 0367).
 _Avoid_: nightly, preview, beta channel
 
 **Smart Cleanup**:

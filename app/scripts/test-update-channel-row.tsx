@@ -44,25 +44,25 @@ test("no channel, no row: a browser or a Mac build that doesn't update itself", 
 
 test("without Developer settings the row says the subtitle and draws no channel picker", async () => {
   await mount(
-    <UpdateChannelRow read={async () => "stable"} write={async () => undefined} />,
+    <UpdateChannelRow read={async () => "latest"} write={async () => undefined} />,
     async () => {
       await until(() => checkButton() !== null, "the check button")
       const text = document.body.textContent ?? ""
       assert.ok(text.includes("Check & install app updates"))
       assert.ok(!text.includes("Which builds this phone installs"))
-      assert.equal(trigger(), null, "the channel picker is hidden")
+      assert.equal(trigger(), null, "the channel picker is hidden, even with a stored Dev")
       assert.equal(find('[role="dialog"][aria-label="Update channel"]'), null)
     },
   )
 })
 
-test("Developer settings brings the channel picker back", async () => {
+test("Developer settings brings the channel picker back with the stored channel", async () => {
   await developerOn()
   await mount(
-    <UpdateChannelRow read={async () => "stable"} write={async () => undefined} />,
+    <UpdateChannelRow read={async () => "latest"} write={async () => undefined} />,
     async () => {
       await until(() => trigger() !== null, "the channel trigger")
-      assert.equal(trigger()?.textContent, "Stable")
+      assert.equal(trigger()?.textContent, "Dev")
     },
   )
 })

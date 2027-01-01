@@ -4,7 +4,7 @@ status: accepted
 
 # The Android app updates itself from GitHub releases
 
-**Amended by [ADR 0367](0367-the-update-channel-picker-is-a-developer-setting.md):** the channel picker shows only while Developer settings is on, and the rolling channel is labelled **Dev** in the app while its stored value stays `latest`.
+**Amended by [ADR 0367](0367-the-update-channel-picker-is-a-developer-setting.md):** the channel picker shows only while Developer settings is on, the rolling channel is labelled **Dev** in the app while its stored value stays `latest`, and checks follow **Stable** whenever the switch is off.
 
 The Android app is distributed as an APK, not through the Play Store, and until now a new build was
 downloaded from GitHub and installed by hand. It now updates itself from the repository's GitHub

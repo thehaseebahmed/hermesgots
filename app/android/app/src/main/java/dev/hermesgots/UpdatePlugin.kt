@@ -31,6 +31,12 @@ class UpdatePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun setDeveloper(call: PluginCall) {
+        UpdateManager.setDeveloper(context, call.getBoolean("on") ?: false)
+        call.resolve()
+    }
+
+    @PluginMethod
     fun checkForUpdate(call: PluginCall) {
         UpdateManager.checkNow(context) { result ->
             Handler(Looper.getMainLooper()).post {

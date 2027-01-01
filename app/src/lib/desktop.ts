@@ -164,6 +164,12 @@ export async function setUpdateChannel(channel: UpdateChannel, runtime = shell()
   await runtime.invoke("set_update_channel", { channel })
 }
 
+/** Mirrors Developer settings to the shell: off, the updater follows Stable while Dev stays stored. */
+export async function setUpdateDeveloper(on: boolean, runtime = shell()) {
+  if (!runtime) return
+  await runtime.invoke("set_update_developer", { on })
+}
+
 /**
  * Checks the picked channel now and installs what it names, after which the shell asks to restart:
  * the version installed, or undefined when this Mac already runs the channel's build.

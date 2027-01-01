@@ -108,6 +108,7 @@ pub fn run() {
             dictation::hold_deliver,
             update::update_channel,
             update::set_update_channel,
+            update::set_update_developer,
             update::check_for_update,
             local_host::local_host_state,
             local_host::local_host_setup,

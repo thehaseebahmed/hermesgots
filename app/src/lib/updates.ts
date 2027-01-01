@@ -13,6 +13,7 @@ export type { UpdateChannel }
 interface UpdatesBridge {
   channel(): Promise<{ channel?: unknown }>
   setChannel(options: { channel: UpdateChannel }): Promise<unknown>
+  setDeveloper(options: { on: boolean }): Promise<unknown>
   checkForUpdate(): Promise<{ version?: unknown }>
 }
 
@@ -48,6 +49,19 @@ export async function setUpdateChannel(
   }
   if (!bridge) throw new Error("Updates are the app's")
   await bridge.setChannel({ channel })
+}
+
+/**
+ * Mirrors Developer settings to the native updater: off, Dev stays stored but the updater follows
+ * Stable; on, the stored channel is followed again.
+ */
+export async function setUpdateDeveloper(on: boolean, bridge = androidUpdates()): Promise<void> {
+  if (desktop.isDesktop()) {
+    await desktop.setUpdateDeveloper(on)
+    return
+  }
+  if (!bridge) return
+  await bridge.setDeveloper({ on })
 }
 
 /**

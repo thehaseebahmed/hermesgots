@@ -4,7 +4,7 @@ status: accepted
 
 # The Mac app updates itself from GitHub releases
 
-**Amended by [ADR 0367](0367-the-update-channel-picker-is-a-developer-setting.md):** the channel picker shows only while Developer settings is on, and the rolling channel is labelled **Dev** in the app while its stored value stays `latest`.
+**Amended by [ADR 0367](0367-the-update-channel-picker-is-a-developer-setting.md):** the channel picker shows only while Developer settings is on, the rolling channel is labelled **Dev** in the app while its stored value stays `latest`, and checks follow **Stable** whenever the switch is off.
 
 **Amended by [ADR 0359](0359-a-release-is-named-after-the-app-version.md):** a release is named after the app's version and always builds the Mac app, so no release carries an earlier one's feed forward.
 

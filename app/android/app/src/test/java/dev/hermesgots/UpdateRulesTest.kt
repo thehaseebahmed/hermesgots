@@ -56,6 +56,16 @@ class UpdateRulesTest {
     }
 
     @Test
+    fun developerSettingsGateTheActiveChannel() {
+        assertEquals(UpdateChannel.STABLE, UpdateChannel.active("latest", false))
+        assertEquals(UpdateChannel.STABLE, UpdateChannel.active("stable", false))
+        assertEquals(UpdateChannel.LATEST, UpdateChannel.active("latest", true))
+        assertEquals(UpdateChannel.STABLE, UpdateChannel.active("stable", true))
+        assertEquals(UpdateChannel.STABLE, UpdateChannel.active(null, true))
+        assertEquals(UpdateChannel.STABLE, UpdateChannel.active("beta", true))
+    }
+
+    @Test
     fun aWellFormedFeedIsRead() {
         assertEquals(UpdateFeed("0.2.0", 42, "https://github.com/thehaseebahmed/hermesgots/releases/download/v0.2.0/gots.apk", sha), UpdateRules.parseFeed(body()))
     }
