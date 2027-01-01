@@ -75,6 +75,7 @@ from . import (
     general,
     github,
     host_account,
+    host_batch,
     host_env,
     host_model,
     host_sessions,
@@ -1027,6 +1028,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # The host stream covering every profile this host serves (`host/events`,
                     # ADR 0369): advertised only on the default profile, whose key opens it.
                     *([stream.HOST_FEATURE] if _serves_sync(info_home) else []),
+                    # The host batch reads covering every served profile (`host/runs/live`,
+                    # `host/jobs`, ADR 0369): advertised only on the default profile, whose key
+                    # opens them.
+                    *([host_batch.FEATURE] if _serves_sync(info_home) else []),
                     "push",
                     "push_ntfy",
                     # A phone's key, which a press of a link the relay carried is signed with
@@ -3604,6 +3609,48 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
     setattr(stream_host_events, "gots_mirror", False)
 
+    def host_named_entries(request: "web.Request", home: Path) -> List[tuple]:
+        """The served profiles a host batch request names, or every served profile when it names none."""
+        try:
+            requested = request.query.getall("profile", [])
+        except AttributeError:
+            one = request.query.get("profile")
+            requested = [one] if one else []
+        return host_batch.selected(host_profile_entries(home), requested)
+
+    async def host_runs_live(request: "web.Request") -> "web.Response":
+        """Each named served profile's runs/live answer under its slug, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        home = hermes_home()
+        profiles = await host_batch.runs(host_named_entries(request, home), adapter, request)
+        return web.json_response({"object": host_batch.RUNS_OBJECT, "profiles": profiles})
+
+    async def host_jobs(request: "web.Request") -> "web.Response":
+        """Each named served profile's cron jobs under its slug, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        include_disabled = str(request.query.get("include_disabled", "")).lower() in {"true", "1"}
+        home = hermes_home()
+        try:
+            profiles = await host_batch.jobs(
+                host_named_entries(request, home), include_disabled
+            )
+        except ImportError:
+            return _error(web, "This Hermes version has no cron job store.", 501)
+        return web.json_response({"object": host_batch.JOBS_OBJECT, "profiles": profiles})
+
+    setattr(host_runs_live, "gots_mirror", False)
+    setattr(host_jobs, "gots_mirror", False)
+
     async def push_subscribe(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -4753,6 +4800,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/runs/live", live_runs)
     app.router.add_get(f"{PREFIX}/events", stream_events)
     app.router.add_get(f"{PREFIX}/host/events", stream_host_events)
+    app.router.add_get(f"{PREFIX}/host/runs/live", host_runs_live)
+    app.router.add_get(f"{PREFIX}/host/jobs", host_jobs)
     app.router.add_post(f"{PREFIX}/push", push_subscribe)
     app.router.add_post(f"{PREFIX}/push/remove", push_unsubscribe)
     app.router.add_post(f"{PREFIX}/push/mute", push_mute)
