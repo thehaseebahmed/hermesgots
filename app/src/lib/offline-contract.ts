@@ -224,6 +224,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5).",
   },
   {
+    item: "src/lib/host-stream.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "The change stream is the host's own; while hidden or offline it closes and the existing polls keep reading each screen's rows as before.",
+  },
+  {
     item: "src/lib/hermes-sign-in.ts",
     kind: "host-read",
     contract: "online-only",

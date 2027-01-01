@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from "react"
 import type { Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS, RUNS_MS } from "@/lib/freshness"
+import { useHostStream } from "@/lib/host-stream"
 import { pluginCall } from "@/lib/plugin-info"
 import { onWake } from "@/lib/wake"
 
@@ -403,6 +404,7 @@ function snapshotFor(key: string, merge: boolean): Map<string, LiveRuns> {
 
 function useRuns(bots: Profile[], merge: boolean): Map<string, LiveRuns> {
   const key = bots.map((bot) => bot.id).join(",")
+  useHostStream(bots)
   // The newest copy of each bot, so a poll reads its current address and key.
   for (const bot of bots) known.set(bot.id, bot)
   // Keyed by the bots' ids: a new array of the same bots is the same watch.
