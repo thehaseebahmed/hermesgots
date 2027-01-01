@@ -90,6 +90,7 @@ import {
   subpageTitle,
   type ProfileSubpage,
 } from "@/lib/profile-subpages"
+import { LLM_ACCOUNTS } from "@/lib/llm-accounts"
 import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
 import { STT_KEYS, sttProviderRows } from "@/lib/stt-providers"
@@ -681,6 +682,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             name={name}
             host={host!}
             llmOn={has(LLM_PROVIDERS)}
+            accountsOn={has(LLM_ACCOUNTS)}
             sttOn={has(STT_KEYS)}
             guide={
               guide?.step === "providers"
