@@ -10,7 +10,9 @@ Run: python3 -m unittest plugin.tests.test_profile_files_route -v
 from __future__ import annotations
 
 import asyncio
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any, Optional
 from unittest import mock
 
@@ -86,3 +88,25 @@ class ProfileFilesRoute(unittest.TestCase):
         self.assertEqual(answer["status"], 200)
         self.assertEqual(answer["payload"]["files"][0]["text"], "")
         self.assertFalse((self.home / "SOUL.md").exists())
+
+    def test_a_read_of_a_refused_file_answers_in_words(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            outside = Path(folder)
+            (outside / "SOUL.md").write_text("Shared.", encoding="utf-8")
+            (self.home / "SOUL.md").symlink_to(outside / "SOUL.md")
+            answer = ask(self, PATH)
+        self.assertEqual(answer["status"], 400)
+        self.assertIn("leads outside", answer["payload"]["error"]["message"])
+
+    def test_a_read_of_a_file_that_is_not_text_answers_in_words(self) -> None:
+        (self.home / "SOUL.md").write_bytes(b"\xff\xfe not text")
+        answer = ask(self, PATH)
+        self.assertEqual(answer["status"], 400)
+        self.assertIn("not written as text", answer["payload"]["error"]["message"])
+
+    def test_a_write_whose_answer_cannot_be_read_answers_in_words(self) -> None:
+        (self.home / "memories").mkdir()
+        (self.home / "memories" / "USER.md").write_bytes(b"\xff\xfe not text")
+        answer = ask(self, PATH, "POST", {"id": "soul", "text": "You are kind."})
+        self.assertEqual(answer["status"], 400)
+        self.assertIn("not written as text", answer["payload"]["error"]["message"])
