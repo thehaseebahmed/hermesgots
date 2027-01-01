@@ -5415,6 +5415,33 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         f"{PREFIX}/llm-providers/accounts/sessions/{{session}}", accounts_cancel
     )
 
+    # One provider account signed out through the host's own rules: a login the host says cannot
+    # be disconnected from here answers its hint sentence as the 400, and a cleared login answers
+    # the fresh block so the page draws the row as the host now reads it.
+    async def accounts_disconnect(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = str(request.match_info.get("target") or "").strip()
+        scope = profile_scope()
+
+        def run() -> Dict[str, Any]:
+            with scope():
+                return llm_accounts.disconnect(target)
+
+        try:
+            payload = await asyncio.to_thread(run)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't disconnect a provider account", exc_info=True)
+            return _error(web, "The host couldn't disconnect that account.", 502)
+        return web.json_response({"object": "gots.llm_accounts", "accounts": payload["accounts"]})
+
+    app.router.add_delete(f"{PREFIX}/llm-providers/accounts/{{target}}", accounts_disconnect)
+
     async def queue_response(session_id: str, path: Path) -> "web.Response":
         found = await asyncio.to_thread(outbox.read, path, session_id)
         runs = outbox.session_runs(adapter, await outbox.session_ids(adapter, session_id))

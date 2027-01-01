@@ -84,6 +84,7 @@ def host_oauth(
     start_error: Optional[Exception] = None,
     poll_error: Optional[Exception] = None,
     poll_answer: Optional[Dict[str, Any]] = None,
+    clears: bool = True,
 ) -> Any:
     """Plant the host's dashboard OAuth modules, with the rows and states a case hands in.
 
@@ -94,7 +95,7 @@ def host_oauth(
     listed = catalog() if rows is None else rows
     by_id = statuses() if state is None else state
     hint_of = {"nous": None, "openai-codex": CODEX_HINT} if hints is None else hints
-    calls: Dict[str, List[Any]] = {"start": [], "poll": [], "cleared": []}
+    calls: Dict[str, List[Any]] = {"start": [], "poll": [], "cleared": [], "invalidated": []}
 
     oauth = ModuleType("hermes_cli.web_routers.oauth")
     oauth._build_oauth_catalog = lambda: listed
@@ -131,10 +132,13 @@ def host_oauth(
 
     def _clear(provider_id: str) -> bool:
         calls["cleared"].append(provider_id)
+        if not clears:
+            return False
+        by_id[provider_id] = {"logged_in": False, "account_tier": None, "free_tier": False}
         return True
 
     auth.clear_provider_auth = _clear
-    auth.invalidate_nous_auth_status_cache = lambda: None
+    auth.invalidate_nous_auth_status_cache = lambda: calls["invalidated"].append("nous")
     hermes = ModuleType("hermes_cli")
     hermes.web_routers = routers
     hermes.auth = auth
@@ -269,6 +273,57 @@ class StartTest(unittest.TestCase):
                 llm_accounts.cancel("")
 
 
+class DisconnectTest(unittest.TestCase):
+    """Signing out one provider account through the host's own disconnect rules."""
+
+    def test_a_hint_refuses_the_disconnect(self) -> None:
+        hint = "Signed in through the default profile; disconnect it there."
+        planted = host_oauth(hints={"nous": hint, "openai-codex": None})
+        with planted:
+            with self.assertRaises(ValueError) as refused:
+                llm_accounts.disconnect("nous")
+        self.assertEqual(str(refused.exception), hint)
+        self.assertEqual(planted.calls["cleared"], [], "no writer is asked for a hinted login")
+
+    def test_disconnect_clears_the_provider_and_answers_the_list(self) -> None:
+        planted = host_oauth()
+        with planted:
+            block = llm_accounts.disconnect("nous")
+        self.assertEqual(planted.calls["cleared"], ["nous"])
+        self.assertEqual(planted.calls["invalidated"], ["nous"])
+        nous = next(row for row in block["accounts"] if row["id"] == "nous")
+        self.assertFalse(nous["status"]["logged_in"])
+        self.assertEqual([row["id"] for row in block["accounts"]], ["nous", "openai-codex"])
+
+    def test_disconnect_refuses_no_stored_credentials(self) -> None:
+        planted = host_oauth(clears=False)
+        with planted:
+            with self.assertRaises(ValueError) as refused:
+                llm_accounts.disconnect("nous")
+        self.assertIn("No stored credentials were removed for Nous Portal", str(refused.exception))
+
+    def test_disconnect_refuses_an_unknown_provider(self) -> None:
+        planted = host_oauth()
+        with planted:
+            with self.assertRaises(ValueError) as refused:
+                llm_accounts.disconnect("mystery")
+        self.assertIn("mystery", str(refused.exception))
+        self.assertEqual(planted.calls["cleared"], [])
+
+    def test_disconnect_refuses_a_provider_on_another_flow(self) -> None:
+        with host_oauth():
+            with self.assertRaises(ValueError) as refused:
+                llm_accounts.disconnect("anthropic")
+        self.assertIn("doesn't sign in with a code", str(refused.exception))
+
+    def test_disconnect_answers_501_without_host_support(self) -> None:
+        with mock.patch.dict(
+            sys.modules, {"hermes_cli": None, "hermes_cli.web_routers.oauth": None}
+        ):
+            with self.assertRaises(ImportError):
+                llm_accounts.disconnect("nous")
+
+
 class RouteTest(unittest.TestCase):
     def setUp(self) -> None:
         temp_hermes_home(self)
@@ -357,3 +412,28 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(cancelled["status"], 200)
         self.assertTrue(cancelled["payload"]["ok"])
         self.assertNotIn("sid-1", planted.oauth._oauth_sessions)
+
+    def test_the_disconnect_route_answers_the_fresh_list(self) -> None:
+        planted = host_oauth()
+        with planted:
+            cleared = self.call(
+                "/llm-providers/accounts/{target}",
+                method="DELETE",
+                params={"target": "nous"},
+            )
+        self.assertEqual(cleared["status"], 200)
+        self.assertEqual(cleared["payload"]["object"], "gots.llm_accounts")
+        nous = next(row for row in cleared["payload"]["accounts"] if row["id"] == "nous")
+        self.assertFalse(nous["status"]["logged_in"])
+        self.assertEqual(planted.calls["cleared"], ["nous"])
+
+    def test_the_disconnect_route_answers_a_hint_as_400(self) -> None:
+        hint = "Signed in through the default profile; disconnect it there."
+        with host_oauth(hints={"nous": hint, "openai-codex": None}):
+            refused = self.call(
+                "/llm-providers/accounts/{target}",
+                method="DELETE",
+                params={"target": "nous"},
+            )
+        self.assertEqual(refused["status"], 400)
+        self.assertEqual(refused["payload"]["error"]["message"], hint)

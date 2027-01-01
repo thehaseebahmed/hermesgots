@@ -238,3 +238,32 @@ def cancel(session: str) -> bool:
             held["cancelled"] = True
             oauth._oauth_sessions.pop(session_id, None)
     return held is not None
+
+
+def disconnect(target: str) -> Dict[str, Any]:
+    """Sign out one provider account on the host and answer the page as it now reads.
+
+    The host's own disconnect rules decide whether a login can be cleared from here: a login the
+    host reports as inherited from the default profile, or an environment variable key, carries a
+    hint sentence and is refused with it before any writer is asked. A login that can be cleared
+    goes through Hermes's own ``clear_provider_auth``, and Nous's cached status is invalidated so
+    the answer's row reads signed out at once.
+    """
+    oauth = _oauth()
+    entry = _catalog_entry(oauth, target)
+    status = oauth._resolve_provider_status(entry["id"], entry.get("status_fn"))
+    hint = oauth._oauth_provider_disconnect_hint(entry, status)
+    if hint:
+        raise ValueError(hint)
+    from hermes_cli.auth import clear_provider_auth
+
+    if not clear_provider_auth(entry["id"]):
+        name = str(entry.get("name") or entry["id"])
+        raise ValueError(f"No stored credentials were removed for {name}.")
+    if entry["id"] == "nous":
+        from hermes_cli import auth
+
+        forget = getattr(auth, "invalidate_nous_auth_status_cache", None)
+        if callable(forget):
+            forget()
+    return read()
