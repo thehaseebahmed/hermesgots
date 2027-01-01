@@ -248,6 +248,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "What a run is doing now is the host's answer and nobody else's; a poll that cannot land says nothing rather than the last thing it said.",
   },
   {
+    item: "src/lib/llm-accounts-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "The Accounts section's rows and the sign-in are the host's answers now; with the host away the read fails and the section draws no rows.",
+  },
+  {
     item: "src/lib/mcp-host.ts",
     kind: "host-read",
     contract: "cached",

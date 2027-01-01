@@ -134,7 +134,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Models: Model, Fallback model and Speech to text — the model its takes are heard on, through the
   same model chooser, over the host’s own speech providers and their catalogues, Local first.
 - What it can use, Dictation and Providers: Skills and Tools as single-line rows; Providers lists
-  the model and speech-to-text providers it holds, then the plus-icon row Add new provider.
+  a signed-in provider account, the model and speech-to-text providers it holds, then the
+  plus-icon row Add new provider.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.
 
 ### The Devices tab

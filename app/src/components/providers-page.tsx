@@ -1,15 +1,18 @@
 /**
  * The bot's Providers page, under its profile: every model provider its host knows, with the mask
- * of the key it holds or Not set, the speech-to-text providers it can be told to hear with, then
- * the custom endpoints the host keeps. A row opens a sheet that replaces the key, points the
- * provider at another address where the host has a place for one, and removes a provider's key.
- * The key never comes back to the app; only the host's mask does.
+ * of the key it holds or Not set, the accounts the host signs in to through a vendor's own login,
+ * the speech-to-text providers it can be told to hear with, then the custom endpoints the host
+ * keeps. A key row opens a sheet that replaces the key, points the provider at another address
+ * where the host has a place for one, and removes a provider's key; an account row opens the
+ * sheet that signs in or signs out. The key never comes back to the app; only the host's mask and
+ * its login state word do.
  *
  * Adding and editing custom endpoints isn't here yet.
  */
-import { KeyRoundIcon, ServerIcon } from "lucide-react"
+import { KeyRoundIcon, LogInIcon, ServerIcon } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 
+import { AccountSheet } from "@/components/account-sheet"
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
@@ -17,6 +20,13 @@ import { Button } from "@/components/ui/button"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
+import {
+  accountRows,
+  accountTarget,
+  NOT_CONNECTED,
+  type LlmAccountRow,
+} from "@/lib/llm-accounts"
+import { useProviderAccounts } from "@/lib/llm-accounts-host"
 import {
   customTarget,
   endpointRows,
@@ -76,6 +86,7 @@ export function ProvidersPage({
   name,
   host,
   llmOn,
+  accountsOn,
   sttOn,
   guide,
 }: {
@@ -83,12 +94,15 @@ export function ProvidersPage({
   host: HostConnection
   /** Whether the host lists and writes model provider keys. */
   llmOn: boolean
+  /** Whether the host lists and signs in its provider accounts. */
+  accountsOn: boolean
   /** Whether the host can write a speech provider's key at all. */
   sttOn: boolean
   guide?: { onReady: (provider: string) => void; onClose: () => void }
 }) {
   const providers = useProviders(host, name, llmOn)
   const speech = useSttProviders(host, name, sttOn)
+  const accounts = useProviderAccounts(host, name, accountsOn)
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<string>()
   const block: LlmProviders =
@@ -98,18 +112,27 @@ export function ProvidersPage({
   const speechRead = speech.read
   const sttProviders = speechRead.state === "read" ? speechRead.value : []
   const sttRows = speechRead.state === "read" ? sttProviderRows(sttProviders, block) : []
+  const accountList = accountsOn && accounts.read.state === "read" ? accounts.read.value : []
+  const accountRowsShown = accountRows(accountList)
   const rows = (() => {
     const q = query.trim().toLowerCase()
-    const matches = (row: { title: string; purpose: string }) =>
-      !q || row.title.toLowerCase().includes(q) || row.purpose.toLowerCase().includes(q)
+    const matches = (row: { title: string; purpose?: string }) =>
+      !q ||
+      row.title.toLowerCase().includes(q) ||
+      (row.purpose ?? "").toLowerCase().includes(q)
     return {
       providers: providerRows(block).filter(matches),
       stt: sttRows.filter(matches),
       endpoints: endpointRows(block).filter(matches),
+      accounts: accountRowsShown.filter((row) => matches({ title: row.title })),
     }
   })()
 
-  if ((llmOn && providers.read.state === "reading") || (sttOn && speechRead.state === "reading"))
+  if (
+    (llmOn && providers.read.state === "reading") ||
+    (sttOn && speechRead.state === "reading") ||
+    (accountsOn && accounts.read.state === "reading")
+  )
     return <ProvidersSkeleton label={`Reading ${name}’s providers…`} />
   if (llmOn && providers.read.state === "failed")
     return (
@@ -121,10 +144,12 @@ export function ProvidersPage({
   const provider = block.providers.find((p) => p.slug === open)
   const endpoint = block.endpoints.find((e) => customTarget(e.id) === open)
   const stt = sttProviders.find((p) => p.name === sttProviderOf(open ?? ""))
+  const account = accountList.find((one) => accountTarget(one.id) === open)
   const llmRow = [...providerRows(block), ...endpointRows(block)].find((r) => r.target === open)
   const sttRow = sttRows.find((r) => r.target === open)
   const row: RowTarget | undefined = sttRow ?? llmRow
-  const total = block.providers.length + block.endpoints.length + sttRows.length
+  const total =
+    block.providers.length + block.endpoints.length + sttRows.length + accountRowsShown.length
   return (
     <div className="m-loaded flex flex-col gap-5">
       {total >= SEARCH_FROM && (
@@ -135,16 +160,29 @@ export function ProvidersPage({
           {speechRead.said}
         </Banner>
       )}
-      <ProviderRows rows={rows} onOpen={setOpen} guideSlot={Boolean(guide && !row)} />
-      {total > 0 && !rows.providers.length && !rows.stt.length && !rows.endpoints.length && (
-        <p className="py-8 text-center text-muted-foreground">
-          {query ? "Nothing matches that." : `${name}’s host lists no providers.`}
-        </p>
+      {accountsOn && accounts.read.state === "failed" && (
+        <Banner tone="warning" action={<Retry onRetry={async () => accounts.again()} />}>
+          {accounts.read.said}
+        </Banner>
       )}
+      <ProviderRows
+        rows={rows}
+        onOpen={setOpen}
+        guideSlot={Boolean(guide && !row && !account)}
+      />
+      {total > 0 &&
+        !rows.providers.length &&
+        !rows.stt.length &&
+        !rows.endpoints.length &&
+        !rows.accounts.length && (
+          <p className="py-8 text-center text-muted-foreground">
+            {query ? "Nothing matches that." : `${name}’s host lists no providers.`}
+          </p>
+        )}
       {total === 0 && (
         <p className="py-8 text-center text-muted-foreground">{name}’s host lists no providers.</p>
       )}
-      {guide && !row && (
+      {guide && !row && !account && (
         <Suspense fallback={null}>
           <GuideTip
             anchor="host-stt-provider-list"
@@ -158,6 +196,22 @@ export function ProvidersPage({
         </Suspense>
       )}
       <Presence>
+        {account && (
+          <AccountSheet
+            key={account.id}
+            host={host}
+            account={account}
+            onClose={() => setOpen(undefined)}
+            onSignedIn={() => {
+              accounts.again()
+              setOpen(undefined)
+            }}
+            onDisconnected={(next) => {
+              accounts.keep(next)
+              setOpen(undefined)
+            }}
+          />
+        )}
         {row && (
           <KeySheet
             key={row.target}
@@ -228,13 +282,31 @@ export function ProviderRows({
   onOpen,
   guideSlot = false,
 }: {
-  rows: { providers: LlmProviderRow[]; stt: SttProviderRow[]; endpoints: LlmProviderRow[] }
+  rows: {
+    providers: LlmProviderRow[]
+    stt: SttProviderRow[]
+    endpoints: LlmProviderRow[]
+    accounts?: LlmAccountRow[]
+  }
   onOpen: (target: string) => void
   /** In-flow coach, with the layout's existing 20px section gap and 16px after it. */
   guideSlot?: boolean
 }) {
   return (
     <>
+      {rows.accounts && rows.accounts.length > 0 && (
+        <SettingsSection title="Accounts">
+          {rows.accounts.map((one) => (
+            <SettingsRow
+              key={one.target}
+              icon={LogInIcon}
+              title={one.title}
+              value={one.value || NOT_CONNECTED}
+              onClick={() => onOpen(one.target)}
+            />
+          ))}
+        </SettingsSection>
+      )}
       {rows.providers.length > 0 && (
         <SettingsSection title="Providers">
           {rows.providers.map((one) => (
