@@ -316,4 +316,13 @@ describe("the workflows a release runs", () => {
     for (const name of ["deploy", "android-release", "macos-release", "windows"])
       assert.match(code("release.yml"), new RegExp(`gh workflow run ${name}\\.yml --ref "\\$TAG"`))
   })
+
+  it("refresh BenchLM's payload before the tag, so the release ships that day's scores", () => {
+    const release = code("release.yml")
+    const refresh = release.indexOf("scripts/build-rankings.mjs")
+    assert.ok(refresh > -1, "release.yml refreshes the shipped BenchLM payload")
+    assert.ok(refresh < release.indexOf("git tag -a"), "the refresh commits before the tag")
+    assert.match(release, /BENCHLM_DATA_KEY:\s*\$\{\{\s*secrets\.BENCHLM_DATA_KEY\s*\}\}/)
+    assert.match(code("benchlm-match.yml"), /workflow_dispatch:/, "the manual BenchLM job stays")
+  })
 })
