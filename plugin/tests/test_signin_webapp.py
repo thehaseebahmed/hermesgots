@@ -240,8 +240,9 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
     def test_a_repeated_value_gets_no_check(self) -> None:
         browser = Browser(self.host)
         browser.redirect_sign_in()
-        for name, value in browser.values().items():
-            repeated = [*browser.values().items(), (name, "gots://link" if name == "return_to" else value)]
+        asked = browser.values(host=HOST_URL)
+        for name, value in asked.items():
+            repeated = [*asked.items(), (name, "gots://link" if name == "return_to" else value)]
 
             answer = browser.http.get(GRANT, params=repeated)
 
