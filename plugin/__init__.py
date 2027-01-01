@@ -884,7 +884,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # A named profile's own info withholds the list, as the route refuses it.
                     *([profiles.LIST_FEATURE] if info_profile == "default" else []),
                     *browser_features,
-                    *profiles_features,
+                    *(
+                        profiles_features
+                        if info_profile == "default"
+                        else [f for f in profiles_features if f != profiles.CREATE_FEATURE]
+                    ),
                     # The browser sessions this bot has opened, newest first (`browser/sessions`,
                     # browser_sessions.py): advertised apart from the browser, so a host from before
                     # the list draws no tab of rows it would answer empty.
@@ -7072,6 +7076,14 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
+        home = home_of(store_path())
+        if request.match_info.get("profile") or link.profile_name(home) != "default":
+            return _error(
+                web,
+                "Only the default profile creates profiles on this host.",
+                403,
+                "not_default_profile",
+            )
         payload = await json_body(request)
         if payload is None:
             return _error(web, "Expected a JSON object.", 400)
@@ -7093,12 +7105,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         payload = await json_body(request)
         if payload is None:
             return _error(web, "Expected a JSON object.", 400)
-        scoped_profile = request.match_info.get("profile")
+        current = (
+            request.match_info.get("profile") or link.profile_name(home_of(store_path()))
+        ).strip()
         target = payload.get("name")
         if not target:
-            target = scoped_profile or link.profile_name(home_of(store_path()))
-        if scoped_profile and str(target).strip().lower() != scoped_profile.lower():
-            return _error(web, "This route can only rename its own profile.", 403, "forbidden")
+            target = current
+        if current.casefold() != "default":
+            if str(target).strip().casefold() != current.casefold():
+                return _error(web, "This route can only rename its own profile.", 403, "forbidden")
+            target = current
         try:
             renamed = await asyncio.to_thread(
                 profiles.rename_profile,
@@ -7114,10 +7130,14 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
+        current = (
+            request.match_info.get("profile") or link.profile_name(home_of(store_path()))
+        ).strip()
         target = request.match_info.get("name", "")
-        scoped_profile = request.match_info.get("profile")
-        if scoped_profile and target.strip().lower() != scoped_profile.lower():
-            return _error(web, "This route can only delete its own profile.", 403, "forbidden")
+        if current.casefold() != "default":
+            if target.strip().casefold() != current.casefold():
+                return _error(web, "This route can only delete its own profile.", 403, "forbidden")
+            target = current
         try:
             deleted = await asyncio.to_thread(
                 profiles.delete_profile,
@@ -7148,6 +7168,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         rows = await asyncio.to_thread(profiles.list_profiles, home, adapter=adapter)
         return web.json_response({"object": "gots.profiles", "profiles": rows})
 
+    setattr(create_host_profile, "gots_mirror", False)
     app.router.add_post(f"{PREFIX}/profiles", create_host_profile)
     app.router.add_get(f"{PREFIX}/profiles", list_host_profiles)
     app.router.add_post(f"{PREFIX}/profiles/rename", rename_host_profile)

@@ -10,8 +10,10 @@ import sys
 import tempfile
 import types
 import unittest
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any, Dict, List, Optional
 from unittest.mock import patch
 
@@ -373,6 +375,36 @@ class ProfilesRouteTest(unittest.TestCase):
         self.assertEqual(rows["alpha"]["api_key"], "k_alpha_1234567890")
         self.assertEqual(rows["alpha"]["previous_names"], ["old-alpha"])
 
+    def _call_route(
+        self,
+        path: str,
+        method: str = "GET",
+        *,
+        profile: str | None = None,
+        match_info: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+    ) -> Any:
+        request = self.request()
+        request.match_info = dict(match_info or {})
+        if profile:
+            request.match_info["profile"] = profile
+        if body is not None:
+
+            async def _json() -> dict[str, Any]:
+                return body
+
+            request.json = _json  # type: ignore[attr-defined]
+        handler = route(self.app, plugin.PREFIX + path, method)
+        answer = asyncio.run(handler(request))
+        if not isinstance(answer, dict):
+            return {"status": answer.status, "payload": answer.body}
+        return answer
+
+    def _standalone_home(self, profile_home: Path) -> Any:
+        constants = ModuleType("hermes_constants")
+        constants.get_hermes_home = lambda: str(profile_home)  # type: ignore[attr-defined]
+        return patch.dict(sys.modules, {"hermes_constants": constants})
+
     def test_a_profile_scoped_request_lists_nothing(self) -> None:
         with (
             patch.dict(sys.modules, self.fake["modules"]),
@@ -382,6 +414,123 @@ class ProfilesRouteTest(unittest.TestCase):
             answer = self.call(profile="alpha")
 
         self.assertEqual(answer["status"], 403)
+
+    def test_create_profile_is_not_mirrored_for_named_profiles(self) -> None:
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.home, self.alpha]),
+        ):
+            self.app = wire(self, self.adapter)
+        create_handler = route(self.app, plugin.PREFIX + "/profiles", "POST")
+        self.assertFalse(getattr(create_handler, "gots_mirror", True))
+        routes = [
+            SimpleNamespace(
+                method=method, resource=SimpleNamespace(canonical=path), handler=handler
+            )
+            for method, path, handler in self.app.router.added
+        ]
+        mirrored: list[tuple[str, str]] = []
+        router = SimpleNamespace(
+            routes=lambda: routes,
+            add_route=lambda method, path, handler: mirrored.append((method, path)),
+        )
+        api_server = ModuleType("gateway.platforms.api_server")
+        api_server._api_request_profile = ContextVar("api_request_profile", default=None)
+        with patch.dict(sys.modules, {"gateway.platforms.api_server": api_server}):
+            plugin.mirror_for_profiles(SimpleNamespace(router=router), FakeWeb())
+        self.assertNotIn(("POST", plugin.PREFIX + "/p/{profile}/profiles"), mirrored)
+
+    def test_create_profile_refuses_scoped_and_standalone_named_profiles(self) -> None:
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.home, self.alpha]),
+        ):
+            self.app = wire(self, self.adapter)
+            scoped = self._call_route(
+                "/profiles", "POST", profile="alpha", body={"name": "escalated"}
+            )
+            self.assertEqual(scoped["status"], 403)
+            self.assertEqual(scoped["payload"]["error"]["code"], "not_default_profile")
+            with self._standalone_home(self.alpha):
+                standalone = self._call_route("/profiles", "POST", body={"name": "escalated"})
+            self.assertEqual(standalone["status"], 403)
+            self.assertEqual(standalone["payload"]["error"]["code"], "not_default_profile")
+            self.assertEqual(self.fake["provision"], [])
+            created = self._call_route("/profiles", "POST", body={"name": "researcher"})
+            self.assertEqual(created["status"], 201)
+            self.assertEqual(created["payload"]["name"], "researcher")
+
+    def test_info_withholds_profiles_create_on_named_profile_home(self) -> None:
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.home, self.alpha]),
+        ):
+            self.app = wire(self, self.adapter)
+            default_info = self._call_route("/info", "GET")
+            self.assertIn("profiles_create", default_info["payload"]["features"])
+            self.assertIn("profiles_list", default_info["payload"]["features"])
+            self.assertIn("profiles_rename", default_info["payload"]["features"])
+            self.assertIn("profiles_delete", default_info["payload"]["features"])
+            with self._standalone_home(self.alpha):
+                named_info = self._call_route("/info", "GET")
+            self.assertNotIn("profiles_create", named_info["payload"]["features"])
+            self.assertNotIn("profiles_list", named_info["payload"]["features"])
+            self.assertIn("profiles_rename", named_info["payload"]["features"])
+            self.assertIn("profiles_delete", named_info["payload"]["features"])
+
+    def test_standalone_named_profile_can_only_rename_or_delete_itself(self) -> None:
+        beta = self.home / "profiles" / "beta"
+        beta.mkdir(parents=True)
+        with (
+            patch.dict(sys.modules, self.fake["modules"]),
+            patch.object(link, "served_homes", return_value=[self.home, self.alpha, beta]),
+        ):
+            self.app = wire(self, self.adapter)
+            with self._standalone_home(self.alpha):
+                rename_default = self._call_route(
+                    "/profiles/rename", "POST", body={"name": "default", "new_name": "pwned"}
+                )
+                rename_beta = self._call_route(
+                    "/profiles/rename", "POST", body={"name": "beta", "new_name": "pwned"}
+                )
+                delete_beta = self._call_route(
+                    "/profiles/{name}", "DELETE", match_info={"name": "beta"}
+                )
+                self.assertEqual(rename_default["status"], 403)
+                self.assertEqual(rename_beta["status"], 403)
+                self.assertEqual(delete_beta["status"], 403)
+                self.assertEqual(self.fake["rename"], [])
+                self.assertEqual(self.fake["delete"], [])
+
+                rename_self_implicit = self._call_route(
+                    "/profiles/rename", "POST", body={"new_name": "alpha2"}
+                )
+                self.assertEqual(rename_self_implicit["status"], 200)
+                self.assertEqual(rename_self_implicit["payload"]["name"], "alpha2")
+
+            alpha2 = self.home / "profiles" / "alpha2"
+            with self._standalone_home(alpha2):
+                rename_self_explicit = self._call_route(
+                    "/profiles/rename", "POST", body={"name": "alpha2", "new_name": "alpha"}
+                )
+                self.assertEqual(rename_self_explicit["status"], 200)
+                self.assertEqual(rename_self_explicit["payload"]["name"], "alpha")
+            with self._standalone_home(self.alpha):
+                delete_self = self._call_route(
+                    "/profiles/{name}", "DELETE", match_info={"name": "alpha"}
+                )
+                self.assertEqual(delete_self["status"], 200)
+                self.assertTrue(delete_self["payload"]["deleted"])
+
+            # Default profile still renames and deletes sibling profiles.
+            rename_sibling = self._call_route(
+                "/profiles/rename", "POST", body={"name": "beta", "new_name": "gamma"}
+            )
+            self.assertEqual(rename_sibling["status"], 200)
+            delete_sibling = self._call_route(
+                "/profiles/{name}", "DELETE", match_info={"name": "gamma"}
+            )
+            self.assertEqual(delete_sibling["status"], 200)
 
 
 if __name__ == "__main__":
