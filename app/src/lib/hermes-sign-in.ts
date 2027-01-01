@@ -28,7 +28,7 @@ export const SIGN_IN_WORDS = {
   hermes_too_old: "Signing in needs Hermes 1.0 or newer. Use the QR code or API key.",
   no_sign_in: "This host has no Hermes sign-in. Run `hermes gots link` on it.",
   webapp_off: "Hermes' web interface is off or private. Run `hermes gots link` on the host.",
-  webapp_unreachable: "Hermes' web interface does not answer. Restart the gateway.",
+  webapp_unreachable: "Couldn’t open the sign-in page. Check your connection and try again.",
   unsupported: "This host cannot sign in with Hermes. Use the QR code or API key.",
   unreachable: HOST_UNREACHABLE,
   no_browser: "Couldn’t open the browser. Try again.",
@@ -180,7 +180,22 @@ async function webappOf(address: string): Promise<string> {
   // It is opened in this tab, so only an address this app would call.
   const webapp = typeof url === "string" ? normalizeWebAddress(url) : undefined
   if (!webapp) throw new SignInError("refused")
+  // The host probes its own Webapp on the address it binds, which this device may not reach.
+  if (!(await loginAnswers(webapp))) throw new SignInError("webapp_unreachable")
   return webapp
+}
+
+/** Whether the sign-in page answers from this device, whatever it says: no-cors reads none of it. */
+async function loginAnswers(webapp: string) {
+  try {
+    await fetch(`${webapp}/login`, {
+      mode: "no-cors",
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**

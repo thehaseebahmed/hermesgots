@@ -43,7 +43,12 @@ function fakeHost(answers) {
 
 const asked = `GET ${HOST}/api/plugins/gots/signin/webapp`
 const traded = `POST ${HOST}/api/plugins/gots/signin/trade`
-const offers = { [asked]: [200, { url: WEBAPP }], [traded]: [200, { key: "host-key" }] }
+const login = `GET ${WEBAPP}/login`
+const offers = {
+  [asked]: [200, { url: WEBAPP }],
+  [login]: [200, {}],
+  [traded]: [200, { key: "host-key" }],
+}
 
 /** What the sign-in page is opened with, as Hermes' login page hands it on. */
 function opened(page) {
@@ -79,8 +84,13 @@ test("a Hermes sign-in links the host", async () => {
     createHash("sha256").update(sent.secret, "ascii").digest("base64url"),
   )
   assert.deepEqual(
-    calls.map(({ headers }) => headers.has("Authorization")),
-    [false, false],
+    calls.map(({ request }) => request),
+    [asked, login, traded],
+    "the host is asked, its sign-in page is tried, and only then is the code traded",
+  )
+  assert.ok(
+    calls.every(({ headers }) => !headers.has("Authorization")),
+    "no request carries a key",
   )
   assert.equal(items.size, 0, "the pending sign-in is removed once used")
   assert.equal(calls.at(-1).redirect, "error", "the secret follows no redirect")
@@ -105,7 +115,7 @@ test("each reason has its own message", async () => {
     ],
     [
       { [asked]: [200, { reason: "webapp_unreachable" }] },
-      "Hermes' web interface does not answer. Restart the gateway.",
+      "Couldn’t open the sign-in page. Check your connection and try again.",
     ],
     [{ [asked]: [404, {}] }, unsupported],
     // Hermes' API server sends no CORS headers on its 404, so a browser only sees a failed request.
@@ -140,11 +150,23 @@ async function startedState(address = HOST) {
 }
 
 test("the Webapp address is opened as this app writes it", async () => {
-  fakeHost({ [asked]: [200, { url: "HTTPS://Hermes.Example:443/webapp/#" }] })
+  fakeHost({ [asked]: [200, { url: "HTTPS://Hermes.Example:443/webapp/#" }], [login]: [200, {}] })
 
   const page = await startHermesSignIn(HOST, RETURN_TO)
 
   assert.equal(opened(page).at, `${WEBAPP}/login`)
+})
+
+test("a sign-in page this device cannot reach is said in the app", async () => {
+  for (const failed of [new TypeError("refused"), new DOMException("timed out", "TimeoutError")]) {
+    const calls = fakeHost({ [asked]: [200, { url: WEBAPP }], [login]: failed })
+    await assert.rejects(startHermesSignIn(HOST, RETURN_TO), {
+      code: "webapp_unreachable",
+      message: "Couldn’t open the sign-in page. Check your connection and try again.",
+    })
+    assert.ok(calls.some(({ request }) => request === login), "the page is asked before a tab opens")
+    assert.equal(items.size, 0, "nothing is kept for a page that cannot be reached")
+  }
 })
 
 test("a sign-in this device can't keep is never offered", async (t) => {
@@ -245,6 +267,7 @@ function httpOnly(address) {
   return fakeHost({
     [`GET ${plain}/health`]: [200, { status: "ok" }],
     [`GET ${plain}/api/plugins/gots/signin/webapp`]: [200, { url: WEBAPP }],
+    [login]: [200, {}],
   })
 }
 
@@ -323,6 +346,7 @@ test("an address that answers over https stays on https", async () => {
   fakeHost({
     "GET https://192.168.1.5/health": [200, {}],
     "GET https://192.168.1.5/api/plugins/gots/signin/webapp": [200, { url: WEBAPP }],
+    [login]: [200, {}],
   })
   assert.equal(
     hostOf(await startHermesSignIn("192.168.1.5", LINK_RETURN_URL)),

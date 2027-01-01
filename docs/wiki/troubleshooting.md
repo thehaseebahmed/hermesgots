@@ -36,7 +36,7 @@ hermes gots status
 | "Signing in needs Hermes 1.0 or newer" | Run `hermes update` on the host, or link with the key. |
 | "This host has no Hermes sign-in" | Run `hermes gots link` on the host and set a password, then run `hermes gateway restart`. |
 | "Hermes' web interface is off or private" | Run `hermes gots link` on the host, or set it up [over Tailscale](reach-your-host.md#sign-in-with-hermes-over-tailscale). |
-| "Hermes' web interface does not answer" | Run `hermes gateway restart` on the host. |
+| "Couldn’t open the sign-in page" | Check that this device has a connection, and that the host's sign-in page loads in its browser. If it doesn't, correct `hermes config set webapp.public_url` on the host, then run `hermes gateway restart`. |
 | "This host cannot sign in with Hermes" | Run `hermes plugins update gots`, then `hermes gateway restart`. A Gots CLI host has no Hermes sign-in, so use its key. |
 | "This device couldn’t keep the sign-in" | The browser's storage is full or blocked. Free it, or link with the QR code or key. |
 | "Couldn’t reach the host. Check the address, and that Gots is installed on it." | Open the address in your device's browser. If it loads, install or update the plugin, then restart the gateway. A web app you host yourself also needs `hermes gots link --origin`. |
