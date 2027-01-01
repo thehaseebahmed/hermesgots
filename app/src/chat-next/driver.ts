@@ -741,6 +741,11 @@ export class ChatDriver {
     return !deviceHasNoNetwork() && !awayHolds(awaySince(host), Date.now())
   }
 
+  /** Whether a user's own ask may be sent: a hold from an earlier timeout never refuses it. */
+  private canAskNow() {
+    return !deviceHasNoNetwork()
+  }
+
   /** Keeps what this page says now in the device's copy of its session. */
   private keep(throttle = false) {
     this.copy?.keep(this.snap.thread, throttle)
@@ -828,7 +833,7 @@ export class ChatDriver {
         if (signal.aborted) return
         if (unsent.length) this.adopt({ ...this.snap.thread, unsent }, false)
       }
-      if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
+      if (!this.canAskNow() && this.opens !== null) this.set({ away: true, hasCopy: false })
       this.set({ read: true, noMain: this.opens === undefined })
       return this.apply({ type: "transcript", rows: [], more: false })
     }
@@ -855,7 +860,7 @@ export class ChatDriver {
     }
     if (signal.aborted) return
     if (held?.hasCopy) this.adopt(held.state, true)
-    if (!this.canAsk()) {
+    if (!this.canAskNow()) {
       this.set({ away: true, read: true })
       this.apply({ type: "read-failed" })
       return
@@ -1434,7 +1439,7 @@ export class ChatDriver {
     const listed = await syncChats([this.profileId], READ_TIMEOUT_MS)
     const main = await mainChat(this.profileId)
     if (main) return main
-    if (!this.canAsk()) throw new HostAway()
+    if (!this.canAskNow()) throw new HostAway()
     const info = listed
       ? await pluginInfo({ baseUrl: this.connection.server, apiKey: this.connection.key })
       : undefined

@@ -109,8 +109,12 @@ export async function readModelMenu(
   host: HostConnection,
   { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {},
 ) {
-  return readAnswer<ModelMenu>(host.baseUrl, "model", "menu", () =>
-    readModels({ server: host.baseUrl, key: host.apiKey ?? "" }, { refresh, signal }),
+  return readAnswer<ModelMenu>(
+    host.baseUrl,
+    "model",
+    "menu",
+    () => readModels({ server: host.baseUrl, key: host.apiKey ?? "" }, { refresh, signal }),
+    { ask: "user" },
   )
 }
 

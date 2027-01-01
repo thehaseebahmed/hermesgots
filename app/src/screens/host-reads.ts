@@ -277,7 +277,7 @@ export function useHostRead<T>(
     if (!host || !offered) return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
-    readAnswer(host.baseUrl, kind, item, () => ask(host, signal)).then(
+    readAnswer(host.baseUrl, kind, item, () => ask(host, signal), { ask: "user" }).then(
       ({ value }) => !controller.signal.aborted && setHeld({ key, value }),
       (error: unknown) =>
         !controller.signal.aborted &&
