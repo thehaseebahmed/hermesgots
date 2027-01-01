@@ -767,9 +767,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 <RightNow {...counts} onOpen={onThreads} />
                 {has("profile_files") &&
                   (files.failed && !shownFiles ? (
-                    <p className="text-sm text-muted-foreground">
-                      {name}’s host didn’t send its files.
-                    </p>
+                    <p className="text-sm text-muted-foreground">{files.said}</p>
                   ) : (
                     <FileTiles
                       disabled={!shownFiles}

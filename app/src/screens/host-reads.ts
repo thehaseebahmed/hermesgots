@@ -13,6 +13,7 @@ import { readTodos } from "@/chat-next/api"
 import type { SessionTodos } from "@/chat-next/todos"
 import { onDeviceCleared, type Conversation } from "@/lib/db"
 import { equal } from "@/lib/equal"
+import { isRefusal } from "@/lib/host-refusal"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -20,6 +21,7 @@ import { DONE_WINDOW_MS, type HostProject, type PullRequest } from "@/lib/projec
 import { listProjects, readSessionPrs } from "@/lib/projects-host"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
+import { HOST_UNREACHABLE } from "@/lib/words"
 
 /** How often the list is read again: soon while a project clones, now and then otherwise. */
 const CLONING_MS = 3_000
@@ -267,7 +269,7 @@ export function useHostRead<T>(
   key: string,
   cache: { kind: string; item: string },
 ) {
-  const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean }>()
+  const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean; said?: string }>()
   const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
   const { kind, item } = cache
   const back = useReconnects()
@@ -277,10 +279,16 @@ export function useHostRead<T>(
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
     readAnswer(host.baseUrl, kind, item, () => ask(host, signal)).then(
       ({ value }) => !controller.signal.aborted && setHeld({ key, value }),
-      () => !controller.signal.aborted && setHeld({ key, failed: true }),
+      (error: unknown) =>
+        !controller.signal.aborted &&
+        setHeld({
+          key,
+          failed: true,
+          said: isRefusal(error) && error.message.trim() ? error.message : HOST_UNREACHABLE,
+        }),
     )
     return () => controller.abort()
   }, [host, offered, key, kind, item, back])
   const mine = held?.key === key ? held : undefined
-  return { value: mine?.value, failed: Boolean(mine?.failed) }
+  return { value: mine?.value, failed: Boolean(mine?.failed), said: mine?.said }
 }
