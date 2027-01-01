@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { updateProfile, type Profile } from "@/lib/db"
 import {
-  checkHealth,
+  checkBot,
   isDefaultProfile,
   type HermesConfig,
   profileBaseUrl,
@@ -10,11 +10,14 @@ import {
   renameHostProfile,
 } from "@/lib/hermes"
 import { hostOriginUrl, serverRoot } from "@/lib/host-url"
-import { deviceHasNoNetwork, onReconnect } from "@/lib/reach"
+import { deviceHasNoNetwork, onReconnect, reachFor, subscribeReach } from "@/lib/reach"
 import { syncNow } from "@/lib/sync"
 
 /** How long a host gets to answer before its bot reads as offline. */
 const HEALTH_TIMEOUT_MS = 6000
+/** How long after a failed probe the host is asked again, doubling to the cap. */
+export const HOST_RETRY_MS = 2_000
+export const HOST_RETRY_MAX_MS = 30_000
 const NO_HOSTS: Record<string, boolean> = {}
 
 export { hostLabel } from "@/lib/host-url"
@@ -37,22 +40,54 @@ export function useHostAnswers(bots: Profile[]) {
   const key = JSON.stringify([...asks])
   const [answers, setAnswers] = useState<{ key: string; byHost: Record<string, boolean> }>()
   const [back, setBack] = useState(0)
+  const misses = useRef(0)
   useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
   useEffect(() => {
     if (deviceHasNoNetwork()) return
     const controller = new AbortController()
+    const configs = JSON.parse(key) as [string, HermesConfig][]
+    let pending = configs.length
+    let failed = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
     const settle = (host: string, ok: boolean) => {
       if (controller.signal.aborted) return
       setAnswers((a) => ({ key, byHost: { ...(a?.key === key ? a.byHost : {}), [host]: ok } }))
     }
-    for (const [host, config] of JSON.parse(key) as [string, HermesConfig][]) {
+    const done = () => {
+      pending -= 1
+      if (pending > 0 || controller.signal.aborted) return
+      if (!failed) {
+        misses.current = 0
+        return
+      }
+      misses.current += 1
+      const wait = Math.min(HOST_RETRY_MAX_MS, HOST_RETRY_MS * 2 ** Math.min(misses.current - 1, 4))
+      timer = setTimeout(() => setBack((n) => n + 1), wait)
+    }
+    for (const [host, config] of configs) {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(HEALTH_TIMEOUT_MS)])
-      checkHealth(config, signal).then(
-        () => settle(host, true),
-        () => settle(host, false),
+      checkBot(config, signal).then(
+        () => {
+          settle(host, true)
+          done()
+        },
+        () => {
+          failed += 1
+          settle(host, false)
+          done()
+        },
       )
     }
-    return () => controller.abort()
+    // Any answer from the host clears its away mark; a failed probe then asks it again at once.
+    const stopReach = subscribeReach(() => {
+      if (controller.signal.aborted) return
+      if (configs.some(([, config]) => reachFor(config) === "online")) setBack((n) => n + 1)
+    })
+    return () => {
+      controller.abort()
+      stopReach()
+      if (timer) clearTimeout(timer)
+    }
   }, [key, back])
   // Answers from an earlier list are dropped, so a bot never shows its old host's answer.
   const byHost = answers?.key === key ? answers.byHost : NO_HOSTS

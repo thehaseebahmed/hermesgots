@@ -741,6 +741,11 @@ export class ChatDriver {
     return !deviceHasNoNetwork() && !awayHolds(awaySince(host), Date.now())
   }
 
+  /** Whether a user's own ask may be sent: a hold from an earlier timeout never refuses it. */
+  private canAskNow() {
+    return !deviceHasNoNetwork()
+  }
+
   /** Keeps what this page says now in the device's copy of its session. */
   private keep(throttle = false) {
     this.copy?.keep(this.snap.thread, throttle)
@@ -828,6 +833,7 @@ export class ChatDriver {
         if (signal.aborted) return
         if (unsent.length) this.adopt({ ...this.snap.thread, unsent }, false)
       }
+      // The list was asked just now: a hold on it means the host did not answer it.
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
       this.set({ read: true, noMain: this.opens === undefined })
       return this.apply({ type: "transcript", rows: [], more: false })
@@ -855,7 +861,7 @@ export class ChatDriver {
     }
     if (signal.aborted) return
     if (held?.hasCopy) this.adopt(held.state, true)
-    if (!this.canAsk()) {
+    if (!this.canAskNow()) {
       this.set({ away: true, read: true })
       this.apply({ type: "read-failed" })
       return
@@ -1076,11 +1082,15 @@ export class ChatDriver {
       const said = retry ? retryText(words) : mentionText(words, mentions)
       // Read before the body is built: the level this device holds rides this turn.
       await this.readRunOptions()
-      run = await postRun(
-        this.connection,
-        this.body(session, attachmentsText(said, saved), instructions),
-        id,
-      )
+      const body = this.body(session, attachmentsText(said, saved), instructions)
+      try {
+        run = await postRun(this.connection, body, id)
+      } catch (error) {
+        if (!(error instanceof HostAway) || this.alive.signal.aborted) throw error
+        // The host may have started the turn before its answer was lost. Asking again with the
+        // same key replays the run it already has and starts no second one.
+        run = await postRun(this.connection, body, id)
+      }
       settle(run)
     } catch (error) {
       settle?.()
@@ -1434,7 +1444,7 @@ export class ChatDriver {
     const listed = await syncChats([this.profileId], READ_TIMEOUT_MS)
     const main = await mainChat(this.profileId)
     if (main) return main
-    if (!this.canAsk()) throw new HostAway()
+    if (!this.canAskNow() || !listed) throw new HostAway()
     const info = listed
       ? await pluginInfo({ baseUrl: this.connection.server, apiKey: this.connection.key })
       : undefined

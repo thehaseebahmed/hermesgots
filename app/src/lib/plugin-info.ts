@@ -127,7 +127,9 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
   const key = `${host.baseUrl}\n${host.apiKey}`
   const kept = answers.get(key)
   if (kept && Date.now() - kept.at < KEPT_MS) return kept.info
-  const info = readAnswer(host.baseUrl, "plugin", "info", () => readPluginInfo(host))
+  const info = readAnswer(host.baseUrl, "plugin", "info", () => readPluginInfo(host), {
+    ask: "user",
+  })
     .then((answer) => {
       // A copy that stood in is not kept for the memo's window: the host is asked again as soon as
       // the hold on it is up, rather than answering stale capabilities for another five minutes.

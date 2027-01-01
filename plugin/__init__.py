@@ -1304,7 +1304,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        files = await asyncio.to_thread(profile_files.read, hermes_home())
+        try:
+            files = await asyncio.to_thread(profile_files.read, hermes_home())
+        except profile_files.Refused as why:
+            return _error(web, str(why), 400)
         return web.json_response({"object": "gots.profile-files", "files": files})
 
     async def post_profile_file(request: "web.Request") -> "web.Response":
@@ -1321,7 +1324,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             )
         except profile_files.Refused as why:
             return _error(web, str(why), 400)
-        files = await asyncio.to_thread(profile_files.read, hermes_home())
+        try:
+            files = await asyncio.to_thread(profile_files.read, hermes_home())
+        except profile_files.Refused as why:
+            return _error(web, str(why), 400)
         return web.json_response({"object": "gots.profile-files", "files": files})
 
     async def delete_profile_file(request: "web.Request") -> "web.Response":

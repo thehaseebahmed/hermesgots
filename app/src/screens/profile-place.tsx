@@ -375,7 +375,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     setSheet(undefined)
     if (!host || !pick || samePick(pick, models.own)) return
     try {
-      await setHostModel(host, pick)
+      const chosen = await setHostModel(host, pick)
+      models.applyChoice(chosen)
       models.reread()
     } catch (error) {
       tell.error(words(error, "Couldn’t change its model."))
@@ -767,9 +768,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 <RightNow {...counts} onOpen={onThreads} />
                 {has("profile_files") &&
                   (files.failed && !shownFiles ? (
-                    <p className="text-sm text-muted-foreground">
-                      {name}’s host didn’t send its files.
-                    </p>
+                    <p className="text-sm text-muted-foreground">{files.said}</p>
                   ) : (
                     <FileTiles
                       disabled={!shownFiles}
@@ -802,6 +801,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                         value={
                           models.menu === null ? "Couldn’t read it" : (models.menu?.model ?? " ")
                         }
+                        sub={models.stale ? "Couldn’t refresh it." : undefined}
                         onClick={() => setSheet({ kind: "model" })}
                       />
                     )}

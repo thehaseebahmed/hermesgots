@@ -645,7 +645,11 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
       return new Promise(() => undefined)
     }) as typeof fetch
     await click(find('[role="log"] button[aria-label="Try again"]'))
-    assert.equal(fake.seen.filter((line) => line === "POST /v1/runs").length, 2)
+    assert.equal(
+      fake.seen.filter((line) => line === "POST /v1/runs").length,
+      3,
+      "the send, its one replay with the same key, and Try again",
+    )
   })
   await db.conversations.clear()
   await db.profiles.clear()
