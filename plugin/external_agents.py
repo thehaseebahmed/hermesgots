@@ -264,14 +264,25 @@ def remove_agent(path: Path, agent_id: str) -> bool:
 HttpPost = Callable[[str, Dict[str, str], Optional[bytes], float], Tuple[int, bytes]]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every 3xx instead of forwarding the request (and its Authorization) elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        return None
+
+
 def _default_http_post(url: str, headers: Dict[str, str], body: Optional[bytes], timeout: float) -> Tuple[int, bytes]:
     method = "POST" if body is not None else "GET"
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    opener = urllib.request.build_opener(_NoRedirect())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return int(resp.status), resp.read(MAX_REPLY_BYTES)
     except urllib.error.HTTPError as err:
-        data = err.read(MAX_REPLY_BYTES) if err.fp else b""
+        try:
+            data = err.read(MAX_REPLY_BYTES) if err.fp else b""
+        finally:
+            err.close()
         return int(err.code), data
     except urllib.error.URLError as err:
         raise ExternalAgentError(f"Could not reach {url}: {err.reason}", 502) from err

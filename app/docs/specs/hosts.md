@@ -83,6 +83,8 @@ line here fails the tests.
   the host's config in place, and tapping the row opens the full-page edit screen. A peer row names
   the profiles its key reaches under its address (`Reaches default, finance`), or `Reaches no
   profiles` when the host reports none; a plugin that answers no `profiles` field draws no line.
+  Saving a peer edit or adding a peer re-reads the list from the host, so its `Reaches` line
+  follows a changed key or URL.
 - Sections backed by plugin features (`hermes_peers`, `external_agents`, `mcp_bridge`) stay hidden
   when the host's `/info` does not advertise them.
 

@@ -392,6 +392,105 @@ test("the peer row lists the profiles its key reaches", async () => {
   }
 })
 
+test("saving a peer refreshes its row and Reachable profiles from the host", async () => {
+  const host = "https://save-peer-host.example.test:8642"
+  let peerList = [
+    {
+      name: "mac-mini",
+      url: "https://mac-mini.ts.net:8642",
+      key_set: true,
+      enabled: true,
+      profiles: ["default", "ops"],
+    },
+  ]
+  let peerListReads = 0
+  const restore = stubFetch(async (url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase()
+    if (url.endsWith("/info")) return json({ features: ["hermes_peers"] })
+    if (url.endsWith("/peers") && method === "GET") {
+      peerListReads += 1
+      return json({ peers: peerList })
+    }
+    if (url.endsWith("/peers") && method === "POST") {
+      const parsed = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
+        name: string
+        url: string
+        key?: string
+        enabled?: boolean
+      }
+      const profiles =
+        parsed.name === "new-peer"
+          ? ["new-profile"]
+          : parsed.url.includes("new")
+            ? ["finance"]
+            : ["default", "ops"]
+      peerList = [
+        ...peerList.filter((peer) => peer.name !== parsed.name),
+        {
+          name: parsed.name,
+          url: parsed.url,
+          key_set: true,
+          enabled: parsed.enabled !== false,
+          profiles,
+        },
+      ]
+      return json({
+        peer: { name: parsed.name, url: parsed.url, key_set: true, enabled: parsed.enabled !== false },
+      })
+    }
+    return json({}, 404)
+  })
+
+  try {
+    await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
+      await until(
+        () => Boolean(document.body.textContent?.includes("Reaches default, ops")),
+        "the peer row loads its profiles",
+      )
+
+      const peerRow = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("mac-mini"),
+      )
+      assert.ok(peerRow, "the peer row is drawn")
+      await click(peerRow)
+      await until(() => Boolean(find("#peer-url")), "the peer editor opens")
+      await typeInto(find("#peer-url"), "https://mac-mini-new.ts.net:8642")
+      await typeInto(find("#peer-key"), "new-key-test")
+      const readsBefore = peerListReads
+      const save = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")
+      await click(save ?? null)
+      await until(
+        () => document.body.textContent?.includes("Reaches finance") === true,
+        "an edited peer's row shows the fresh Reachable profiles",
+      )
+      assert.ok(peerListReads > readsBefore, "saving a peer refreshes the peer list from the host")
+      assert.ok(
+        !document.body.textContent?.includes("Reaches default, ops"),
+        "the old peer's stale Reachable text is gone",
+      )
+
+      const add = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Add Hermes peer"),
+      )
+      assert.ok(add, "Add Hermes peer is drawn")
+      await click(add)
+      await until(() => Boolean(find("#peer-name")), "the new peer editor opens")
+      await typeInto(find("#peer-name"), "new-peer")
+      await typeInto(find("#peer-url"), "https://new-peer.ts.net:8642")
+      const saveNew = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Save",
+      )
+      await click(saveNew ?? null)
+      await until(
+        () => document.body.textContent?.includes("Reaches new-profile") === true,
+        "a new peer draws its fresh Reachable profiles line",
+      )
+    })
+  } finally {
+    restore()
+  }
+})
+
 const KIND_MENU_ROWS = '[role="menuitemradio"]'
 
 function readHostStub(

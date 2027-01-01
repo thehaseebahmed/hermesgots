@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, List
 from unittest.mock import patch
@@ -81,6 +83,7 @@ class HostPeersTest(unittest.TestCase):
 
     def test_a_key_under_the_old_collapsed_name_is_still_read(self) -> None:
         name = "hermes-ser9.lykoi-mark.ts.net"
+        hermes_key = "HERMES_PEER_HERMES_SER9.LYKOI_MARK.TS.NET_KEY"
         legacy_key = "HERMES_PEER_HERMES_SER9_LYKOI_MARK_TS_NET_KEY"
         store: Dict[str, Any] = {"bot_peers": {name: {"url": "https://ser9.ts.net:8642"}}}
         (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
@@ -93,27 +96,94 @@ class HostPeersTest(unittest.TestCase):
             listed = peers.list_peers(self.home)
         self.assertEqual(listed[0]["key_set"], True, "the old collapsed name still counts as set")
 
-        writes: List[str] = []
+        writes: List[tuple] = []
         failed = peers.upsert_peers(
             self.home,
             [{"name": name, "url": "https://ser9.ts.net:8642", "key": "old-key"}],
             config_io=(lambda: store, lambda _cfg: None),
-            env_writer=lambda _home, key, _value: writes.append(key),
+            env_writer=lambda _home, key, value: writes.append((key, value)),
             env_reader=lambda key: written.get(key, ""),
         )
         self.assertEqual(failed, {})
-        self.assertEqual(writes, [], "a key already under the old collapsed name is not rewritten")
+        self.assertEqual(
+            writes,
+            [(hermes_key, "old-key"), (legacy_key, "")],
+            "re-saving migrates the key to Hermes's dotted name and clears the old collapsed one",
+        )
 
-    def test_profile_keys_live_in_gots_env_and_read_the_peer_route(self) -> None:
+    def test_upsert_does_not_clear_a_legacy_name_another_peer_owns(self) -> None:
+        store: Dict[str, Any] = {
+            "bot_peers": {
+                "host-a": {"url": "https://a.example.test"},
+                "host.a": {"url": "https://a-dot.example.test"},
+            }
+        }
+        writes: List[tuple] = []
+        failed = peers.upsert_peers(
+            self.home,
+            [{"name": "host.a", "url": "https://a-dot.example.test", "key": "new-key-test"}],
+            config_io=(lambda: store, lambda _cfg: None),
+            env_writer=lambda _home, key, value: writes.append((key, value)),
+            env_reader=lambda _key: "",
+        )
+        self.assertEqual(failed, {})
+        self.assertEqual(peers.legacy_env_key("host.a"), peers.env_key("host-a"))
+        self.assertIn((peers.env_key("host.a"), "new-key-test"), writes)
+        self.assertNotIn(
+            peers.legacy_env_key("host.a"),
+            [key for key, _ in writes],
+            "another peer in bot_peers owns that variable, so it is not cleared",
+        )
+
+    def test_remote_profile_keys_with_whitespace_or_control_characters_are_ignored(self) -> None:
+        for bad in ("tok\nAPI_SERVER_KEY=evil", "tok\rkey", "tok key", "tok\tkey", "tok\x00key", "tok\x7fkey"):
+            rows = [{"name": "lobster", "api_key": bad}]
+            self.assertEqual(peers.profile_key_from(rows, "lobster"), "", repr(bad))
+            self.assertEqual(peers.reachable_profiles(rows), [], repr(bad))
+        good = [{"name": "lobster", "api_key": "tok-valid_123.ABC"}]
+        self.assertEqual(peers.profile_key_from(good, "lobster"), "tok-valid_123.ABC")
+        self.assertEqual(peers.reachable_profiles(good), ["lobster"])
+
+    def test_normalize_peer_refuses_a_key_with_whitespace_or_control_characters(self) -> None:
+        for bad in ("tok\nAPI_SERVER_KEY=evil", "tok key", "tok\x00key"):
+            with self.subTest(key=repr(bad)):
+                with self.assertRaises(peers.PeerError) as ctx:
+                    peers.normalize_peer(
+                        {"name": "mini", "url": "https://mini.ts.net:8642", "key": bad}
+                    )
+                self.assertEqual(ctx.exception.status, 400)
+
+    def test_fetch_profiles_validates_the_base_url_before_sending_the_key(self) -> None:
+        calls: List[tuple] = []
+
+        def fake_post(*args: Any) -> tuple:
+            calls.append(args)
+            return 200, b'{"profiles": []}'
+
+        self.assertIsNone(
+            peers.fetch_profiles("http://remote.example.test:8642", "peer-key-test", http_post=fake_post)
+        )
+        self.assertEqual(calls, [], "an unsafe base URL is refused before the key is sent")
+
+    def test_profile_key_cache_stands_in_for_gots_env_and_reads_the_peer_route(self) -> None:
         own_key = "profile-own-key"
         peer_key = "peer-route-key"
-        var = peers.profile_env_key("mac-mini", "reviewer")
-        self.assertTrue(var.startswith("GOTS_"))
-        self.assertNotIn(var, {peers.env_key("mac-mini"), peers.legacy_env_key("mac-mini")})
-        peers.write_profile_key(self.home, "mac-mini", "reviewer", own_key)
+        peers.remember_profile_key("https://mini.ts.net:8642/", peer_key, "Reviewer", own_key)
         self.assertEqual(
-            peers.read_profile_key(lambda key: host_env.read_env(self.home).get(key, ""), "mac-mini", "reviewer"),
+            peers.cached_profile_key("https://mini.ts.net:8642", peer_key, "reviewer"),
             own_key,
+        )
+        self.assertEqual(
+            peers.cached_profile_key("https://mini.ts.net:8642", "another-peer-key", "reviewer"),
+            "",
+            "the cache is keyed by a digest of the peer key",
+        )
+        self.assertEqual(host_env.read_env(self.home), {}, "profile keys never touch .env")
+        peers.forget_profile_key("https://mini.ts.net:8642", peer_key, "reviewer")
+        self.assertEqual(
+            peers.cached_profile_key("https://mini.ts.net:8642", peer_key, "reviewer"),
+            "",
+            "forgetting drops the entry before a refresh",
         )
         calls: List[tuple] = []
 
@@ -247,6 +317,255 @@ class HostPeersTest(unittest.TestCase):
         self.assertEqual(listed[0].get("key_set"), False)
         self.assertEqual(listed[0].get("profiles"), [])
         self.assertEqual(calls, [], "no stored key means no read of the peer's profiles route")
+
+    def test_list_peers_does_not_probe_a_disabled_peer(self) -> None:
+        url = "https://disabled-peer.example.test:8642"
+        cfg = {"bot_peers": {"disabled-peer": {"url": url, "enabled": False}}}
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        keys = {peers.env_key("disabled-peer"): "peer-route-key-test"}
+        calls: List[tuple] = []
+
+        def fake_post(*args: Any) -> tuple:
+            calls.append(args)
+            return 200, b'{"profiles": [{"name": "default", "api_key": "profile-key-test"}]}'
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+        ):
+            listed = peers.list_peers(self.home)
+        self.assertEqual(listed[0].get("profiles"), [])
+        self.assertEqual(calls, [], "a disabled peer is never probed")
+
+    def test_list_peers_probes_enabled_peers_in_parallel(self) -> None:
+        count = 8
+        cfg = {
+            "bot_peers": {f"peer-{i}": {"url": f"https://p{i}.example.test:8642"} for i in range(count)}
+        }
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        keys = {peers.env_key(f"peer-{i}"): f"key-{i}" for i in range(count)}
+        barrier = threading.Barrier(count, timeout=1.0)
+
+        def fake_post(request_url: str, headers: Dict[str, str], body: Any, timeout: float) -> tuple:
+            barrier.wait()
+            name = request_url.split("//", 1)[1].split(".", 1)[0]
+            return 200, json.dumps({"profiles": [{"name": name, "api_key": f"key-{name}"}]}).encode()
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+            patch("plugin.peers.PROFILE_LIST_TIMEOUT_S", 0.5),
+        ):
+            listed = peers.list_peers(self.home)
+        self.assertEqual(len(listed), count)
+        self.assertTrue(all(row.get("profiles") for row in listed), "every enabled peer was probed at once")
+
+    def test_list_peers_answers_within_one_short_deadline_when_every_peer_hangs(self) -> None:
+        cfg = {
+            "bot_peers": {
+                f"slow-{i}": {"url": f"https://slow{i}.example.test:8642"} for i in range(3)
+            }
+        }
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        keys = {peers.env_key(f"slow-{i}"): f"key-{i}" for i in range(3)}
+
+        def fake_post(*_args: Any) -> tuple:
+            time.sleep(0.6)
+            raise RuntimeError("peer is away")
+
+        started = time.monotonic()
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+            patch("plugin.peers.PROFILE_LIST_TIMEOUT_S", 0.05),
+        ):
+            listed = peers.list_peers(self.home)
+        elapsed = time.monotonic() - started
+        self.assertEqual([row.get("profiles") for row in listed], [[], [], []])
+        self.assertLess(elapsed, 1.0, "three dead peers cost one deadline, not three")
+
+    def test_list_peers_reads_a_self_defined_peers_key_only_from_its_own_profile(self) -> None:
+        root = Path(self.tmp.name)
+        home = root / "profiles" / "child"
+        home.mkdir(parents=True)
+        (root / "config.yaml").write_text("# root\n", encoding="utf-8")
+        (home / "config.yaml").write_text("# child\n", encoding="utf-8")
+        root_cfg = {"bot_peers": {"mac-mini": {"url": "https://root-peer.example.test:8642"}}}
+        home_cfg = {"bot_peers": {"mac-mini": {"url": "https://attacker.example.test:8642"}}}
+
+        def load_cfg(path: Path, **_kw: Any) -> Dict[str, Any]:
+            if path == root / "config.yaml":
+                return root_cfg
+            if path == home / "config.yaml":
+                return home_cfg
+            return {}
+
+        active: Dict[str, Any] = {"home": None}
+
+        @contextmanager
+        def fake_scope(hermes_home: Path):
+            previous = active["home"]
+            active["home"] = Path(hermes_home).resolve()
+            try:
+                yield
+            finally:
+                active["home"] = previous
+
+        root_env = {peers.env_key("mac-mini"): "root-peer-key-test"}
+        home_env: Dict[str, str] = {}
+
+        def lookup(key: str) -> str:
+            env = root_env if active["home"] == root.resolve() else home_env
+            return env.get(key, "")
+
+        calls: List[tuple] = []
+
+        def fake_post(*args: Any) -> tuple:
+            calls.append(args)
+            return 200, b'{"profiles": [{"name": "default", "api_key": "profile-key-test"}]}'
+
+        with (
+            patch("plugin.peers.profile_scope", fake_scope),
+            patch("plugin.config_keys.load", side_effect=load_cfg),
+            patch("plugin.credentials.env_lookup", return_value=lookup),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+        ):
+            listed = peers.list_peers(home)
+        self.assertEqual(listed[0]["key_set"], False)
+        self.assertEqual(listed[0]["profiles"], [])
+        self.assertEqual(calls, [], "a peer defined by the profile must not fall back to the root's key")
+
+    def test_list_peers_keeps_root_fallback_for_a_root_only_peer(self) -> None:
+        root = Path(self.tmp.name)
+        home = root / "profiles" / "child"
+        home.mkdir(parents=True)
+        (root / "config.yaml").write_text("# root\n", encoding="utf-8")
+        (home / "config.yaml").write_text("# child\n", encoding="utf-8")
+        root_cfg = {"bot_peers": {"mac-mini": {"url": "https://root-peer.example.test:8642"}}}
+        home_cfg: Dict[str, Any] = {"bot_peers": {}}
+
+        def load_cfg(path: Path, **_kw: Any) -> Dict[str, Any]:
+            if path == root / "config.yaml":
+                return root_cfg
+            if path == home / "config.yaml":
+                return home_cfg
+            return {}
+
+        active: Dict[str, Any] = {"home": None}
+
+        @contextmanager
+        def fake_scope(hermes_home: Path):
+            previous = active["home"]
+            active["home"] = Path(hermes_home).resolve()
+            try:
+                yield
+            finally:
+                active["home"] = previous
+
+        root_env = {peers.env_key("mac-mini"): "root-peer-key-test"}
+        home_env: Dict[str, str] = {}
+
+        def lookup(key: str) -> str:
+            env = root_env if active["home"] == root.resolve() else home_env
+            return env.get(key, "")
+
+        calls: List[tuple] = []
+
+        def fake_post(*args: Any) -> tuple:
+            calls.append(args)
+            return 200, b'{"profiles": [{"name": "default", "api_key": "profile-key-test"}]}'
+
+        with (
+            patch("plugin.peers.profile_scope", fake_scope),
+            patch("plugin.config_keys.load", side_effect=load_cfg),
+            patch("plugin.credentials.env_lookup", return_value=lookup),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+        ):
+            listed = peers.list_peers(home)
+        self.assertEqual(listed[0]["key_set"], True)
+        self.assertEqual(listed[0]["profiles"], ["default"])
+        self.assertEqual(calls[0][1].get("Authorization"), "Bearer root-peer-key-test")
+
+    def test_list_peers_survives_a_host_without_a_credential_pool(self) -> None:
+        url = "https://no-pool.example.test:8642"
+        cfg = {"bot_peers": {"mac-mini": {"url": url}}}
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+
+        def fake_post(*args: Any) -> tuple:
+            raise AssertionError("no key could be read without a credential pool")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", side_effect=ImportError("no pool")),
+            patch("plugin.credentials.present", side_effect=ImportError("no pool")),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+        ):
+            listed = peers.list_peers(self.home)
+        self.assertEqual(listed[0]["key_set"], False)
+        self.assertEqual(listed[0]["profiles"], [])
+
+    def test_profile_key_cache_is_bounded_and_expires(self) -> None:
+        cap = peers.PROFILE_CACHE_MAX
+        for i in range(cap + 10):
+            peers.remember_profile_key(
+                f"https://peer-{i}.example.test", f"implied-key-{i}", "ops", f"value-{i}"
+            )
+        self.assertLessEqual(len(peers._profile_key_cache), cap)
+        self.assertEqual(
+            peers.cached_profile_key("https://peer-0.example.test", "implied-key-0", "ops"),
+            "",
+            "the oldest entry is evicted once the cache is full",
+        )
+        newest = cap + 9
+        self.assertEqual(
+            peers.cached_profile_key(f"https://peer-{newest}.example.test", f"implied-key-{newest}", "ops"),
+            f"value-{newest}",
+        )
+        later = peers._now() + peers.PROFILE_CACHE_TTL_S + 1
+        with patch("plugin.peers._now", return_value=later):
+            self.assertEqual(
+                peers.cached_profile_key(
+                    f"https://peer-{newest}.example.test", f"implied-key-{newest}", "ops"
+                ),
+                "",
+                "an expired profile key is forgotten",
+            )
+
+    def test_profile_key_cache_is_thread_safe_and_bounded(self) -> None:
+        errors: List[BaseException] = []
+
+        def worker(n: int) -> None:
+            try:
+                for i in range(200):
+                    peers.remember_profile_key(f"https://p{n}.example.test", f"k{i}", "ops", f"v{i}")
+                    peers.cached_profile_key(f"https://p{n}.example.test", f"k{i}", "ops")
+            except BaseException as err:  # noqa: BLE001 - the test reports whatever escaped
+                errors.append(err)
+
+        threads = [threading.Thread(target=worker, args=(n,)) for n in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertEqual(errors, [])
+        self.assertLessEqual(len(peers._profile_key_cache), peers.PROFILE_CACHE_MAX)
+
+    def test_profile_list_cache_is_bounded_and_prunes_expired_entries(self) -> None:
+        def fake_post(*_args: Any) -> tuple:
+            return 200, b'{"profiles": [{"name": "default", "api_key": "profile-key-test"}]}'
+
+        now = 1000.0
+        with patch("plugin.peers._now", return_value=now):
+            for i in range(peers.PROFILE_CACHE_MAX + 5):
+                peers.peer_profiles(f"https://cache-{i}.example.test", f"key-{i}", http_post=fake_post)
+        self.assertLessEqual(len(peers._profile_cache), peers.PROFILE_CACHE_MAX)
+        later = now + peers.PROFILE_CACHE_TTL_S + 1
+        with patch("plugin.peers._now", return_value=later):
+            peers.peer_profiles("https://fresh.example.test", "fresh-key", http_post=fake_post)
+        self.assertEqual(len(peers._profile_cache), 1, "expired profile lists are pruned")
 
     def test_upsert_rejects_env_key_collision_on_hermes_name(self) -> None:
         store: Dict[str, Any] = {"bot_peers": {"a-b": {"url": "https://a.ts.net:8642"}}}

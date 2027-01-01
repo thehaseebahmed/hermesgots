@@ -336,6 +336,14 @@ def _find_local_bot(home: Path, target: str) -> Optional[_LocalBot]:
     return None
 
 
+def _valid_sub_profile(raw: str) -> Optional[str]:
+    """A peer sub-profile slug, lower-cased, or None where it is not a safe single path segment."""
+    cleaned = raw.strip().lower()
+    if not cleaned or cleaned in (".", "..") or "/" in cleaned:
+        return None
+    return cleaned if external_agents.SLUG_RE.match(cleaned) else None
+
+
 def _find_peer(home: Path, target: str) -> Optional[_PeerTarget]:
     entries = _merged_bot_peers(home)
     if not entries:
@@ -353,14 +361,22 @@ def _find_peer(home: Path, target: str) -> Optional[_PeerTarget]:
             continue
         name = str(meta.get("name") or pid).strip()
         if pid.lower() == needle or name.lower() == needle:
-            sub_clean = sub.strip() or None
-            return _PeerTarget(peer_id=pid, label=sub_clean or name or pid, url=url, sub_profile=sub_clean)
+            if not sub.strip():
+                return _PeerTarget(peer_id=pid, label=name or pid, url=url, sub_profile=None)
+            sub_clean = _valid_sub_profile(sub)
+            if sub_clean is None:
+                return None
+            if sub_clean == "default":
+                return _PeerTarget(peer_id=pid, label=name or pid, url=url, sub_profile=None)
+            return _PeerTarget(peer_id=pid, label=sub_clean, url=url, sub_profile=sub_clean)
         if not sub:
             sub_profiles = meta.get("profiles")
             if isinstance(sub_profiles, list):
                 for entry in sub_profiles:
                     if isinstance(entry, str) and entry.strip().lower() == needle:
-                        clean = entry.strip()
+                        clean = _valid_sub_profile(entry)
+                        if clean is None or clean == "default":
+                            continue
                         return _PeerTarget(peer_id=pid, label=clean, url=url, sub_profile=clean)
     return None
 
@@ -375,33 +391,23 @@ def _external_home_for(home: Path, normalized_id: str) -> Optional[Path]:
     return None
 
 
+def _peer_defined_in_home(home: Path, peer_id: str) -> bool:
+    """Whether this profile's own ``config.yaml`` defines (or overrides) the peer entry."""
+    own = _read_config(home).get("bot_peers")
+    return isinstance(own, dict) and peer_id in own
+
+
 def _read_peer_key(home: Path, peer_id: str) -> str:
-    """A peer's key from the profile's `.env`, falling back to the host root's."""
+    """A peer's key from the profile's `.env`; the host root's only for a root-only peer."""
     try:
         lookup = credentials.env_lookup()
         with profile_scope(home):
             key = peers.read_key(lookup, peer_id).strip()
-        if not key:
+        if not key and not _peer_defined_in_home(home, peer_id):
             root = _host_root(home)
             if root is not None:
                 with profile_scope(root):
                     key = peers.read_key(lookup, peer_id).strip()
-        return key
-    except ImportError:
-        return ""
-
-
-def _read_profile_key(home: Path, peer_id: str, profile: str) -> str:
-    """A stored peer-profile key from the profile's `.env`, falling back to the host root's."""
-    try:
-        lookup = credentials.env_lookup()
-        with profile_scope(home):
-            key = peers.read_profile_key(lookup, peer_id, profile)
-        if not key:
-            root = _host_root(home)
-            if root is not None:
-                with profile_scope(root):
-                    key = peers.read_profile_key(lookup, peer_id, profile)
         return key
     except ImportError:
         return ""
@@ -448,8 +454,9 @@ def ask_any(
     label = agent_id
     peer_match: Optional[_PeerTarget] = None
     peer_root: Optional[str] = None
+    peer_sub: Optional[str] = None
     peer_key = ""
-    profile_from_store = False
+    failed_profile_key = ""
 
     local_match = _find_local_bot(home, agent_id)
     if local_match is not None:
@@ -463,24 +470,27 @@ def ask_any(
         if peer_match is not None:
             peer_root = external_agents.validate_url(peer_match.url)
             base_url = peer_root
-            if peer_match.sub_profile:
-                base_url = f"{peer_root.rstrip('/')}/p/{urllib.parse.quote(peer_match.sub_profile, safe='')}"
+            peer_sub = peer_match.sub_profile
+            if peer_sub:
+                base_url = f"{peer_root.rstrip('/')}/p/{urllib.parse.quote(peer_sub, safe='')}"
             peer_key = _read_peer_key(home, peer_match.peer_id)
             profile_key = ""
-            if peer_match.sub_profile:
-                profile_key = _read_profile_key(home, peer_match.peer_id, peer_match.sub_profile)
-                profile_from_store = bool(profile_key)
+            if peer_sub:
+                profile_key = peers.cached_profile_key(peer_root, peer_key, peer_sub) if peer_key else ""
                 if not profile_key and peer_key:
-                    fresh = peers.fetch_profiles(peer_root, peer_key, http_post)
-                    profile_key = peers.profile_key_from(fresh, peer_match.sub_profile)
+                    fresh = peers.fetch_profiles(
+                        peer_root, peer_key, http_post, timeout_s=peers.PROFILE_LIST_TIMEOUT_S
+                    )
+                    profile_key = peers.profile_key_from(fresh, peer_sub)
                     if profile_key:
-                        peers.write_profile_key(home, peer_match.peer_id, peer_match.sub_profile, profile_key)
+                        peers.remember_profile_key(peer_root, peer_key, peer_sub, profile_key)
             key = profile_key or peer_key
             auth = f"Bearer {key}" if key else None
             kind = "peer"
+            failed_profile_key = profile_key
             resolved_id = (
-                f"{peer_match.peer_id}/{peer_match.sub_profile}"
-                if peer_match.sub_profile
+                f"{peer_match.peer_id}/{peer_sub}"
+                if peer_sub
                 else peer_match.peer_id
             )
             label = peer_match.label
@@ -503,21 +513,30 @@ def ask_any(
     except external_agents.ExternalAgentError as err:
         if not (
             kind == "peer"
-            and profile_from_store
+            and failed_profile_key
             and getattr(err, "upstream_status", None) == 401
             and peer_root
             and peer_key
             and peer_match is not None
-            and peer_match.sub_profile
+            and peer_sub
         ):
             raise
-        rotated = peers.profile_key_from(
-            peers.fetch_profiles(peer_root, peer_key, http_post), peer_match.sub_profile
+        peers.forget_profile_key(peer_root, peer_key, peer_sub)
+        refreshed = peers.profile_key_from(
+            peers.fetch_profiles(
+                peer_root, peer_key, http_post, timeout_s=peers.PROFILE_LIST_TIMEOUT_S
+            ),
+            peer_sub,
         )
-        if not rotated:
+        retry_key = ""
+        if refreshed and refreshed != failed_profile_key:
+            peers.remember_profile_key(peer_root, peer_key, peer_sub, refreshed)
+            retry_key = refreshed
+        elif peer_key != failed_profile_key:
+            retry_key = peer_key
+        if not retry_key:
             raise
-        peers.write_profile_key(home, peer_match.peer_id, peer_match.sub_profile, rotated)
-        reply = _post_hermes_completion(base_url, f"Bearer {rotated}", **post_kwargs)
+        reply = _post_hermes_completion(base_url, f"Bearer {retry_key}", **post_kwargs)
     return {"agent": resolved_id, "name": label, "kind": kind, "reply": reply}
 
 

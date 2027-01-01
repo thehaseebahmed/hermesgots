@@ -199,17 +199,13 @@ export function HostDetailPlace({
         onSave={async (draft) => {
           if (!conn) return
           try {
-            const saved = await upsertHostPeer(conn, {
+            await upsertHostPeer(conn, {
               name: draft.name,
               url: draft.url,
               key: draft.apiKey || undefined,
               enabled: editingPeer === "new" ? true : editingPeer.enabled,
             })
-            setPeers((prev) => {
-              const exists = prev.some((p) => p.name === saved.name)
-              const merged = { ...saved, profiles: saved.profiles ?? prev.find((p) => p.name === saved.name)?.profiles }
-              return exists ? prev.map((p) => (p.name === saved.name ? merged : p)) : [...prev, merged]
-            })
+            await refresh()
             setEditingPeer(null)
           } catch (err) {
             said(err, "Couldn’t save Hermes peer")

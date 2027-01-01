@@ -3,7 +3,7 @@
  * through the host's Gots plugin (`/peers`, `/external-agents`, `/peers/mcp/tokens`, `/agents`).
  */
 import type { ExternalAgentItem, ExternalAgentKind, HostPeerItem } from "@/components/host-agents-parts"
-import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 export const HERMES_PEERS_FEATURE = "hermes_peers"
@@ -49,7 +49,10 @@ function profilesOf(raw: unknown): string[] | undefined {
 }
 
 export async function listHostPeers(host: HostConnection, signal?: AbortSignal): Promise<HostPeerItem[]> {
-  const res = await pluginCall<{ peers?: unknown }>(host, "/peers", { signal })
+  const timeout = AbortSignal.timeout(READ_TIMEOUT_MS)
+  const res = await pluginCall<{ peers?: unknown }>(host, "/peers", {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  })
   if (!Array.isArray(res?.peers)) return []
   return res.peers.flatMap((row: Record<string, unknown> | null) => {
     if (!row || typeof row.name !== "string" || typeof row.url !== "string") return []

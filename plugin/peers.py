@@ -11,7 +11,9 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -28,6 +30,10 @@ RESERVED_NAMES = frozenset({"mcp"})
 # A host page asks for every peer's reachable profiles; a dead peer mustn't hold the page.
 PROFILE_LIST_TIMEOUT_S = 3
 PROFILE_CACHE_TTL_S = 60
+PROFILE_CACHE_MAX = 256
+PROFILE_PROBE_WORKERS = 8
+# A remote API key is a header token, never anything with a space or control character.
+SAFE_API_KEY_RE = re.compile(r"\A[\x21-\x7e]+\Z")
 ConfigIO = Tuple[Callable[[], Dict[str, Any]], Callable[[Dict[str, Any]], Any]]
 
 
@@ -60,27 +66,10 @@ def read_key(read_env: Callable[[str], Any], name: str) -> str:
     return ""
 
 
-def _env_token(text: str) -> str:
-    return re.sub(r"[^A-Za-z0-9]+", "_", text.strip()).upper().strip("_")
-
-
-def profile_env_key(peer_id: str, profile: str) -> str:
-    """The Gots-owned `.env` variable holding one peer profile's own API key."""
-    peer = env_key(peer_id)
-    if peer.startswith("HERMES_PEER_") and peer.endswith("_KEY"):
-        peer = peer[len("HERMES_PEER_") : -len("_KEY")]
-    return f"GOTS_PEER_PROFILE_{_env_token(peer)}_{_env_token(profile)}_KEY"
-
-
-def read_profile_key(read_env: Callable[[str], Any], peer_id: str, profile: str) -> str:
-    """A stored peer-profile key through ``read_env``, or empty when none is stored."""
-    value = read_env(profile_env_key(peer_id, profile))
-    return str(value).strip() if value else ""
-
-
-def write_profile_key(home: Path, peer_id: str, profile: str, value: str) -> None:
-    """Store a peer-profile key in ``home``'s `.env` (secrets never live in ``gots.db``)."""
-    link.set_env(home, profile_env_key(peer_id, profile), value)
+def _safe_remote_key(value: Any) -> str:
+    """A remote-provided API key, or empty where it holds whitespace or a control character."""
+    raw = str(value or "")
+    return raw if SAFE_API_KEY_RE.match(raw) else ""
 
 
 def fetch_profiles(
@@ -94,6 +83,11 @@ def fetch_profiles(
     Refused, unreachable or malformed answers return None so callers keep the peer-key fallback.
     Never logs a key.
     """
+    try:
+        base_url = external_agents.validate_url(base_url)
+    except (PeerError, external_agents.ExternalAgentError):
+        logger.debug("gots: refused an unsafe peer base URL for its profiles route")
+        return None
     if not key:
         return None
     url = f"{base_url.rstrip('/')}/api/plugins/gots/profiles"
@@ -125,20 +119,31 @@ def profile_key_from(rows: Optional[List[Dict[str, Any]]], profile: str) -> str:
     for row in rows or []:
         name = str(row.get("name") or "").strip().lower()
         if name == needle:
-            return str(row.get("api_key") or "").strip()
+            return _safe_remote_key(row.get("api_key"))
     return ""
 
 
 _profile_cache: Dict[Tuple[str, str], Tuple[float, List[str]]] = {}
+_profile_key_cache: Dict[Tuple[str, str, str], Tuple[float, str]] = {}
+_profile_cache_lock = threading.Lock()
 
 
 def _now() -> float:
     return time.monotonic()
 
 
+def _prune_locked(cache: Dict[Any, Tuple[float, Any]], now: float) -> None:
+    for key in [key for key, (expires, _value) in cache.items() if expires <= now]:
+        cache.pop(key, None)
+    while len(cache) > PROFILE_CACHE_MAX:
+        cache.pop(next(iter(cache)))
+
+
 def clear_profile_cache() -> None:
-    """Forget every cached peer profile list."""
-    _profile_cache.clear()
+    """Forget every cached peer profile list and peer-profile key."""
+    with _profile_cache_lock:
+        _profile_cache.clear()
+        _profile_key_cache.clear()
 
 
 def _profile_cache_key(base_url: str, key: str) -> Tuple[str, str]:
@@ -146,12 +151,58 @@ def _profile_cache_key(base_url: str, key: str) -> Tuple[str, str]:
     return (base_url.rstrip("/"), hashlib.sha256(key.encode("utf-8")).hexdigest())
 
 
+def _profile_key_cache_key(base_url: str, peer_key: str, profile: str) -> Tuple[str, str, str]:
+    """The key cache identity: peer address, peer-key digest and lower-cased profile name."""
+    return (
+        base_url.rstrip("/"),
+        hashlib.sha256(peer_key.encode("utf-8")).hexdigest(),
+        profile.strip().lower(),
+    )
+
+
+def remember_profile_key(base_url: str, peer_key: str, profile: str, value: str) -> None:
+    """Keep a fetched peer-profile key in memory only (secrets never live in ``gots.db`` or ``.env``)."""
+    if not _safe_remote_key(value):
+        return
+    ident = _profile_key_cache_key(base_url, peer_key, profile)
+    with _profile_cache_lock:
+        now = _now()
+        _prune_locked(_profile_key_cache, now)
+        _profile_key_cache.pop(ident, None)
+        _profile_key_cache[ident] = (now + PROFILE_CACHE_TTL_S, value)
+        while len(_profile_key_cache) > PROFILE_CACHE_MAX:
+            _profile_key_cache.pop(next(iter(_profile_key_cache)))
+
+
+def cached_profile_key(base_url: str, peer_key: str, profile: str) -> str:
+    """A remembered peer-profile key, or empty where none is held or it has expired."""
+    if not peer_key:
+        return ""
+    ident = _profile_key_cache_key(base_url, peer_key, profile)
+    with _profile_cache_lock:
+        now = _now()
+        held = _profile_key_cache.get(ident)
+        if held is None:
+            return ""
+        if held[0] <= now:
+            _profile_key_cache.pop(ident, None)
+            return ""
+        return held[1]
+
+
+def forget_profile_key(base_url: str, peer_key: str, profile: str) -> None:
+    """Drop a remembered peer-profile key, e.g. before refreshing a key that answered 401."""
+    ident = _profile_key_cache_key(base_url, peer_key, profile)
+    with _profile_cache_lock:
+        _profile_key_cache.pop(ident, None)
+
+
 def reachable_profiles(rows: Optional[List[Dict[str, Any]]]) -> List[str]:
-    """Profile names in a ``fetch_profiles`` answer whose row carries its own key."""
+    """Profile names in a ``fetch_profiles`` answer whose row carries its own safe key."""
     names: List[str] = []
     for row in rows or []:
         name = str(row.get("name") or "").strip()
-        if name and str(row.get("api_key") or "").strip():
+        if name and _safe_remote_key(row.get("api_key")):
             names.append(name)
     return names
 
@@ -170,18 +221,28 @@ def peer_profiles(
         return []
     cache_key = _profile_cache_key(base_url, key)
     now = _now()
-    held = _profile_cache.get(cache_key)
-    if held is not None and held[0] > now:
-        return list(held[1])
+    with _profile_cache_lock:
+        held = _profile_cache.get(cache_key)
+        if held is not None and held[0] > now:
+            return list(held[1])
     rows = fetch_profiles(base_url, key, http_post=http_post, timeout_s=PROFILE_LIST_TIMEOUT_S)
     names = reachable_profiles(rows)
-    _profile_cache[cache_key] = (now + PROFILE_CACHE_TTL_S, names)
+    with _profile_cache_lock:
+        now = _now()
+        _prune_locked(_profile_cache, now)
+        _profile_cache.pop(cache_key, None)
+        _profile_cache[cache_key] = (now + PROFILE_CACHE_TTL_S, names)
+        while len(_profile_cache) > PROFILE_CACHE_MAX:
+            _profile_cache.pop(next(iter(_profile_cache)))
     return list(names)
 
 
 def _key_held(name: str) -> bool:
     """Whether `.env` holds the peer's key under Hermes's name or the older collapsed one."""
-    return any(credentials.present(var) for var in _key_vars(name))
+    try:
+        return any(credentials.present(var) for var in _key_vars(name))
+    except ImportError:
+        return False
 
 
 def _validate_name(raw: Any) -> str:
@@ -223,32 +284,15 @@ def _host_root(home: Path) -> Optional[Path]:
     return None
 
 
-def _read_peer_key(
-    home: Path,
-    root: Optional[Path],
-    name: str,
-    lookup: Optional[Callable[[str], Any]],
-) -> str:
-    """A peer's key through the host's dotenv-aware read, this profile's home then the host root."""
-    if lookup is None:
-        return ""
-    for scope in (home, root):
-        if scope is None:
-            continue
-        with profile_scope(scope):
-            key = read_key(lookup, name).strip()
-        if key:
-            return key
-    return ""
-
-
 def list_peers(home: Path) -> List[Dict[str, Any]]:
     """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (root then own; never plaintext keys).
 
     Each row carries ``profiles``: the profile names on the peer host that its key reaches, read
-    from the peer's own Gots profiles route and cached briefly per peer and key digest.
+    from the peer's own Gots profiles route and cached briefly per peer and key digest. A peer the
+    profile's own config defines reads its key from that profile's ``.env`` only, never the host
+    root's; only peers inherited solely from the root may fall back to it.
     """
-    merged: Dict[str, Dict[str, Any]] = {}
+    merged: Dict[str, Tuple[Dict[str, Any], bool]] = {}
     root = _host_root(home)
     if root is not None:
         root_cfg_path = root / "config.yaml"
@@ -256,36 +300,59 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
         if isinstance(root_raw, dict):
             for name, meta in root_raw.items():
                 if isinstance(name, str) and isinstance(meta, dict):
-                    merged[name] = meta
+                    merged[name] = (meta, False)
     cfg_path = home / "config.yaml"
     raw = (config_keys.load(cfg_path) if cfg_path.is_file() else {}).get("bot_peers")
     if isinstance(raw, dict):
         for name, meta in raw.items():
             if isinstance(name, str) and isinstance(meta, dict):
-                merged[name] = meta
+                merged[name] = (meta, True)
     if not merged:
         return []
     lookup = env_lookup_or_none()
     rows: List[Dict[str, Any]] = []
-    for name, meta in sorted(merged.items()):
+    probes: List[Tuple[int, str, str]] = []
+    for name, (meta, own) in sorted(merged.items()):
         url = str(meta.get("url") or "").strip()
         if not url:
             continue
         with profile_scope(home):
             key_set = _key_held(name)
-        if not key_set and root is not None:
+            key = str(read_key(lookup, name)).strip() if lookup is not None else ""
+        if not own and root is not None and not key_set and not key:
             with profile_scope(root):
                 key_set = _key_held(name)
-        key = _read_peer_key(home, root, name, lookup)
+                key = str(read_key(lookup, name)).strip() if lookup is not None else ""
+        enabled = bool(meta.get("enabled", True))
         rows.append(
             {
                 "name": name,
                 "url": url,
                 "key_set": key_set,
-                "enabled": bool(meta.get("enabled", True)),
-                "profiles": peer_profiles(url, key),
+                "enabled": enabled,
+                "profiles": [],
             }
         )
+        if enabled and key:
+            probes.append((len(rows) - 1, url, key))
+    if probes:
+        deadline_s = PROFILE_LIST_TIMEOUT_S + 0.5
+        executor = ThreadPoolExecutor(max_workers=min(PROFILE_PROBE_WORKERS, len(probes)))
+        try:
+            futures = {
+                executor.submit(peer_profiles, url, key): index for index, url, key in probes
+            }
+            done, pending = wait(futures, timeout=deadline_s)
+            for future in pending:
+                future.cancel()
+            for future in done:
+                index = futures[future]
+                try:
+                    rows[index]["profiles"] = future.result()
+                except Exception:
+                    rows[index]["profiles"] = []
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
     return rows
 
 
@@ -295,10 +362,13 @@ def normalize_peer(payload: Dict[str, Any]) -> Dict[str, Any]:
     The one place a peer's body is read, so the route can refuse a body before any write and the
     background write sees exactly what the route checked.
     """
+    key = str(payload.get("key") or "").strip()
+    if key and not SAFE_API_KEY_RE.match(key):
+        raise PeerError("API key must contain only printable, non-space ASCII characters.", 400)
     row: Dict[str, Any] = {
         "name": _validate_name(payload.get("name")),
         "url": external_agents.validate_url(str(payload.get("url") or "")),
-        "key": str(payload.get("key") or "").strip(),
+        "key": key,
     }
     if "enabled" in payload:
         if not isinstance(payload["enabled"], bool):
@@ -364,8 +434,13 @@ def upsert_peers(
                         entry["enabled"] = False
                 peers[name] = entry
                 changed = True
-            if key and (read_env is None or read_key(read_env, name) != key):
+            if key and (read_env is None or str(read_env(target_env) or "") != key):
                 keys.append((target_env, key))
+                legacy = legacy_env_key(name)
+                if legacy != target_env and not any(
+                    other != name and env_key(str(other)) == legacy for other in peers
+                ):
+                    keys.append((legacy, ""))
         if changed:
             save_cfg(cfg)
 
