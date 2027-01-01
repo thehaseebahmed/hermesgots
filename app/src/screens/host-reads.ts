@@ -11,7 +11,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 
 import { readTodos } from "@/chat-next/api"
 import type { SessionTodos } from "@/chat-next/todos"
-import type { Conversation } from "@/lib/db"
+import { onDeviceCleared, type Conversation } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
@@ -26,6 +26,22 @@ const CLONING_MS = 3_000
 const LIST_MS = 30_000
 const PRS_MS = 60_000
 const TODOS_MS = 20_000
+
+const lastLists = new Map<string, HostProject[]>()
+const listKey = (host: HostConnection, key: string) => `${host.baseUrl}\n${key}`
+
+/**
+ * The last project list a host answered for one reader, kept in memory so a screen that opens
+ * again draws its project names at once and lets the fresh answer replace them.
+ */
+export function keptProjectList(
+  host: HostConnection | undefined,
+  key: string,
+): HostProject[] | undefined {
+  return host ? lastLists.get(listKey(host, key)) : undefined
+}
+
+onDeviceCleared(() => lastLists.clear())
 
 /**
  * A count of this device's network coming back, for a read that should be made again when it does.
@@ -42,7 +58,8 @@ function useReconnects() {
 export function useProjectList(host: HostConnection | undefined, offered: boolean, key: string) {
   const [held, setHeld] = useState<{ key: string; projects?: HostProject[]; failed?: boolean }>()
   const [round, setRound] = useState(0)
-  const mine = held?.key === key ? held : undefined
+  const kept = keptProjectList(host, key)
+  const mine = held?.key === key ? held : kept ? { key, projects: kept } : undefined
   const cloning = Boolean(mine?.projects?.some((p) => p.status === "cloning"))
   // Only the timer is gated: the read runs online or from the copy, and again on reconnect.
   const online = useOnline()
@@ -51,14 +68,19 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
     if (!host || !offered) return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
+    const cacheKey = listKey(host, key)
     readAnswer(host.baseUrl, "projects", "list", () => listProjects(host, signal)).then(
-      ({ value: projects }) => !controller.signal.aborted && setHeld({ key, projects }),
+      ({ value: projects }) => {
+        if (controller.signal.aborted) return
+        lastLists.set(cacheKey, projects)
+        setHeld({ key, projects })
+      },
       // A failed read keeps what the screen already shows.
       () =>
         !controller.signal.aborted &&
         setHeld((was) => ({
           key,
-          projects: was?.key === key ? was.projects : undefined,
+          projects: (was?.key === key ? was.projects : undefined) ?? lastLists.get(cacheKey),
           failed: true,
         })),
     )

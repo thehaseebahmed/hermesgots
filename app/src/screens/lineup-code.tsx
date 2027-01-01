@@ -45,7 +45,12 @@ import { isThread, titleOf, whenOf } from "@/lib/threads"
 import { readLocal, writeLocal } from "@/lib/local"
 import { useMinute } from "@/lib/use-minute"
 import type { LineupWork } from "@/lib/use-lineup-work"
-import { useProjectList, useSessionPrsGroups, useWorkingTodos } from "@/screens/host-reads"
+import {
+  keptProjectList,
+  useProjectList,
+  useSessionPrsGroups,
+  useWorkingTodos,
+} from "@/screens/host-reads"
 
 const PROJECT_KEY = "lineup-project"
 
@@ -91,7 +96,14 @@ export function useLineupCode(
   },
 ) {
   const now = useMinute()
-  const [reads, setReads] = useState<Record<string, ProjectsRead>>({})
+  const [reads, setReads] = useState<Record<string, ProjectsRead>>(() => {
+    const seeded: Record<string, ProjectsRead> = {}
+    for (const p of profiles) {
+      const projects = keptProjectList({ baseUrl: p.baseUrl, apiKey: p.apiKey }, `code:${p.id}`)
+      if (projects) seeded[p.id] = { projects, failed: false, prs: false, starts: false }
+    }
+    return seeded
+  })
   const onRead = useCallback((id: string, read: ProjectsRead) => {
     setReads((was) => (equal(was[id], read) ? was : { ...was, [id]: read }))
   }, [])
