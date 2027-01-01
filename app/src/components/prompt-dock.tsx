@@ -14,6 +14,28 @@ import type { ClarifyQuestion } from "@/lib/db"
 /** The answers offered when the host names none. */
 const FALLBACK = [HOST.once, HOST.no]
 
+/**
+ * The card's place while a call's next question is on its way: the composer must not draw between
+ * prompts, since a message typed there reads as answering the bot's turn instead of the question.
+ */
+export function NextQuestionCard({ botName }: { botName: string }) {
+  return (
+    <section
+      aria-label="Next question"
+      className="mx-3 flex flex-col gap-3 rounded-3xl bg-popover p-4 shadow-lg ring-1 ring-border"
+    >
+      <div>
+        <p className="text-xs font-medium text-muted-foreground">{botName} asks</p>
+        <h3 className="font-semibold">Next question…</h3>
+      </div>
+      <div className="flex flex-col gap-2" aria-hidden="true">
+        <span className="h-12 animate-pulse rounded-2xl bg-muted" />
+        <span className="h-12 w-4/5 animate-pulse rounded-2xl bg-muted" />
+      </div>
+    </section>
+  )
+}
+
 export interface PromptAnswer {
   value: string
   text: string

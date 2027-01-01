@@ -303,6 +303,11 @@ export type ThreadEvent =
    * device, or a window that closed. The page's only way to learn that with the run's stream gone.
    */
   | { type: "gone"; run: string }
+  /**
+   * A landed status read says the run waits on no prompt any more: a prompt that expired or was
+   * answered elsewhere leaves the card on its own, with no `*.settled` event to say so.
+   */
+  | { type: "prompt-gone"; run?: string; promptId?: string }
   | { type: "agents"; agents: Agent[] }
   | { type: "queue"; items: Queued[]; paused: boolean; started?: Started[] }
   /**
@@ -1150,7 +1155,13 @@ function questionsFor(
   rows: Row[] = state.rows,
 ): ClarifyQuestion[] | undefined {
   if (!waiting || waiting.kind !== "question") return undefined
-  const found = questionsAround(waiting.question, rows)
+  // Only this turn's rows count: a call in an older turn that happened to ask the same question
+  // must not stand in for the call the run is asking from now, which the host may write a beat late.
+  const since = (() => {
+    for (let at = rows.length - 1; at >= 0; at--) if (rows[at].role === "user") return at + 1
+    return 0
+  })()
+  const found = questionsAround(waiting.question, rows.slice(since))
   if (found) return found
   const held = state.questionSet
   return held && questionAt(held, waiting.question) >= 0 ? held : undefined
@@ -1196,6 +1207,11 @@ function waitingAfter(state: ThreadState, event: RunEvent): Waiting | undefined 
   // A prompt that settles is the one on screen, or an old one the screen has moved on from.
   if (SETTLED.includes(event.event))
     return event.prompt_id === waiting?.promptId ? undefined : waiting
+  // The plugin and a CLI host end a prompt (or its whole call) with a `responded` event, an expiry
+  // included; the wait the run holds is over either way.
+  if (event.event === "clarify.responded") return waiting?.kind === "question" ? undefined : waiting
+  if (event.event === "approval.responded")
+    return waiting?.kind === "approval" ? undefined : waiting
   return ENDINGS.includes(event.event) ? undefined : waiting
 }
 
@@ -1283,7 +1299,9 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const pending = state.pending
       const row = landsOn(pending, last)
       const failures =
-        pending && row !== undefined ? { ...state.failures, [row]: heardOf(pending) } : state.failures
+        pending && row !== undefined
+          ? { ...state.failures, [row]: heardOf(pending) }
+          : state.failures
       // A held read takes the rows only when the turn they end on is one the run can be on: a child's
       // delivery or a routine's message landing while it waits is other work, and the streamed turn
       // would be moved onto a turn it never wrote.
@@ -1663,6 +1681,20 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         ...(waited ? { settled: settledWith(state) } : {}),
       }
     }
+    case "prompt-gone": {
+      const waiting = state.waiting
+      if (!waiting) return state
+      if (event.run !== undefined && waiting.run !== event.run) return state
+      if (event.promptId !== undefined && waiting.promptId !== event.promptId) return state
+      return {
+        ...state,
+        waiting: undefined,
+        between: undefined,
+        questionSet: undefined,
+        settled: settledWith(state),
+        answeredPrompts: [...(state.answeredPrompts ?? []), waiting.promptId],
+      }
+    }
     case "handed-given": {
       // Only the hold this form handed over speaks for it, and only onto the call it was handed for:
       // a run can ask a second call after the first, and an account of the first must never be
@@ -1732,7 +1764,22 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         : waiting?.kind === "question"
           ? questionsFor(state, waiting)
           : state.questionSet
-      const answeredPrompts = ended ? undefined : state.answeredPrompts
+      // A prompt the host ended with `responded` was settled by that event too: a replayed or
+      // lagging status must not raise it again.
+      const responded =
+        (event.event.event === "clarify.responded" &&
+          state.waiting?.kind === "question" &&
+          !waiting) ||
+        (event.event.event === "approval.responded" &&
+          state.waiting?.kind === "approval" &&
+          !waiting)
+          ? state.waiting
+          : undefined
+      const answeredPrompts = ended
+        ? undefined
+        : responded
+          ? [...(state.answeredPrompts ?? []), responded.promptId]
+          : state.answeredPrompts
       // A form is owed to the run that asked its call, so the run's own ending takes it with the rest.
       const clarifyForm = ended ? undefined : state.clarifyForm
       // A settle that took the question off leaves it holding the card's place while its call has
@@ -1744,8 +1791,9 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
             ? heldBetween(state, state.waiting)
             : state.between
       // A prompt the stream says is settled is not raised again by a status read still carrying it.
-      const settled =
-        SETTLED.includes(event.event.event) && event.event.prompt_id
+      const settled = responded
+        ? settledWith(state)
+        : SETTLED.includes(event.event.event) && event.event.prompt_id
           ? {
               run: event.event.run_id ?? state.run ?? "",
               promptId: event.event.prompt_id,

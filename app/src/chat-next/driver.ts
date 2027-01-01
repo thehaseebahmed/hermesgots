@@ -52,8 +52,8 @@ import {
   readLiveWork,
   readNewest,
   readPage,
+  readPrompt,
   readQueue,
-  readRun,
   readRunState,
   readSessionCompactions,
   readSessionFailure,
@@ -193,6 +193,14 @@ const BEHIND_READS = [1000, 2000, 4000, 8000]
 const STATUS_CHECK_MS = 2_000
 /** A followed run this quiet, with no prompt on screen, may be waiting on one it never heard. */
 const QUIET_RUN_MS = 1_500
+/** How often a prompt on screen is checked against the run's status, which a wait answered or expired drops. */
+const PROMPT_VERIFY_MS = 5_000
+/** How long the next question of a call is chased on the host after one is answered. */
+const NEXT_QUESTION_MS = 5_000
+/** How often the status is read while chasing that next question: fast enough not to read as done. */
+const NEXT_QUESTION_POLL_MS = 350
+/** How many times the rows are read for the call's questions while a prompt waits. */
+const WAITING_ROWS_TRIES = 3
 /**
  * A run's start and its transcript rows share the host's clock, with a second of room for a row
  * whose timestamp a host rounds down below the start.
@@ -250,6 +258,12 @@ export class ChatDriver {
   private quietReading = false
   /** The quiet-run status timer, live for one follow call. */
   private statusTimer?: number
+  /** When the prompt on screen was last confirmed against the run's status. */
+  private promptVerifiedAt = 0
+  /** Which next-question chase is newest, so an older one cannot land a prompt. */
+  private chasing = 0
+  /** One shot at the prompt's stamped deadline, which may fall between the status ticks. */
+  private deadlineTimer?: number
   /** Stop was pressed while the send was still on its way: settled once the run's id is known. */
   private stopWanted?: (stopped: boolean) => void
   /** This page's copy of its session's thread on the device. */
@@ -512,9 +526,9 @@ export class ChatDriver {
     const { thread } = this.snap
     const asks = this.live.waiting[session] || this.live.approval.has(session)
     try {
-      const [read, waiting] = await Promise.all([
+      const [read, prompt] = await Promise.all([
         readNewest(this.connection, session, signal, thread.rows),
-        asks ? readRun(this.connection, run, signal) : undefined,
+        asks ? readPrompt(this.connection, run, signal) : undefined,
       ])
       if (signal.aborted || this.unstreamed() !== run || this.following) return
       const { rows } = this.snap.thread
@@ -524,7 +538,9 @@ export class ChatDriver {
         const todos = todosOf(this.snap.thread.rows)
         if (todos) this.set({ todos })
       }
-      if (waiting) this.apply({ type: "waiting", waiting })
+      if (prompt?.state === "prompt") this.applyWaiting(prompt.waiting)
+      else if (prompt?.state === "none" && this.snap.thread.waiting?.run === run)
+        this.apply({ type: "prompt-gone", run })
     } catch {
       // The next poll reads it.
     }
@@ -625,19 +641,107 @@ export class ChatDriver {
       return
     }
     const waiting = promptOf(held, run)
-    if (!signal.aborted && waiting && this.following === run)
-      this.apply({ type: "waiting", waiting })
+    if (!signal.aborted && waiting && this.following === run) this.applyWaiting(waiting)
   }
 
   /**
    * Reads the prompt an already-joined run waits on, since a stream only replays events to whoever
-   * followed when they were sent.
+   * followed when they were sent. A landed "none" settles a wait this page still draws, whatever
+   * ended it — an answer elsewhere, a window that ran out.
    */
   private async readWaiting(run: string) {
     const { signal } = this.alive
-    const waiting = await readRun(this.connection, run, signal)
-    if (waiting && !signal.aborted && this.following === run)
-      this.apply({ type: "waiting", waiting })
+    const read = await readPrompt(this.connection, run, signal)
+    if (signal.aborted || this.following !== run) return
+    if (read.state === "prompt") this.applyWaiting(read.waiting)
+    else if (read.state === "none" && this.snap.thread.waiting?.run === run)
+      this.apply({ type: "prompt-gone", run })
+  }
+
+  /** Draws a prompt the host still waits on, and reads this turn's rows for the call's question set. */
+  private applyWaiting(waiting: Waiting) {
+    this.apply({ type: "waiting", waiting })
+    this.promptVerifiedAt = Date.now()
+    this.armDeadline()
+    if (waiting.kind === "question") void this.readWaitingRows(waiting.promptId)
+  }
+
+  /** Asks the run's status just after the prompt's deadline, when the host stamped one. */
+  private armDeadline() {
+    if (this.deadlineTimer !== undefined) window.clearTimeout(this.deadlineTimer)
+    this.deadlineTimer = undefined
+    const endsAt = this.snap.thread.waiting?.endsAt
+    if (endsAt === undefined || this.following === undefined) return
+    this.deadlineTimer = window.setTimeout(
+      () => void this.readQuietPrompt(),
+      Math.max(0, endsAt + 250 - Date.now()),
+    )
+  }
+
+  /**
+   * Reads the newest rows while a question waits, so the call's own row — which carries every
+   * question of the set — lands in the thread: the card's "1 of N" and the call holding its place
+   * between prompts both come from it. Tried a few times, since the host writes the row a beat
+   * after the prompt.
+   */
+  private async readWaitingRows(promptId: string) {
+    const session = this.session
+    if (!session) return
+    for (let tries = 0; tries < WAITING_ROWS_TRIES; tries++) {
+      if (this.alive.signal.aborted) return
+      const waiting = this.snap.thread.waiting
+      if (!waiting || waiting.promptId !== promptId || this.snap.thread.questionSet) return
+      try {
+        const read = await readNewest(
+          this.connection,
+          session,
+          this.alive.signal,
+          this.snap.thread.rows,
+        )
+        if (this.alive.signal.aborted) return
+        const now = this.snap.thread.waiting
+        if (!now || now.promptId !== promptId) return
+        this.apply({
+          type: "transcript",
+          rows: read.rows,
+          more: read.more,
+          joined: read.joined,
+          unsure: true,
+        })
+        if (this.snap.thread.questionSet) return
+      } catch {
+        if (this.alive.signal.aborted) return
+      }
+      await new Promise((done) => setTimeout(done, 400 * (tries + 1)))
+    }
+  }
+
+  /**
+   * Chases the next question of a call on the run's status after an answer. Hermes raises the next
+   * prompt as the previous answer lands, and on hosts that do not stream it the card would
+   * otherwise wait out the quiet-run interval or never come back at all. Stops on the first
+   * different prompt, or when the run ends or another chase starts.
+   */
+  private async chaseNextQuestion(run: string, answered: string) {
+    const mine = ++this.chasing
+    const until = Date.now() + NEXT_QUESTION_MS
+    while (this.chasing === mine && Date.now() < until) {
+      await new Promise((done) => setTimeout(done, NEXT_QUESTION_POLL_MS))
+      if (this.alive.signal.aborted || this.chasing !== mine || this.following !== run) return
+      if (this.snap.thread.waiting) return
+      const read = await readPrompt(this.connection, run, this.alive.signal)
+      if (this.alive.signal.aborted || this.chasing !== mine || this.following !== run) return
+      if (this.snap.thread.waiting) return
+      if (read.state === "prompt" && read.waiting.promptId !== answered) {
+        this.applyWaiting(read.waiting)
+        return
+      }
+    }
+  }
+
+  /** The held card's place lapsed with no next question: the composer takes its place back. */
+  lapseBetween() {
+    this.apply({ type: "between-lapsed" })
   }
 
   /** Follows a run this page started, once: a poll that named it first already joined it. */
@@ -648,20 +752,38 @@ export class ChatDriver {
   }
 
   /**
-   * Reads the prompt a quiet followed run waits on. A host sends a prompt's request only to the
-   * subscribers it has at the time, so a call's next question, raised as the previous one is
-   * answered, lives only on the run's status until the chat is opened again. Reads only with no
-   * prompt on screen and the run quiet past `QUIET_RUN_MS`.
+   * Reads the prompt a followed run waits on, or confirms the one on screen still waits. A host
+   * sends a prompt's request only to the subscribers it has at the time, so a call's next question,
+   * raised as the previous one is answered, lives only on the run's status until the chat is opened
+   * again. With no prompt on screen it reads only once the run is quiet past `QUIET_RUN_MS`; with
+   * one, it verifies it at the prompt's stamped deadline and every `PROMPT_VERIFY_MS` after, and a
+   * landed "none" settles the wait, so an expired or elsewhere-answered prompt dismisses itself.
    */
   private async readQuietPrompt() {
     const run = this.following
-    if (!run || this.snap.thread.waiting || this.quietReading) return
-    if (Date.now() - this.lastEvent < QUIET_RUN_MS) return
+    if (!run || this.quietReading) return
+    const waiting = this.snap.thread.waiting
+    const now = Date.now()
+    if (waiting) {
+      if (waiting.run !== run) return
+      const due = waiting.endsAt !== undefined && now + 250 >= waiting.endsAt
+      const overdue = now - this.promptVerifiedAt >= PROMPT_VERIFY_MS
+      if (!due && !overdue) return
+    } else if (now - this.lastEvent < QUIET_RUN_MS) return
     this.quietReading = true
     try {
-      const waiting = await readRun(this.connection, run, this.alive.signal)
-      if (waiting && !this.alive.signal.aborted && this.following === run)
-        this.apply({ type: "waiting", waiting })
+      const read = await readPrompt(this.connection, run, this.alive.signal)
+      if (this.alive.signal.aborted || this.following !== run) return
+      const held = this.snap.thread.waiting
+      if (read.state === "prompt") {
+        if (held?.promptId === read.waiting.promptId) {
+          this.promptVerifiedAt = Date.now()
+          return
+        }
+        this.applyWaiting(read.waiting)
+      } else if (read.state === "none" && held?.run === run) {
+        this.apply({ type: "prompt-gone", run })
+      }
     } finally {
       this.quietReading = false
     }
@@ -675,6 +797,8 @@ export class ChatDriver {
   private stopQuietCheck() {
     if (this.statusTimer !== undefined) window.clearInterval(this.statusTimer)
     this.statusTimer = undefined
+    if (this.deadlineTimer !== undefined) window.clearTimeout(this.deadlineTimer)
+    this.deadlineTimer = undefined
   }
 
   private pendingDeltas: ThreadEvent[] = []
@@ -941,6 +1065,7 @@ export class ChatDriver {
     this.cancelFlush()
     this.pendingDeltas = []
     this.stopQuietCheck()
+    this.chasing++
     if (this.earlier === "reading") this.earlier = "idle"
     for (const timer of this.todoTimers) window.clearTimeout(timer)
     this.todoTimers = []
@@ -1346,6 +1471,9 @@ export class ChatDriver {
           }
         : undefined
     this.apply({ type: "answered", promptId: waiting.promptId, ...(answer ? { answer } : {}) })
+    // A question's call may ask its next one as this answer lands; chase it instead of waiting
+    // out the quiet-run interval.
+    if (waiting.kind === "question") void this.chaseNextQuestion(waiting.run, waiting.promptId)
     const index = Math.max(0, this.snap.turns.length - 1)
     // Its place in the thread, which holds as older turns are read in above.
     const turn = this.snap.origin + index
@@ -1549,6 +1677,16 @@ export class ChatDriver {
               event.tool === DELEGATE
             )
               this.readAgentsSoon(AGENTS_SOON)
+            // A prompt the stream just raised: read the turn's rows so the card names the call's
+            // own set, and stamp the moment it was last checked against the status.
+            if (event.event === "clarify.request" || event.event === "approval.request") {
+              const raised = this.snap.thread.waiting
+              if (raised) {
+                this.promptVerifiedAt = Date.now()
+                this.armDeadline()
+                if (raised.kind === "question") void this.readWaitingRows(raised.promptId)
+              }
+            }
           },
           AbortSignal.any([signal, woken.signal]),
           undefined,
@@ -1613,6 +1751,7 @@ export class ChatDriver {
       break
     }
     this.stopQuietCheck()
+    this.chasing++
     if (signal.aborted) return
     this.apply({ type: "ended" })
     // Whatever the stream said, the host's transcript is what the turn was. The chat stays busy until
