@@ -17,6 +17,12 @@ name: Release
 # Each is the workflow a hand-run uses, and dispatching them is also how a publish that was refused
 # (a team out of credits is refused on the production deploy alone) is run again: docs/wiki/releases.md.
 #
+# Before the tag the workflow refreshes the BenchLM payload the picker's scores come from
+# (`app/scripts/build-rankings.mjs`) and commits it to main when it moved, so a release carries the
+# scores of the day it is cut. The weekly job keeps main fresh between releases; a fork without
+# `BENCHLM_DATA_KEY` keeps the committed payload, and a BenchLM refusal fails the release instead of
+# shipping scores that look fresh and are not.
+#
 # A merge still publishes nothing: the candidate Deploy posts on a merge is the development and testing
 # state (ADR 0003).
 on:
