@@ -5,7 +5,12 @@
  * drive a client in `node --test` still load it.
  */
 
-type Asking = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+export interface AskOptions {
+  /** A poll made beside the screen: the budget may hold it back and it never moves the away hold. */
+  background?: boolean
+}
+
+type Asking = (input: RequestInfo | URL, init?: RequestInit, options?: AskOptions) => Promise<Response>
 
 export interface Watching {
   ask: Asking
@@ -25,8 +30,8 @@ export function watchRequests(next: Watching | undefined) {
 }
 
 /** A request to a bot's host: watched while the log is on, the plain fetch while it is not. */
-export function ask(input: RequestInfo | URL, init?: RequestInit) {
-  return watching ? watching.ask(input, init) : fetch(input, init)
+export function ask(input: RequestInfo | URL, init?: RequestInit, options?: AskOptions) {
+  return watching ? watching.ask(input, init, options) : fetch(input, init)
 }
 
 export function sawFrame(response: Response) {

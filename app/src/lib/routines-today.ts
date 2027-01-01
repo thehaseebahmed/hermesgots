@@ -6,9 +6,16 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import type { LaterRow } from "@/components/threads-data"
 import type { Profile } from "@/lib/db"
-import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
-import { serverRoot } from "@/lib/host-url"
+import { READ_TIMEOUT_MS, ROUTINES_MS, SAFETY_MS } from "@/lib/freshness"
+import { hostOriginUrl, profileSlugOf, serverRoot } from "@/lib/host-url"
+import {
+  hostWorkState,
+  onHostFrame,
+  subscribeHostStream,
+  useHostStream,
+} from "@/lib/host-stream"
 import { ask } from "@/lib/net-watch"
+import { pluginCall } from "@/lib/plugin-info"
 import { timeOf } from "@/lib/routine-plan"
 import { timeWords } from "./format.ts"
 
@@ -61,6 +68,210 @@ export function shareJobs(owner: string, jobs: unknown[]) {
   for (const tell of told) tell(owner)
 }
 
+interface JobWatch {
+  count: number
+}
+
+interface JobOrigin {
+  host: string
+  bots: Set<string>
+  timer?: ReturnType<typeof setTimeout>
+  waitTimer?: ReturnType<typeof setTimeout>
+  fallback: boolean
+  pending: boolean
+  frames: Map<string, () => void>
+  busy: boolean
+}
+
+/** A host's `/info` answers in a moment; if it doesn't, per-bot polling starts rather than waiting. */
+const STATE_WAIT_MS = 250
+
+const jobWatchers = new Map<string, JobWatch>()
+const jobOrigins = new Map<string, JobOrigin>()
+const jobKnown = new Map<string, Profile>()
+
+const dueJobBot = (bot: Profile, now = Date.now()) => {
+  const kept = answered.get(jobsOwner(bot))
+  return !kept || now - kept.at >= ROUTINES_MS / 2
+}
+
+async function readBotJobs(botId: string, options: { background?: boolean; force?: boolean } = {}) {
+  const bot = jobKnown.get(botId)
+  if (!bot || !jobWatchers.has(botId) || !bot.baseUrl) return
+  const owner = jobsOwner(bot)
+  if (!options.force && !dueJobBot(bot)) return
+  try {
+    const response = await ask(
+      `${serverRoot(bot.baseUrl)}/api/jobs?include_disabled=true`,
+      {
+        headers: bot.apiKey ? { Authorization: `Bearer ${bot.apiKey}` } : {},
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      },
+      options.background ? { background: true } : undefined,
+    )
+    if (!response.ok) return
+    const body = (await response.json()) as { jobs?: unknown }
+    if (!jobWatchers.has(botId)) return
+    shareJobs(owner, Array.isArray(body.jobs) ? body.jobs : [])
+  } catch {
+    // This bot's last answer stands while its host is away.
+  }
+}
+
+async function readOriginJobsPerBot(origin: JobOrigin) {
+  const ids = [...origin.bots].filter((id) => jobWatchers.has(id) && jobKnown.has(id))
+  await Promise.all(ids.map((id) => readBotJobs(id, { background: true })))
+}
+
+async function readOriginJobsBatch(origin: JobOrigin, defaultBot: Profile) {
+  const bots = [...origin.bots]
+    .map((id) => jobKnown.get(id))
+    .filter((bot): bot is Profile => Boolean(bot && bot.baseUrl))
+  if (!bots.length) return
+  const now = Date.now()
+  const due = bots.filter((bot) => dueJobBot(bot, now))
+  if (!due.length) return
+  const query = new URLSearchParams({ include_disabled: "true" })
+  for (const bot of due) query.append("profile", profileSlugOf(bot))
+  try {
+    const body = (await pluginCall(defaultBot, `/host/jobs?${query.toString()}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      background: true,
+    })) as { profiles?: unknown }
+    const raw = body?.profiles
+    const profiles = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
+    for (const bot of bots) {
+      if (!jobWatchers.has(bot.id)) continue
+      const answer = profiles[profileSlugOf(bot)]
+      if (!answer || typeof answer !== "object") continue
+      const jobs = (answer as { jobs?: unknown }).jobs
+      if (!Array.isArray(jobs)) continue
+      shareJobs(jobsOwner(bot), jobs)
+    }
+  } catch {
+    // An older plugin or an unreachable host: the last answer stands until one comes.
+  }
+}
+
+function scheduleJobOrigin(origin: JobOrigin, delay: number) {
+  clearTimeout(origin.timer)
+  origin.timer = setTimeout(() => {
+    origin.timer = undefined
+    void tickJobOrigin(origin)
+  }, delay)
+}
+
+async function tickJobOrigin(origin: JobOrigin) {
+  if (jobOrigins.get(origin.host) !== origin) return
+  let state = hostWorkState(origin.host)
+  if (!state.ready) {
+    if (!origin.fallback) {
+      if (origin.waitTimer === undefined)
+        origin.waitTimer = setTimeout(() => {
+          origin.waitTimer = undefined
+          origin.fallback = true
+          void tickJobOrigin(origin)
+        }, STATE_WAIT_MS)
+      return
+    }
+    state = { ready: true, stream: false, batch: false }
+  } else {
+    clearTimeout(origin.waitTimer)
+    origin.waitTimer = undefined
+    origin.fallback = false
+  }
+  if (origin.busy) return
+  origin.busy = true
+  try {
+    if (document.visibilityState === "visible") {
+      if (state.stream) await readOriginJobsPerBot(origin)
+      else if (state.batch && state.defaultBot) await readOriginJobsBatch(origin, state.defaultBot)
+      else await readOriginJobsPerBot(origin)
+    }
+  } finally {
+    origin.busy = false
+  }
+  if (jobOrigins.get(origin.host) !== origin) return
+  if (origin.pending) {
+    origin.pending = false
+    void tickJobOrigin(origin)
+    return
+  }
+  const next = hostWorkState(origin.host)
+  scheduleJobOrigin(origin, next.stream ? SAFETY_MS : ROUTINES_MS)
+}
+
+function kickJobOrigin(origin: JobOrigin) {
+  clearTimeout(origin.timer)
+  origin.timer = undefined
+  if (origin.busy) {
+    origin.pending = true
+    return
+  }
+  void tickJobOrigin(origin)
+}
+
+let hearingJobHost = false
+let stopJobHost: (() => void) | undefined
+
+const onJobHostChange = () => {
+  for (const origin of [...jobOrigins.values()]) {
+    const state = hostWorkState(origin.host)
+    if (!state.ready) continue
+    if (origin.timer === undefined) {
+      void tickJobOrigin(origin)
+      continue
+    }
+    scheduleJobOrigin(origin, state.stream ? SAFETY_MS : ROUTINES_MS)
+  }
+}
+
+function syncJobHostListener() {
+  const wanted = jobOrigins.size > 0
+  if (wanted === hearingJobHost) return
+  hearingJobHost = wanted
+  if (wanted) {
+    stopJobHost = subscribeHostStream(onJobHostChange)
+    return
+  }
+  stopJobHost?.()
+  stopJobHost = undefined
+}
+
+function attachJobBot(bot: Profile): JobOrigin {
+  const host = hostOriginUrl(bot.baseUrl)
+  let origin = jobOrigins.get(host)
+  if (!origin) {
+    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false }
+    jobOrigins.set(host, origin)
+  }
+  if (origin.bots.has(bot.id)) return origin
+  origin.bots.add(bot.id)
+  origin.frames.set(
+    bot.id,
+    onHostFrame(bot.id, (frame) => {
+      if (frame.kind !== "cron") return
+      void readBotJobs(bot.id, { force: true })
+    }),
+  )
+  syncJobHostListener()
+  return origin
+}
+
+function detachJobBot(botId: string) {
+  for (const origin of [...jobOrigins.values()]) {
+    if (!origin.bots.delete(botId)) continue
+    origin.frames.get(botId)?.()
+    origin.frames.delete(botId)
+    if (origin.bots.size > 0) return
+    clearTimeout(origin.timer)
+    clearTimeout(origin.waitTimer)
+    jobOrigins.delete(origin.host)
+    syncJobHostListener()
+    return
+  }
+}
+
 /**
  * The bot's cron jobs as its host last answered (`GET /api/jobs`, paused ones too), read once a
  * minute while the page that asks is on screen: undefined until the first answer. A read Routines
@@ -80,47 +291,43 @@ export function useBotsJobs(bots: Profile[]): Map<string, unknown[]> {
   // A bot's record is rewritten often; only who it is and how it is reached start a new read.
   const signature = bots.map((b) => `${jobsOwner(b)}\n${b.apiKey}`).join("\n\n")
   const asked = useEffectEvent(() => bots)
+  useHostStream(bots)
   useEffect(() => {
-    const stops = asked()
-      .filter((bot) => bot.baseUrl)
-      .map((bot) => {
-        const owner = jobsOwner(bot)
-        let gone = false
-        const take = (whose: string) => {
-          const kept = answered.get(whose)
-          if (whose === owner && kept && !gone)
-            setJobs((was) => (was[owner] === kept.jobs ? was : { ...was, [owner]: kept.jobs }))
-        }
-        told.add(take)
-        take(owner)
-        const read = async () => {
-          if (document.visibilityState !== "visible") return
-          const kept = answered.get(owner)
-          if (kept && Date.now() - kept.at < ROUTINES_MS / 2) return
-          try {
-            const response = await ask(
-              `${serverRoot(bot.baseUrl)}/api/jobs?include_disabled=true`,
-              {
-                headers: bot.apiKey ? { Authorization: `Bearer ${bot.apiKey}` } : {},
-                signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-              },
-            )
-            if (!response.ok) return
-            const body = (await response.json()) as { jobs?: unknown }
-            if (!gone) shareJobs(owner, Array.isArray(body.jobs) ? body.jobs : [])
-          } catch {
-            // This bot's last answer stands while its host is away.
-          }
-        }
-        void read()
-        const timer = setInterval(() => void read(), ROUTINES_MS)
-        return () => {
-          gone = true
-          told.delete(take)
-          clearInterval(timer)
-        }
-      })
-    return () => stops.forEach((stop) => stop())
+    const mine = asked().filter((bot) => bot.baseUrl)
+    const touched = new Set<JobOrigin>()
+    const takes = mine.map((bot) => {
+      const owner = jobsOwner(bot)
+      const take = (whose: string) => {
+        const kept = answered.get(whose)
+        if (whose === owner && kept)
+          setJobs((was) => (was[owner] === kept.jobs ? was : { ...was, [owner]: kept.jobs }))
+      }
+      told.add(take)
+      take(owner)
+      return take
+    })
+    for (const bot of mine) {
+      jobKnown.set(bot.id, bot)
+      const watch = jobWatchers.get(bot.id)
+      if (watch) watch.count += 1
+      else {
+        jobWatchers.set(bot.id, { count: 1 })
+        touched.add(attachJobBot(bot))
+      }
+    }
+    for (const origin of touched) kickJobOrigin(origin)
+    return () => {
+      for (const take of takes) told.delete(take)
+      for (const bot of mine) {
+        const watch = jobWatchers.get(bot.id)
+        if (!watch) continue
+        watch.count -= 1
+        if (watch.count > 0) continue
+        jobWatchers.delete(bot.id)
+        detachJobBot(bot.id)
+        jobKnown.delete(bot.id)
+      }
+    }
   }, [signature])
   return useMemo(() => {
     const byBot = new Map<string, unknown[]>()

@@ -9,7 +9,7 @@
  */
 import { READ_TIMEOUT_MS } from "./freshness.ts"
 import { pluginRoot } from "./host-url.ts"
-import { ask } from "./net-watch.ts"
+import { ask, type AskOptions } from "./net-watch.ts"
 import { NoNetwork, deviceHasNoNetwork, noteAnswer, noteAway } from "./reach.ts"
 
 export interface PluginHost {
@@ -23,6 +23,7 @@ export interface PluginRequestOptions {
   method?: string
   signal?: AbortSignal
   keepalive?: boolean
+  background?: boolean
 }
 
 /**
@@ -34,11 +35,12 @@ export async function hostRequest(
   host: PluginHost,
   url: string,
   init: RequestInit,
+  options: AskOptions = {},
 ): Promise<Response> {
   if (deviceHasNoNetwork()) throw new NoNetwork()
   let response: Response
   try {
-    response = await ask(url, init)
+    response = await ask(url, init, options.background ? { background: true } : undefined)
   } catch (error) {
     // Nothing answered — a timeout or a dropped connection — so the host is away rather than refused.
     if (!(error instanceof DOMException && error.name === "AbortError")) noteAway(host)
@@ -52,18 +54,23 @@ export async function hostRequest(
 export function pluginRequest(
   host: PluginHost,
   path: string,
-  { body, type, method, signal, keepalive }: PluginRequestOptions = {},
+  { body, type, method, signal, keepalive, background }: PluginRequestOptions = {},
 ): Promise<Response> {
-  return hostRequest(host, `${pluginRoot(host.baseUrl)}${path}`, {
-    method: method ?? (body === undefined ? "GET" : "POST"),
-    headers: {
-      ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-      ...(type ? { "Content-Type": type } : {}),
+  return hostRequest(
+    host,
+    `${pluginRoot(host.baseUrl)}${path}`,
+    {
+      method: method ?? (body === undefined ? "GET" : "POST"),
+      headers: {
+        ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
+        ...(type ? { "Content-Type": type } : {}),
+      },
+      ...(body === undefined ? {} : { body }),
+      ...(keepalive ? { keepalive: true } : {}),
+      signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
     },
-    ...(body === undefined ? {} : { body }),
-    ...(keepalive ? { keepalive: true } : {}),
-    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
-  })
+    background === undefined ? {} : { background },
+  )
 }
 
 export interface RefusalDetails {

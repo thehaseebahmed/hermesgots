@@ -18,6 +18,9 @@ import { deviceIsOnline, noteDevice, subscribeReach } from "@/lib/reach"
 /** The feature `/info` advertises on the host's default profile when it serves the host stream. */
 export const HOST_EVENTS_FEATURE = "host_events"
 
+/** The feature `/info` advertises on the host's default profile when it serves host batch reads. */
+export const HOST_BATCH_FEATURE = "host_batch"
+
 /** A `runs` frame often arrives before the host sets the status the frame follows. */
 export const RUNS_SETTLE_MS = 300
 
@@ -83,8 +86,10 @@ interface HostWatch {
   /** Every bot row this device knows on the host, disabled ones included. */
   known: Map<string, Profile>
   loaded: boolean
+  knownLoaded: boolean
   connection: HostConnection
   feature: "unknown" | "yes" | "no"
+  batch: "unknown" | "yes" | "no"
   featureBot?: string
   checking: boolean
   controller?: AbortController
@@ -119,6 +124,8 @@ function subscribeHostStream(listener: () => void) {
   }
 }
 
+export { subscribeHostStream }
+
 /** The connection state and reason for a host origin, for a screen to draw. */
 export function hostConnection(host: string): HostConnection {
   const watch = watches.get(host)
@@ -127,6 +134,40 @@ export function hostConnection(host: string): HostConnection {
     return connectionOf("hidden")
   if (!deviceIsOnline()) return connectionOf("offline")
   return connectionOf("connecting")
+}
+
+/**
+ * What a host's runs and jobs reads need to choose their path: whether the stream is open, whether
+ * the host advertises the host batch reads, and the default-profile bot row whose key speaks for it.
+ */
+export interface HostWorkState {
+  /** Whether the host's stream and batch support are resolved enough to choose a read. */
+  ready: boolean
+  /** Whether the one host stream is open. */
+  stream: boolean
+  /** Whether the host advertises the host batch reads. */
+  batch: boolean
+  /** The host's default-profile bot row, the one whose key speaks for the host. */
+  defaultBot?: Profile
+}
+
+export function hostWorkState(host: string): HostWorkState {
+  const watch = watches.get(host)
+  if (!watch) return { ready: true, stream: false, batch: false }
+  const defaultBot = defaultBotOf(watch)
+  const reason = watch.connection.reason
+  if (reason === "hidden" || reason === "offline" || reason === "no-default-bot")
+    return { ready: true, stream: false, batch: false }
+  if (!watch.knownLoaded)
+    return { ready: false, stream: false, batch: false, ...(defaultBot ? { defaultBot } : {}) }
+  if (watch.feature === "unknown" || watch.batch === "unknown")
+    return { ready: false, stream: false, batch: false, ...(defaultBot ? { defaultBot } : {}) }
+  return {
+    ready: true,
+    stream: watch.connection.state === "stream" && watch.open,
+    batch: watch.batch === "yes",
+    ...(defaultBot ? { defaultBot } : {}),
+  }
 }
 
 /** The connection state and reason for a host origin, read in React. */
@@ -355,13 +396,22 @@ function ensureFeature(watch: HostWatch, bot: Profile, key: string) {
   watch.checking = true
   setConnection(watch, "connecting")
   void pluginInfo({ baseUrl: bot.baseUrl, apiKey: bot.apiKey })
-    .then((info): "yes" | "no" => (info?.features.includes(HOST_EVENTS_FEATURE) ? "yes" : "no"))
-    .catch((): "no" => "no")
+    .then((info): "yes" | "no" => {
+      const features = info?.features ?? []
+      watch.batch = features.includes(HOST_BATCH_FEATURE) ? "yes" : "no"
+      return features.includes(HOST_EVENTS_FEATURE) ? "yes" : "no"
+    })
+    .catch((): "no" => {
+      watch.batch = "no"
+      return "no"
+    })
     .then((feature) => {
       if (watches.get(watch.host) !== watch || watch.featureBot !== key) return
       watch.checking = false
+      const previous = watch.connection
       watch.feature = feature
       reconcile(watch)
+      if (watch.connection === previous) notify()
     })
 }
 
@@ -418,9 +468,16 @@ function loadKnown(watch: HostWatch) {
         if (hostOriginUrl(row.baseUrl) !== watch.host) continue
         if (!watch.known.has(row.id)) watch.known.set(row.id, row)
       }
+      watch.knownLoaded = true
       reconcile(watch)
+      notify()
     })
-    .catch(() => undefined)
+    .catch(() => {
+      if (watches.get(watch.host) !== watch) return
+      watch.knownLoaded = true
+      reconcile(watch)
+      notify()
+    })
 }
 
 function reconcileAll() {
@@ -469,8 +526,10 @@ export function watchHostStream(bots: Profile[]): () => void {
         bots: new Map(),
         known: new Map(),
         loaded: false,
+        knownLoaded: false,
         connection: connectionOf("connecting"),
         feature: "unknown",
+        batch: "unknown",
         checking: false,
         failures: 0,
         open: false,

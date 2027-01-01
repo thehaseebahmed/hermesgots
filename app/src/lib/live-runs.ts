@@ -7,8 +7,14 @@ import { useEffect, useSyncExternalStore } from "react"
 
 import type { Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
-import { READ_TIMEOUT_MS, RUNS_MS } from "@/lib/freshness"
-import { useHostStream } from "@/lib/host-stream"
+import { READ_TIMEOUT_MS, RUNS_MS, SAFETY_MS } from "@/lib/freshness"
+import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
+import {
+  hostWorkState,
+  onHostFrame,
+  subscribeHostStream,
+  useHostStream,
+} from "@/lib/host-stream"
 import { pluginCall } from "@/lib/plugin-info"
 import { onWake } from "@/lib/wake"
 
@@ -275,14 +281,27 @@ function dropSeenMarks(botId: string, askedAt: number): boolean {
 
 const answers = new Map<string, LiveRuns>()
 
-interface Watch {
+/** Watched bots by id, each holder counted so every screen sharing a bot shares one watch. */
+interface BotWatch {
   count: number
-  timer?: ReturnType<typeof setTimeout>
-  /** Bumped by every new chain, so an older poll still in flight doesn't schedule a second one. */
-  chain: number
 }
 
-const watchers = new Map<string, Watch>()
+interface OriginWatch {
+  host: string
+  bots: Set<string>
+  timer?: ReturnType<typeof setTimeout>
+  waitTimer?: ReturnType<typeof setTimeout>
+  fallback: boolean
+  pending: boolean
+  frames: Map<string, () => void>
+  busy: boolean
+}
+
+/** A host's `/info` answers in a moment; if it doesn't, per-bot polling starts rather than waiting. */
+const STATE_WAIT_MS = 250
+
+const watchers = new Map<string, BotWatch>()
+const origins = new Map<string, OriginWatch>()
 const listeners = new Set<() => void>()
 
 function subscribeRuns(listener: () => void) {
@@ -314,57 +333,197 @@ export function onRunsAnswer(botId: string, listener: (live: LiveRuns) => void) 
 
 const known = new Map<string, Profile>()
 
-async function poll(first: Profile, chain: number) {
-  const ours = () => {
-    const watch = watchers.get(first.id)
-    return watch && watch.chain === chain ? watch : undefined
-  }
-  if (!ours()) return
-  const bot = known.get(first.id) ?? first
-  // When this read is asked for: a stamp placed before it is covered by what it answers.
-  const askedAt = Date.now()
-  if (document.visibilityState === "visible")
-    try {
-      const body = await pluginCall({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, "/runs/live", {
-        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-      })
-      if (!ours()) return
-      const next = parseLiveRuns(body)
-      const changed = !sameLiveRuns(answers.get(bot.id), next)
-      if (changed) answers.set(bot.id, next)
-      const dropped = dropSeenMarks(bot.id, askedAt)
-      if (changed || dropped) announce()
-      const answer = answers.get(bot.id) ?? next
-      for (const listener of answerListeners.get(bot.id) ?? []) listener(answer)
-    } catch {
-      // An older plugin or an unreachable host: the last answer stands until one comes.
-    }
-  const still = ours()
-  if (!still) return
-  clearTimeout(still.timer)
-  still.timer = setTimeout(() => void poll(bot, chain), RUNS_MS)
+function applyRunsAnswer(botId: string, body: unknown, askedAt: number) {
+  const next = parseLiveRuns(body)
+  const changed = !sameLiveRuns(answers.get(botId), next)
+  if (changed) answers.set(botId, next)
+  const dropped = dropSeenMarks(botId, askedAt)
+  if (changed || dropped) announce()
+  const answer = answers.get(botId) ?? next
+  for (const listener of answerListeners.get(botId) ?? []) listener(answer)
 }
 
-/** Starts a fresh poll chain for a watched bot, retiring the one before it. */
-function restart(bot: Profile) {
-  const watch = watchers.get(bot.id)
-  if (!watch) return
-  clearTimeout(watch.timer)
-  watch.chain += 1
-  void poll(bot, watch.chain)
+async function readBotRuns(botId: string, background = false) {
+  const bot = known.get(botId)
+  if (!bot || !watchers.has(botId)) return
+  // When this read is asked for: a stamp placed before it is covered by what it answers.
+  const askedAt = Date.now()
+  try {
+    const body = await pluginCall(bot, "/runs/live", {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      ...(background ? { background: true } : {}),
+    })
+    if (!watchers.has(botId)) return
+    applyRunsAnswer(botId, body, askedAt)
+  } catch {
+    // An older plugin or an unreachable host: the last answer stands until one comes.
+  }
+}
+
+async function readOriginPerBot(origin: OriginWatch, background: boolean) {
+  const ids = [...origin.bots].filter((id) => watchers.has(id) && known.has(id))
+  await Promise.all(ids.map((id) => readBotRuns(id, background)))
+}
+
+async function readOriginBatch(origin: OriginWatch, defaultBot: Profile) {
+  const bots = [...origin.bots]
+    .map((id) => known.get(id))
+    .filter((bot): bot is Profile => Boolean(bot))
+  if (!bots.length) return
+  const query = new URLSearchParams()
+  for (const bot of bots) query.append("profile", profileSlugOf(bot))
+  const askedAt = Date.now()
+  try {
+    const body = (await pluginCall(defaultBot, `/host/runs/live?${query.toString()}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      background: true,
+    })) as { profiles?: unknown }
+    const profiles = object(body?.profiles)
+    for (const bot of bots) {
+      if (!watchers.has(bot.id)) continue
+      const answer = profiles[profileSlugOf(bot)]
+      if (!answer || typeof answer !== "object") continue
+      applyRunsAnswer(bot.id, answer, askedAt)
+    }
+  } catch {
+    // An older plugin or an unreachable host: the last answer stands until one comes.
+  }
+}
+
+function scheduleOrigin(origin: OriginWatch, delay: number) {
+  clearTimeout(origin.timer)
+  origin.timer = setTimeout(() => {
+    origin.timer = undefined
+    void tickOrigin(origin)
+  }, delay)
+}
+
+async function tickOrigin(origin: OriginWatch) {
+  if (origins.get(origin.host) !== origin) return
+  let state = hostWorkState(origin.host)
+  if (!state.ready) {
+    if (!origin.fallback) {
+      if (origin.waitTimer === undefined)
+        origin.waitTimer = setTimeout(() => {
+          origin.waitTimer = undefined
+          origin.fallback = true
+          void tickOrigin(origin)
+        }, STATE_WAIT_MS)
+      return
+    }
+    state = { ready: true, stream: false, batch: false }
+  } else {
+    clearTimeout(origin.waitTimer)
+    origin.waitTimer = undefined
+    origin.fallback = false
+  }
+  if (origin.busy) return
+  origin.busy = true
+  try {
+    if (document.visibilityState === "visible") {
+      if (state.stream) await readOriginPerBot(origin, true)
+      else if (state.batch && state.defaultBot) await readOriginBatch(origin, state.defaultBot)
+      else await readOriginPerBot(origin, true)
+    }
+  } finally {
+    origin.busy = false
+  }
+  if (origins.get(origin.host) !== origin) return
+  if (origin.pending) {
+    origin.pending = false
+    void tickOrigin(origin)
+    return
+  }
+  const next = hostWorkState(origin.host)
+  scheduleOrigin(origin, next.stream ? SAFETY_MS : RUNS_MS)
+}
+
+function kickOrigin(origin: OriginWatch) {
+  clearTimeout(origin.timer)
+  origin.timer = undefined
+  if (origin.busy) {
+    origin.pending = true
+    return
+  }
+  void tickOrigin(origin)
+}
+
+let hearingHost = false
+let stopHost: (() => void) | undefined
+
+const onHostChange = () => {
+  for (const origin of [...origins.values()]) {
+    const state = hostWorkState(origin.host)
+    if (!state.ready) continue
+    if (origin.timer === undefined) {
+      void tickOrigin(origin)
+      continue
+    }
+    scheduleOrigin(origin, state.stream ? SAFETY_MS : RUNS_MS)
+  }
+}
+
+function syncHostListener() {
+  const wanted = origins.size > 0
+  if (wanted === hearingHost) return
+  hearingHost = wanted
+  if (wanted) {
+    stopHost = subscribeHostStream(onHostChange)
+    return
+  }
+  stopHost?.()
+  stopHost = undefined
+}
+
+function attachBot(bot: Profile): OriginWatch {
+  const host = hostOriginUrl(bot.baseUrl)
+  let origin = origins.get(host)
+  if (!origin) {
+    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false }
+    origins.set(host, origin)
+  }
+  if (origin.bots.has(bot.id)) return origin
+  origin.bots.add(bot.id)
+  origin.frames.set(
+    bot.id,
+    onHostFrame(bot.id, (frame) => {
+      if (frame.kind !== "runs" && frame.kind !== "session") return
+      void readBotRuns(bot.id)
+    }),
+  )
+  syncHostListener()
+  return origin
+}
+
+function detachBot(botId: string) {
+  for (const origin of [...origins.values()]) {
+    if (!origin.bots.delete(botId)) continue
+    origin.frames.get(botId)?.()
+    origin.frames.delete(botId)
+    if (origin.bots.size > 0) return
+    clearTimeout(origin.timer)
+    clearTimeout(origin.waitTimer)
+    origins.delete(origin.host)
+    syncHostListener()
+    return
+  }
 }
 
 /** Asks for this bot's runs again now, after the reader did something that moves one. */
 export function refreshRuns(bot: Profile) {
-  restart(bot)
+  if (!watchers.has(bot.id)) return
+  known.set(bot.id, bot)
+  const origin = origins.get(hostOriginUrl(bot.baseUrl))
+  void readBotRuns(bot.id)
+  if (origin?.timer !== undefined)
+    scheduleOrigin(origin, hostWorkState(origin.host).stream ? SAFETY_MS : RUNS_MS)
 }
 
 // Nothing is read while the app is out of view, so coming back to it reads at once rather than
 // drawing the bots as they were for the rest of a poll's wait.
 onWake(() => {
-  for (const id of watchers.keys()) {
-    const bot = known.get(id)
-    if (bot) restart(bot)
+  for (const origin of [...origins.values()]) {
+    if (hostWorkState(origin.host).ready) kickOrigin(origin)
   }
 })
 
@@ -410,24 +569,26 @@ function useRuns(bots: Profile[], merge: boolean): Map<string, LiveRuns> {
   // Keyed by the bots' ids: a new array of the same bots is the same watch.
   useEffect(() => {
     const watching = key ? key.split(",") : []
+    const touched = new Set<OriginWatch>()
     for (const id of watching) {
       const bot = known.get(id)
       if (!bot) continue
       const watch = watchers.get(bot.id)
       if (watch) watch.count += 1
       else {
-        watchers.set(bot.id, { count: 1, chain: 0 })
-        restart(bot)
+        watchers.set(bot.id, { count: 1 })
+        touched.add(attachBot(bot))
       }
     }
+    for (const origin of touched) kickOrigin(origin)
     return () => {
       for (const id of watching) {
         const watch = watchers.get(id)
         if (!watch) continue
         watch.count -= 1
         if (watch.count > 0) continue
-        clearTimeout(watch.timer)
         watchers.delete(id)
+        detachBot(id)
         // Nothing watches this bot now. Its copy and last answer go too, unless a screen takes it up
         // again soon, as moving between places does, so a removed bot leaves nothing behind.
         setTimeout(() => {
