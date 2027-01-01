@@ -2055,24 +2055,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.reads", "reads": held})
 
-    async def is_main_session(session_id: str, main: Any = ...) -> bool:
-        """Whether this chat's session is the bot's Main — the resolvers the projection asks.
+    async def is_main_session(session_id: str) -> bool:
+        """Whether this chat's session is the bot's Main: the session ``chats.own_main_id`` names.
 
-        The record's own copy of a flag is projection-only until a device merges it back, so it is no
-        answer here: the host's Bot Chat, through the chat's lineage so a compaction of Main is Main,
-        else the Gots chat this bot's Main of its own is (G2). Read off the record, a flag's absence
-        let the archive route put the bot's canonical chat away with a 200 and retire Main.
-
-        ``main`` is the host's Bot Chat where a caller asking for many rows of one profile has read it
-        once already; left out, it is read here.
+        The record's own copy of the flag is projection-only until a device merges it back, so it is
+        no answer here: Main is the bot's own chat (G2), and its session — or the session a
+        compaction moved it to — is the one the store's Main record carries.
         """
         home = profile_home()
-        if main is ...:
-            main = await asyncio.to_thread(sessions.bot_chat, home)
-        if isinstance(main, dict) and main.get("id"):
-            resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
-            return resolved == main["id"]
-        return session_id == chats.own_main_id(store_path())
+        resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
+        return resolved == chats.own_main_id(store_path())
 
     async def archive_chat(request: "web.Request") -> "web.Response":
         """A chat set aside, or brought back: Hermes's own archive flag, and the chat's record.
@@ -2109,19 +2101,18 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             {"object": "gots.chat.archived", "archived": archived, "host": host}
         )
 
-    async def archive_one(chat_id: str, archived: bool, main: Any = ...) -> bool:
+    async def archive_one(chat_id: str, archived: bool) -> bool:
         """One chat's archive, as the route and a batch both write it: whether Hermes's own session
         took the flag (``False`` on a store without one, where the record's mark is the archive), or an
-        ``ArchiveRefused`` with the status and the words the refusal answers with. ``main`` is passed
-        through to ``is_main_session``."""
+        ``ArchiveRefused`` with the status and the words the refusal answers with."""
         record = await asyncio.to_thread(chats.one, store_path(), chat_id)
         value = (record or {}).get("value")
         session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
         home = profile_home()
         # Main is the bot's permanent conversation: not archivable, not deletable, and offered no mark
-        # by any surface (G2), so the route asks the resolvers the projection asks (``is_main_session``).
+        # by any surface (G2), so the route asks the resolver the projection asks (``is_main_session``).
         if isinstance(session_id, str) and session_id and archived:
-            if await is_main_session(session_id, main):
+            if await is_main_session(session_id):
                 raise ArchiveRefused(409, "Main can't be archived.")
         if not isinstance(session_id, str) or not session_id:
             # A room and a chat nothing has been said in have no session of their own: a room keeps
@@ -2148,7 +2139,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if row["kind"] == "session" and row.get("session"):
             await asyncio.to_thread(closes.start, ctx["path"], ctx["home"], row["session"])
         try:
-            await archive_one(row["id"], True, ctx["main"])
+            await archive_one(row["id"], True)
         except ArchiveRefused as refused:
             # No session on this host for the chat — one nothing was said in — is not a refusal: the
             # device's mark, carried by the merge, is the whole of its archive.
@@ -2178,9 +2169,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     async def work_batch(ctx: Dict[str, Any], verb: str, rows: List[Dict[str, str]]) -> None:
         act = batch_acts[verb]
         try:
-            # Main is one answer for the whole profile, so it is read once for every row.
-            if verb == "archive":
-                ctx["main"] = await asyncio.to_thread(sessions.bot_chat, ctx["profile"])
             for row in rows:
                 try:
                     refusal = await asyncio.wait_for(act(row, ctx), batch.ROW_TIMEOUT_S)
@@ -2218,7 +2206,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "path": path,
                 "home": hermes_home(),
                 "profile": profile_home(),
-                "main": None,
             }
             task = asyncio.get_running_loop().create_task(work_batch(ctx, verb, rows))
             batch_tasks.add(task)

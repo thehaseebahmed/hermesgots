@@ -287,13 +287,13 @@ routines page's row.
 _Avoid_: thread, bot chat, "the bot's screen"
 
 **Main**:
-The one permanent conversation a bot has, and what its address opens on. The bot's host keeps it as its
-own **Bot Chat**, and the plugin publishes that session as the bot's one record flagged Main, minting
-one through the bot's gateway, as the host's owner, where the host has none and following the host's
-again if it names another (ADR 0252). It is never renamable, archivable, deletable or muted as a chat; its bar is titled with the
+The one permanent conversation a bot has, and what its address opens on. It is a Gots chat of the
+bot's own: the plugin mints it once into the bot's store under an id derived from that store and the
+bot, and flags that one record Main on every list answer (ADR 0368). It is never renamable,
+archivable, deletable or muted as a chat; its bar is titled with the
 bot's name and its title is a press onto the bot's settings page (ADR 0213); it draws the context
 ring and no menu, and opens no Edit sheet. Every other chat of the bot's is a
-**Side chat**; the app draws "Main" over whatever title the host gave it where a list needs a word
+**Side chat**; the app draws "Main" over whatever title the record carries where a list needs a word
 for it. It is no row of **Chat**, the app's one list of every bot's chats and rooms (ADR 0182): a
 Main is reached from the strip of bots that stands over that list, each tile a door to the bot's own
 address, and it is drawn as a chat with Chat standing beside it (ADR 0205).

@@ -1,5 +1,8 @@
 # A bot's Chat opens its Main, and a host with none mints one
 
+**Amended by [ADR 0368](0368-a-bots-main-is-a-gots-chat-of-its-own.md):** Main is a Gots chat of the
+bot's own, minted by the plugin into its store, never the host's Bot Chat.
+
 A bot's Chat opens the record the plugin flags `main` for the bot: the profile's own Bot Chat, which the
 Desktop and the TUI write too (ADR 0160). It opens that Main whatever state the Main is in — empty,
 silent, or older than a thread. No other chat stands in for it.
