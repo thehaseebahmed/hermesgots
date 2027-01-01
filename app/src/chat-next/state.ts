@@ -888,7 +888,13 @@ function thoughtOf(turn: Turn): { thought?: string; thoughtSpanMs?: number } {
 }
 
 /** One live event's change to the turn it belongs to; only the part it touches is a new object. */
-function live(turn: Turn, event: RunEvent, now?: number, showReminders = false): Turn {
+function live(
+  turn: Turn,
+  event: RunEvent,
+  now?: number,
+  showReminders = false,
+  runId?: string,
+): Turn {
   const { parts } = turn
   const at = typeof event.timestamp === "number" ? event.timestamp * 1000 : undefined
   const last = parts.at(-1)
@@ -927,10 +933,13 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
     })
   }
   if (event.event === "tool.started" && event.tool) {
-    // The host names the call, and the transcript's row for it carries the same id.
+    // The host names the call, and the transcript's row for it carries the same id. A host that
+    // sends no id gets one per run: the run's number and the event's position repeat from turn to
+    // turn, and an id reused across turns would read the last turn's recorded answers onto this
+    // turn's call.
     const { pendingThought: _thought, thoughtAt: _at, ...rest } = turn
     const call = {
-      id: event.tool_call_id ?? `live-${parts.length}-${event.seq}`,
+      id: event.tool_call_id ?? `live-${runId ?? ""}-${parts.length}-${event.seq}`,
       name: event.tool,
       label: event.preview,
       ...(at !== undefined ? { startedAt: at } : {}),
@@ -1406,7 +1415,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         waiting: done ? undefined : state.waiting,
         between: done ? undefined : state.between,
         ...(done
-          ? { questionSet: undefined, clarifyForm: undefined }
+          ? { questionSet: undefined, clarifyForm: undefined, answers: undefined }
           : {
               // The call's questions are what a taken form is filed under, so a read that names no
               // call — the newest page of a big chat, or one landing while the host is between two
@@ -1447,6 +1456,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         status: "ready",
         running: true,
         error: undefined,
+        // A turn's own answers belong to its run; a new turn's clarify call starts clean.
+        answers: undefined,
         // What the last turn failed of is not this turn's.
         pending: undefined,
         unsent: kept?.length === state.unsent?.length ? state.unsent : kept,
@@ -1806,7 +1817,13 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // current screen's own does (ADR 0038).
       const turn =
         held &&
-        live(held.turn, event.event, held.replay ? undefined : event.at, state.showReminders)
+        live(
+          held.turn,
+          event.event,
+          held.replay ? undefined : event.at,
+          state.showReminders,
+          state.run ?? event.event.run_id,
+        )
       let moved = held && turn && turn !== held.turn ? { ...held, turn } : held
       // A run that failed says why in its own ending, and the turn is over: the words go on the turn
       // now — the only place the host says them — and under its row as soon as the transcript names
