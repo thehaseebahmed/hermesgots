@@ -257,6 +257,8 @@ function VersionLabel({ unlocked }: { unlocked: boolean }) {
     <button
       type="button"
       onClick={tap}
+      data-press="off"
+      data-sound="none"
       className="min-h-11 text-center text-xs text-muted-foreground select-none"
     >
       Gots v{__APP_VERSION__}
