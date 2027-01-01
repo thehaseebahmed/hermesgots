@@ -43,6 +43,11 @@ function toKind(raw: unknown): ExternalAgentKind {
     : "mcp"
 }
 
+function profilesOf(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  return raw.filter((one): one is string => typeof one === "string")
+}
+
 export async function listHostPeers(host: HostConnection, signal?: AbortSignal): Promise<HostPeerItem[]> {
   const res = await pluginCall<{ peers?: unknown }>(host, "/peers", { signal })
   if (!Array.isArray(res?.peers)) return []
@@ -54,6 +59,7 @@ export async function listHostPeers(host: HostConnection, signal?: AbortSignal):
         url: row.url,
         keySet: Boolean(row.key_set),
         enabled: row.enabled !== false,
+        profiles: profilesOf(row.profiles),
       },
     ]
   })
@@ -76,6 +82,7 @@ export async function upsertHostPeer(
     url: row.url,
     keySet: Boolean(row.key_set),
     enabled: row.enabled !== false,
+    profiles: profilesOf(row.profiles),
   }
 }
 

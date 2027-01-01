@@ -5,7 +5,9 @@ Run: python3 -m unittest plugin.tests.test_peers -v
 
 from __future__ import annotations
 
+import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any, Dict, List
@@ -18,6 +20,7 @@ class HostPeersTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name)
+        peers.clear_profile_cache()
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -126,6 +129,125 @@ class HostPeersTest(unittest.TestCase):
         self.assertEqual(peers.profile_key_from(rows, "reviewer"), "own-key")
         self.assertIsNone(peers.fetch_profiles("https://mini.ts.net:8642", peer_key, http_post=lambda *_a: (403, b"")))
 
+    def test_list_peers_names_the_profiles_a_peers_key_reaches(self) -> None:
+        url = "https://profiles-read.example.test:8642"
+        cfg = {"bot_peers": {"mac-mini": {"url": url}}}
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        keys = {peers.env_key("mac-mini"): "peer-route-key-test"}
+        calls: List[tuple] = []
+
+        def fake_post(request_url: str, headers: Dict[str, str], body: Any, timeout: float) -> tuple:
+            calls.append((request_url, dict(headers), body, timeout))
+            rows = [
+                {"name": "default", "api_key": "profile-key-one-test"},
+                {"name": "no-key", "api_key": ""},
+                {"name": "finance", "api_key": "profile-key-two-test"},
+            ]
+            return 200, json.dumps({"profiles": rows}).encode("utf-8")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+        ):
+            listed = peers.list_peers(self.home)
+        self.assertEqual(listed[0].get("profiles"), ["default", "finance"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], f"{url}/api/plugins/gots/profiles")
+        self.assertEqual(calls[0][1].get("Authorization"), "Bearer peer-route-key-test")
+        self.assertEqual(calls[0][3], peers.PROFILE_LIST_TIMEOUT_S, "the listing read waits a short time")
+        self.assertLess(calls[0][3], 10, "not the handoff's long timeout")
+
+    def test_list_peers_answers_no_profiles_when_the_peers_route_refuses_or_fails(self) -> None:
+        cases = [
+            ("refused", 403, b'{"error": "forbidden"}', None),
+            ("unauthorized", 401, b"", None),
+            ("malformed", 200, b"not json", None),
+            ("wrong-shape", 200, b'{"profiles": "none"}', None),
+            ("failed", 200, b"", RuntimeError("peer is away")),
+        ]
+        for label, status, raw, raises in cases:
+            with self.subTest(label=label):
+                url = f"https://profiles-{label}.example.test:8642"
+                cfg = {"bot_peers": {"mac-mini": {"url": url}}}
+                (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+                keys = {peers.env_key("mac-mini"): "peer-route-key-test"}
+
+                def fake_post(
+                    _url: str,
+                    _headers: Dict[str, str],
+                    _body: Any,
+                    _timeout: float,
+                    *,
+                    _status: int = status,
+                    _raw: bytes = raw,
+                    _raises: Any = raises,
+                ) -> tuple:
+                    if _raises is not None:
+                        raise _raises
+                    return _status, _raw
+
+                with (
+                    patch("plugin.config_keys.load", return_value=cfg),
+                    patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+                    patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+                ):
+                    listed = peers.list_peers(self.home)
+                self.assertEqual(listed[0].get("profiles"), [])
+
+    def test_list_peers_reuses_the_cached_profiles_answer_within_the_ttl(self) -> None:
+        url = "https://profiles-cache.example.test:8642"
+        cfg = {"bot_peers": {"mac-mini": {"url": url}}}
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        keys = {peers.env_key("mac-mini"): "peer-route-key-test"}
+        calls: List[tuple] = []
+
+        def fake_post(request_url: str, headers: Dict[str, str], body: Any, timeout: float) -> tuple:
+            calls.append((request_url, headers, body, timeout))
+            return 200, b'{"profiles": [{"name": "default", "api_key": "profile-key-test"}]}'
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+        ):
+            first = peers.list_peers(self.home)
+            second = peers.list_peers(self.home)
+        self.assertEqual(first[0].get("profiles"), ["default"])
+        self.assertEqual(second[0].get("profiles"), ["default"])
+        self.assertEqual(len(calls), 1, "the second listing read the cache")
+
+        later = time.monotonic() + peers.PROFILE_CACHE_TTL_S + 1
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+            patch("plugin.peers._now", return_value=later),
+        ):
+            third = peers.list_peers(self.home)
+        self.assertEqual(third[0].get("profiles"), ["default"])
+        self.assertEqual(len(calls), 2, "a listing after the TTL reads the peer again")
+
+    def test_list_peers_never_reads_profiles_without_a_stored_key(self) -> None:
+        url = "https://profiles-nokey.example.test:8642"
+        cfg = {"bot_peers": {"mac-mini": {"url": url}}}
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        calls: List[tuple] = []
+
+        def fake_post(*args: Any) -> tuple:
+            calls.append(args)
+            return 200, b'{"profiles": [{"name": "default", "api_key": "profile-key-test"}]}'
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda _key: ""),
+            patch("plugin.external_agents._default_http_post", side_effect=fake_post),
+        ):
+            listed = peers.list_peers(self.home)
+        self.assertEqual(listed[0].get("key_set"), False)
+        self.assertEqual(listed[0].get("profiles"), [])
+        self.assertEqual(calls, [], "no stored key means no read of the peer's profiles route")
+
     def test_upsert_rejects_env_key_collision_on_hermes_name(self) -> None:
         store: Dict[str, Any] = {"bot_peers": {"a-b": {"url": "https://a.ts.net:8642"}}}
         with self.assertRaises(peers.PeerError) as ctx:
@@ -174,7 +296,15 @@ class HostPeersTest(unittest.TestCase):
             listed = peers.list_peers(self.home)
         self.assertEqual(
             listed,
-            [{"name": "mac-mini", "url": "https://mini.ts.net:8642", "key_set": True, "enabled": True}],
+            [
+                {
+                    "name": "mac-mini",
+                    "url": "https://mini.ts.net:8642",
+                    "key_set": True,
+                    "enabled": True,
+                    "profiles": [],
+                }
+            ],
         )
 
         with patch("plugin.credentials.present", return_value=True):

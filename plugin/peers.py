@@ -7,9 +7,11 @@ returning plaintext keys over HTTP.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -23,6 +25,9 @@ logger = logging.getLogger(__name__)
 FEATURE = "hermes_peers"
 MAX_PEERS = 50
 RESERVED_NAMES = frozenset({"mcp"})
+# A host page asks for every peer's reachable profiles; a dead peer mustn't hold the page.
+PROFILE_LIST_TIMEOUT_S = 3
+PROFILE_CACHE_TTL_S = 60
 ConfigIO = Tuple[Callable[[], Dict[str, Any]], Callable[[Dict[str, Any]], Any]]
 
 
@@ -82,6 +87,7 @@ def fetch_profiles(
     base_url: str,
     key: str,
     http_post: Optional[external_agents.HttpPost] = None,
+    timeout_s: float = external_agents.DEFAULT_TIMEOUT_S,
 ) -> Optional[List[Dict[str, Any]]]:
     """The peer host's served profiles from its Gots ``GET /profiles`` route, or None.
 
@@ -94,7 +100,7 @@ def fetch_profiles(
     headers = {"Accept": "application/json", "Authorization": f"Bearer {key}"}
     poster = http_post or external_agents._default_http_post
     try:
-        status, raw = poster(url, headers, None, external_agents.DEFAULT_TIMEOUT_S)
+        status, raw = poster(url, headers, None, timeout_s)
     except Exception:
         logger.debug("gots: couldn't read peer profiles from %s", base_url, exc_info=True)
         return None
@@ -121,6 +127,56 @@ def profile_key_from(rows: Optional[List[Dict[str, Any]]], profile: str) -> str:
         if name == needle:
             return str(row.get("api_key") or "").strip()
     return ""
+
+
+_profile_cache: Dict[Tuple[str, str], Tuple[float, List[str]]] = {}
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def clear_profile_cache() -> None:
+    """Forget every cached peer profile list."""
+    _profile_cache.clear()
+
+
+def _profile_cache_key(base_url: str, key: str) -> Tuple[str, str]:
+    """The cache key: the peer's address and a digest of its key, never the key itself."""
+    return (base_url.rstrip("/"), hashlib.sha256(key.encode("utf-8")).hexdigest())
+
+
+def reachable_profiles(rows: Optional[List[Dict[str, Any]]]) -> List[str]:
+    """Profile names in a ``fetch_profiles`` answer whose row carries its own key."""
+    names: List[str] = []
+    for row in rows or []:
+        name = str(row.get("name") or "").strip()
+        if name and str(row.get("api_key") or "").strip():
+            names.append(name)
+    return names
+
+
+def peer_profiles(
+    base_url: str,
+    key: str,
+    http_post: Optional[external_agents.HttpPost] = None,
+) -> List[str]:
+    """The profile names ``key`` reaches on the peer host, cached briefly per peer and key digest.
+
+    A short timeout keeps a host page from waiting on a dead peer; a refused, failed or malformed
+    answer is kept as no profiles for the same while. Never logs or caches the key itself.
+    """
+    if not key:
+        return []
+    cache_key = _profile_cache_key(base_url, key)
+    now = _now()
+    held = _profile_cache.get(cache_key)
+    if held is not None and held[0] > now:
+        return list(held[1])
+    rows = fetch_profiles(base_url, key, http_post=http_post, timeout_s=PROFILE_LIST_TIMEOUT_S)
+    names = reachable_profiles(rows)
+    _profile_cache[cache_key] = (now + PROFILE_CACHE_TTL_S, names)
+    return list(names)
 
 
 def _key_held(name: str) -> bool:
@@ -167,8 +223,31 @@ def _host_root(home: Path) -> Optional[Path]:
     return None
 
 
+def _read_peer_key(
+    home: Path,
+    root: Optional[Path],
+    name: str,
+    lookup: Optional[Callable[[str], Any]],
+) -> str:
+    """A peer's key through the host's dotenv-aware read, this profile's home then the host root."""
+    if lookup is None:
+        return ""
+    for scope in (home, root):
+        if scope is None:
+            continue
+        with profile_scope(scope):
+            key = read_key(lookup, name).strip()
+        if key:
+            return key
+    return ""
+
+
 def list_peers(home: Path) -> List[Dict[str, Any]]:
-    """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (root then own; never plaintext keys)."""
+    """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (root then own; never plaintext keys).
+
+    Each row carries ``profiles``: the profile names on the peer host that its key reaches, read
+    from the peer's own Gots profiles route and cached briefly per peer and key digest.
+    """
     merged: Dict[str, Dict[str, Any]] = {}
     root = _host_root(home)
     if root is not None:
@@ -186,6 +265,7 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
                 merged[name] = meta
     if not merged:
         return []
+    lookup = env_lookup_or_none()
     rows: List[Dict[str, Any]] = []
     for name, meta in sorted(merged.items()):
         url = str(meta.get("url") or "").strip()
@@ -196,12 +276,14 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
         if not key_set and root is not None:
             with profile_scope(root):
                 key_set = _key_held(name)
+        key = _read_peer_key(home, root, name, lookup)
         rows.append(
             {
                 "name": name,
                 "url": url,
                 "key_set": key_set,
                 "enabled": bool(meta.get("enabled", True)),
+                "profiles": peer_profiles(url, key),
             }
         )
     return rows

@@ -60,6 +60,8 @@ export interface HostPeerItem {
   keySet: boolean
   /** Mirrors `bot_peers.<name>.enabled` in the host's config; toggled in place on the host page. */
   enabled: boolean
+  /** Profile names on the peer host this peer's key reaches; absent on an older plugin. */
+  profiles?: string[]
 }
 
 export interface ExternalAgentItem {
@@ -385,6 +387,13 @@ export function HostDetailView({
                   <span className="block truncate text-[13px] text-muted-foreground">
                     {peer.url.replace(/^https?:\/\//, "")}
                   </span>
+                  {peer.profiles && (
+                    <span className="block truncate text-[13px] text-muted-foreground">
+                      {peer.profiles.length > 0
+                        ? `Reaches ${peer.profiles.join(", ")}`
+                        : "Reaches no profiles"}
+                    </span>
+                  )}
                 </span>
               </button>
               <div className="flex shrink-0 items-center pr-4 pl-2">

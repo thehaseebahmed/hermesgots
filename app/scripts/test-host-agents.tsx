@@ -325,6 +325,61 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
   }
 })
 
+test("the peer row lists the profiles its key reaches", async () => {
+  const host = "https://profiles-host.example.test:8642"
+  const restore = stubFetch(async (url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase()
+    if (url.endsWith("/info")) return json({ features: ["hermes_peers"] })
+    if (url.endsWith("/peers") && method === "GET") {
+      return json({
+        peers: [
+          {
+            name: "mac-mini",
+            url: "https://mac-mini.ts.net:8642",
+            key_set: true,
+            enabled: true,
+            profiles: ["default", "finance"],
+          },
+          { name: "bare-peer", url: "https://bare.ts.net:8642", key_set: true, enabled: true },
+          {
+            name: "empty-peer",
+            url: "https://empty.ts.net:8642",
+            key_set: true,
+            enabled: true,
+            profiles: [],
+          },
+        ],
+      })
+    }
+    return json({}, 404)
+  })
+
+  try {
+    await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
+      await settle()
+      await settle()
+      assert.ok(document.body.textContent?.includes("Reaches default, finance"))
+
+      const bare = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("bare-peer"),
+      )
+      assert.ok(bare, "the peer row without a profiles answer is drawn")
+      assert.ok(
+        !bare.textContent?.includes("Reaches"),
+        "a peer row with no profiles field draws no Reaches line",
+      )
+
+      const empty = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("empty-peer"),
+      )
+      assert.ok(empty, "the peer row with an empty profiles answer is drawn")
+      assert.ok(empty.textContent?.includes("Reaches no profiles"))
+    })
+  } finally {
+    restore()
+  }
+})
+
 const KIND_MENU_ROWS = '[role="menuitemradio"]'
 
 function readHostStub(
