@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import link, store
-from .host_env import profile_name
+from .host_env import DEFAULT_PORT, profile_name
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,12 @@ PROVIDERS_TIMEOUT_SECONDS = 3
 MAX_PROVIDERS_BYTES = 64 * 1024
 _HOST_HEADER = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[^:\[\]]+)(?::[0-9]{1,5})?")
 _HOST_NAME = re.compile(r"[A-Za-z0-9_-]{1,63}(?:\.[A-Za-z0-9_-]{1,63})*\.?")
+MAX_ADDRESS_LENGTH = 255
+# A host's address as the app sends it: no user, query or fragment, and no path a server rewrites.
+_ADDRESS = re.compile(
+    rf"https?://(?P<name>\[[0-9A-Fa-f:.]+\]|{_HOST_NAME.pattern})(?::(?P<port>[0-9]{{1,5}}))?"
+    r"(?:/(?!\.\.?(?:/|$))[A-Za-z0-9._~-]+)*"
+)
 
 
 class Refused(Exception):
@@ -107,20 +113,22 @@ def _remove_ended_codes(folder: Path) -> None:
             continue
 
 
-def save_code(home: Path, challenge: str) -> str:
-    """A new one-use code, kept beside the challenge only its secret answers."""
+def save_code(home: Path, challenge: str, adopt: str = "") -> str:
+    """A new one-use code, kept beside the challenge only its secret answers, and beside the
+    address to save once it is traded."""
     code = secrets.token_urlsafe(32)
     path = _code_path(home, code)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     _remove_ended_codes(path.parent)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="ascii") as handle:
-        json.dump({"challenge": challenge, "ends": time.time() + CODE_SECONDS}, handle)
+        record = {"challenge": challenge, "ends": time.time() + CODE_SECONDS}
+        json.dump({**record, "adopt": adopt} if adopt else record, handle)
     return code
 
 
-def take_code(home: Path, code: str, secret: str) -> bool:
-    """Spends the code; whether ``secret`` is the one it was saved for."""
+def take_code(home: Path, code: str, secret: str) -> Optional[dict]:
+    """Spends the code; its record where ``secret`` is the one it was saved for."""
     path = _code_path(home, code)
     try:
         held = path.read_text(encoding="ascii")
@@ -128,18 +136,19 @@ def take_code(home: Path, code: str, secret: str) -> bool:
         path.unlink()
         record = _record(held)
     except FileNotFoundError:
-        return False
+        return None
     except OSError as error:
         # No traceback: the path it would carry is the code's hash.
         logger.warning("gots: couldn't spend a sign-in code: %s", error.strerror)
-        return False
+        return None
     except ValueError:
-        return False
-    return (
+        return None
+    taken = (
         record is not None
         and record["ends"] >= time.time()
         and hmac.compare_digest(record["challenge"], _digest(secret))
     )
+    return record if taken else None
 
 
 def _listed_origins() -> set:
@@ -154,13 +163,28 @@ def _listed_origins() -> set:
     return {str(origin).strip() for origin in listed}
 
 
+def allow_app_origins(adapter) -> None:
+    """Has the running API server allow the Gots origins too, on a host never linked by hand.
+
+    It reads the list on every request, so nothing restarts and no configuration is written.
+    """
+    listed = getattr(adapter, "_cors_origins", None)
+    if not isinstance(listed, tuple):
+        logger.warning(
+            "gots: this Hermes keeps its allowed origins elsewhere, so the app may be refused."
+            " Run `hermes gots link`."
+        )
+    elif "*" not in listed:
+        adapter._cors_origins = listed + tuple(
+            origin for origin in link.APP_ORIGINS if origin not in listed
+        )
+
+
 def _return_addresses() -> set:
-    """Where a code may go: the native apps' link, and the return screen of each web origin the
-    API server's CORS list names. The list's ``*`` vouches for the Gots web app alone, and the
-    native apps' own page origins are refused, since any program on a computer can listen there."""
-    listed = _listed_origins()
-    if "*" in listed:
-        listed.add(link.WEB_APP_ORIGIN)
+    """Where a code may go: the native apps' link, and the return screen of the Gots web app and
+    of each web origin the API server's CORS list names. The native apps' own page origins are
+    refused, since any program on a computer can listen there."""
+    listed = _listed_origins() | {link.WEB_APP_ORIGIN}
     return {link.DEEP_LINK} | {
         origin + RETURN_PATH
         for origin in listed
@@ -168,23 +192,110 @@ def _return_addresses() -> set:
     }
 
 
-def check(home: Path, return_to: object, state: object, challenge: object) -> str:
-    """Refuses a grant this host must not make; answers the address the code is for."""
+def _host_name_of(name: str) -> str:
+    """A host name as two spellings of it compare: IP addresses by their value."""
+    name = name.strip("[]").rstrip(".").lower()
+    try:
+        return ipaddress.ip_address(name).compressed
+    except ValueError:
+        return name
+
+
+def _typed_address(value: object) -> "re.Match[str]":
+    matched = (
+        _ADDRESS.fullmatch(value)
+        if isinstance(value, str) and len(value) <= MAX_ADDRESS_LENGTH
+        else None
+    )
+    if matched and (matched["port"] is None or 0 < int(matched["port"]) <= 65535):
+        name = matched["name"]
+        try:
+            if name.startswith("["):
+                ipaddress.IPv6Address(name[1:-1])
+            return matched
+        except ValueError:
+            pass
+    raise Refused(400, "bad_request", "Invalid host.")
+
+
+def _served_by_this_device(origin: str) -> bool:
+    name = (urllib.parse.urlsplit(origin).hostname or "").rstrip(".")
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def _api_server_port() -> int:
+    from gateway.config import Platform, load_gateway_config
+
+    settings = load_gateway_config().platforms.get(Platform.API_SERVER)
+    port = ((settings.extra if settings else None) or {}).get("port")
+    try:
+        return int(os.getenv("API_SERVER_PORT", "") if port is None else port)
+    except ValueError:
+        return DEFAULT_PORT
+
+
+def knows_address(home: Path, host: Optional[str]) -> bool:
+    """Whether the typed address is one this host can tell is its own: the saved one, its API
+    server's port, or its scheme's own port, where a proxy listens. Any other may be a mapped port
+    or another server on the machine, so the page shows the address and waits for the press."""
+    if host is None or host == link.load_state(home).get("url"):
+        return True
+    typed = _typed_address(host)
+    usual = 443 if host.lower().startswith("https:") else 80
+    return int(typed["port"] or usual) in (usual, _api_server_port())
+
+
+def skipped_press(return_to: str, typed: bool) -> str:
+    """When the page may give a code with no press on it: "always", "after_login" or "never".
+
+    A web origin alone receives its code, and ignores a return it did not start. Any program on
+    a device can claim ``gots://`` or listen on its loopback, and would collect a code unseen, so
+    the apps' link skips the press only just after the person typed their login: the page knows
+    whether they came from the login page, and ``typed`` says their session is a password's,
+    where an identity provider can sign a person in with nothing typed.
+    """
+    if return_to != link.DEEP_LINK:
+        return "never" if _served_by_this_device(return_to) else "always"
+    return "after_login" if typed else "never"
+
+
+def check(
+    home: Path, return_to: object, state: object, challenge: object,
+    host: object = None, webapp: str = "",
+) -> "tuple[str, str]":
+    """Refuses a grant this host must not make. Answers the address the code is for, and the one
+    to save once it is traded, or "".
+
+    ``host`` is the address the person typed, and ``webapp`` the host name of the Webapp their
+    browser is on. The typed address stands only where that name vouches for it, since a false
+    host could send a person to a true one's sign-in to take its key.
+    """
     if not isinstance(return_to, str) or return_to not in _return_addresses():
         raise Refused(400, "return_not_allowed", "Gots can't return to this address.")
     _shaped(state, _STATE, "state")
     _shaped(challenge, _TOKEN, "challenge")
-    url = str(link.load_state(home).get("url") or "")
-    if not url:
+    typed = None if host is None else _typed_address(host)
+    saved = str(link.load_state(home).get("url") or "")
+    if typed and webapp and _host_name_of(typed["name"]) == _host_name_of(webapp):
+        return typed[0], "" if saved else typed[0]
+    if not saved:
         raise Refused(409, "no_address", LINK_FIRST)
-    return url
+    return saved, ""
 
 
-def grant(home: Path, return_to: object, state: object, challenge: object) -> str:
+def grant(
+    home: Path, return_to: object, state: object, challenge: object,
+    host: object = None, webapp: str = "",
+) -> str:
     """Saves a one-use code; answers the return address that carries it to the app."""
-    url = check(home, return_to, state, challenge)
+    url, adopt = check(home, return_to, state, challenge, host, webapp)
     values = urllib.parse.urlencode(
-        {"code": save_code(home, challenge), "state": state, "url": url}
+        {"code": save_code(home, challenge, adopt), "state": state, "url": url}
     )
     # A web server never sees a fragment, so the code stays out of the app site's logs.
     separator = "?" if return_to == link.DEEP_LINK else "#"
@@ -268,16 +379,18 @@ class Refusals:
         self._seen[address] = [*recent, now]
 
 
-def trade(home: Path, raw: bytes, key: str) -> str:
-    """``key``, the running API server's own, for a code and the secret it was saved for."""
+def trade(home: Path, raw: bytes, key: str) -> "tuple[str, str]":
+    """``key``, the running API server's own, for a code and the secret it was saved for, with
+    the address to save for this host, or ""."""
     body = read_body(raw)
     code = _shaped(body.get("code"), _TOKEN, "code")
     secret = _shaped(body.get("secret"), _TOKEN, "secret")
-    if not take_code(home, code, secret):
+    record = take_code(home, code, secret)
+    if record is None:
         raise Refused(403, "code_refused", "Start the sign-in again on this device.")
     if not key:
         raise Refused(503, "no_key", LINK_FIRST)
-    return key
+    return key, str(record.get("adopt") or "")
 
 
 def providers_reason(origin: str) -> Optional[str]:

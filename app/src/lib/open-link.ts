@@ -8,6 +8,9 @@ import { Browser } from "@capacitor/browser"
 import { isDesktop, openInBrowser } from "@/lib/desktop"
 import { isNative } from "@/lib/platform"
 
+/** Leaves this page for `url` in the same tab. An object, so a test can stand in for it. */
+export const thisTab = { go: (url: string) => location.assign(url) }
+
 export async function openLink(url: string): Promise<boolean> {
   if (isNative())
     return Browser.open({ url }).then(

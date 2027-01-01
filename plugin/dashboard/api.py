@@ -30,6 +30,16 @@ signin = importlib.import_module(f"{_PACKAGE}.signin")
 router = APIRouter()
 
 
+def _password_session(state: Any) -> bool:
+    """Whether the person's session is one a password made, which they typed themselves."""
+    try:
+        from hermes_cli.dashboard_auth.registry import get_provider
+
+        return get_provider(state.session.provider).supports_password is True
+    except Exception:
+        return False
+
+
 async def _answer(request: Request, make: Callable[[Path], Dict[str, Any]]) -> JSONResponse:
     """``make``'s answer for a person Hermes admitted, its file and config work off the loop."""
     state = request.state
@@ -61,12 +71,18 @@ async def check_grant(request: Request) -> JSONResponse:
 
     def make(home: Path) -> Dict[str, Any]:
         asked = {}
-        for name in ("return_to", "state", "challenge"):
+        for name in ("return_to", "state", "challenge", "host"):
             if len(query.getlist(name)) > 1:
                 raise signin.Refused(400, "bad_request", f"Invalid {name}.")
             asked[name] = query.get(name)
-        signin.check(home, **asked)
-        return asked
+        signin.check(home, **asked, webapp=request.url.hostname or "")
+        skip = (
+            signin.skipped_press(asked["return_to"], _password_session(request.state))
+            if signin.knows_address(home, asked["host"])
+            else "never"
+        )
+        # An app older than `host` sends none, and the page posts back only what it was given.
+        return {**{name: value for name, value in asked.items() if value is not None}, "skip": skip}
 
     return await _answer(request, make)
 
@@ -80,7 +96,8 @@ async def grant(request: Request) -> JSONResponse:
     def make(home: Path) -> Dict[str, Any]:
         body = signin.read_body(raw)
         location = signin.grant(
-            home, body.get("return_to"), body.get("state"), body.get("challenge")
+            home, body.get("return_to"), body.get("state"), body.get("challenge"),
+            body.get("host"), request.url.hostname or "",
         )
         return {"location": location}
 

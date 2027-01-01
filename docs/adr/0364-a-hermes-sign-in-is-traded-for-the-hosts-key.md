@@ -18,7 +18,7 @@ the API server that takes the code and answers with the host's API key.
   keeps only their hashes, for two minutes, and removes the code before it compares the secret.
 - **Everyone Hermes lets in may link.** Hermes has one owner, and treats each account a sign-in admits
   as that owner, with the same chats, agent and terminal. `hermes gots link` warns when a login can
-  admit more than one account.
+  admit more than one account, and a sign-in no longer needs that command to have run.
 - **Only the default profile's Webapp gives a code**, because the key it is traded for is the default
   profile's.
 

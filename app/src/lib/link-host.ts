@@ -7,10 +7,11 @@
  * `scripts/test-host-link.mjs` runs it under `node --experimental-strip-types`.
  */
 import type { Profile } from "./db.ts"
-import { normalizeWebAddress } from "./host-url.ts"
+import { READ_TIMEOUT_MS } from "./freshness.ts"
+import { isLocalHost, isLoopbackHost, normalizeWebAddress, schemeOf } from "./host-url.ts"
 import { readLocal, writeLocal } from "./local.ts"
 import type { SyncServerRecord } from "./setup-step.ts"
-import { spoken } from "./words.ts"
+import { HOST_UNREACHABLE, spoken } from "./words.ts"
 
 export interface HostLinkHost {
   baseUrl: string
@@ -32,6 +33,10 @@ export type HostLinkConnect = (
 export interface HostLinkOptions {
   connect: HostLinkConnect
   saveBot: (bot: Profile) => Promise<void> | void
+  /** Whether this is the Android or desktop app, whose page may call a local host over http. */
+  app?: boolean
+  /** The addresses of the hosts this device already holds. */
+  linked?: string[]
 }
 
 export interface LinkedHost {
@@ -72,7 +77,7 @@ export function invalidAddressError() {
 export function linkErrorText(reason: unknown): string {
   if (reason instanceof HostLinkError && reason.status === 401)
     return "The host didn’t accept that key."
-  return spoken(reason, "Couldn’t reach that host. Check the address and that the host is running.")
+  return spoken(reason, HOST_UNREACHABLE)
 }
 
 function anotherGroupError(syncServer?: string) {
@@ -149,6 +154,49 @@ export function normalizeHostAddress(input: string): string | undefined {
   return normalizeWebAddress(input)
 }
 
+/** A Nous-hosted instance serves Hermes' web interface alone, so the app has nothing to call. */
+function refuseNousHosted(hostname: string) {
+  if (hostname.replace(/\.$/, "").endsWith(".agents.nousresearch.com"))
+    throw new HostLinkError("Hosts on Nous Portal can’t be linked yet.", { code: "nous_hosted" })
+}
+
+/** Whether anything answers at `address`, even a server that refuses this page's origin. */
+function answers(address: string) {
+  return fetch(`${address}/health`, {
+    mode: "no-cors",
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  }).then(
+    () => true,
+    () => false,
+  )
+}
+
+/**
+ * The address to link at for what was typed, refusing a host that can't be linked before anything
+ * is sent to it. Where no scheme is typed and https doesn't answer, a local host is tried over
+ * http, if this page may call it: `app`, a page that is not on https, or this device. One `linked`
+ * over https stays there, so a slow answer never sends its key in the clear.
+ */
+export async function reachedAddress(
+  typed: string,
+  { app = false, linked = [] }: Pick<HostLinkOptions, "app" | "linked"> = {},
+): Promise<string | undefined> {
+  const address = normalizeHostAddress(typed)
+  if (!address) return undefined
+  const { hostname, origin } = new URL(address)
+  refuseNousHosted(hostname)
+  const mayUseHttp = app || globalThis.location?.protocol !== "https:" || isLoopbackHost(hostname)
+  if (schemeOf(typed.trim()) || !isLocalHost(hostname) || !mayUseHttp) return address
+  const isHeld = (host: string) => {
+    const held = normalizeHostAddress(host)
+    return held !== undefined && new URL(held).origin === origin
+  }
+  if (linked.some(isHeld)) return address
+  if (await answers(address)) return address
+  const plain = address.replace(/^https:/, "http:")
+  return (await answers(plain)) ? plain : address
+}
+
 /** The values a `gots://link` address carries, or null for any other link. */
 export function hostLinkValues(link: string): URLSearchParams | null {
   let parsed: URL
@@ -168,9 +216,11 @@ export function parseHostLink(link: string): { url: string; key: string } | null
   // A code makes it a sign-in's return, which must never link by the key beside it.
   if (!values || values.has("code")) return null
   const key = (values.get("key") ?? "").trim()
-  const url = normalizeHostAddress(values.get("url") ?? "")
+  const named = values.get("url") ?? ""
+  const url = normalizeHostAddress(named)
   if (!url || !key) return null
-  return { url, key }
+  // A scheme the link doesn't name stays open, as it is for a typed address.
+  return { url: schemeOf(named) ? url : url.replace("https://", ""), key }
 }
 
 /** The bot id a host address gets, stable across the equivalent ways the same host is written. */
@@ -312,9 +362,9 @@ function botRow(address: string, key: string, info: HostInfo, hostId: string | u
  */
 export async function linkHost(
   input: { url: string; key: string },
-  { connect, saveBot }: HostLinkOptions,
+  { connect, saveBot, app, linked }: HostLinkOptions,
 ): Promise<LinkedHost> {
-  const address = normalizeHostAddress(input.url)
+  const address = await reachedAddress(input.url, { app, linked })
   if (!address) throw invalidAddressError()
   const key = input.key.trim()
   if (!key) throw new HostLinkError("Enter the API key.", { code: "invalid_key" })

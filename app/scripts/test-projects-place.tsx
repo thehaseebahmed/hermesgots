@@ -9,7 +9,6 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { monthYearOf } from "@/lib/project-board"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
 
@@ -17,8 +16,7 @@ import { absent, click, find, leave, mount, settle } from "./component-kit"
 setLayout("spotlight")
 
 const T = Date.now()
-/** The stamp each session card shows for its `T - 60_000` update, whatever month the run is in. */
-const UPDATED = `Updated ${monthYearOf(T - 60_000)}`
+const MONTH = new Date(T).toLocaleDateString("en-US", { month: "short", year: "numeric" })
 const profile = (base: string): Profile => ({
   id: "p1",
   name: "Hermes",
@@ -284,8 +282,7 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
         "the label colour from the task record reaches the card dot",
       )
       assert.ok(find('[data-label-color="#d73a4a"]'))
-      assert.match(needs, /Updated /)
-      assert.ok(needs.includes(UPDATED), `the card says ${UPDATED}`)
+      assert.ok(needs.includes(`Updated ${MONTH}`), needs)
       assert.ok(
         find('button[aria-label="Pull requests: Roster on tablet"]'),
         "the card's PR icon replaces the old action pill",
@@ -293,11 +290,9 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       assert.equal(find('button[aria-label^="Open on GitHub"]'), null)
       assert.doesNotMatch(needs, /\bMerge\b/)
       assert.doesNotMatch(needs, /ready to merge/i)
-      assert.ok(
-        (find('section[aria-label="Working"]')?.textContent ?? "").includes(
-          `SessionSmoother drawer${UPDATED}`,
-        ),
-        `the working row says ${UPDATED}`,
+      assert.match(
+        find('section[aria-label="Working"]')?.textContent ?? "",
+        new RegExp(`SessionSmoother drawerUpdated ${MONTH}`),
       )
       assert.match(
         find('section[aria-label="To do"]')?.textContent ?? "",
@@ -345,7 +340,7 @@ test("a project's board draws no Merge even where the host offers session_merge"
     { sessions: [session("ready", "Roster on tablet")], features: [...ALL, "session_merge"] },
     async (wrote) => {
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-      assert.ok(needs.includes(`Roster on tablet1/3${UPDATED}`), `the card says ${UPDATED}`)
+      assert.match(needs, new RegExp(`Roster on tablet1/3Updated ${MONTH}`))
       assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act anywhere on the board")
       assert.equal(
         [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge")).length,

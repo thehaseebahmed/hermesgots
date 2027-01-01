@@ -75,6 +75,7 @@ from . import (
     general,
     github,
     host_account,
+    host_env,
     host_model,
     host_sessions,
     hermes_media,
@@ -645,6 +646,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # The host's shelf: what its bots save, read and answer from; see shelf.py.
     shelf.wire(adapter)
     takes.wire(adapter)
+    # A host nobody ran `hermes gots link` on still answers the app; see signin.py.
+    signin.allow_app_origins(adapter)
 
     async def daily_cleanup(_app: Any):
         from hermes_constants import get_hermes_home
@@ -4224,15 +4227,27 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
     refused_trades = signin.Refusals()
 
+    async def set_up_host(home: Path, url: str) -> None:
+        """What ``hermes gots link`` would have done that needs no question (ADR 0365)."""
+        try:
+            if await asyncio.to_thread(link.adopt_url, home, url):
+                await asyncio.to_thread(host_env.enable_platform, home, unless_off=True)
+                await arm_served_profiles(adapter)
+        except Exception:
+            logger.warning("gots: signed in, but couldn't set this host up", exc_info=True)
+
     async def trade_sign_in(request: "web.Request", home: Path) -> Dict[str, str]:
         # The code and its secret are what let a request in.
         try:
             raw = await signin.receive_body(request)
             own_key = str(getattr(adapter, "_api_key", "") or "")
-            return {"key": await asyncio.to_thread(signin.trade, home, raw, own_key)}
+            key, adopt = await asyncio.to_thread(signin.trade, home, raw, own_key)
         except signin.Refused:
             refused_trades.count(request.remote or "")
             raise
+        if adopt:
+            await set_up_host(home, adopt)
+        return {"key": key}
 
     app.router.add_post(f"{PREFIX}/signin/trade", keyless(trade_sign_in))
 

@@ -45,7 +45,6 @@ hermes config set webapp.enabled true
 hermes config set webapp.public_url https://my-computer.tail1234.ts.net:8443
 hermes webapp password
 hermes gateway restart
-hermes gots link
 ```
 
 Use your own address in the third line, with `:8443` at the end. Skip `hermes webapp password` if you have a password. After a new one, restart the gateway. Then [sign in from Gots](bots-and-hosts.md#sign-in-with-hermes).

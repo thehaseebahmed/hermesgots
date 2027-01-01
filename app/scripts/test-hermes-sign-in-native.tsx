@@ -49,18 +49,15 @@ const { click, find, mount, until } = await import("./component-kit")
 const { CODE, HOST, WEBAPP, app, button, clearDevice, fakeHost, trades, type, words } =
   await import("./hermes-sign-in-kit")
 
-/** Types the host, signs in, opens the page, and answers the state the page was opened with. */
+/** Types the host and presses Sign in with Hermes once; the state the page was opened with. */
 async function startSignIn() {
   let state = ""
   browser.length = 0
   await mount(<LinkHostForm />, async () => {
     await type("Host address", "host.example")
     await click(button("Sign in with Hermes"))
-    await until(() => Boolean(button("Open sign-in page")), "the sign-in page can be opened")
-    assert.ok(words().includes(WEBAPP), "the address it opens is shown before leaving")
-    assert.equal(find("a[href]"), null, "nothing would open it in the app's own webview")
-    assert.equal(browser.length, 0, "nothing opens until the press")
-    await click(button("Open sign-in page"))
+    await until(() => browser.length === 1, "the browser opens at the one press")
+    await until(() => button("Sign in with Hermes")?.disabled === false, "and the form is free")
     assert.deepEqual(
       browser.map(({ method }) => method),
       ["open"],
@@ -285,10 +282,9 @@ test("a phone with no browser to open says so and stays on the form", async () =
     await mount(<LinkHostForm />, async () => {
       await type("Host address", HOST)
       await click(button("Sign in with Hermes"))
-      await until(() => Boolean(button("Open sign-in page")), "the sign-in page can be opened")
-      await click(button("Open sign-in page"))
+      await until(() => Boolean(find('[role="alert"]')), "it says why")
       assert.equal(find('[role="alert"]')?.textContent, SIGN_IN_WORDS.no_browser)
-      assert.ok(button("Open sign-in page"))
+      assert.equal(button("Sign in with Hermes")?.disabled, false)
     })
   } finally {
     noBrowser = false

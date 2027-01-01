@@ -67,9 +67,9 @@ Your phone needs a way to find your computer. [Tailscale](https://tailscale.com)
 
 Prefer something else, or only want to use Gots on this same computer? See [Reach your host from anywhere](reach-your-host.md).
 
-## 4. Link your host
+## 4. Set up your host for the app
 
-Run this, with your own address from step 3:
+Run this, with your own address from step 3. You can skip it if your host already serves its API and you plan to sign in with Hermes in step 5:
 
 ```bash
 hermes gots link --url https://my-computer.tail1234.ts.net
@@ -98,10 +98,13 @@ The **gateway** is the part of Hermes that listens for apps like Gots. Say yes i
 
 [Get the app](get-the-app.md) for your device.
 
+> [!NOTE]
+> A host that Nous Portal runs for you (an address ending in `agents.nousresearch.com`) can't be linked yet. Gots needs a Hermes on a computer you run.
+
 When it opens:
 
 1. Tap **Link a host**.
-2. On Android, point the phone's camera at the QR code and open the link. Anywhere else, type the **Host address** and the **API key**, then tap **Link**. You can also [sign in with Hermes](bots-and-hosts.md#sign-in-with-hermes) instead of typing the key.
+2. On Android, point the phone's camera at the QR code and open the link. Anywhere else, type the **Host address**, tap **Sign in with API key instead**, paste the **API key** and tap **Link**. If your host has a [Hermes sign-in](bots-and-hosts.md#sign-in-with-hermes) set up, type the address and tap **Sign in with Hermes** instead.
 3. Your bot appears. Tap **Next**, then pick a face and a name, or tap **Skip**.
 
 **Check it worked.** The bot says **Ready**. Send it a message, such as "What can you do?"

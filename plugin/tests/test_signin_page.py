@@ -30,6 +30,20 @@ ASKED = {
 }
 QUERY = urllib.parse.urlencode(ASKED)
 SOURCE = Path(__file__).resolve().parents[1] / "dashboard" / "signin.html"
+LOGIN = "/hermes/login"
+NATIVE = {**ASKED, "return_to": "gots://link"}
+NATIVE_LOCATION = "gots://link?code=abc"
+# Hermes's login page signs in by fetch and then sends the browser on by script, and its other
+# sign-ins are links through another site.
+LOGIN_PAGE = """<!doctype html>
+<button id="password">Sign in</button>
+<a id="provider" href="https://idp.example/authorize">Sign in with a provider</a>
+<script>
+  document.getElementById('password').onclick = async () => {
+    await fetch('password-login', { method: 'POST' })
+    location.assign(new URLSearchParams(location.search).get('next'))
+  }
+</script>"""
 
 
 @unittest.skipUnless(sync_playwright and CHROMIUM, "no Playwright or no Chromium on this machine")
@@ -46,9 +60,23 @@ class SignInPageTest(unittest.TestCase):
         self.grant: tuple | None = None
         self.location = ASKED["return_to"] + "#code=abc"
         self.asked: list = []
-        self.page = self.browser.new_page(viewport={"width": 390, "height": 700})
-        self.addCleanup(self.page.close)
-        self.page.route("**/*", self.answer)
+        self.launched: list = []
+        self.signed_in_at = f"{HOST}{PAGE}?{QUERY}"
+        context = self.browser.new_context(viewport={"width": 390, "height": 700})
+        self.addCleanup(context.close)
+        context.route("**/*", self.answer)
+        self.page = context.new_page()
+        self.watch(self.page)
+
+    def watch(self, page) -> None:
+        """Every ``gots://`` address a page tries to open, allowed by the browser or not."""
+        watching = page.context.new_cdp_session(page)
+        watching.send("Page.enable")
+        watching.on(
+            "Page.frameRequestedNavigation",
+            lambda asked: self.launched.append(asked["url"])
+            if asked["url"].startswith("gots:") else None,
+        )
 
     def answer(self, route) -> None:
         request = route.request
@@ -64,6 +92,10 @@ class SignInPageTest(unittest.TestCase):
                 route.fulfill(status=status, json=body)
         elif url.path == PAGE:
             route.fulfill(content_type="text/html", body=SOURCE.read_text(encoding="utf-8"))
+        elif url.path == LOGIN:
+            route.fulfill(content_type="text/html", body=LOGIN_PAGE)
+        elif url.netloc == "idp.example":
+            route.fulfill(status=302, headers={"Location": self.signed_in_at})
         elif url.netloc == "evil.example":
             frame = f'<iframe src="{HOST}{PAGE}?{QUERY}"></iframe>'
             route.fulfill(content_type="text/html", body=frame)
@@ -151,6 +183,173 @@ class SignInPageTest(unittest.TestCase):
 
         self.assertFalse(framed.is_visible("#link"))
         self.assertEqual(self.asked, [])
+
+    def posted(self) -> list:
+        return [json.loads(body) for method, _, body in self.asked if method == "POST"]
+
+    def native(self, skip: str = "after_login") -> None:
+        """The host answers for a return to the apps, as it does a password session."""
+        self.check = (200, {**NATIVE, "skip": skip})
+        self.location = NATIVE_LOCATION
+
+    def sign_in(self, how: str = "#password") -> None:
+        next_page = urllib.parse.quote(f"{PAGE}?{QUERY}", safe="")
+        self.page.goto(f"{HOST}{LOGIN}?next={next_page}")
+        self.page.click(how)
+        self.page.wait_for_url(f"**{PAGE}?*")
+        self.settle()
+
+    def settle(self) -> None:
+        self.page.wait_for_load_state("networkidle")
+        self.page.wait_for_timeout(300)
+
+    def assert_waits_for_the_press(self) -> None:
+        self.assertEqual((self.posted(), self.launched), ([], []))
+        self.assertTrue(self.page.is_visible("#link"))
+        self.assertTrue(self.page.is_visible("#destination"))
+
+    def test_a_web_return_goes_without_a_press(self) -> None:
+        self.check = (200, {**ASKED, "host": "https://host.example:8642", "skip": "always"})
+
+        self.page.goto(f"{HOST}{PAGE}?{QUERY}")
+        self.page.wait_for_url(self.location)
+
+        self.assertEqual(self.posted(), [{**ASKED, "host": "https://host.example:8642"}])
+
+    def test_the_apps_get_the_code_without_a_press_once_the_password_is_typed(self) -> None:
+        self.native()
+
+        self.sign_in()
+
+        self.assertEqual((self.posted(), self.launched), ([NATIVE], [NATIVE_LOCATION]))
+        self.assertFalse(self.page.is_visible("#link"))
+
+    def test_open_gots_goes_to_the_same_place_and_makes_no_second_code(self) -> None:
+        self.native()
+        self.sign_in()
+
+        self.assertTrue(self.page.is_visible("#open"))
+        # Headless Chromium takes no more input once a page has asked for another app, so the
+        # button's own click is sent.
+        self.page.dispatch_event("#open", "click")
+        self.settle()
+
+        self.assertEqual(self.launched, [NATIVE_LOCATION] * 2)
+        self.assertEqual(len(self.posted()), 1)
+        self.assertGreaterEqual(self.page.locator("#open").bounding_box()["height"], 44)
+
+    def test_a_press_for_the_apps_leaves_open_gots_in_place_of_link(self) -> None:
+        self.native("never")
+        self.open()
+
+        self.page.click("#link")
+        self.settle()
+
+        self.assertEqual((len(self.posted()), self.launched), (1, [NATIVE_LOCATION]))
+        self.assertTrue(self.page.is_visible("#open"))
+        self.assertFalse(self.page.is_visible("#link"))
+
+    def test_a_page_opened_while_signed_in_keeps_the_press(self) -> None:
+        self.native()
+
+        self.open()
+
+        self.assert_waits_for_the_press()
+
+    def test_a_session_the_host_does_not_trust_keeps_the_press(self) -> None:
+        self.native("never")
+
+        self.sign_in()
+
+        self.assert_waits_for_the_press()
+
+    def test_a_waiting_page_names_the_host_it_links(self) -> None:
+        host = "http://host.example:9999"
+        self.check = (200, {**ASKED, "host": host, "skip": "never"})
+
+        self.open()
+
+        self.assert_waits_for_the_press()
+        self.assertEqual(self.page.inner_text("#host"), host)
+
+    def test_a_page_told_no_host_names_none(self) -> None:
+        self.open()
+
+        self.assertFalse(self.page.is_visible("#linking"))
+
+    def test_a_sign_in_through_another_site_keeps_the_press(self) -> None:
+        self.native()
+
+        self.sign_in("#provider")
+
+        self.assert_waits_for_the_press()
+
+    def test_a_forged_referrer_keeps_the_press(self) -> None:
+        """What another app can try when it opens the page: naming the login page as referrer."""
+        self.native()
+
+        self.page.goto(f"{HOST}{PAGE}?{QUERY}", referer=f"{HOST}{LOGIN}?next=x")
+        self.settle()
+
+        self.assertIn(LOGIN, self.page.evaluate("document.referrer"), "the forgery reached the page")
+        self.assert_waits_for_the_press()
+
+    def test_another_site_moving_a_login_page_along_keeps_the_press(self) -> None:
+        """What another site can try: open the login page, then send that window on itself."""
+        self.native()
+        self.page.goto("https://evil.example/plain")
+        with self.page.context.expect_page() as opening:
+            self.page.evaluate(f"window.held = window.open('{HOST}{LOGIN}?next=x')")
+        opened = opening.value
+        self.watch(opened)
+        opened.wait_for_load_state("networkidle")
+
+        self.page.evaluate(f"window.held.location = '{HOST}{PAGE}?{QUERY}'")
+        opened.wait_for_url(f"**{PAGE}?*")
+        self.page = opened
+        self.settle()
+
+        self.assert_waits_for_the_press()
+
+    def test_a_page_come_back_to_keeps_the_press(self) -> None:
+        self.native()
+        self.sign_in()
+        again = {
+            "a reload": lambda: self.page.reload(),
+            "back to the login page and forward": lambda: (
+                self.page.go_back(), self.page.wait_for_url(f"**{LOGIN}?*"), self.page.go_forward()
+            ),
+            "back and forward": lambda: (
+                self.page.goto(f"{HOST}/elsewhere"), self.page.go_back()
+            ),
+        }
+        for name, come_back in again.items():
+            with self.subTest(name):
+                self.asked, self.launched = [], []
+
+                come_back()
+                self.settle()
+
+                self.assertEqual((self.posted(), self.launched), ([], []))
+
+    def test_a_browser_that_cannot_say_where_it_came_from_keeps_the_press(self) -> None:
+        self.native()
+        self.page.context.add_init_script(
+            "Object.defineProperty(window, 'navigation', { value: undefined })"
+        )
+
+        self.sign_in()
+
+        self.assert_waits_for_the_press()
+
+    def test_a_refused_grant_without_a_press_says_why_and_offers_one(self) -> None:
+        self.check = (200, {**ASKED, "skip": "always"})
+        self.grant = (409, {"error": {"message": "Run the link first.", "code": "no_address"}})
+
+        self.open()
+
+        self.assertEqual(self.page.inner_text("#status"), "Run the link first.")
+        self.assertTrue(self.page.is_visible("#link"))
 
     @unittest.skipUnless(os.environ.get("GOTS_SIGNIN_SHOTS"), "no folder to draw into")
     def test_the_page_in_light_and_dark_at_a_phones_width(self) -> None:

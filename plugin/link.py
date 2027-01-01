@@ -244,6 +244,15 @@ def set_url(home: Path, state: Dict[str, Any], url: str) -> str:
     return url
 
 
+def adopt_url(home: Path, url: str) -> bool:
+    """Saves ``url`` as this host's address where none is saved; whether it did."""
+    state = load_state(home)
+    if state.get("url"):
+        return False
+    set_url(home, state, url)
+    return True
+
+
 def base_address(value: Any, *, exact: bool = False) -> Optional[str]:
     """A configured address as the place it names: ``scheme://host`` and any path under it.
 
