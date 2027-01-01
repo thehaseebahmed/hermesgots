@@ -218,6 +218,30 @@ def _typed_address(value: object) -> "re.Match[str]":
     raise Refused(400, "bad_request", "Invalid host.")
 
 
+def _served_by_this_device(origin: str) -> bool:
+    name = (urllib.parse.urlsplit(origin).hostname or "").rstrip(".")
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def skipped_press(return_to: str, typed: bool) -> str:
+    """When the page may give a code with no press on it: "always", "after_login" or "never".
+
+    A web origin alone receives its code, and ignores a return it did not start. Any program on
+    a device can claim ``gots://`` or listen on its loopback, and would collect a code unseen, so
+    the apps' link skips the press only just after the person typed their login: the page knows
+    whether they came from the login page, and ``typed`` says their session is a password's,
+    where an identity provider can sign a person in with nothing typed.
+    """
+    if return_to != link.DEEP_LINK:
+        return "never" if _served_by_this_device(return_to) else "always"
+    return "after_login" if typed else "never"
+
+
 def check(
     home: Path, return_to: object, state: object, challenge: object,
     host: object = None, webapp: str = "",

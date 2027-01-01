@@ -86,12 +86,14 @@
   <p id="destination" hidden>The code goes to<code id="return-to"></code></p>
   <p id="status" role="status"></p>
   <button id="link" type="button" hidden>Link</button>
+  <button id="open" type="button" hidden>Open Gots</button>
 </main>
 <script>
   const api = '../../api/plugins/gots/signin/grant'
   const destination = document.getElementById('destination')
   const status = document.getElementById('status')
   const link = document.getElementById('link')
+  const open = document.getElementById('open')
 
   const failed = 'Couldn’t link. Reload and try again.'
   // What the server checked and the page shows. The press posts this, never the address bar's.
@@ -111,9 +113,25 @@
     return body
   }
 
-  async function show() {
-    checked = await ask(api + location.search)
-    if (!checked) return
+  // Whether the person got here by signing in on this host's login page just now. The referrer
+  // alone could be named by whoever opened the page, and the history entry left behind alone by a
+  // site that sends a login page it opened on here: neither can forge both.
+  function fromLoginPage() {
+    const login = new URL('../../login', location.href)
+    const isLogin = (address) => {
+      if (!address) return false
+      const url = new URL(address)
+      return url.origin === login.origin && url.pathname === login.pathname
+    }
+    const arrived = window.navigation?.activation
+    return (
+      performance.getEntriesByType('navigation')[0].type === 'navigate' &&
+      isLogin(document.referrer) &&
+      isLogin(arrived?.from?.url)
+    )
+  }
+
+  function offerLink() {
     document.getElementById('return-to').textContent = checked.return_to
     destination.hidden = false
     link.hidden = false
@@ -125,7 +143,26 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(checked),
     })
-    if (granted) location.assign(granted.location)
+    if (!granted) return
+    // A browser can refuse to leave for an app when no press came first, and does not say so.
+    if (checked.return_to.startsWith('gots:')) {
+      link.hidden = true
+      open.onclick = () => location.assign(granted.location)
+      open.hidden = false
+    }
+    location.assign(granted.location)
+  }
+
+  async function show() {
+    const answer = await ask(api + location.search)
+    if (!answer) return
+    const { skip, ...asked } = answer
+    checked = asked
+    if (skip !== 'always' && !(skip === 'after_login' && fromLoginPage())) return offerLink()
+    await press().catch((thrown) => {
+      offerLink()
+      throw thrown
+    })
   }
 
   function say(thrown) {

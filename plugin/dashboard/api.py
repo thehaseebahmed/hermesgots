@@ -30,6 +30,16 @@ signin = importlib.import_module(f"{_PACKAGE}.signin")
 router = APIRouter()
 
 
+def _password_session(state: Any) -> bool:
+    """Whether the person's session is one a password made, which they typed themselves."""
+    try:
+        from hermes_cli.dashboard_auth.registry import get_provider
+
+        return get_provider(state.session.provider).supports_password is True
+    except Exception:
+        return False
+
+
 async def _answer(request: Request, make: Callable[[Path], Dict[str, Any]]) -> JSONResponse:
     """``make``'s answer for a person Hermes admitted, its file and config work off the loop."""
     state = request.state
@@ -66,8 +76,9 @@ async def check_grant(request: Request) -> JSONResponse:
                 raise signin.Refused(400, "bad_request", f"Invalid {name}.")
             asked[name] = query.get(name)
         signin.check(home, **asked, webapp=request.url.hostname or "")
+        skip = signin.skipped_press(asked["return_to"], _password_session(request.state))
         # An app older than `host` sends none, and the page posts back only what it was given.
-        return {name: value for name, value in asked.items() if value is not None}
+        return {**{name: value for name, value in asked.items() if value is not None}, "skip": skip}
 
     return await _answer(request, make)
 

@@ -194,7 +194,11 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
         self.assertEqual(signed_in.status_code, 200)
         self.assertTrue(signed_in.json()["next"].startswith(PAGE))
         checked = browser.check()
-        self.assertEqual((checked.status_code, checked.json()), (200, browser.values()))
+        self.assertEqual(
+            (checked.status_code, checked.json()), (200, {**browser.values(), "skip": "always"})
+        )
+        native = browser.check(return_to="gots://link").json()
+        self.assertEqual(native["skip"], "after_login", "a password session")
         self.assertEqual(self.host.codes(), [], "looking saves no code")
 
         self.assertEqual(browser.grant(origin="https://evil.example").status_code, 403)
@@ -224,6 +228,8 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
         self.assertEqual((landed.status_code, landed.url.path), (200, PAGE))
         landed_with = dict(urllib.parse.parse_qsl(landed.url.query.decode()))
         self.assertEqual(landed_with, browser.values())
+        native = browser.check(return_to="gots://link").json()
+        self.assertEqual(native["skip"], "never", "a session an identity provider made")
 
         granted = browser.grant()
         self.assertEqual(granted.status_code, 200)

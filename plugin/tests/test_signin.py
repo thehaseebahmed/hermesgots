@@ -281,6 +281,28 @@ class GrantTest(unittest.TestCase):
                 self.assertEqual(caught.exception.status, 400)
         self.assertEqual(saved_codes(self.home), [])
 
+class SkippedPressTest(unittest.TestCase):
+    """Who may be given a code with no press, as far as the host can tell."""
+
+    def skips(self, return_to: str, typed: bool) -> str:
+        return signin.skipped_press(return_to, typed)
+
+    def test_a_web_origin_needs_no_press_since_only_it_receives_the_code(self) -> None:
+        for typed in (True, False):
+            self.assertEqual(self.skips(APP_RETURN, typed), "always")
+
+    def test_the_apps_link_needs_a_password_session_and_the_login_page(self) -> None:
+        self.assertEqual(self.skips("gots://link", True), "after_login")
+        self.assertEqual(self.skips("gots://link", False), "never")
+
+    def test_an_origin_any_program_on_the_device_can_serve_keeps_the_press(self) -> None:
+        for origin in (
+            "http://localhost:5173", "http://127.0.0.1:5173", "http://[::1]:5173",
+            "http://127.9.9.9", "http://app.localhost", "http://LOCALHOST.",
+        ):
+            self.assertEqual(self.skips(f"{origin}/link/return", True), "never", origin)
+
+
 class WhoMayGrantTest(unittest.TestCase):
     def status(self, call, *args) -> int:
         try:
