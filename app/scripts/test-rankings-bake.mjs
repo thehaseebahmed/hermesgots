@@ -2,8 +2,8 @@
  * The payload the picker's scores ship with (`scripts/build-rankings.mjs`).
  *
  * Three things are pinned, because each is a way the payload can be wrong and look right: the pages
- * of BenchLM's surface merge until one comes back short (so a build ships every ranked model, not
- * the first hundred), a surface without an `items` array is refused and leaves the committed file
+ * of BenchLM's surface merge through the last page (so a build ships every ranked model, not
+ * just the first page), a surface without an `items` array is refused and leaves the committed file
  * exactly as it was (so a bad answer never replaces a good payload), and the file the script writes
  * is a module `benchScore` scores from — the one the app imports.
  */
@@ -45,7 +45,7 @@ function paged(pages) {
   return { calls, fetchImpl }
 }
 
-test("pages merge until one comes back short", async () => {
+test("without a continuation field, pages merge until one comes back short", async () => {
   // ~220 rows on the overall surface, a hundred a page: the last page is the short one.
   const { calls, fetchImpl } = paged([
     { surface: "overall", items: rows(PAGE_SIZE, 0) },
@@ -65,6 +65,35 @@ test("pages merge until one comes back short", async () => {
   assert.equal(new URL(calls[0].url).searchParams.get("limit"), String(PAGE_SIZE))
   assert.ok(calls[0].url.startsWith(BENCHLM_URL), "the surface is BenchLM's own")
   assert.equal(calls[0].headers.Authorization, "Bearer test-key")
+})
+
+test("a short page with a continuation does not truncate rankings", async () => {
+  const first = rows(25, 0)
+  const last = rows(3, 25)
+  const { calls, fetchImpl } = paged([
+    { items: first, pagination: { nextOffset: 25 } },
+    { items: last, pagination: { nextOffset: null } },
+  ])
+
+  const payload = await fetchAllRankings({ key: "test-key", fetchImpl })
+
+  assert.deepEqual(calls.map(({ url }) => new URL(url).searchParams.get("offset")), ["0", "25"])
+  assert.deepEqual(payload.items, [...first, ...last])
+})
+
+test("a null continuation ends pagination even on a full page", async () => {
+  const items = rows(PAGE_SIZE, 0)
+  const { fetchImpl } = paged([{ items, pagination: { nextOffset: null } }])
+
+  const payload = await fetchAllRankings({ key: "test-key", fetchImpl })
+
+  assert.deepEqual(payload.items, items)
+})
+
+test("a non-advancing continuation refuses the partial result", async () => {
+  const { fetchImpl } = paged([{ items: rows(25, 0), pagination: { nextOffset: 0 } }])
+
+  await assert.rejects(fetchAllRankings({ key: "test-key", fetchImpl }), /nextOffset/)
 })
 
 test("a payload without an items array is refused and writes nothing", async () => {
