@@ -319,6 +319,7 @@ class RouteAdapter:
     def __init__(self) -> None:
         self.denied: Any = None
         self.session_db: Any = None
+        self._cors_origins: tuple = ()
 
     def _check_auth(self, request: Any) -> Any:
         return self.denied

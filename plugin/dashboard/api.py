@@ -61,12 +61,13 @@ async def check_grant(request: Request) -> JSONResponse:
 
     def make(home: Path) -> Dict[str, Any]:
         asked = {}
-        for name in ("return_to", "state", "challenge"):
+        for name in ("return_to", "state", "challenge", "host"):
             if len(query.getlist(name)) > 1:
                 raise signin.Refused(400, "bad_request", f"Invalid {name}.")
             asked[name] = query.get(name)
-        signin.check(home, **asked)
-        return asked
+        signin.check(home, **asked, webapp=request.url.hostname or "")
+        # An app older than `host` sends none, and the page posts back only what it was given.
+        return {name: value for name, value in asked.items() if value is not None}
 
     return await _answer(request, make)
 
@@ -80,7 +81,8 @@ async def grant(request: Request) -> JSONResponse:
     def make(home: Path) -> Dict[str, Any]:
         body = signin.read_body(raw)
         location = signin.grant(
-            home, body.get("return_to"), body.get("state"), body.get("challenge")
+            home, body.get("return_to"), body.get("state"), body.get("challenge"),
+            body.get("host"), request.url.hostname or "",
         )
         return {"location": location}
 

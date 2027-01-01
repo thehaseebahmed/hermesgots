@@ -41,7 +41,7 @@ def free_port() -> int:
 
 def prepare(
     root: Path, home: Path, isolation: str, root_isolation: str, web_port: int, api_port: int,
-    login: bool,
+    login: bool, linked: bool,
 ) -> None:
     """The throwaway homes. The API server is set up in config.yaml alone, key and origins too."""
     from plugins.dashboard_auth.basic import hash_password
@@ -70,6 +70,8 @@ def prepare(
                 "secret": "s" * 40,
             }
         }
+    if not linked:
+        del config["platforms"]["api_server"]["extra"]["cors_origins"]
     plugin = Path(__file__).resolve().parents[1]
     for one in {root, home}:
         (one / "plugins").mkdir(parents=True, exist_ok=True)
@@ -77,9 +79,10 @@ def prepare(
         mode = isolation if one == home else root_isolation
         plugins = {"enabled": ["gots"], "isolation": mode}
         (one / "config.yaml").write_text(yaml.safe_dump({"plugins": plugins, **config}))
-        link_state = one / "plugin-data" / "gots" / "link.json"
-        link_state.parent.mkdir(parents=True, exist_ok=True)
-        link_state.write_text(json.dumps({"url": HOST_URL}))
+        if linked:
+            link_state = one / "plugin-data" / "gots" / "link.json"
+            link_state.parent.mkdir(parents=True, exist_ok=True)
+            link_state.write_text(json.dumps({"url": HOST_URL}))
     (home / "webdist").mkdir(exist_ok=True)
     (home / "webdist" / "index.html").write_text("<!doctype html>")
 
@@ -191,13 +194,16 @@ async def serve(web: str, port: int) -> None:
 
 
 def main() -> None:
-    root, profile, isolation, root_isolation, login = Path(sys.argv[1]), *sys.argv[2:6]
+    root, profile, isolation, root_isolation, login, linked = Path(sys.argv[1]), *sys.argv[2:7]
     home = root if profile == "default" else root / "profiles" / profile
     home.mkdir(parents=True, exist_ok=True)
     os.environ["HERMES_HOME"] = str(home)
     logging.basicConfig(level=logging.DEBUG, stream=sys.stderr)
     web_port, api_port = free_port(), free_port()
-    prepare(root, home, isolation, root_isolation, web_port, api_port, login == "login")
+    prepare(
+        root, home, isolation, root_isolation, web_port, api_port, login == "login",
+        linked == "linked",
+    )
 
     from hermes_logging import setup_logging
 

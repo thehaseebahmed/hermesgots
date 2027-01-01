@@ -35,7 +35,7 @@ class Host:
 
     def __init__(
         self, profile: str = "default", isolation: str = "in_process",
-        root_isolation: str | None = None, login: bool = True,
+        root_isolation: str | None = None, login: bool = True, linked: bool = True,
     ) -> None:
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.folder.name)
@@ -51,7 +51,8 @@ class Host:
         with self.output.open("w") as output:
             self.process = subprocess.Popen(
                 [sys.executable, "-m", "plugin.tests.signin_host", str(self.root), profile,
-                 isolation, root_isolation or isolation, "login" if login else "no-login"],
+                 isolation, root_isolation or isolation, "login" if login else "no-login",
+                 "linked" if linked else "unlinked"],
                 env=env, stdout=subprocess.PIPE, stderr=output, text=True,
             )
         line = self.process.stdout.readline()
@@ -342,6 +343,44 @@ class HostIsolationSignInTest(SignInContract, unittest.TestCase):
 
     def test_the_plugin_ran_in_a_host_of_its_own(self) -> None:
         self.assertIn("Mounted plugin API routes via the plugin host", self.host.logs())
+
+
+@unittest.skipUnless(HERMES, "Hermes is not installed")
+class NeverLinkedTest(unittest.TestCase):
+    """A host nobody ran ``hermes gots link`` on: no origin listed and no address saved."""
+
+    def test_an_app_origin_signs_in_and_the_host_keeps_the_address(self) -> None:
+        import httpx
+        import yaml
+
+        host = Host(linked=False)
+        self.addCleanup(host.close)
+        before = yaml.safe_load((host.home / "config.yaml").read_text())
+        saved = host.home / "plugin-data" / "gots" / "link.json"
+        self.assertFalse(saved.exists())
+        for origin in (APP_ORIGIN, "https://localhost", "tauri://localhost"):
+            answer = httpx.get(host.api + WEBAPP, headers={"Origin": origin}, timeout=30)
+            self.assertEqual(answer.status_code, 200, origin)
+            self.assertEqual(answer.headers["access-control-allow-origin"], origin)
+        refused = httpx.get(host.api + WEBAPP, headers={"Origin": "https://evil.example"})
+        self.assertEqual(refused.status_code, 403)
+        browser = Browser(host)
+        self.assertEqual(browser.password(PASSWORD).status_code, 200)
+        self.assertEqual(browser.grant().status_code, 409)
+
+        granted = browser.grant(host=host.api)
+
+        self.assertEqual(granted.status_code, 200)
+        location = granted.json()["location"]
+        values = dict(urllib.parse.parse_qsl(location.partition("#")[2]))
+        self.assertEqual(values["url"], host.api)
+        self.assertEqual(browser.trade(location)[1].json(), {"key": API_KEY})
+        self.assertEqual(json.loads(saved.read_text())["url"], host.api)
+        after = yaml.safe_load((host.home / "config.yaml").read_text())
+        self.assertTrue(after["platforms"]["gots"]["enabled"])
+        for section in ("webapp", "dashboard"):
+            self.assertEqual(after[section], before[section])
+        self.assertEqual(after["platforms"]["api_server"], before["platforms"]["api_server"])
 
 
 @unittest.skipUnless(HERMES, "Hermes is not installed")

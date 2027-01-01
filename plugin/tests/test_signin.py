@@ -192,7 +192,8 @@ class GrantTest(unittest.TestCase):
             self.extra["cors_origins"] = listed
 
             self.assertEqual(self.refused("https://own.example/link/return"), 200, listed)
-            self.assertEqual(self.refused(APP_RETURN), 400, "what Hermes resolved replaces the env")
+            env_only = "http://my.example:5173/link/return"
+            self.assertEqual(self.refused(env_only), 400, "what Hermes resolved replaces the env")
 
     def test_the_code_store_never_holds_the_api_key(self) -> None:
         os.environ["API_SERVER_KEY"] = API_KEY
@@ -252,11 +253,10 @@ class GrantTest(unittest.TestCase):
             self.assertEqual(self.refused(return_to), 400, return_to)
         self.assertEqual(saved_codes(self.home), [])
 
-    def test_the_web_app_is_refused_where_the_host_does_not_allow_it(self) -> None:
-        self.allow("https://localhost")
-        self.assertEqual(self.refused(APP_RETURN), 400)
-        self.allow("*")
-        self.assertEqual(self.refused(APP_RETURN), 200)
+    def test_the_web_app_is_a_return_address_whatever_the_host_lists(self) -> None:
+        for listed in ("", "https://localhost", "*"):
+            self.allow(listed)
+            self.assertEqual(self.refused(APP_RETURN), 200, listed)
 
     def test_a_host_with_no_saved_address_gives_no_code(self) -> None:
         link.save_state(self.home, {})
@@ -310,6 +310,102 @@ class WhoMayGrantTest(unittest.TestCase):
         self.assertEqual(self.status(signin.require_default_profile, named, None), 403)
         self.assertEqual(self.status(signin.require_default_profile, root, named), 403)
         self.assertEqual(self.status(signin.require_default_profile, named, root), 403)
+
+WEBAPP_NAME = "box.tail.ts.net"
+TYPED = f"http://{WEBAPP_NAME}:8642"
+
+
+class TypedAddressTest(unittest.TestCase):
+    """The address the person typed stands where the Webapp the browser is on vouches for it."""
+
+    def setUp(self) -> None:
+        self.home = temp_hermes_home(self)
+        gateway_config(self, {})
+        self.secret, self.challenge = new_secret()
+
+    def grant(self, host, webapp: str = WEBAPP_NAME, return_to: str = APP_RETURN) -> str:
+        location = signin.grant(self.home, return_to, STATE, self.challenge, host, webapp)
+        values = urllib.parse.urlsplit(location)
+        return dict(urllib.parse.parse_qsl(values.fragment or values.query))["url"]
+
+    def refusal(self, host, webapp: str = WEBAPP_NAME) -> tuple:
+        with self.assertRaises(signin.Refused) as caught:
+            self.grant(host, webapp)
+        return caught.exception.status, caught.exception.code
+
+    def test_the_web_app_may_be_returned_to_on_a_host_that_lists_no_origin(self) -> None:
+        self.assertEqual(self.grant(TYPED), TYPED)
+
+    def test_a_typed_address_on_the_webapps_host_name_needs_no_saved_one(self) -> None:
+        for typed, webapp in (
+            (TYPED, WEBAPP_NAME),
+            ("https://BOX.tail.ts.net./hermes", WEBAPP_NAME),
+            ("http://192.168.1.5:8643", "192.168.1.5"),
+            ("http://[fd7a::5]:8642", "fd7a:0:0::5"),
+        ):
+            self.assertEqual(self.grant(typed, webapp), typed, typed)
+
+    def test_another_host_name_is_not_vouched_for(self) -> None:
+        for typed in (
+            "https://evil.example", "https://box.tail.ts.net.evil.example", "https://box",
+        ):
+            self.assertEqual(self.refusal(typed), (409, "no_address"), typed)
+        self.assertEqual(self.refusal(TYPED, webapp=""), (409, "no_address"))
+        self.assertEqual(saved_codes(self.home), [])
+
+    def test_another_host_name_gets_the_saved_address_and_the_app_asks(self) -> None:
+        link.save_state(self.home, {"url": HOST_URL})
+
+        self.assertEqual(self.grant("https://evil.example"), HOST_URL)
+        self.assertEqual(self.grant(TYPED), TYPED, "vouched, whatever was saved")
+        self.assertEqual(self.grant(HOST_URL), HOST_URL, "the saved one, on another name")
+
+    def test_a_typed_address_of_the_wrong_shape_gives_no_code(self) -> None:
+        link.save_state(self.home, {"url": HOST_URL})
+        name = WEBAPP_NAME
+        for host in (
+            "", 7, [TYPED], name, f"ftp://{name}", f"https://user@{name}", f"https://{name}?x=1",
+            f"https://{name}#x", f"https://{name}/a b", f"https://{name}\\@evil.example",
+            f"https://{name}:0", f"https://{name}:65536", f"https://{name}/..", f"https://{name}\n",
+            f"https://{name}/%2e", f"https://{name}/" + "p" * 300, "https://[not-an-ip]",
+        ):
+            self.assertEqual(self.refusal(host), (400, "bad_request"), repr(host))
+        self.assertEqual(saved_codes(self.home), [])
+
+
+class CorsTest(unittest.TestCase):
+    """The running API server allows the Gots origins, on top of whatever its owner listed."""
+
+    OWN = "https://own.example"
+
+    def wired(self, listed) -> RouteAdapter:
+        adapter = RouteAdapter()
+        if listed is None:
+            del adapter._cors_origins
+        else:
+            adapter._cors_origins = listed
+        temp_hermes_home(self)
+        wire(self, adapter)
+        return adapter
+
+    def test_the_apps_origins_are_added_after_the_owners(self) -> None:
+        for listed in ((), (self.OWN,), (self.OWN, link.WEB_APP_ORIGIN)):
+            allowed = self.wired(listed)._cors_origins
+
+            self.assertEqual(allowed[: len(listed)], listed)
+            self.assertEqual(set(allowed), {*listed, *link.APP_ORIGINS})
+            self.assertEqual(len(allowed), len(set(allowed)))
+
+    def test_a_list_that_allows_every_origin_is_left_alone(self) -> None:
+        self.assertEqual(self.wired(("*",))._cors_origins, ("*",))
+
+    def test_a_hermes_that_renamed_the_list_gets_one_warning_and_no_field(self) -> None:
+        with self.assertLogs(signin.logger, "WARNING") as logged:
+            adapter = self.wired(None)
+
+        self.assertEqual(len(logged.records), 1)
+        self.assertFalse(hasattr(adapter, "_cors_origins"))
+
 
 TRADE_PATH = plugin.PREFIX + "/signin/trade"
 WEBAPP_PATH = plugin.PREFIX + "/signin/webapp"
@@ -372,6 +468,62 @@ class TradeRouteTest(unittest.TestCase):
 
     def saved(self) -> dict:
         return {"code": signin.save_code(self.home, self.challenge), "secret": self.secret}
+
+    def vouched(self) -> dict:
+        gateway_config(self, {})
+        location = signin.grant(self.home, APP_RETURN, STATE, self.challenge, TYPED, WEBAPP_NAME)
+        values = dict(urllib.parse.parse_qsl(location.partition("#")[2]))
+        return {"code": values["code"], "secret": self.secret}
+
+    def linked(self) -> list:
+        """What the trade set up, as the calls that would write it."""
+        calls: list = []
+        async def arm(adapter):
+            calls.append("armed")
+        for target, name, fake in (
+            (plugin, "arm_served_profiles", arm),
+            (plugin.host_env, "enable_platform", lambda home: calls.append("platform")),
+        ):
+            patched = patch.object(target, name, fake)
+            patched.start()
+            self.addCleanup(patched.stop)
+        return calls
+
+    def test_the_first_sign_in_saves_the_vouched_address_and_arms_the_host(self) -> None:
+        calls = self.linked()
+        saved = self.vouched()
+        self.assertEqual(link.load_state(self.home), {}, "nothing is saved until a code is traded")
+
+        self.assertEqual(self.trade(saved)["status"], 200)
+
+        self.assertEqual(link.load_state(self.home)["url"], TYPED)
+        self.assertEqual(calls, ["platform", "armed"])
+
+    def test_a_saved_address_is_never_overwritten(self) -> None:
+        calls = self.linked()
+        saved = self.vouched()
+        link.save_state(self.home, {"url": HOST_URL})
+
+        self.assertEqual(self.trade(saved)["status"], 200)
+
+        self.assertEqual(link.load_state(self.home)["url"], HOST_URL)
+        self.assertEqual(calls, [])
+
+    def test_a_refused_trade_saves_no_address(self) -> None:
+        self.linked()
+        saved = self.vouched()
+
+        self.assertEqual(self.trade({**saved, "secret": new_secret()[0]})["status"], 403)
+        self.assertEqual(link.load_state(self.home), {})
+
+    def test_a_host_that_cannot_be_set_up_still_signs_in(self) -> None:
+        def broken(home, state, url):
+            raise OSError("read-only")
+
+        with patch.object(link, "set_url", broken), self.assertLogs("plugin", "WARNING"):
+            answer = self.trade(self.vouched())
+
+        self.assertEqual(answer["payload"], {"key": API_KEY})
 
     def test_a_code_and_its_secret_trade_for_the_key_without_a_key(self) -> None:
         answer = self.trade(self.saved())
