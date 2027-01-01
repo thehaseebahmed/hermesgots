@@ -116,6 +116,16 @@ export const StartAgain: Story = {
   ),
 }
 
+export const ConfirmLink: Story = {
+  name: "Confirm a host link",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SetupPreview start="confirm-link" />
+    </Screen>
+  ),
+}
+
 export const ThisMac: Story = {
   name: "Setting up this Mac",
   tags: ["new-in-the-app"],

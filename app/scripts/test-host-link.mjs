@@ -3,6 +3,12 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
+  clearPendingHostLink,
+  describeHostLink,
+  peekPendingHostLink,
+  receiveHostLink,
+} from "../src/lib/host-link-confirm.ts"
+import {
   HostLinkError,
   hostBotId,
   linkErrorText,
@@ -504,3 +510,61 @@ test("a Nous Portal host is refused before any request, however it arrives", asy
     })
   assert.equal(calls.length, 0)
 })
+
+test("receiveHostLink holds valid key links in memory and ignores code or invalid links", () => {
+  clearPendingHostLink()
+  assert.equal(receiveHostLink("gots://canvas?id=1"), false)
+  assert.equal(
+    receiveHostLink("gots://link?url=https%3A%2F%2Fhost.example&key=k&code=abc"),
+    false,
+  )
+  assert.equal(peekPendingHostLink(), null)
+
+  assert.equal(receiveHostLink("gots://link?url=http%3A%2F%2Fbox.example%3A8642&key=secret"), true)
+  assert.deepEqual(peekPendingHostLink(), { url: "http://box.example:8642", key: "secret" })
+
+  // Clearing a different target must leave the current link intact.
+  clearPendingHostLink({ url: "https://other.example", key: "secret" })
+  assert.ok(peekPendingHostLink())
+  clearPendingHostLink({ url: "http://box.example:8642", key: "secret" })
+  assert.equal(peekPendingHostLink(), null)
+})
+
+test("describeHostLink reports origin, scheme warning, sync impact and account impact", () => {
+  assert.deepEqual(
+    describeHostLink(
+      { url: "https://host.example/sub", key: "k" },
+      { syncServer: null, signedIn: false },
+    ),
+    {
+      origin: "https://host.example",
+      address: "https://host.example/sub",
+      plainHttp: false,
+      schemeLabel: "HTTPS",
+      syncImpact: "Becomes this device’s sync server",
+      sharesAccount: false,
+    },
+  )
+  assert.deepEqual(
+    describeHostLink(
+      { url: "http://box.example:8642", key: "k" },
+      {
+        syncServer: { url: "https://sync.example/v1", key: "s", group: "g1" },
+        signedIn: true,
+      },
+    ),
+    {
+      origin: "http://box.example:8642",
+      address: "http://box.example:8642",
+      plainHttp: true,
+      schemeLabel: "HTTP (unencrypted)",
+      syncImpact: "Joins sync group with https://sync.example",
+      sharesAccount: true,
+    },
+  )
+  assert.equal(
+    describeHostLink({ url: "ftp://bad.example", key: "k" }, { syncServer: null, signedIn: false }),
+    null,
+  )
+})
+

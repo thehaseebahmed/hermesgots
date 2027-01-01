@@ -14,15 +14,14 @@ import { completeLocalHostMigration, localHostState } from "@/lib/desktop-local-
 import { noteHistoryLocation } from "@/lib/history-motion"
 import { layoutNow } from "@/lib/layout-choice"
 import { LINK_RETURN_PATH, receiveSignInReturn } from "@/lib/hermes-sign-in"
-import { linkErrorText, parseHostLink } from "@/lib/link-host"
-import { linkHostFromEntry, linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
+import { LINK_CONFIRM_PATH, receiveHostLink } from "@/lib/host-link-confirm"
+import { linkHostFromEntry, useSyncServer } from "@/lib/link-host-runtime"
 import { RETURN_PATH, handedOver } from "@/lib/mcp-access"
 import { onAppLink } from "@/lib/native"
 import { isNative } from "@/lib/platform"
 import { onOpenPush } from "@/lib/push"
 import { useAllProfiles } from "@/lib/shared-records"
 import { listenForShares, receiveShare } from "@/lib/share"
-import { tell } from "@/lib/tell"
 import { HubMovesContext, useHubMoves } from "@/lib/hub-navigation"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
 import { SearchOver } from "@/screens/search-over"
@@ -38,6 +37,9 @@ const ShareScreen = lazy(() =>
 const McpReturn = lazy(() => import("@/screens/mcp-return").then((m) => ({ default: m.McpReturn })))
 const HermesReturn = lazy(() =>
   import("@/screens/hermes-return").then((m) => ({ default: m.HermesReturn })),
+)
+const HostLinkConfirm = lazy(() =>
+  import("@/screens/host-link-confirm").then((m) => ({ default: m.HostLinkConfirm })),
 )
 
 /** Addresses from links made by earlier versions, which pushes still carry, each answered here. */
@@ -107,15 +109,8 @@ function Arrivals() {
         void navigate(LINK_RETURN_PATH, { replace: true })
         return true
       }
-      if (parseHostLink(url)) {
-        void linkHostFromLink(url)
-          .then(({ bot }) => {
-            tell(`${bot.name} linked`, "connect")
-            void navigate("/")
-          })
-          .catch((error: unknown) => {
-            tell.error(linkErrorText(error))
-          })
+      if (receiveHostLink(url)) {
+        void navigate(LINK_CONFIRM_PATH, { replace: true })
         return true
       }
       // The device's browser ended a server's sign-in and handed its address over.
@@ -210,6 +205,14 @@ export default function App() {
             <Suspense fallback={<Mark />}>
               {/* A second return can arrive while the first one's screen still stands. */}
               <HermesReturn key={location.key} />
+            </Suspense>
+          }
+        />
+        <Route
+          path={LINK_CONFIRM_PATH}
+          element={
+            <Suspense fallback={<Mark />}>
+              <HostLinkConfirm key={location.key} />
             </Suspense>
           }
         />
