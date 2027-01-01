@@ -838,8 +838,12 @@ A note Gots puts in front of the bot when a chat that has a todo list has worked
 _Avoid_: nudge, check-in, status ping, verbosity, quiet mode
 
 **LLM provider**:
-A model provider this bot's Hermes can run on that authenticates with an API key — one row on the LLM Providers page, drawn from the host's own catalog. A provider that signs in through an account rather than a key is not one of these.
+A model provider this bot's Hermes can run on that authenticates with an API key — one row on the LLM Providers page, drawn from the host's own catalog. A provider that signs in through an account rather than a key is not one of these; it is a **Provider account**.
 _Avoid_: model provider, API provider
+
+**Provider account**:
+A model provider the bot's Hermes signs in to through the vendor's own account rather than an API key — one row under the Accounts caption of the LLM Providers page, drawn from the host's OAuth catalog, and listed on the bot's profile under Providers once the host holds a sign-in (ADR 0366). Its row's value is the tier the host names, the free-tier word or *Signed in*, and *Not connected* where the host holds none. The sign-in runs the host's own device-code flow and the login stays on the host.
+_Avoid_: OAuth provider, subscription, login, model account
 
 **Key slot**:
 One credential a bot can hold, as the LLM Providers page draws it: named by a provider's catalog slug or by a custom endpoint's own id. Its value on screen is a **Masked key** or *Not set*, and it is what Replace and Remove act on.
