@@ -464,7 +464,7 @@ export function TranscriptBody({
 
 /** A question, as the right-hand bubble. */
 export const Asked = ({ children }: { children: ReactNode }) => (
-  <p className="max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5">{children}</p>
+  <p className="max-w-[85%] self-end rounded-[22px] bg-(--hub-soft) px-4 py-2.5">{children}</p>
 )
 
 export const Thinking = () => (

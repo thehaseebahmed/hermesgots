@@ -150,7 +150,7 @@ export const MyBubble = memo(function MyBubble({
           className={cn(
             cap,
             "rounded-[22px] px-4 py-2.5 text-base break-words",
-            queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
+            queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-(--hub-soft)",
             failed && "ring-[1.5px] ring-destructive/50 ring-inset",
             queued && "opacity-85",
           )}

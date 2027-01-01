@@ -37,7 +37,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - **Just created** · `created` · New in the app
   The room's default name, Chat room, an empty transcript, and who is in the room on the composer's edge.
 - **Transcript** · `room` · New in the app
-  Your words in the muted bubble on the right. Each member's reply under a 22 px coin and its name in its colour, beside a 3 px rail.
+  Your words in the bot's soft wash on the right. Each member's reply under a 22 px coin and its name in its colour, beside a 3 px rail.
 - **Transcript** · `room` · New in the app · desktop
   The list stays as a 360 px lane beside the open room.
 - **A member is answering** · `working` · New in the app

@@ -599,7 +599,7 @@ export function Peek({
                 key={i}
                 className={cn(
                   "max-w-[92%] text-[15px] leading-[22px]",
-                  mine && "self-end rounded-[18px] bg-muted px-3.5 py-2",
+                  mine && "self-end rounded-[18px] bg-(--hub-soft) px-3.5 py-2",
                   !hot && "opacity-60",
                 )}
               >

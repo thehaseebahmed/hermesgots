@@ -275,7 +275,7 @@ components:
     textColor: "{colors.sidebar-foreground}"
     width: "{spacing.rail}"
   bubble-mine:
-    backgroundColor: "{colors.muted}"
+    backgroundColor: "var(--hub-soft)"
     textColor: "{colors.foreground}"
     typography: "{typography.body-lg}"
     rounded: "{rounded.bubble}"
@@ -537,8 +537,11 @@ either palette beside the one in use.
 - **Routine line:** a routine's answer in a chat wears `{colors.routine-ink}` on its name, icon and
   focus ring — a darker violet than `{colors.chart-4}` so 13px text keeps contrast — and
   `{colors.routine-soft}` while pressed.
-- **Muted and accent:** the plate of a field, a bubble you sent and a row at rest
-  (`{colors.muted}`), and the fill of the row that is open (`{colors.accent}`).
+- **Muted and accent:** the plate of a field and a row at rest (`{colors.muted}`), and the fill of
+  the row that is open (`{colors.accent}`).
+- **Your bubble:** a message you sent wears the bot's soft wash (`--hub-soft`), so it is tinted with
+  the bot's own colour in every theme and mode and stands apart from a reply on the page. Its ink is
+  `{colors.foreground}`, and a code span inside it is a chip on `{colors.background}`.
 - **Sidebar:** the sidebar and the tablet rail have their own set, a step off the page
   (`{colors.sidebar}`), with their own current row and hairline.
 - **Border, input and ring:** hairlines. `{colors.border}` divides cards and edges the floating
@@ -562,9 +565,9 @@ nearest accent on the palette. Leaf, which sits between the palette's green and 
 mixed swatch (four fifths Green, one fifth Yellow). `hubStyle` and `HUB_CLASS` in
 `src/components/coin.ts` set the variables on a bot's surfaces, for both modes: `--hub` is the bot's
 main colour (rings, the send button, a selected place), `--hub-fg` its text on the page, `--hub-soft`
-the wash behind a selected row, and `--coin-*` the coin's own fills. A bot whose host is away is
-drawn in the palette's greys. Read a bot's colour from those variables, never from a literal. The
-app mark keeps its colour sweep; a bot is always one colour.
+the wash behind a selected row and the fill of your message bubble, and `--coin-*` the coin's own
+fills. A bot whose host is away is drawn in the palette's greys. Read a bot's colour from those
+variables, never from a literal. The app mark keeps its colour sweep; a bot is always one colour.
 
 ## Typography
 
@@ -1013,8 +1016,9 @@ stands over content. Don't put words in a floating button.
 
 ### Chat
 
-Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
-wide on a phone and 448px wider, with 22px corners. The composer is one box in one of two shapes,
+Bot text runs in the column at 16px. Your messages are bubbles in the bot's soft wash
+(`--hub-soft`), at most 290px wide on a phone and 448px wider, with 22px corners. The composer is
+one box in one of two shapes,
 16px from the sides, growing with the words to eight lines and then scrolling: two rows, at least
 90px tall, when it carries leading controls (`+`, the thinking chip, the crosshair) — the words
 full width on top and the controls on the row under them; one 52px row when it carries only a
