@@ -23,7 +23,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { isNative } from "@/lib/platform"
 import { tell } from "@/lib/tell"
 import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/updates"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
@@ -44,12 +43,10 @@ export function UpdateChannelRow({
   read = updateChannel,
   write = setUpdateChannel,
   check = checkForUpdate,
-  phone = isNative(),
 }: {
   read?: () => Promise<UpdateChannel | undefined>
   write?: (channel: UpdateChannel) => Promise<void>
   check?: () => Promise<string | undefined>
-  phone?: boolean
 }) {
   const device = useDevice()
   const onPhone = device === "phone"
@@ -92,7 +89,7 @@ export function UpdateChannelRow({
       <SettingsRow
         icon={DownloadIcon}
         title="Updates"
-        sub={phone ? "New phone app" : "New Mac app"}
+        sub="Check & install app updates"
         end={
           <span className="flex shrink-0 items-center">
             {developer &&

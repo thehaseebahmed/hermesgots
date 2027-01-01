@@ -22,9 +22,9 @@ surface, ADR 0279), and the rolling channel is labelled **Dev** rather than **La
   settings is off, so a channel already stored on the device stays as it was and is shown again when
   the switch turns on. This also leaves the native updaters' own checks exactly as ADR 0311 and ADR
   0360 describe them.
-- **The row's subtitle says what it does and fits one line.** Both apps now read **New phone app** or
-  **New Mac app** instead of "Which builds this phone installs" / "Which builds this Mac installs", so
-  it stays on one line at the phone's width even beside the Developer picker.
+- **The row's subtitle says what it does.** Both apps now read **Check & install app updates**
+  instead of "Which builds this phone installs" / "Which builds this Mac installs", fitting on one
+  line at the phone's width with the picker hidden.
 
 ## What this leaves open
 

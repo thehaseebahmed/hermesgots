@@ -271,10 +271,8 @@ test("the Settings row asks the shared updates module, not a Mac-only one", () =
     "utf8",
   )
   assert.match(row, /from "@\/lib\/updates"/)
-  assert.match(row, /import \{ isNative \} from "@\/lib\/platform"/)
   assert.doesNotMatch(row, /Capacitor\.isNativePlatform\(\)/)
-  assert.ok(row.includes("New phone app"))
-  assert.ok(row.includes("New Mac app"))
+  assert.ok(row.includes('"Check & install app updates"'))
   assert.ok(row.includes("useDeveloperShown"))
   assert.ok(row.includes('title: "Dev"'))
 })
