@@ -6,10 +6,15 @@
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
+import { useHostChanges } from "@/lib/host-stream"
+import type { Profile } from "@/lib/db"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
 import type { HostConnection } from "@/lib/plugin-info"
+
+const NO_PROFILES: Profile[] = []
+const NO_KINDS: readonly string[] = []
 
 export interface Listed<T, D> {
   key: string
@@ -60,6 +65,10 @@ export interface HostListOptions<T, D> {
   /** How often to read when idle and when busy; a minute and a few seconds unless said. */
   idleMs?: number
   busyMs?: number
+  /** The bot this list reads for, so its change frames wake it and its host's timer drops. */
+  profile?: Profile
+  /** The change kinds that wake this list. */
+  kinds?: readonly string[]
 }
 
 export function useHostList<T, D>(
@@ -81,7 +90,17 @@ export function useHostList<T, D>(
   const [round, setRound] = useState(0)
   const mine = held?.key === key ? held : cache.get(key)
   const busy = options.busy(mine)
-  const pace = busy ? (options.busyMs ?? HOST_WORK_MS) : (options.idleMs ?? LIST_MS)
+  const profile = options.profile
+  const streaming = useHostChanges(
+    host && onScreen && profile ? [profile] : NO_PROFILES,
+    options.kinds ?? NO_KINDS,
+    () => setRound((n) => n + 1),
+  )
+  const pace = streaming
+    ? SAFETY_MS
+    : busy
+      ? (options.busyMs ?? HOST_WORK_MS)
+      : (options.idleMs ?? LIST_MS)
 
   /** The read under way. One that was called off, its page left, holds back no other. */
   const reading = useRef<AbortSignal>(undefined)

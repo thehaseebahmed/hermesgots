@@ -47,7 +47,7 @@ import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
-import { db } from "@/lib/db"
+import { db, type Profile } from "@/lib/db"
 import { profileSlugOf } from "@/lib/hermes"
 import { HOST_WORK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { openLink } from "@/lib/open-link"
@@ -166,7 +166,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const offered = has(F.shelf)
   const now = useMinute()
-  const read = useShelf(host, onScreen && offered && lineup?.reads !== false, open)
+  const read = useShelf(profile, host, onScreen && offered && lineup?.reads !== false, open)
 
   const [time, setTime] = useState<number | null>(null)
   const [turn, setTurn] = useState(0)
@@ -742,7 +742,12 @@ const heldByHost: ListCache<HostShelfItem, HostShelfItem> = new Map()
  * The host's shelf, read while Shelf shows: once a minute, and every few seconds while something is
  * being read. The open item is read on its own for its outline and where it was used.
  */
-function useShelf(host: HostConnection | undefined, onScreen: boolean, open: string | undefined) {
+function useShelf(
+  profile: Profile | undefined,
+  host: HostConnection | undefined,
+  onScreen: boolean,
+  open: string | undefined,
+) {
   const {
     held: mine,
     set: setHeld,
@@ -750,6 +755,8 @@ function useShelf(host: HostConnection | undefined, onScreen: boolean, open: str
   } = useHostList(host, heldByHost, {
     onScreen,
     open,
+    profile,
+    kinds: ["session", "shelf"],
     readOne: readShelfItem,
     busy: (held) => (held?.items ?? []).some((x) => x.state === "reading"),
     step: async (host, _held, stop) => {

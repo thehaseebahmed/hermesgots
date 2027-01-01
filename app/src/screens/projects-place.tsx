@@ -175,7 +175,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         ? hostProfiles.map((row) => row.name)
         : undefined
 
-  const list = useProjectList(host, has(F.list), bot.id)
+  const list = useProjectList(host, has(F.list), bot.id, profile)
   const hostKey = hostIds.join("|")
   const chats = useLiveQuery(
     () => (hostIds.length ? db.conversations.where("profileId").anyOf(hostIds).toArray() : []),
@@ -198,9 +198,12 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     }
     return [...by.entries()].flatMap(([id, list]) => {
       const connection = hostConnections.get(id)
-      return connection ? [{ host: connection, sessions: list }] : []
+      const row = hostProfiles.find((one) => one.id === id)
+      return connection
+        ? [{ host: connection, sessions: list, ...(row ? { profile: row } : {}) }]
+        : []
     })
-  }, [sessions, hostConnections])
+  }, [sessions, hostConnections, hostProfiles])
   const prRead = useSessionPrsGroups(prGroups, has(F.prs), now)
   const prs = prRead.held
 
@@ -286,6 +289,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     (h, signal) => readReadyIssues(h, current!.id, signal),
     `issues:${bot.id}:${current?.id}`,
     { kind: "project-issues", item: current?.id ?? "" },
+    { profile, kinds: ["projects", "session"] },
   )
   const library = useHostRead(
     host,
@@ -293,6 +297,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     (h, signal) => readProjectLibrary(h, current!.id, signal),
     `library:${bot.id}:${current?.id}`,
     { kind: "project-library", item: current?.id ?? "" },
+    { profile, kinds: ["projects", "session"] },
   )
   const preview = usePreviewer({ host, hostName: bot.host, others: "Same folder" })
 

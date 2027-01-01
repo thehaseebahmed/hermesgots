@@ -63,6 +63,7 @@ import { BottomSheet } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
 import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import type { Profile } from "@/lib/db"
 import { readEach, useHostList, type ListCache } from "@/screens/host-list"
 import { dayWords } from "@/lib/meeting-plan"
 import { openLink } from "@/lib/open-link"
@@ -263,7 +264,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     parts: Partial<Record<VisitPart, number>>
   }>()
   const pendingMap = locating?.id === open && Object.keys(locating?.parts ?? {}).length > 0
-  const read = useMissions(host, onScreen && offered, open, pendingMap ? open : undefined)
+  const read = useMissions(profile, host, onScreen && offered, open, pendingMap ? open : undefined)
   const listed = read.missions
 
   const [sheet, setSheet] = useState<Sheet>("")
@@ -1065,6 +1066,7 @@ const heldByHost: ListCache<HostMission, HostMission> = new Map()
  * what it came back with) once, and again when the host says it changed.
  */
 function useMissions(
+  profile: Profile | undefined,
   host: HostConnection | undefined,
   onScreen: boolean,
   open: string | undefined,
@@ -1077,6 +1079,8 @@ function useMissions(
   } = useHostList(host, heldByHost, {
     onScreen,
     open,
+    profile,
+    kinds: ["research"],
     readOne: readMission,
     busy: (held) =>
       Boolean(locatingId) || (held?.items ?? []).some((m) => isWorking(m) || Boolean(m.pending)),

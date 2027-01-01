@@ -7,7 +7,7 @@
  * opaque host cursor token is kept and sent back on reconnect. The stream closes while the page is
  * hidden or the device offline, and existing polls stay as the fallback.
  */
-import { useEffect, useSyncExternalStore } from "react"
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react"
 
 import { db, type Profile } from "@/lib/db"
 import { hostOriginUrl, isDefaultProfile, profileSlugOf } from "@/lib/host-url"
@@ -578,6 +578,44 @@ export function watchHostStream(bots: Profile[]): () => void {
     }
     syncListening()
   }
+}
+
+/**
+ * Follows the host stream for the bots named: opens the host's stream through the one watch, hears
+ * change frames of `kinds` for each bot and runs `wake` with that bot's id. Answers whether every
+ * host the bots are on is `Stream`, so a read can keep its timer at `SAFETY_MS` while it is.
+ */
+export function useHostChanges(
+  bots: Profile[],
+  kinds: readonly string[],
+  wake: (botId: string) => void,
+): boolean {
+  useHostStream(bots)
+  const kindKey = kinds.join("\n")
+  const botsKey = bots
+    .map((bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}\n${profileSlugOf(bot)}`)
+    .sort()
+    .join("\n\n")
+  const heard = useEffectEvent(wake)
+  useEffect(() => {
+    if (!botsKey) return
+    const wanted = new Set(kindKey.split("\n").filter(Boolean))
+    const stops = bots.map((bot) =>
+      onHostFrame(bot.id, (frame) => {
+        if (wanted.has(frame.kind)) heard(bot.id)
+      }),
+    )
+    return () => {
+      for (const stop of stops) stop()
+    }
+    // botsKey and kindKey name every bot and kind the listeners follow.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botsKey, kindKey])
+  const hosts = [...new Set(bots.map((bot) => hostOriginUrl(bot.baseUrl)).filter(Boolean))].sort()
+  const hostKey = hosts.join("\n")
+  return useSyncExternalStore(subscribeHostStream, () =>
+    hostKey ? hosts.every((host) => hostWorkState(host).stream) : false,
+  )
 }
 
 /** Watches the bots named through the app's host stream, keyed by their addresses and keys. */

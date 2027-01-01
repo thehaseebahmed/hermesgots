@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { writeRoomRecord } from "@/lib/chat-sync"
 import { db, ROOM_LOG_ROWS, type Conversation, type Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
-import { CHAT_IDLE_MS, CHAT_POLL_MS, ROOM_NEEDS_MS } from "@/lib/freshness"
+import { CHAT_IDLE_MS, CHAT_POLL_MS, ROOM_NEEDS_MS, SAFETY_MS } from "@/lib/freshness"
+import { useHostChanges } from "@/lib/host-stream"
 import { PluginRefused, type HostConnection } from "@/lib/plugin-info"
 import {
   approveInRoom,
@@ -174,6 +175,10 @@ export async function readNeeds(chat: Conversation, host: HostConnection) {
   }
 }
 
+/** The profiles and change kinds a room read follows on the host stream. */
+const NO_PROFILES: Profile[] = []
+const ROOM_KINDS = ["room"] as const
+
 /**
  * Keeps the listed rooms' marks read: a room the Host moved since its last reading is read. The
  * Host's own clock, not the record's, says so: a glance or a pin moves the record and no wait.
@@ -182,14 +187,31 @@ export function useRoomNeeds(
   rooms: Conversation[],
   hostOf: (room: Conversation) => HostConnection | undefined,
   on: boolean,
+  profileOf?: (room: Conversation) => Profile | undefined,
 ) {
   const due = rooms.filter(
     (room) => (room.roomNeeds as RoomNeeds | undefined)?.at !== room.updatedAt,
   )
   const key = due.map((room) => `${room.id}:${room.updatedAt}`).join(",")
-  const latest = useRef({ due, hostOf })
+  const latest = useRef({ due, hostOf, profileOf })
+  const watched = [
+    ...new Map(
+      rooms.flatMap((room) => {
+        const profile = profileOf?.(room)
+        return profile ? [[profile.id, profile] as const] : []
+      }),
+    ).values(),
+  ]
+  useHostChanges(on ? watched : NO_PROFILES, ROOM_KINDS, (botId) => {
+    const { due: now, hostOf: hostFor, profileOf: profileFor } = latest.current
+    for (const room of now) {
+      if (profileFor?.(room)?.id !== botId) continue
+      const host = hostFor(room)
+      if (host) void readNeeds(room, host)
+    }
+  })
   useEffect(() => {
-    latest.current = { due, hostOf }
+    latest.current = { due, hostOf, profileOf }
   })
   useEffect(() => {
     if (!on || !key) return
@@ -265,6 +287,7 @@ export function useRoom(
   chat: Conversation | undefined,
   host: HostConnection | undefined,
   onScreen = true,
+  profile?: Profile,
 ) {
   const roomId = chat?.id
   const [reading, setLive] = useState<RoomLive>(AT_REST)
@@ -318,6 +341,11 @@ export function useRoom(
   }, [roomId, host])
 
   const atWork = live.busy || live.working.length > 0 || live.queued.length > 0
+  const streaming = useHostChanges(
+    onScreen && roomId && host && profile ? [profile] : NO_PROFILES,
+    ROOM_KINDS,
+    () => setTick((n) => n + 1),
+  )
   useEffect(() => {
     if (!onScreen || !roomId || !host) return
     void read()
@@ -325,10 +353,10 @@ export function useRoom(
       () => {
         if (document.visibilityState === "visible") void read()
       },
-      atWork ? CHAT_POLL_MS : CHAT_IDLE_MS,
+      streaming ? SAFETY_MS : atWork ? CHAT_POLL_MS : CHAT_IDLE_MS,
     )
     return () => window.clearInterval(every)
-  }, [onScreen, roomId, host, read, atWork, tick])
+  }, [onScreen, roomId, host, read, atWork, tick, streaming])
 
   const after = () => setTick((n) => n + 1)
 
