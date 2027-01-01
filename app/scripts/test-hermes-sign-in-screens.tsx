@@ -3,6 +3,7 @@ import test, { afterEach, beforeEach, type TestContext } from "node:test"
 import { act } from "react"
 
 import { LinkHostForm } from "@/components/link-host-form"
+import { LinkStep } from "@/components/link-step"
 import { db } from "@/lib/db"
 import { thisTab } from "@/lib/open-link"
 import { SIGN_IN_WORDS, startHermesSignIn, takeSignInReturn } from "@/lib/hermes-sign-in"
@@ -103,13 +104,70 @@ test("each reason has its own message", async () => {
   }
 })
 
+const field = (label: string) => find(`input[aria-label="${label}"]`) as HTMLInputElement | null
+const OTHER_WAY = "Sign in with API key instead"
+
+/** The buttons of the side on screen, and whether it asks for a key. */
+const side = () => ({
+  buttons: [...document.querySelectorAll("form button")].map((one) => one.textContent?.trim()),
+  key: Boolean(field("API key")),
+})
+const HERMES_SIDE = { buttons: ["Sign in with Hermes", OTHER_WAY], key: false }
+const KEY_SIDE = { buttons: ["Link", "Sign in with Hermes"], key: true }
+
+test("the form shows one way in at a time and keeps the typed address", async () => {
+  fakeHost({ "/signin/webapp": () => json({ reason: "no_sign_in" }) })
+  await mount(<LinkHostForm />, async () => {
+    assert.deepEqual(side(), HERMES_SIDE)
+    await type("Host address", HOST)
+
+    await click(button(OTHER_WAY))
+    assert.deepEqual(side(), KEY_SIDE)
+    assert.equal(field("Host address")?.value, HOST)
+
+    await click(button("Sign in with Hermes"))
+    assert.deepEqual(side(), HERMES_SIDE, "the link under Link only goes back")
+    assert.equal(field("Host address")?.value, HOST)
+
+    await click(button("Sign in with Hermes"))
+    await until(() => alert() !== "", "this side's button signs in")
+    await click(button(OTHER_WAY))
+    assert.equal(alert(), "", "one side's refusal does not follow to the other")
+  })
+})
+
+test("a pasted host link fills both and shows the API key side", async () => {
+  await mount(<LinkHostForm />, async () => {
+    await type("Host address", `gots://link?${new URLSearchParams({ url: HOST, key: "secret" })}`)
+    assert.deepEqual(side(), KEY_SIDE)
+    assert.deepEqual([field("Host address")?.value, field("API key")?.value], [HOST, "secret"])
+  })
+})
+
+test("the link command is on the API key side, where the key comes from", async () => {
+  const command = () => find('button[aria-label="Copy hermes gots link"]')
+  await mount(<LinkStep />, async () => {
+    assert.equal(command(), null)
+    await click(button(OTHER_WAY))
+    assert.ok(command())
+    await click(button("Sign in with Hermes"))
+    assert.equal(command(), null)
+  })
+})
+
 test("a browser with no Web Crypto offers no Hermes sign-in", async () => {
   const { subtle } = crypto
   Object.defineProperty(crypto, "subtle", { value: undefined, configurable: true })
   try {
-    await mount(<LinkHostForm />, async () => {
-      assert.ok(button("Link"))
-      assert.equal(button("Sign in with Hermes"), null)
+    await mount(<LinkStep />, async () => {
+      assert.deepEqual(
+        [...document.querySelectorAll("form button:not([aria-label])")].map((one) =>
+          one.textContent?.trim(),
+        ),
+        ["Link"],
+      )
+      assert.ok(field("API key"))
+      assert.ok(find('button[aria-label="Copy hermes gots link"]'))
     })
   } finally {
     Object.defineProperty(crypto, "subtle", { value: subtle, configurable: true })

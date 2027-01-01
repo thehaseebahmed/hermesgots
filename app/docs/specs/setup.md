@@ -10,15 +10,15 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 - **Welcome in the Mac app** · `mac-welcome` · New in the app · desktop
   The Mac app can also set up the computer it runs on.
 - **Linking a host** · `link` · New in the app
-  The threads gather into a cable that stops short of the card. The command is written once; under it, what to do with what it prints: scan it on a phone or tablet, paste it on a computer (a screen with a mouse, whatever its width).
+  The threads gather into a cable that stops short of the card. The card is one address field, **Sign in with Hermes**, and under it the small link **Sign in with API key instead**.
 - **Waiting for the host** · `linking` · New in the app
   The cable plugs in and light runs down it.
 - **A refused key** · `wrong` · New in the app
-  The cable springs back out and its lines turn red. The words say why, and both fields keep what was typed.
+  On the API key side. The cable springs back out and its lines turn red. The words say why, and both fields keep what was typed.
 - **Asking where to sign in** · `asking` · New in the app
-  **Sign in with Hermes** turns its loader while the typed host answers.
-- **Signing in with Hermes** · `hermes` · New in the app
-  **Sign in with Hermes** under Link asks the typed host where its sign-in is. The address it answers stands in its place, over **Open sign-in page**, which opens it in this tab on the web, in a Custom Tab in the Android app and in the browser from a desktop app.
+  **Sign in with Hermes** turns its loader from the press until the host's sign-in page is open: in this tab on the web, in a Custom Tab in the Android app and in the browser from a desktop app.
+- **Linking with an API key instead** · `api-key` · New in the app
+  The API key field and **Link** take the button's place, and **Sign in with Hermes** under Link goes back. The typed address stays. The command is written once, above the fields, with what to do with what it prints: scan it on a phone or tablet, paste it on a computer (a screen with a mouse, whatever its width).
 - **A host with no Hermes sign-in** · `no-hermes` · New in the app
   The same refusal as a wrong key, with the reason this host can't sign in.
 - **Another address signed you in** · `address` · New in the app
@@ -40,8 +40,13 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 
 ## Hermes sign-in
 
-- The button is drawn wherever the address and key are asked for: here, the New bot sheet and the
-  Hosts page. A page with no Web Crypto (plain `http`) draws none.
+- The form shows one way in at a time, here, in the New bot sheet and on the Hosts page. The command
+  is on the API key side alone, and the Hosts page draws none. A page with no Web Crypto (plain
+  `http`) is the API key side with no switch. A pasted `gots://link?url=&key=` fills both fields and
+  shows the API key side.
+- An address typed with no scheme is https; a local, private or tailnet one that https doesn't
+  answer is tried over http, where the app may call it. A Nous Portal host is refused before anything
+  is sent.
 - `/link/return` stands outside first run, so a device that holds nothing finishes there and goes on
   to meet its bot. The Android and desktop apps reach it from a `gots://link` address with a code.
 - An app that can't open the browser says so under the fields and stays on the form.

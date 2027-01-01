@@ -32,7 +32,7 @@ export type SetupStart =
   | "linking"
   | "wrong"
   | "asking"
-  | "hermes"
+  | "api-key"
   | "no-hermes"
   | "address"
   | "start-again"
@@ -50,7 +50,7 @@ const STEPS: Record<SetupStart, Step> = {
   linking: "link",
   wrong: "link",
   asking: "link",
-  hermes: "link",
+  "api-key": "link",
   "no-hermes": "link",
   address: "link",
   "start-again": "link",
@@ -88,7 +88,7 @@ export function SetupPreview({ start }: { start: SetupStart }) {
   const [step, setStep] = useState<Step>(STEPS[start])
   const [link, setLink] = useState<LinkState>(LINKS[start] ?? "idle")
   const typed = start === "linking" || start === "wrong"
-  const addressed = typed || start === "asking" || start === "hermes" || start === "no-hermes"
+  const addressed = typed || start === "asking" || start === "api-key" || start === "no-hermes"
   const [url, setUrl] = useState(addressed ? "https://hermes.local" : "")
   const [key, setKey] = useState(typed ? "wrong" : "")
   const [signingIn, setSigningIn] = useState(start === "asking")
@@ -143,8 +143,10 @@ export function SetupPreview({ start }: { start: SetupStart }) {
       linkStep={
         <LinkStep
           onCopied={() => setCopies(copies + 1)}
-          form={
+          form={(keyHelp) => (
             <HostFields
+              keyHelp={keyHelp}
+              startKeyed={start === "api-key"}
               url={url}
               hostKey={key}
               busy={link === "linking"}
@@ -162,7 +164,7 @@ export function SetupPreview({ start }: { start: SetupStart }) {
                 setAsked(true)
               }}
             />
-          }
+          )}
         />
       }
       macStep={

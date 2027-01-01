@@ -1,6 +1,6 @@
 /**
- * How a host is linked, wherever the app asks for one: the command its computer runs, then the
- * address and key for a host whose QR code isn't to hand. First run and the New bot sheet draw it.
+ * How a host is linked, wherever the app asks for one. On the form's API key side it also says where
+ * the key comes from: the command the host's computer runs. First run and the New bot sheet draw it.
  */
 import { useEffect, useState, type ReactNode } from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
@@ -31,14 +31,14 @@ export function LinkStep({
   onCopied?: () => void
   onState?: (state: LinkState) => void
   /** Stands in for the form that links for real, in a story. */
-  form?: ReactNode
+  form?: (keyHelp: ReactNode) => ReactNode
 }) {
   const commands = LINK_COMMANDS.filter(({ cli }) => showGotsCli || !cli)
   // A computer has no camera to scan with, but it can paste the link the command prints. Its mouse
   // tells it from a tablet, which can be just as wide.
   const pastes = useHover() || isDesktop()
-  return (
-    <div className="flex flex-col gap-3">
+  const keyHelp = (
+    <>
       <div className="overflow-hidden rounded-[18px] bg-terminal font-mono text-terminal-foreground ring-1 ring-terminal-foreground/15 ring-inset">
         {commands.map(({ label, command }, index) => (
           <Command
@@ -55,9 +55,9 @@ export function LinkStep({
           ? "Run it on your computer, then paste the link it prints."
           : "Run it on your computer, then scan the code it prints with your camera."}
       </p>
-      {form ?? <LinkHostForm onState={onState} />}
-    </div>
+    </>
   )
+  return form ? form(keyHelp) : <LinkHostForm keyHelp={keyHelp} onState={onState} />
 }
 
 function Command({
