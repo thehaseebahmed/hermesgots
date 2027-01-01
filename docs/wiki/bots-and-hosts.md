@@ -46,7 +46,7 @@ You can link a host with the login its Hermes already has, instead of its API ke
 
 Sometimes there is one more button to press:
 
-- **Link**, in the Android, Mac and Windows apps, when you signed in with Nous Portal or an identity provider, or when the page was opened while you were already signed in. Another app on your device could otherwise get the sign-in without you seeing.
+- **Link**, in the Android, Mac and Windows apps, when you signed in with Nous Portal or an identity provider, or when the page was opened while you were already signed in. Another app on your device could otherwise get the sign-in without you seeing, so press it only if you started this in Gots.
 - **Open Gots**, when your browser doesn't open the app by itself.
 
 No password yet, or Hermes' web interface is off? Run `hermes gots link` on the host. It offers to set both up.

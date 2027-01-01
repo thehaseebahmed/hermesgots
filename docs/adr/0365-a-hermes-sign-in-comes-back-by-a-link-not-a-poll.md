@@ -15,7 +15,9 @@ person approved it.
   origin it allows to call its API. It refuses `*` and the native apps' own page origins, which any program on a computer
   can listen on.
 - **The page presses for the person only where nobody else can collect the code** (see below).
-  Where it waits for **Link**, it shows where the code will go.
+  Where it waits for **Link**, it names the host and where the code will go, in words: “Gots on this
+  device” for `gots://link`, which another app could claim too, so it also says to link only what was
+  started in Gots. A web origin keeps its address, the one thing that tells it from another.
 - **The app takes only a return it started.** It keeps the secret on the device and trades the code at
   the address the person typed. When the host that signed them in names another address, the app shows
   both and asks first, since a false host could send a person to a true host's sign-in to take its key.
