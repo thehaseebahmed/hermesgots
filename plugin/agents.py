@@ -429,14 +429,13 @@ def ask_any(
             key = ""
             try:
                 lookup = credentials.env_lookup()
-                env_name = peers.env_key(peer_match.peer_id)
                 with profile_scope(home):
-                    key = str(lookup(env_name) or "").strip()
+                    key = peers.read_key(lookup, peer_match.peer_id).strip()
                 if not key:
                     root = _host_root(home)
                     if root is not None:
                         with profile_scope(root):
-                            key = str(lookup(env_name) or "").strip()
+                            key = peers.read_key(lookup, peer_match.peer_id).strip()
             except ImportError:
                 key = ""
             auth = f"Bearer {key}" if key else None

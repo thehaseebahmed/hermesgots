@@ -8,7 +8,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 from unittest.mock import patch
 
 from plugin import peers
@@ -24,7 +24,93 @@ class HostPeersTest(unittest.TestCase):
 
     def test_env_key_matches_hermes_convention(self) -> None:
         self.assertEqual(peers.env_key("mac-mini"), "HERMES_PEER_MAC_MINI_KEY")
-        self.assertEqual(peers.env_key("vps.prod"), "HERMES_PEER_VPS_PROD_KEY")
+        self.assertEqual(peers.env_key("vps.prod"), "HERMES_PEER_VPS.PROD_KEY")
+
+    def test_env_key_matches_hermes_peer_resolver_when_importable(self) -> None:
+        try:
+            from hermes_cli.subcommands.peer import _peer_key_env  # type: ignore[import-not-found]
+        except ImportError:
+            self.skipTest("hermes_cli is not importable here")
+        for name in ("mac-mini", "vps.prod", "hermes-ser9.lykoi-mark.ts.net"):
+            self.assertEqual(peers.env_key(name), _peer_key_env(name))
+
+    def test_a_dotted_peer_name_finds_the_key_hermes_wrote(self) -> None:
+        name = "hermes-ser9.lykoi-mark.ts.net"
+        hermes_key = "HERMES_PEER_HERMES_SER9.LYKOI_MARK.TS.NET_KEY"
+        legacy_key = "HERMES_PEER_HERMES_SER9_LYKOI_MARK_TS_NET_KEY"
+        self.assertNotEqual(hermes_key, legacy_key)
+        store: Dict[str, Any] = {"bot_peers": {name: {"url": "https://ser9.ts.net:8642"}}}
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        written: Dict[str, str] = {hermes_key: "hermes-key"}
+
+        def read_env(key: str) -> str:
+            return written.get(key, "")
+
+        with (
+            patch("plugin.config_keys.load", return_value=store),
+            patch("plugin.credentials.present", side_effect=lambda key: bool(written.get(key))),
+        ):
+            listed = peers.list_peers(self.home)
+        self.assertEqual(listed[0]["key_set"], True, "the key Hermes reads is the peer's key")
+
+        writes: List[str] = []
+        with patch("plugin.credentials.present", return_value=True):
+            failed = peers.upsert_peers(
+                self.home,
+                [{"name": name, "url": "https://ser9.ts.net:8642", "key": "hermes-key"}],
+                config_io=(lambda: store, lambda _cfg: None),
+                env_writer=lambda _home, key, _value: writes.append(key),
+                env_reader=read_env,
+            )
+        self.assertEqual(failed, {})
+        self.assertEqual(writes, [], "a key already under Hermes's name is not rewritten")
+
+        cleared: List[str] = []
+        self.assertTrue(
+            peers.remove_peer(
+                self.home,
+                name,
+                config_io=(lambda: store, lambda _cfg: None),
+                env_writer=lambda _home, key, _value: cleared.append(key),
+            )
+        )
+        self.assertEqual(set(cleared), {hermes_key, legacy_key}, "remove clears both names")
+
+    def test_a_key_under_the_old_collapsed_name_is_still_read(self) -> None:
+        name = "hermes-ser9.lykoi-mark.ts.net"
+        legacy_key = "HERMES_PEER_HERMES_SER9_LYKOI_MARK_TS_NET_KEY"
+        store: Dict[str, Any] = {"bot_peers": {name: {"url": "https://ser9.ts.net:8642"}}}
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        written: Dict[str, str] = {legacy_key: "old-key"}
+
+        with (
+            patch("plugin.config_keys.load", return_value=store),
+            patch("plugin.credentials.present", side_effect=lambda key: bool(written.get(key))),
+        ):
+            listed = peers.list_peers(self.home)
+        self.assertEqual(listed[0]["key_set"], True, "the old collapsed name still counts as set")
+
+        writes: List[str] = []
+        failed = peers.upsert_peers(
+            self.home,
+            [{"name": name, "url": "https://ser9.ts.net:8642", "key": "old-key"}],
+            config_io=(lambda: store, lambda _cfg: None),
+            env_writer=lambda _home, key, _value: writes.append(key),
+            env_reader=lambda key: written.get(key, ""),
+        )
+        self.assertEqual(failed, {})
+        self.assertEqual(writes, [], "a key already under the old collapsed name is not rewritten")
+
+    def test_upsert_rejects_env_key_collision_on_hermes_name(self) -> None:
+        store: Dict[str, Any] = {"bot_peers": {"a-b": {"url": "https://a.ts.net:8642"}}}
+        with self.assertRaises(peers.PeerError) as ctx:
+            peers.upsert_peer(
+                self.home,
+                {"name": "a_b", "url": "https://b.ts.net:8642"},
+                config_io=(lambda: dict(store), lambda _c: None),
+                env_writer=lambda _h, _k, _v: None,
+            )
+        self.assertEqual(ctx.exception.status, 409)
 
     def test_upsert_list_and_remove_peer(self) -> None:
         store: Dict[str, Any] = {}
@@ -126,18 +212,6 @@ class HostPeersTest(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status, 400)
 
-    def test_upsert_rejects_env_key_collision(self) -> None:
-        store: Dict[str, Any] = {"bot_peers": {"a.b": {"url": "https://a.ts.net:8642"}}}
-        with self.assertRaises(peers.PeerError) as ctx:
-            peers.upsert_peer(
-                self.home,
-                {"name": "a-b", "url": "https://b.ts.net:8642"},
-                config_io=(lambda: dict(store), lambda _c: None),
-                env_writer=lambda _h, _k, _v: None,
-            )
-        self.assertEqual(ctx.exception.status, 409)
-
-
     def _io(self) -> Any:
         store: Dict[str, Any] = {}
         env: Dict[str, str] = {}
@@ -189,7 +263,7 @@ class HostPeersTest(unittest.TestCase):
     def test_apply_mesh_carries_on_past_one_refused_peer(self) -> None:
         store, _env, io, write_env = self._io()
         # A peer already named apart that maps to the same env var is refused; the next still lands.
-        store["bot_peers"] = {"mini.a": {"url": "https://x.example.com"}}
+        store["bot_peers"] = {"mini-a": {"url": "https://x.example.com"}}
         rows = [
             {"name": "mini_a", "url": "https://y.example.com", "key": ""},
             {"name": "vps", "url": "https://vps.example.com", "key": ""},

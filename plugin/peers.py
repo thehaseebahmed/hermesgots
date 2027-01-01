@@ -26,9 +26,37 @@ ConfigIO = Tuple[Callable[[], Dict[str, Any]], Callable[[Dict[str, Any]], Any]]
 
 
 def env_key(name: str) -> str:
-    """The `.env` variable name Hermes uses for a peer's API key (`HERMES_PEER_<NAME>_KEY`)."""
+    """The `.env` variable name Hermes reads for a peer's API key (`HERMES_PEER_<NAME>_KEY`)."""
+    try:
+        from hermes_cli.subcommands.peer import _peer_key_env  # type: ignore[import-not-found]
+    except ImportError:
+        return f"HERMES_PEER_{name.upper().replace('-', '_')}_KEY"
+    return _peer_key_env(name)
+
+
+def legacy_env_key(name: str) -> str:
+    """The collapsed `.env` name older plugin versions wrote; still read as a fallback."""
     token = re.sub(r"[^A-Za-z0-9]+", "_", name.strip()).upper().strip("_")
     return f"HERMES_PEER_{token}_KEY"
+
+
+def _key_vars(name: str) -> Tuple[str, ...]:
+    primary, legacy = env_key(name), legacy_env_key(name)
+    return (primary,) if legacy == primary else (primary, legacy)
+
+
+def read_key(read_env: Callable[[str], Any], name: str) -> str:
+    """A peer's key through ``read_env``: Hermes's variable first, then the older collapsed one."""
+    for var in _key_vars(name):
+        value = read_env(var)
+        if value:
+            return str(value)
+    return ""
+
+
+def _key_held(name: str) -> bool:
+    """Whether `.env` holds the peer's key under Hermes's name or the older collapsed one."""
+    return any(credentials.present(var) for var in _key_vars(name))
 
 
 def _validate_name(raw: Any) -> str:
@@ -94,12 +122,11 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
         url = str(meta.get("url") or "").strip()
         if not url:
             continue
-        target_env = env_key(name)
         with profile_scope(home):
-            key_set = credentials.present(target_env)
+            key_set = _key_held(name)
         if not key_set and root is not None:
             with profile_scope(root):
-                key_set = credentials.present(target_env)
+                key_set = _key_held(name)
         rows.append(
             {
                 "name": name,
@@ -186,7 +213,7 @@ def upsert_peers(
                         entry["enabled"] = False
                 peers[name] = entry
                 changed = True
-            if key and (read_env is None or str(read_env(target_env) or "") != key):
+            if key and (read_env is None or read_key(read_env, name) != key):
                 keys.append((target_env, key))
         if changed:
             save_cfg(cfg)
@@ -212,7 +239,7 @@ def upsert_peer(
         reason = failed[row["name"]]
         raise PeerError(reason, 409 if "collides" in reason else 400)
     with profile_scope(home):
-        key_already_set = credentials.present(env_key(row["name"]))
+        key_already_set = _key_held(row["name"])
         cfg = load_cfg()
         stored = (cfg.get("bot_peers") or {}).get(row["name"]) if isinstance(cfg, dict) else None
         enabled_stored = bool(stored.get("enabled", True)) if isinstance(stored, dict) else True
@@ -246,10 +273,11 @@ def remove_peer(
         del peers[name]
         save_cfg(cfg)
 
-    try:
-        write_env(home, env_key(name), "")
-    except Exception:
-        logger.debug("gots: couldn't clear %s after removing peer %s", env_key(name), name, exc_info=True)
+    for var in _key_vars(name):
+        try:
+            write_env(home, var, "")
+        except Exception:
+            logger.debug("gots: couldn't clear %s after removing peer %s", var, name, exc_info=True)
     return True
 
 
@@ -326,8 +354,9 @@ def remove_peers(
                 del peers[name]
             save_cfg(cfg)
     for name in gone:
-        try:
-            write_env(home, env_key(name), "")
-        except Exception:
-            logger.debug("gots: couldn't clear %s after removing peer %s", env_key(name), name, exc_info=True)
+        for var in _key_vars(name):
+            try:
+                write_env(home, var, "")
+            except Exception:
+                logger.debug("gots: couldn't clear %s after removing peer %s", var, name, exc_info=True)
     return gone
