@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 /** The overall surface: the one BenchLM ranks the picker's models on. */
 export const BENCHLM_URL = "https://data.benchlm.ai/v1/rankings/current?surface=overall"
 
-/** The surface has ~220 rows and the API caps a page at 100, so a build pages until one is short. */
+/** The maximum page size BenchLM accepts. */
 export const PAGE_SIZE = 100
 
 /** The module the app imports: a TS file, since the tsconfigs resolve no JSON. */
@@ -73,8 +73,7 @@ export function mergePage(merged, page) {
 }
 
 /**
- * Every row of the overall surface: pages asked for by offset until one comes back short, the key
- * sent as the bearer token BenchLM wants.
+ * Every row of the overall surface, following BenchLM's continuation when present.
  */
 export async function fetchAllRankings({ key, fetchImpl = fetch }) {
   if (!key) throw new Error("BENCHLM_DATA_KEY is not set")
@@ -88,8 +87,17 @@ export async function fetchAllRankings({ key, fetchImpl = fetch }) {
     if (!response.ok) throw new Error(`BenchLM responded ${response.status}`)
     const page = await response.json()
     merged = mergePage(merged, page)
-    if (page.items.length < PAGE_SIZE) return merged
-    offset += PAGE_SIZE
+    const nextOffset = page.pagination?.nextOffset
+    if (nextOffset === null) return merged
+    if (nextOffset === undefined) {
+      if (page.items.length < PAGE_SIZE) return merged
+      offset += PAGE_SIZE
+    } else {
+      if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset) {
+        throw new Error("BenchLM pagination.nextOffset must be an integer greater than the current offset")
+      }
+      offset = nextOffset
+    }
   }
 }
 
