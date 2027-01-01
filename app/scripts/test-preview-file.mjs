@@ -20,6 +20,8 @@ test("a file draws as what it is, and what a browser can't draw is a download", 
   assert.equal(previewView("image/png", "harbor.png"), "image")
   assert.equal(previewView(undefined, "plan.md"), "note")
   assert.equal(previewView("text/html", "site.html"), "page")
+  assert.equal(previewView("application/xhtml+xml", "page.xhtml"), "page")
+  assert.equal(previewView("image/svg+xml; charset=utf-8", "pic.svg"), "image")
   assert.equal(previewView("audio/mpeg", "call.mp3"), "audio")
   assert.equal(previewView("video/mp4", "clip.mp4"), "video")
   assert.equal(previewView("image/heic", "phone.heic"), "file")

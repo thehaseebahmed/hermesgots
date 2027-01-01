@@ -9,7 +9,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { drawnCell, mediaKind, playableVideo, renderableImage } from "../src/lib/media-kind.ts"
+import {
+  drawnCell,
+  mediaKind,
+  mimeType,
+  playableVideo,
+  renderableImage,
+  safeInlineBlobType,
+} from "../src/lib/media-kind.ts"
 
 test("an image is a Gallery cell, and so is a clip", () => {
   for (const type of ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"])
@@ -119,3 +126,36 @@ test("a markdown file is a note, with a row of its own", () => {
   // A note is never handed to the platform: its markdown is what the app draws.
   assert.notEqual(drawnCell("text/markdown", "notes.md"), "file")
 })
+
+test("MIME parameters are stripped for image, video and XHTML classification", () => {
+  assert.equal(mimeType("Image/SVG+XML; charset=utf-8"), "image/svg+xml")
+  assert.equal(renderableImage("image/svg+xml; charset=utf-8"), true)
+  assert.equal(drawnCell("image/svg+xml; charset=utf-8", "x.svg"), "gallery")
+  assert.equal(playableVideo("video/mp4; codecs=avc1.42E01E"), true)
+  assert.equal(mediaKind("application/xhtml+xml", "doc.xhtml"), "page")
+  assert.equal(mediaKind("application/xhtml+xml; charset=utf-8", "doc"), "page")
+  assert.equal(drawnCell("application/xhtml+xml", "doc.xhtml"), "page")
+  assert.equal(mediaKind(undefined, "doc.xhtml"), "page")
+})
+
+test("safeInlineBlobType allows only PDF and plain text", () => {
+  assert.equal(safeInlineBlobType("application/pdf"), "application/pdf")
+  assert.equal(safeInlineBlobType("application/pdf; version=1.7"), "application/pdf")
+  assert.equal(safeInlineBlobType("text/plain"), "text/plain")
+  assert.equal(safeInlineBlobType("text/plain; charset=utf-8"), "text/plain")
+  for (const unsafe of [
+    "text/xml",
+    "application/xml",
+    "text/xml; charset=utf-8",
+    "image/svg+xml",
+    "image/svg+xml; charset=utf-8",
+    "text/html",
+    "application/xhtml+xml",
+    "application/octet-stream",
+    "",
+    undefined,
+  ]) {
+    assert.equal(safeInlineBlobType(unsafe), null, String(unsafe))
+  }
+})
+

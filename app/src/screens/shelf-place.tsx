@@ -48,8 +48,10 @@ import { EmptyState } from "@/components/work-marks"
 import { Presence } from "@/components/presence"
 import { Previewer, type PreviewFile } from "@/components/previewer"
 import { db } from "@/lib/db"
+import { saveToDevice } from "@/lib/device-save"
 import { profileSlugOf } from "@/lib/hermes"
 import { HOST_WORK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { safeInlineBlobType } from "@/lib/media-kind"
 import { openLink } from "@/lib/open-link"
 import { pickFile } from "@/lib/pick-file"
 import { PluginRefused, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -308,9 +310,16 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       try {
         const blob = await readShelfFile(host, x.id)
         const view = previewView(blob.type || undefined, x.file)
-        // A file the Previewer can't draw, such as a PDF, opens in the browser as it did.
-        if (view === "file")
-          return void window.open(URL.createObjectURL(blob), "_blank", "noopener")
+        if (view === "file") {
+          const safe = safeInlineBlobType(blob.type)
+          if (safe) {
+            const safeBlob = new Blob([blob], { type: safe })
+            window.open(URL.createObjectURL(safeBlob), "_blank", "noopener,noreferrer")
+          } else {
+            await saveToDevice(new Blob([blob], { type: "application/octet-stream" }), x.file)
+          }
+          return
+        }
         const text = readsText(view) ? await blob.text() : undefined
         setFile({
           key: x.id,

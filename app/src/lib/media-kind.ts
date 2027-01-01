@@ -48,9 +48,9 @@ const KIND_EXTS: Record<Exclude<MediaKind, "file" | "page" | "note">, readonly s
 const IMAGE_EXTS = new Set(KIND_EXTS.image)
 const VIDEO_EXTS = new Set(KIND_EXTS.video)
 const AUDIO_EXTS = new Set(KIND_EXTS.audio)
-// A page: HTML, the one text format the Previewer draws as a frame.
-const PAGE_TYPES = new Set(["text/html"])
-const PAGE_EXTS = new Set(["html", "htm"])
+// A page: HTML or XHTML, the text formats the Previewer draws inside a sandboxed frame.
+const PAGE_TYPES = new Set(["text/html", "application/xhtml+xml"])
+const PAGE_EXTS = new Set(["html", "htm", "xhtml"])
 // A note: markdown, the one text format the Previewer draws as prose.
 const NOTE_TYPES = new Set(["text/markdown", "text/x-markdown"])
 const NOTE_EXTS = new Set(["md", "markdown"])
@@ -67,14 +67,31 @@ const DRAWN_IMAGES = new Set([
   "image/svg+xml",
 ])
 
+// Types safe to open directly in a new same-origin blob: tab without executing active content.
+const SAFE_INLINE_BLOB_TYPES = new Set(["application/pdf", "text/plain"])
+
 /** The extensions those types dress: `image/svg+xml` is an `.svg`, `video/x-m4v` an `.m4v`. */
 const extOf = (type: string) => type.replace("+xml", "").split("/")[1].replace(/^x-/, "")
 const DRAWN_IMAGE_EXTS = new Set([...DRAWN_IMAGES].map(extOf))
 
 const FAMILY = /^(image|video|audio)\//
 
+/** A MIME type's essence, lowercased and stripped of parameters (`; charset=utf-8`). */
+export function mimeType(type?: string) {
+  return (type ?? "").trim().toLowerCase().split(";")[0].trim()
+}
+
+/**
+ * The normalized MIME type if a blob is safe to open directly in a new same-origin tab; null for
+ * everything else (XML, SVG, XHTML, unknown binaries), which must download instead.
+ */
+export function safeInlineBlobType(type?: string): string | null {
+  const mime = mimeType(type)
+  return SAFE_INLINE_BLOB_TYPES.has(mime) ? mime : null
+}
+
 /** The family a type names, or nothing where it names none: a generic binary, or no type at all. */
-const familyOf = (type?: string) => FAMILY.exec((type ?? "").trim().toLowerCase())?.[1]
+const familyOf = (type?: string) => FAMILY.exec(mimeType(type))?.[1]
 
 /** The name a path ends in, which is how a thread names the file a message carries. */
 export function fileNameOf(path: string) {
@@ -91,7 +108,7 @@ function extension(name?: string) {
 export function mediaKind(type?: string, name?: string): MediaKind {
   const family = familyOf(type)
   if (family) return family as MediaKind
-  const named = (type ?? "").trim().toLowerCase().split(";")[0].trim()
+  const named = mimeType(type)
   if (PAGE_TYPES.has(named)) return "page"
   if (NOTE_TYPES.has(named)) return "note"
   const ext = extension(name)
@@ -107,7 +124,7 @@ export function mediaKind(type?: string, name?: string): MediaKind {
 
 /** Whether a browser draws this image itself, rather than needing a scaled copy of it. */
 export function renderableImage(type?: string) {
-  return DRAWN_IMAGES.has((type ?? "").trim().toLowerCase())
+  return DRAWN_IMAGES.has(mimeType(type))
 }
 
 // The types a browser plays in a `<video>`: Chromium answers `canPlayType` for each of these and
@@ -116,7 +133,7 @@ const PLAYED_VIDEOS = new Set(["video/mp4", "video/webm", "video/ogg", "video/x-
 
 /** Whether a browser plays this clip itself, rather than handing it to the platform. */
 export function playableVideo(type?: string) {
-  return PLAYED_VIDEOS.has((type ?? "").trim().toLowerCase())
+  return PLAYED_VIDEOS.has(mimeType(type))
 }
 
 const PLAYED_VIDEO_EXTS = new Set([...PLAYED_VIDEOS].map(extOf))
