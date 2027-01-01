@@ -51,74 +51,104 @@ export const NO_PEER = `(function(){var names=["RTCPeerConnection","webkitRTCPee
  */
 export const SUBMIT_IN_PLACE = `(function(){addEventListener("submit",function(event){if(event&&!event.defaultPrevented){event.preventDefault()}},false)})()`
 
-/** Where the tag opened at `at` closes: its first `>` outside a quoted value, or -1 for never. */
+/** HTML5 ASCII whitespace only: non-breaking spaces and other Unicode spaces open the body. */
+function isAsciiSpace(ch: string): boolean {
+  return ch === " " || ch === "\t" || ch === "\n" || ch === "\f" || ch === "\r"
+}
+
+/** Where the tag opened at `at` closes: its first `>` outside an HTML5 quoted attribute value, or -1 for never. */
 export function tagEnd(html: string, at: number): number {
-  let quote: string | null = null
+  let state: "space" | "name" | "after-name" | "before-value" | "double" | "single" | "unquoted" =
+    "space"
   for (let i = at; i < html.length; i += 1) {
     const ch = html[i]
-    if (quote) {
-      if (ch === quote) quote = null
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === ">") {
-      return i
-    } else if (ch === "<") {
-      return -1
+    if (state === "double") {
+      if (ch === '"') state = "space"
+      continue
+    }
+    if (state === "single") {
+      if (ch === "'") state = "space"
+      continue
+    }
+    if (ch === ">") return i
+    if (ch === "<") return -1
+    if (state === "space") {
+      if (isAsciiSpace(ch) || ch === "/") continue
+      state = "name"
+    } else if (state === "name") {
+      if (ch === "=") state = "before-value"
+      else if (isAsciiSpace(ch)) state = "after-name"
+      else if (ch === "/") state = "space"
+    } else if (state === "after-name") {
+      if (isAsciiSpace(ch)) continue
+      if (ch === "=") state = "before-value"
+      else if (ch === "/") state = "space"
+      else state = "name"
+    } else if (state === "before-value") {
+      if (isAsciiSpace(ch)) continue
+      if (ch === '"') state = "double"
+      else if (ch === "'") state = "single"
+      else state = "unquoted"
+    } else if (isAsciiSpace(ch)) {
+      state = "space"
     }
   }
   return -1
 }
 
-/** Elements whose content is text, not markup: a `<head>` written inside one is not a head. */
-const RAW_TEXT = new Set([
-  "script",
-  "style",
-  "textarea",
-  "title",
-  "xmp",
-  "noscript",
-  "noembed",
-  "noframes",
-  "iframe",
-  "plaintext",
-])
+/** Where an HTML5 comment starting at `lt` ends (`<!-->`, `<!--->`, `-->`, or `--!>`), or -1 if unclosed. */
+function commentEnd(html: string, lt: number): number {
+  const body = lt + 4
+  if (html[body] === ">") return body + 1
+  if (html.startsWith("->", body)) return body + 2
+  const normal = html.indexOf("-->", body)
+  const bang = html.indexOf("--!>", body)
+  if (normal === -1 && bang === -1) return -1
+  if (bang !== -1 && (normal === -1 || bang < normal)) return bang + 4
+  return normal + 3
+}
 
 /**
- * Where the page's own head starts, found by walking its tags: a `<head>` in a comment, inside a
- * quoted attribute or inside a script, style or other text element is not its head, or the policy
- * would land where it governs nothing. A tag that never closes, or one with a bare `<` in it, ends the
- * walk with no head, so the sandbox head is put first rather than somewhere the page chose.
+ * Where the page's real `<head>` starts. Per CSP3 §4.2.1 and HTML5 parsing rules, only an optional
+ * leading BOM, ASCII whitespace, comments, one `<!doctype>` before `<html>`, and one `<html>` tag
+ * may appear before `<head>`; anything else ends the walk with `null` so a fresh head is prepended
+ * ahead of page markup.
  */
 export function findHead(html: string): { index: number; length: number } | null {
-  let at = 0
-  for (;;) {
-    const lt = html.indexOf("<", at)
-    if (lt === -1) return null
-    if (html.startsWith("<!--", lt)) {
-      const closed = html.indexOf("-->", lt + 4)
-      // An unterminated comment: nothing after it is markup, so there is no head to find.
-      if (closed === -1) return null
-      at = closed + 3
+  let at = html.charCodeAt(0) === 0xfeff ? 1 : 0
+  let seenDoctype = false
+  let seenHtml = false
+  while (at < html.length) {
+    while (at < html.length && isAsciiSpace(html[at])) at += 1
+    if (at >= html.length) return null
+    if (html[at] !== "<") return null
+    if (html.startsWith("<!--", at)) {
+      const next = commentEnd(html, at)
+      if (next === -1) return null
+      at = next
       continue
     }
-    const name = /^<([a-z][a-z0-9-]*)/i.exec(html.slice(lt, lt + 64))
-    if (!name) {
-      at = lt + 1
+    if (!seenDoctype && !seenHtml && /^<!doctype(?=[\t\n\f\r >])/i.test(html.slice(at, at + 16))) {
+      const end = html.indexOf(">", at + 9)
+      if (end === -1) return null
+      seenDoctype = true
+      at = end + 1
       continue
     }
-    const end = tagEnd(html, lt + name[0].length)
+    const name = /^<([a-z][a-z0-9-]*)(?=[\t\n\f\r />])/i.exec(html.slice(at, at + 64))
+    if (!name) return null
+    const end = tagEnd(html, at + name[0].length)
     if (end === -1) return null
     const tag = name[1].toLowerCase()
-    if (tag === "head") return { index: lt, length: end + 1 - lt }
-    if (RAW_TEXT.has(tag)) {
-      const close = new RegExp(`</${tag}(?=[\\s/>])`, "gi")
-      close.lastIndex = end + 1
-      if (!close.exec(html)) return null
-      at = close.lastIndex
+    if (tag === "head") return { index: at, length: end + 1 - at }
+    if (tag === "html" && !seenHtml) {
+      seenHtml = true
+      at = end + 1
       continue
     }
-    at = end + 1
+    return null
   }
+  return null
 }
 
 /**

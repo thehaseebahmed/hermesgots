@@ -148,8 +148,12 @@ test("a widget's snapshot refuses partial counts and handles complete queries", 
 
 test("a widget's page starts at its head, with nothing the page wrote ahead of it", () => {
   assert.equal(
+    headFirst(`<script>early()</script><!doctype html><html><head></head></html>`),
+    undefined,
+  )
+  assert.equal(
     headFirst(
-      `<script>early()</script><!doctype html><html lang="en" onload="x()" class='a b'><head data-x><title>t</title></head><body>b</body></html>`,
+      `<!-- note --><!doctype html><html lang="en" onload="x()" class='a b'><head data-x><title>t</title></head><body>b</body></html>`,
     ),
     `<!doctype html><html lang="en" class='a b'><head><title>t</title></head><body>b</body></html>`,
   )
