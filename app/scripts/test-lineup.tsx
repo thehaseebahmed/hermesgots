@@ -1044,6 +1044,123 @@ test("a project two bots on one host share shows once in Lineup Code's picker", 
   })
 })
 
+test("Lineup Code draws its project filter on the first frame after a session", async () => {
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    profile("filter-ada", "Filter Ada", "filter-a", 3),
+    profile("filter-ben", "Filter Ben", "filter-b", 4),
+  ])
+  features = ["projects", "sessions"]
+  const site = { id: "site", name: "Site", status: "ready", folders: [] }
+  const api = { id: "api", name: "Api", status: "ready", folders: [] }
+  let answerProjects = [site, api]
+  let hold = false
+  let held: (() => void)[] = []
+  answer = (_, path) => {
+    if (!path.endsWith("/projects")) return undefined
+    return hold
+      ? new Promise<Response>((resolve) => {
+          held.push(() => resolve(json({ projects: answerProjects })))
+        })
+      : json({ projects: answerProjects })
+  }
+  await db.conversations.bulkPut([
+    chat("filter-first", "filter-ada", "First session", { projectId: "site" }),
+    chat("filter-second", "filter-ada", "Second session", { projectId: "api" }),
+  ])
+  try {
+    await mount(app("/all/code"), async () => {
+      const tabs = () => [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="tablist"][aria-label="Which project"] [role="tab"]',
+        ),
+      ]
+      const tab = (name: string) => tabs().find((one) => one.textContent === name) ?? null
+      await until(() => Boolean(tab("Site")), "the project filter row draws")
+      await click(tab("Site"))
+      await until(() => tab("Site")?.getAttribute("aria-selected") === "true", "Site is picked")
+      hold = true
+      await click(button(/First session/))
+      await at("/bot/filter-ada/threads/filter-first")
+      await act(async () => back())
+      await at("/all/code")
+      assert.deepEqual(
+        tabs().map((one) => one.textContent),
+        ["All", "Api", "Site"],
+        "the remembered chips are on the first frame after return",
+      )
+      assert.match(
+        button(/First session/)?.textContent ?? "",
+        /Site/,
+        "the row keeps its remembered project name",
+      )
+      answerProjects = [site, { ...api, name: "Backend" }]
+      await act(async () => {
+        for (const release of held) release()
+      })
+      held = []
+      await until(
+        () => tabs().some((one) => one.textContent === "Backend"),
+        "the fresh host answer renames the chip",
+      )
+    })
+  } finally {
+    localStorage.clear()
+  }
+})
+
+test("Lineup Code keeps the picked project filter after a session", async () => {
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    profile("filter-ada", "Filter Ada", "filter-a", 3),
+    profile("filter-ben", "Filter Ben", "filter-b", 4),
+  ])
+  features = ["projects", "sessions"]
+  const site = { id: "site", name: "Site", status: "ready", folders: [] }
+  const api = { id: "api", name: "Api", status: "ready", folders: [] }
+  let hold = false
+  let held: (() => void)[] = []
+  answer = (_, path) => {
+    if (!path.endsWith("/projects")) return undefined
+    return hold
+      ? new Promise<Response>((resolve) => {
+          held.push(() => resolve(json({ projects: [site, api] })))
+        })
+      : json({ projects: [site, api] })
+  }
+  await db.conversations.bulkPut([
+    chat("filter-first", "filter-ada", "First session", { projectId: "site" }),
+    chat("filter-second", "filter-ada", "Second session", { projectId: "api" }),
+  ])
+  try {
+    await mount(app("/all/code"), async () => {
+      const tabs = () => [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="tablist"][aria-label="Which project"] [role="tab"]',
+        ),
+      ]
+      const tab = (name: string) => tabs().find((one) => one.textContent === name) ?? null
+      await until(() => Boolean(tab("Site")), "the project filter row draws")
+      await click(tab("Site"))
+      await until(() => tab("Site")?.getAttribute("aria-selected") === "true", "Site is picked")
+      await until(() => !button(/Second session/), "the filter hides the other project's session")
+      hold = true
+      await click(button(/First session/))
+      await at("/bot/filter-ada/threads/filter-first")
+      await act(async () => back())
+      await at("/all/code")
+      assert.equal(
+        tab("Site")?.getAttribute("aria-selected"),
+        "true",
+        "the old pick stays selected after return",
+      )
+      assert.equal(button(/Second session/), null, "the filter still hides the other project's session")
+    })
+  } finally {
+    localStorage.clear()
+  }
+})
+
 test("Stop pauses a meeting until someone is picked, and its file is offered only once", async () => {
   await db.profiles.bulkPut([profile("ada", "Ada", "talks", 1), profile("ben", "Ben", "hears", 2)])
   features = ["meetings"]
