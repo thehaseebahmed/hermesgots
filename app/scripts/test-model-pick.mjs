@@ -5,6 +5,7 @@ import { contextWords, factsOf } from "../src/lib/model-catalog.ts"
 import { chosenOf, pickFields, storedPick, withRecent } from "../src/lib/model-pick.ts"
 import { FIRST_SORT, dirOf, nextSort, sortModels } from "../src/lib/model-sort.ts"
 import { benchScore } from "../src/lib/rankings.ts"
+import { RANKINGS } from "../src/lib/rankings-data.ts"
 
 test("a chat that picked its bot's own model keeps a marker that reads as no pick", () => {
   assert.deepEqual(storedPick(undefined), { provider: "", model: "" })
@@ -24,8 +25,17 @@ test("recent picks keep three, newest first, with no repeats", () => {
 })
 
 test("scores come from the shipped BenchLM copy, whatever the host calls the model", () => {
-  assert.equal(benchScore("anthropic/claude-opus-4-5"), 53)
-  assert.equal(benchScore("deepseek-v3.2"), 50)
+  const ranked = RANKINGS.items.filter(
+    (row) => typeof row.modelKey === "string" && typeof row.score === "number",
+  )
+  assert.ok(ranked.length >= 2, "shipped rankings carry rows to score")
+  const [first, second] = ranked
+  const dotted = ranked.find((row) => /\d-\d/.test(row.modelKey)) ?? second
+  assert.equal(benchScore(`vendor/${first.modelKey}`), Math.round(first.score))
+  assert.equal(
+    benchScore(dotted.modelKey.replace(/(\d)-(\d)/g, "$1.$2")),
+    Math.round(dotted.score),
+  )
   assert.equal(benchScore("my-coder-7b"), undefined)
 })
 
