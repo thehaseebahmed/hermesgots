@@ -38,11 +38,13 @@ function Sheet({
   account,
   flow = { k: "idle" },
   asking = false,
+  busy = false,
   copied = false,
 }: {
   account: LlmAccount
   flow?: AccountFlow
   asking?: boolean
+  busy?: boolean
   copied?: boolean
 }) {
   return (
@@ -51,7 +53,7 @@ function Sheet({
         account={account}
         flow={flow}
         asking={asking}
-        busy={false}
+        busy={busy}
         copied={copied}
         onSignIn={() => undefined}
         onTryAgain={() => undefined}
@@ -103,4 +105,22 @@ export const Hinted: Story = {
   name: "Host hint in place of Sign out",
   tags: ["new-in-the-app"],
   render: () => <Sheet account={HINTED} />,
+}
+
+export const Starting: Story = {
+  name: "Signing in…",
+  tags: ["new-in-the-app"],
+  render: () => <Sheet account={SIGNED_OUT} flow={{ k: "starting" }} />,
+}
+
+export const Copied: Story = {
+  name: "Code copied",
+  tags: ["new-in-the-app"],
+  render: () => <Sheet account={SIGNED_OUT} flow={{ k: "waiting", session: SESSION }} copied />,
+}
+
+export const SigningOut: Story = {
+  name: "Signing out",
+  tags: ["new-in-the-app"],
+  render: () => <Sheet account={SIGNED_IN} asking busy />,
 }

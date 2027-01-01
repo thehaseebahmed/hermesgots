@@ -7,7 +7,7 @@
  * answer, the failure message is the host's own sentence, and a login the host says cannot be
  * disconnected from here shows that sentence in place of Sign out.
  */
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { Presence } from "@/components/presence"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
@@ -220,6 +220,7 @@ export function AccountSheet({
   const [flow, setFlow] = useState<AccountFlow>({ k: "idle" })
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
+  const closed = useRef(false)
   const { copied, noteCopied } = useCopied()
   const waiting = flow.k === "waiting" ? flow.session : undefined
   const approved = useEffectEvent(() => {
@@ -287,10 +288,10 @@ export function AccountSheet({
   }, [waiting?.session_id, host, account.id])
 
   const close = () => {
-    if (waiting) {
-      void cancelAccountLogin(host, waiting.session_id).catch(() => undefined)
-      setFlow({ k: "idle" })
-    }
+    closed.current = true
+    // Clearing the waiting flow lets the poll effect's cleanup be the one cancel: a second call
+    // here would ask the host twice for the same closed sheet.
+    if (waiting) setFlow({ k: "idle" })
     onClose()
   }
 
@@ -298,11 +299,18 @@ export function AccountSheet({
     setFlow({ k: "starting" })
     try {
       const session = await startAccountLogin(host, account.id)
+      // A sheet closed while the host was minting the code hands back a session it must not
+      // leave running: cancel that session and open nothing.
+      if (closed.current) {
+        void cancelAccountLogin(host, session.session_id).catch(() => undefined)
+        return
+      }
       setFlow({ k: "waiting", session })
       if (session.verification_url) {
         void openLink(session.verification_url).catch(() => undefined)
       }
     } catch (error) {
+      if (closed.current) return
       setFlow({ k: "idle" })
       tell.error(words(error, "Couldn’t start the sign-in."))
     }

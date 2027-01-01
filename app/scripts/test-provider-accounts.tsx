@@ -55,10 +55,12 @@ function fakeHost({
   features = ["llm_providers", "llm_accounts"],
   accounts = accountsOf(),
   poll = () => ({ status: "error", error_message: "This Portal refused the code." }),
+  startDelay,
 }: {
   features?: string[]
   accounts?: Record<string, unknown>[]
   poll?: (call: number) => Record<string, unknown>
+  startDelay?: Promise<void>
 } = {}) {
   const calls = {
     reads: 0,
@@ -106,6 +108,7 @@ function fakeHost({
     }
     if (url.endsWith("/llm-providers/accounts/nous/start") && method === "POST") {
       calls.starts.push(url)
+      if (startDelay) await startDelay
       return json({
         object: "gots.llm_accounts.session",
         session: {
@@ -185,6 +188,7 @@ async function withBot(
     features?: string[]
     accounts?: Record<string, unknown>[]
     poll?: (call: number) => Record<string, unknown>
+    startDelay?: Promise<void>
   } = {},
 ) {
   forgetPluginInfo()
@@ -271,7 +275,9 @@ test("Sign in shows the host code and opens the portal", async () => {
       assert.equal(mock.calls.polls[0]?.wait, "25", "the poll is the host's long poll")
       await click(button("Cancel"))
       await until(() => !dialog(), "the sheet closes")
-      assert.equal(mock.calls.cancels.length >= 1, true, "the pending host session is cancelled")
+      await until(() => mock.calls.cancels.length >= 1, "the pending host session is cancelled")
+      await settle()
+      assert.equal(mock.calls.cancels.length, 1, "the host is asked to cancel the session once")
     },
     { poll: () => ({ status: "pending" }) },
   )
@@ -316,9 +322,34 @@ test("closing the sheet cancels the host session", async () => {
       await click(close)
       await leave()
       await until(() => !dialog(), "the sheet closes")
-      assert.equal(mock.calls.cancels.length >= 1, true, "the host session is cancelled on close")
+      await until(() => mock.calls.cancels.length >= 1, "the host session is cancelled on close")
+      await settle()
+      assert.equal(mock.calls.cancels.length, 1, "one close asks the host to cancel once")
     },
     { poll: () => ({ status: "pending" }) },
+  )
+})
+
+test("closing while the host starts cancels the session it was handed", async () => {
+  let release: () => void = () => undefined
+  const started = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await withBot(
+    async (mock) => {
+      await openNous()
+      await click(button("Sign in"))
+      await until(() => mock.calls.starts.length === 1, "the start request left")
+      await click(button("Cancel"))
+      await leave()
+      await until(() => !dialog(), "the sheet closes before the host answers")
+      release()
+      await until(() => mock.calls.cancels.length >= 1, "the late session is cancelled")
+      await settle()
+      assert.equal(mock.calls.cancels.length, 1, "the session the host handed back is cancelled once")
+      assert.equal(mock.calls.opened.length, 0, "no portal opens after the sheet closed")
+    },
+    { startDelay: started, poll: () => ({ status: "pending" }) },
   )
 })
 
