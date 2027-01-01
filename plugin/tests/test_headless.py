@@ -461,18 +461,27 @@ class RealChromiumTest(unittest.TestCase):
             self.assertEqual(png_size(Path(shot.path)), (width, height))
 
     def test_a_script_ahead_of_the_head_reaches_nothing_on_the_host(self) -> None:
-        # The frame's own policy is parsed with its <head>, so this script runs before it: what keeps
-        # it in is the browser being off the network. Drawn first with the network let through, to
-        # prove the probe would be heard.
+        # Both layers are proved separately: a bare page with no harness policy proves the browser's
+        # own network block stops requests (positive control first, with network_flags removed), and
+        # the harness rejects a document with markup ahead of <head> even with the network open.
         host = self.served()
         reach = (f"<script>fetch('http://{host.origin}/fetch');"
                  f"new Image().src = 'http://{host.origin}/image'</script>")
+        probe = self.folder / "probe.html"
+        probe.write_text(f"<!DOCTYPE html><html><head><title>p</title></head><body>{reach}</body></html>")
         with patch.object(headless, "network_flags", lambda: ()):
-            canvas_checks.check(canvas("<p>hi</p>", before_head=reach), {}, [], self.folder / "open")
-        self.assertTrue(self.settle(host), "with the network let through, the probe is heard")
+            with headless.page(60) as drawing:
+                drawing.open(probe.as_uri())
+                self.assertTrue(self.settle(host), "with the network let through, the probe is heard")
         host.hits.clear()
-        report = canvas_checks.check(canvas("<p>hi</p>", before_head=reach), {}, [], self.folder / "shut")
-        self.assertTrue(report.ran, report.reason)
+        with headless.page(60) as drawing:
+            drawing.open(probe.as_uri())
+            self.assertEqual(self.settle(host), [])
+        with patch.object(headless, "network_flags", lambda: ()):
+            report = canvas_checks.check(
+                canvas("<p>hi</p>", before_head=reach), {}, [], self.folder / "open"
+            )
+        self.assertFalse(report.ran, "script ahead of <head> is rejected by the harness parser")
         self.assertEqual(self.settle(host), [])
 
 

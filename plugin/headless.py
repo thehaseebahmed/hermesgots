@@ -13,9 +13,9 @@ removes its profile when the caller is done. A check draws every size and mode i
 second it costs to start is the price of never holding a browser open between checks and never
 sharing one with the agent's.
 
-A canvas's own script runs in this browser, on the gateway host, and the policy the harness gives
-its frame is parsed only once the page's ``<head>`` is: a script placed before it runs first. So the
-browser itself reaches no network: every request goes to a proxy that is not there.
+A canvas's own script runs in this browser, on the gateway host. As defense-in-depth alongside
+the harness's strict ``<head>`` policy, the browser itself reaches no network: every request goes
+to a proxy that is not there.
 
 Run: python3 -m unittest plugin.tests.test_headless -v
 """
