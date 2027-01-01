@@ -1338,22 +1338,22 @@ test("the model selector hides the effort meter and carries the thinking levels"
       "the model pill starts with the model's provider mark",
     )
     assert.equal(
-      /BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
+      /LLMBenchmark|BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
       false,
       "and the pill names no score",
     )
-    assert.doesNotMatch(pill()?.textContent ?? "", /BenchLM|50/, "nor shows a score")
+    assert.doesNotMatch(pill()?.textContent ?? "", /LLMBenchmark|BenchLM|50/, "nor shows a score")
     await click(pill())
     const sheet = () => find('[role="dialog"][aria-label="Model"]')
     await until(() => sheet() !== null, "the model chooser sheet opens")
     assert.equal(
-      /BenchLM/.test(sheet()?.textContent ?? ""),
+      /LLMBenchmark|BenchLM/.test(sheet()?.textContent ?? ""),
       false,
       "no model scores in the chooser",
     )
     assert.equal(
       [...sheet()!.querySelectorAll("[aria-label]")].some((one) =>
-        /BenchLM/.test(one.getAttribute("aria-label") ?? ""),
+        /LLMBenchmark|BenchLM/.test(one.getAttribute("aria-label") ?? ""),
       ),
       false,
       "nor in any model row's name",

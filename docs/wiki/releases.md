@@ -22,7 +22,7 @@ First, give the app a new version number, in `app/package.json` and the Mac and 
 
 Then, on GitHub, open **Actions › Release › Run workflow** on `main`. It:
 
-1. refreshes the model scores from BenchLM and saves them on `main` (a fork without `BENCHLM_DATA_KEY` keeps the scores it has);
+1. refreshes the LLMBenchmark Index scores and saves them on `main` (an incomplete export fails the refresh without replacing the snapshot);
 2. checks the version numbers, and that the app doesn't need a newer plugin than the one it ships with;
 3. adds the version as a tag;
 4. writes the release page;

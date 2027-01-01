@@ -152,7 +152,7 @@ test("a menu expands from its edge, a wide card fades", async () => {
 const order = () =>
   [...document.querySelectorAll("button[aria-label]")]
     .map((b) => b.getAttribute("aria-label") ?? "")
-    .filter((l) => l.endsWith("not ranked by BenchLM"))
+    .filter((l) => l.endsWith("not ranked by LLMBenchmark Index"))
     .map((l) => l.split(",")[0])
 
 const sortButton = () => find('button[aria-label^="Sort by"]')
@@ -185,14 +185,18 @@ test("the model picker's sort turns round when it is picked again, and shows whi
       await pickSort("Name")
       assert.deepEqual(order(), ["gamma", "beta", "alpha"], "Name again turns it round")
       assert.equal(sortButton()?.getAttribute("aria-label"), "Sort by Name, z to a first")
-      await pickSort("BenchLM score")
+      await pickSort("LLMBenchmark Index")
       assert.equal(
         sortButton()?.getAttribute("aria-label"),
-        "Sort by BenchLM score, highest first",
+        "Sort by LLMBenchmark Index, highest first",
         "another sort starts its own way",
       )
-      await pickSort("BenchLM score")
-      assert.equal(sortButton()?.getAttribute("aria-label"), "Sort by BenchLM score, lowest first")
+      assert.equal(sortButton()?.textContent, "Score", "the sort button keeps its short label")
+      await pickSort("LLMBenchmark Index")
+      assert.equal(
+        sortButton()?.getAttribute("aria-label"),
+        "Sort by LLMBenchmark Index, lowest first",
+      )
     },
   )
 })

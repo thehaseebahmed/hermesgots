@@ -5,6 +5,7 @@ import { contextWords, factsOf } from "../src/lib/model-catalog.ts"
 import { chosenOf, pickFields, storedPick, withRecent } from "../src/lib/model-pick.ts"
 import { FIRST_SORT, dirOf, nextSort, sortModels } from "../src/lib/model-sort.ts"
 import { benchScore } from "../src/lib/rankings.ts"
+import { RANKINGS } from "../src/lib/rankings-data.ts"
 
 test("a chat that picked its bot's own model keeps a marker that reads as no pick", () => {
   assert.deepEqual(storedPick(undefined), { provider: "", model: "" })
@@ -23,9 +24,9 @@ test("recent picks keep three, newest first, with no repeats", () => {
   assert.deepEqual(withRecent([one, two, three], four), [four, one, two])
 })
 
-test("scores come from the shipped BenchLM copy, whatever the host calls the model", () => {
-  assert.equal(benchScore("anthropic/claude-opus-4-5"), 53)
-  assert.equal(benchScore("deepseek-v3.2"), 50)
+test("the picker uses the bundled score for a provider-prefixed model ID", () => {
+  const [ranked] = RANKINGS.items
+  assert.equal(benchScore(`provider/${ranked.modelKey}`), Math.round(ranked.score))
   assert.equal(benchScore("my-coder-7b"), undefined)
 })
 
@@ -72,7 +73,7 @@ test("models.dev's facts and the sorts that use them", () => {
     ["claude-x", "cheap-y", "nope"],
   )
   assert.deepEqual(
-    sortModels(rows, "benchlm", (m) => m, facts),
+    sortModels(rows, "score", (m) => m, facts),
     ["nope", "cheap-y", "claude-x"],
   )
   assert.deepEqual(
@@ -86,13 +87,13 @@ test("each sort starts its own way, and picking it again turns it round", () => 
   assert.equal(dirOf("name"), "up", "names A to Z")
   assert.equal(dirOf("price"), "up", "cheapest first")
   assert.equal(dirOf("context"), "down", "largest first")
-  assert.equal(dirOf("benchlm"), "down", "highest score first")
+  assert.equal(dirOf("score"), "down", "highest score first")
   const flipped = nextSort(FIRST_SORT, "name")
   assert.deepEqual(flipped, { key: "name", dir: "down" })
   assert.deepEqual(nextSort(flipped, "name"), { key: "name", dir: "up" })
-  assert.deepEqual(nextSort(flipped, "benchlm"), { key: "benchlm", dir: "down" }, "its own way")
-  assert.deepEqual(nextSort({ key: "benchlm", dir: "down" }, "benchlm"), {
-    key: "benchlm",
+  assert.deepEqual(nextSort(flipped, "score"), { key: "score", dir: "down" }, "its own way")
+  assert.deepEqual(nextSort({ key: "score", dir: "down" }, "score"), {
+    key: "score",
     dir: "up",
   })
 })
@@ -102,11 +103,11 @@ test("a sort turned round reverses what it knows and keeps the unknown last", ()
   const facts = (m) => ({ score: scores[m], cost: scores[m], context: scores[m] })
   const rows = ["a", "nope", "b", "c"]
   assert.deepEqual(
-    sortModels(rows, "benchlm", (m) => m, facts),
+    sortModels(rows, "score", (m) => m, facts),
     ["b", "c", "a", "nope"],
   )
   assert.deepEqual(
-    sortModels(rows, "benchlm", (m) => m, facts, "up"),
+    sortModels(rows, "score", (m) => m, facts, "up"),
     ["a", "c", "b", "nope"],
   )
   assert.deepEqual(
