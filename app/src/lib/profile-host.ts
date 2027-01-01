@@ -80,8 +80,18 @@ function picks(value: unknown): ModelChoice[] {
 }
 
 /** Makes a model the bot's own in its host's config, which every chat without a pick then runs on. */
-export async function setHostModel(host: HostConnection, choice: ModelChoice) {
-  await pluginCall(host, "/model", { body: choice, signal: AbortSignal.timeout(WRITE_TIMEOUT_MS) })
+export async function setHostModel(
+  host: HostConnection,
+  choice: ModelChoice,
+): Promise<ModelChoice> {
+  const answer = await pluginCall<{ provider?: unknown; model?: unknown }>(host, "/model", {
+    body: choice,
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  return {
+    provider: typeof answer.provider === "string" && answer.provider ? answer.provider : choice.provider,
+    model: typeof answer.model === "string" && answer.model ? answer.model : choice.model,
+  }
 }
 
 /** The models the host falls back to after the bot's own, in the order it tries them. */
