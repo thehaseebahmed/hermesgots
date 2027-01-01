@@ -495,6 +495,15 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
     look()
     if (!raf) run()
   })
+  // A card can change height from its own form state without a step change, so it is watched too.
+  let card: Element | undefined
+  const watchCard = () => {
+    const next = canvas.parentElement?.querySelector('[data-threads="card"]') ?? undefined
+    if (next === card) return
+    if (card) sized.unobserve(card)
+    if (next) sized.observe(next)
+    card = next
+  }
   const themed = new MutationObserver(() => {
     readInks()
     run()
@@ -513,6 +522,7 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
   size()
   room = measure()
   sized.observe(canvas)
+  watchCard()
   themed.observe(document.documentElement, { attributeFilter: ["class", "data-theme"] })
   document.addEventListener("visibilitychange", run)
   reduced.addEventListener("change", run)
@@ -542,6 +552,7 @@ export function mountThreads(canvas: HTMLCanvasElement, measure: () => ThreadsRo
         plug.v = -9
       }
       state = next
+      watchCard()
       look()
       if (!raf) run()
     },
