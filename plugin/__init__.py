@@ -81,6 +81,7 @@ from . import (
     hermes_media,
     library,
     link,
+    llm_accounts,
     llm_providers,
     market,
     mcp,
@@ -822,6 +823,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # ever shown as the mask that Hermes makes of it; a host with neither withholds the page
         # (llm_providers.py's gate), so an older plugin keeps the settings list it has.
         llm_features = await asyncio.to_thread(_advertised, llm_providers.FEATURES)
+        # The provider accounts the LLM Providers page signs in to, read through this Hermes's own
+        # dashboard OAuth catalog (llm_accounts.py): advertised apart from `llm_providers`, since a
+        # host that lists API-key providers may have no OAuth catalog to sign in with.
+        accounts_features = await asyncio.to_thread(_advertised, llm_accounts.FEATURES)
         # The session's own queue is read through Hermes's admission ledger and cleared through the
         # authority that owns it; a host with either missing offers no card at all, rather than an
         # empty one that reads as "nothing is waiting" (pending.available says which moved).
@@ -904,6 +909,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     *rooms_features,
                     *general_features,
                     *llm_features,
+                    *accounts_features,
                     "draft_text",
                     # A room's own pin and archive, kept in this plugin's chat store and laid over
                     # the room it projects (rooms.carrying_marks, ADR 0157). An app older than this
@@ -5302,6 +5308,31 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             logged="gots: couldn't remove this bot's custom endpoint",
         ),
     )
+
+    # The bot's provider accounts, the model providers its Hermes signs in to (llm_accounts.py):
+    # the host's own dashboard OAuth catalog filtered to the device-code flows, each row carrying
+    # its login state and its disconnect hint. The read answers the whole block from this profile's
+    # scope; a host without the catalog answers 501 and advertises no `llm_accounts` feature.
+    async def accounts_read(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        scope = profile_scope()
+
+        def run() -> Dict[str, Any]:
+            with scope():
+                return llm_accounts.read()
+
+        try:
+            payload = await asyncio.to_thread(run)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't read this bot's provider accounts", exc_info=True)
+            return _error(web, "The host couldn't list its provider accounts.", 502)
+        return web.json_response({"object": "gots.llm_accounts", "accounts": payload["accounts"]})
+
+    app.router.add_get(f"{PREFIX}/llm-providers/accounts", accounts_read)
 
     async def queue_response(session_id: str, path: Path) -> "web.Response":
         found = await asyncio.to_thread(outbox.read, path, session_id)
