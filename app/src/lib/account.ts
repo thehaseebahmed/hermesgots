@@ -17,7 +17,7 @@ import {
 } from "@/lib/identity-session"
 import { SITE_URL } from "@/lib/native"
 import { isNative } from "@/lib/platform"
-import { readDeviceSession } from "@/lib/account-device"
+import { clearDeviceSession, readDeviceSession } from "@/lib/account-device"
 import {
   loadNativeAccount,
   nativeDeviceCall,
@@ -174,6 +174,7 @@ async function browserAccount(): Promise<Account> {
   }
   user ??= storedUser(storedToken())
   if (!user) return { status: "signed-out", providers }
+  clearDeviceSession()
   const resolved = await accountIdOf(user.id)
   if (!resolved) return { status: "signed-out", providers }
   return {
@@ -188,6 +189,7 @@ export function watchAccount(callback: (account: Account) => void) {
   if (isNative()) return watchNativeAccount(callback)
   return onAuthChange(async (_event, user) => {
     if (!user) return callback({ status: "signed-out", providers })
+    clearDeviceSession()
     const resolved = await accountIdOf(user.id)
     callback(
       resolved

@@ -53,7 +53,7 @@ interface Host {
   createdAt: number
   /** When this host last had a push sent for it, which is the gap a push is throttled by. */
   pushedAt?: number
-  /** Identity-verified provider and picture captured when a user minted or rotated this host. */
+  /** Identity provider (server-managed) and display-only profile picture captured when a user minted or rotated this host; pictureUrl is user-editable metadata and never proves identity. */
   provider?: string
   pictureUrl?: string
 }
@@ -247,7 +247,7 @@ function cleanProvider(value: unknown): string | undefined {
   return value === "github" || value === "google" ? value : undefined
 }
 
-/** An http(s) picture URL a device may carry, bounded like the profile it came from. */
+/** A display-only http(s) picture URL a device may carry; user-editable and never used to prove identity. */
 function cleanPicture(value: unknown): string | undefined {
   return typeof value === "string" && value.length <= 512 && /^https?:\/\//.test(value)
     ? value
@@ -417,6 +417,8 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
       const deviceId = input?.deviceId
       if (typeof deviceId !== "string" || !ID.test(deviceId)) return error("Invalid device id", 400)
       const meta: { provider?: string; pictureUrl?: string; hostId?: string } = { hostId }
+      // Legacy hosts minted before Host.provider was persisted leave provider unset until rotated
+      // by a direct Identity session (`POST host`).
       const provider = cleanProvider(auth.provider)
       if (provider) meta.provider = provider
       const picture = cleanPicture(auth.pictureUrl)

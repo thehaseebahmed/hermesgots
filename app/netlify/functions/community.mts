@@ -63,7 +63,6 @@ export default async (req: Request) => {
       kind: "device",
       userId: device.userId,
       ...(device.provider ? { provider: device.provider } : {}),
-      ...(device.pictureUrl ? { pictureUrl: device.pictureUrl } : {}),
     }
   } else if (!(req.method === "GET" && route === "board")) {
     const user = await requireUser(req)
@@ -71,8 +70,8 @@ export default async (req: Request) => {
     caller = {
       kind: "user",
       userId: user.id,
-      pictureUrl: user.pictureUrl,
       provider: user.provider,
+      ...(user.githubId ? { githubId: user.githubId } : {}),
     }
   }
   const store = getStore({ name: "gots-community", consistency: "strong" })

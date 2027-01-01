@@ -382,3 +382,43 @@ test("the GitHub name row shows the login GitHub proved", async () => {
     },
   )
 })
+
+test("a host-inherited GitHub device disables join and offers direct sign-in, clearing md_ on upgrade", async () => {
+  await clearDevice()
+  const { setAccount } = await import("@/lib/account-state")
+  const { readDeviceSession, userFromProfile, writeDeviceSession } = await import("@/lib/account-device")
+  const deviceToken = `md_${"a".repeat(48)}`
+  writeDeviceSession({
+    token: deviceToken,
+    site: "http://localhost:3000",
+    deviceId: "dev-1",
+    accountId: "acc-1",
+    profile: { name: "Ada Lovelace", email: "ada@example.com", provider: "github", accountId: "acc-1" },
+  })
+  server({ joined: false })
+  setAccount({
+    status: "signed-in",
+    session: "device",
+    accountId: "acc-1",
+    user: userFromProfile(
+      { name: "Ada Lovelace", email: "ada@example.com", provider: "github", accountId: "acc-1" },
+      "acc-1",
+    ),
+  })
+
+  await mount(
+    <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => Boolean(switchOf()), "the Community page draws its switch")
+      assert.equal(switchOf()?.getAttribute("aria-disabled") === "true" || (switchOf() as HTMLButtonElement | null)?.disabled, true)
+      assert.match(document.body.textContent ?? "", /Sign in with GitHub directly to join/)
+      assert.ok(buttonIncluding("Sign in with GitHub"), "offers a direct GitHub sign-in button")
+    },
+  )
+
+  assert.equal(readDeviceSession()?.token, deviceToken)
+  // Upgrading to a direct Identity session clears the stale md_ device session token.
+  signedInCookie()
+  await settleAccount()
+  assert.equal(readDeviceSession(), null)
+})

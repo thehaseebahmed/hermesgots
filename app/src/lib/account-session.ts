@@ -68,6 +68,7 @@ function takePendingSignIn(): boolean {
 async function settleAccount(account: Account): Promise<Account> {
   if (account.status === "signed-in") {
     if (account.session !== "device") {
+      clearDeviceSession()
       if (takePendingSignIn()) {
         setHostOptedOut(false)
         // The handoff reads the session this answer is about, so publish it before asking.

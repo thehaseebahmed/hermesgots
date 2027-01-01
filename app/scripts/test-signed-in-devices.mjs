@@ -190,9 +190,30 @@ test("a device token authorises Community but not owner or host minting", async 
   })
   assert.equal(push.status, 200)
 
-  // The resolved device carries the profile metadata the Community routes read.
+  // Device tokens carry no verified githubId and cannot join as GitHub.
   const registry = memoryStore()
   const communityStore = memoryStore()
+  const deviceJoin = await handleCommunity(
+    new Request("https://x.test/api?route=join", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    {
+      store: communityStore,
+      registry,
+      caller: {
+        kind: "device",
+        userId: auth.userId,
+        provider: auth.provider,
+      },
+      github: async () => "octocat",
+      githubHas: async () => false,
+      now: NOW,
+    },
+  )
+  assert.equal(deviceJoin.status, 403)
+
+  // A direct Identity user carrying a server-managed githubId joins normally.
   const join = await handleCommunity(
     new Request("https://x.test/api?route=join", {
       method: "POST",
@@ -205,7 +226,7 @@ test("a device token authorises Community but not owner or host minting", async 
         kind: "user",
         userId: auth.userId,
         provider: auth.provider,
-        pictureUrl: auth.pictureUrl,
+        githubId: "583231",
       },
       github: async () => "octocat",
       githubHas: async () => false,

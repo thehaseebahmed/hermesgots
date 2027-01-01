@@ -7,11 +7,13 @@ import { ExternalLinkIcon, PenLineIcon, TrophyIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Banner } from "@/components/banner"
+import { GitHubMark } from "@/components/brand-marks"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { BottomSheet } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
-import { useAccountSession } from "@/lib/account-session"
+import { providerOfUser } from "@/lib/account-device"
+import { beginSignIn, useAccountSession } from "@/lib/account-session"
 import {
   LEADERBOARD_URL,
   joinCommunity,
@@ -71,6 +73,8 @@ export function CommunitySettings() {
     )
 
   const joined = me?.joined === true
+  const needsDirectGitHub =
+    !joined && account.session === "device" && providerOfUser(account.user) !== "google"
   // A name Gots chose is the person's to change, whichever of the two names it is showing now: the
   // minted one, or the GitHub login they switched to (netlify/lib/community.ts, ADR 0208).
   const renameable = joined && (me.via === "google" || me.minted === true)
@@ -88,6 +92,15 @@ export function CommunitySettings() {
       setRefusal(wordsOf(error, "Couldn't change that"))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const signInGithub = () => {
+    setRefusal(undefined)
+    try {
+      beginSignIn("github")
+    } catch (error) {
+      setRefusal(wordsOf(error, "Couldn’t start sign-in."))
     }
   }
 
@@ -130,11 +143,29 @@ export function CommunitySettings() {
           <SettingsRow
             icon={TrophyIcon}
             title="Join the leaderboard"
-            sub={joined && !renameable ? `Shown as @${me.login}` : undefined}
+            sub={
+              joined && !renameable
+                ? `Shown as @${me.login}`
+                : needsDirectGitHub
+                  ? "Sign in with GitHub directly to join"
+                  : undefined
+            }
             checked={joined}
-            disabled={busy || me === null}
+            disabled={busy || me === null || needsDirectGitHub}
             onCheckedChange={(checked) => void change(checked)}
           />
+          {needsDirectGitHub && me !== null && (
+            <div className="px-4 pb-3">
+              <button
+                type="button"
+                onClick={signInGithub}
+                className="flex h-11 items-center justify-center gap-2.5 rounded-full bg-card px-4 text-sm font-medium whitespace-nowrap text-foreground ring-1 ring-border ring-inset transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <GitHubMark />
+                Sign in with GitHub
+              </button>
+            </div>
+          )}
           {refusal && (
             <p role="alert" className="px-4 pb-3 text-sm text-destructive-ink">
               {refusal}
