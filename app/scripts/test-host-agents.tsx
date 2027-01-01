@@ -228,7 +228,15 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
     }
     if (url.endsWith("/peers") && method === "GET") {
       return json({
-        peers: [{ name: "mac-mini", url: "https://mac-mini.ts.net:8642", key_set: true, enabled: true }],
+        peers: [
+          {
+            name: "mac-mini",
+            url: "https://mac-mini.ts.net:8642",
+            key_set: true,
+            enabled: true,
+            profiles: ["default", "ops"],
+          },
+        ],
       })
     }
     if (url.endsWith("/peers") && method === "POST") {
@@ -290,6 +298,10 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
       await click(toggle)
       await settle()
       assert.equal(toggle.getAttribute("aria-checked"), "false")
+      assert.ok(
+        document.body.textContent?.includes("Reaches default, ops"),
+        "a peer toggle keeps the profiles the row showed",
+      )
 
       // Open Claude -> Delete -> AskOnce Delete revokes both outbound and inbound.
       const claudeBtn = [...document.querySelectorAll("button")].find((b) =>

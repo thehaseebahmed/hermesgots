@@ -207,9 +207,8 @@ export function HostDetailPlace({
             })
             setPeers((prev) => {
               const exists = prev.some((p) => p.name === saved.name)
-              return exists
-                ? prev.map((p) => (p.name === saved.name ? saved : p))
-                : [...prev, saved]
+              const merged = { ...saved, profiles: saved.profiles ?? prev.find((p) => p.name === saved.name)?.profiles }
+              return exists ? prev.map((p) => (p.name === saved.name ? merged : p)) : [...prev, merged]
             })
             setEditingPeer(null)
           } catch (err) {
@@ -363,7 +362,9 @@ export function HostDetailPlace({
             url: target.url,
             enabled,
           })
-          setPeers((prev) => prev.map((p) => (p.name === peerName ? saved : p)))
+          setPeers((prev) =>
+            prev.map((p) => (p.name === peerName ? { ...saved, profiles: saved.profiles ?? p.profiles } : p)),
+          )
         } catch (err) {
           setPeers((prev) =>
             prev.map((p) => (p.name === peerName ? { ...p, enabled: target.enabled } : p)),
