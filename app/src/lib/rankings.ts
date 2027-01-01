@@ -1,6 +1,6 @@
 /**
  * BenchLM's overall scores, as this build ships them (`rankings-data.ts`, a
- * file that the weekly BenchLM job refreshes). A score costs no fetch and no key.
+ * file that the weekly BenchLM job and every release refresh). A score costs no fetch and no key.
  */
 import { scoreFor, scoreMapOf } from "./model-match.ts"
 import { RANKINGS } from "./rankings-data.ts"

@@ -169,7 +169,7 @@ class SetPinned(TempHome):
 
     def test_a_home_with_no_store_answers_no_flags_at_all(self) -> None:
         state = sessions.list_state(self.home / "elsewhere")
-        self.assertEqual((state.archived, state.pinned, state.bot_chat), ({}, {}, None))
+        self.assertEqual((state.archived, state.pinned), ({}, {}))
 
 
 class CarryingPin(unittest.TestCase):
@@ -327,14 +327,15 @@ class ThePinRoute(TempHome):
                              unreadable=True)["status"], 400)
 
     def test_main_is_refused_a_pin_and_allowed_its_removal(self) -> None:
-        path = store(self.home, [{"id": "bot-chat", "title": "Bot Chat", "hidden": 1, "started_at": 1.0}])
+        main_session = chats.own_main_id(db_path(self.home))
+        path = store(self.home, [{"id": main_session, "title": "Bot Chat", "hidden": 1, "started_at": 1.0}])
         chats.merge(
             db_path(self.home),
-            {"main": {"at": 5, "value": {"title": "Main", "hermesSessionId": "bot-chat"}}},
+            {"main": {"at": 5, "value": {"title": "Main", "hermesSessionId": main_session}}},
         )
         answer = ask(self, PIN_PATH, method="POST", match={"chat_id": "main"}, body={"pinned": True})
         self.assertEqual(answer["status"], 409, "Main stands where it stands (G2)")
-        self.assertEqual(held(path, "bot-chat"), 0, "and Hermes is not asked for it")
+        self.assertEqual(held(path, main_session), 0, "and Hermes is not asked for it")
         answer = ask(self, PIN_PATH, method="POST", match={"chat_id": "main"}, body={"pinned": False})
         self.assertEqual(answer["status"], 200, "an unpin is always allowed")
 

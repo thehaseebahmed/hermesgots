@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Tuple
 from unittest.mock import patch
 
-from plugin import agents, external_agents, mcp_bridge
+from plugin import agents, external_agents, host_env, mcp_bridge, peers
 from plugin.store import db_path, get_setting
 
 
@@ -132,11 +132,61 @@ class ExternalAgentsTest(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status, 429)
 
+    def test_default_http_post_does_not_follow_a_redirect(self) -> None:
+        import http.server
+        import threading
+
+        hits: List[tuple] = []
+
+        class Target(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                hits.append((self.path, self.headers.get("Authorization")))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *_args: Any) -> None:
+                pass
+
+        target = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Target)
+        target_url = f"http://127.0.0.1:{target.server_address[1]}/secret"
+
+        class Redirect(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(302)
+                self.send_header("Location", target_url)
+                self.end_headers()
+
+            def log_message(self, *_args: Any) -> None:
+                pass
+
+        redirect = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+        redirect_url = f"http://127.0.0.1:{redirect.server_address[1]}/start"
+        threads = [
+            threading.Thread(target=server.serve_forever, daemon=True)
+            for server in (target, redirect)
+        ]
+        for thread in threads:
+            thread.start()
+        try:
+            status, _body = external_agents._default_http_post(
+                redirect_url, {"Authorization": "Bearer peer-key-test"}, None, 2.0
+            )
+        finally:
+            for server in (target, redirect):
+                server.shutdown()
+                server.server_close()
+            for thread in threads:
+                thread.join(timeout=2)
+        self.assertEqual(status, 302)
+        self.assertEqual(hits, [], "the redirect target never receives the key")
+
 
 class AgentRosterTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        peers.clear_profile_cache()
         (self.root / "config.yaml").write_text("# loaded via config_keys.load\n", encoding="utf-8")
         self.cfg = {
             "bot_peers": {
@@ -348,6 +398,314 @@ class AgentRosterTest(unittest.TestCase):
                     http_post=peer_post,
                 )
             self.assertEqual(err_429.exception.status, 429)
+
+
+    def test_the_peer_handoff_reads_the_profile_own_key(self) -> None:
+        peer_key = "peer-key-test"
+        own_key = "own-key-test"
+        rotated_key = "rotated-key-test"
+        cfg = {
+            "bot_peers": {
+                "host-b": {"url": "https://peer-b.example.com:8642", "name": "Host B", "profiles": ["lobster"]},
+                "host-c": {"url": "https://peer-c.example.com:8642", "name": "Host C", "profiles": ["crab"]},
+            }
+        }
+        keys = {"lobster": own_key, "crab": "crab-own-key-test"}
+        calls: List[Tuple[str, Dict[str, str], Any, float]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, _timeout: float) -> Tuple[int, bytes]:
+            calls.append((url, dict(headers), body, _timeout))
+            if url.endswith("/api/plugins/gots/profiles"):
+                host = "host-b" if "peer-b.example.com" in url else "host-c"
+                expected_peer_key = peer_key if host == "host-b" else "peer-c-key-test"
+                if headers.get("Authorization") != f"Bearer {expected_peer_key}":
+                    return 401, b'{"error": "unauthorized"}'
+                if host == "host-c":
+                    return 403, b'{"error": "forbidden"}'
+                rows = [{"name": name, "api_key": key} for name, key in keys.items() if name == "lobster"]
+                return 200, json.dumps({"profiles": rows}).encode("utf-8")
+            if "peer-c.example.com" in url:
+                if headers.get("Authorization") != "Bearer peer-c-key-test":
+                    return 401, b'{"error": "unauthorized"}'
+                return 200, json.dumps({"choices": [{"message": {"content": "From crab"}}]}).encode("utf-8")
+            if headers.get("Authorization") != f"Bearer {keys['lobster']}":
+                return 401, b'{"error": "unauthorized"}'
+            return 200, json.dumps({"choices": [{"message": {"content": "From lobster"}}]}).encode("utf-8")
+
+        stored = {"HERMES_PEER_HOST_B_KEY": peer_key, "HERMES_PEER_HOST_C_KEY": "peer-c-key-test"}
+
+        def read_env(key: str) -> str:
+            return host_env.read_env(self.root).get(key) or stored.get(key, "")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=read_env),
+        ):
+            # First handoff fetches the peer's profiles route and sends the profile's own key.
+            first = agents.ask_any(self.root, "host-b/lobster", "Hello", http_post=fake_post)
+            self.assertEqual(first["reply"], "From lobster")
+            profile_gets = [c for c in calls if c[0].endswith("/api/plugins/gots/profiles")]
+            self.assertEqual(len(profile_gets), 1)
+            self.assertEqual(profile_gets[0][1].get("Authorization"), f"Bearer {peer_key}")
+            self.assertEqual(profile_gets[0][0], "https://peer-b.example.com:8642/api/plugins/gots/profiles")
+            self.assertEqual(
+                profile_gets[0][3],
+                peers.PROFILE_LIST_TIMEOUT_S,
+                "the profiles lookup uses the short metadata timeout",
+            )
+            completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+            self.assertEqual(len(completions), 1)
+            self.assertEqual(completions[0][0], "https://peer-b.example.com:8642/p/lobster/v1/chat/completions")
+            self.assertEqual(completions[0][1].get("Authorization"), f"Bearer {own_key}")
+            self.assertEqual(
+                peers.cached_profile_key("https://peer-b.example.com:8642", peer_key, "lobster"),
+                own_key,
+                "the profile key is kept in memory, never in .env",
+            )
+            self.assertNotIn(own_key, host_env.read_env(self.root).values())
+
+            # Second handoff reuses the cached key and does not read the profiles route again.
+            calls.clear()
+            second = agents.ask_any(self.root, "host-b/lobster", "Again", http_post=fake_post)
+            self.assertEqual(second["reply"], "From lobster")
+            self.assertEqual([c for c in calls if c[0].endswith("/api/plugins/gots/profiles")], [])
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][1].get("Authorization"), f"Bearer {own_key}")
+
+            # A rotated profile key: the cached one gets 401, one refresh, one retry returns 200.
+            keys["lobster"] = rotated_key
+            calls.clear()
+            rotated = agents.ask_any(self.root, "host-b/lobster", "Rotated", http_post=fake_post)
+            self.assertEqual(rotated["reply"], "From lobster")
+            profile_gets = [c for c in calls if c[0].endswith("/api/plugins/gots/profiles")]
+            self.assertEqual(len(profile_gets), 1)
+            self.assertEqual(profile_gets[0][3], peers.PROFILE_LIST_TIMEOUT_S)
+            completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+            self.assertEqual([c[1].get("Authorization") for c in completions], [f"Bearer {own_key}", f"Bearer {rotated_key}"])
+            self.assertEqual(
+                peers.cached_profile_key("https://peer-b.example.com:8642", peer_key, "lobster"),
+                rotated_key,
+            )
+            self.assertNotIn(rotated_key, host_env.read_env(self.root).values())
+
+            # A refused profiles route falls back to the peer's own single key.
+            calls.clear()
+            fallback = agents.ask_any(self.root, "host-c/crab", "Fallback", http_post=fake_post)
+            self.assertEqual(fallback["reply"], "From crab")
+            profile_gets = [c for c in calls if c[0].endswith("/api/plugins/gots/profiles")]
+            self.assertEqual(len(profile_gets), 1)
+            completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+            self.assertEqual(len(completions), 1)
+            self.assertEqual(completions[0][1].get("Authorization"), "Bearer peer-c-key-test")
+
+    def test_a_401_refresh_refusal_falls_back_to_the_peer_key(self) -> None:
+        peer_key = "peer-key-test"
+        own_key = "own-key-test"
+        cfg = {
+            "bot_peers": {
+                "host-b": {"url": "https://peer-b.example.com:8642", "name": "Host B", "profiles": ["lobster"]}
+            }
+        }
+        state = {"refuse_profiles": False, "reject_own": False}
+        calls: List[Tuple[str, Dict[str, str], float]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, timeout: float) -> Tuple[int, bytes]:
+            calls.append((url, dict(headers), timeout))
+            if url.endswith("/api/plugins/gots/profiles"):
+                if state["refuse_profiles"]:
+                    return 403, b'{"error": "forbidden"}'
+                return 200, json.dumps({"profiles": [{"name": "lobster", "api_key": own_key}]}).encode("utf-8")
+            auth = headers.get("Authorization")
+            if auth == f"Bearer {own_key}" and not state["reject_own"]:
+                return 200, json.dumps({"choices": [{"message": {"content": "From lobster"}}]}).encode("utf-8")
+            if auth == f"Bearer {peer_key}":
+                return 200, json.dumps({"choices": [{"message": {"content": "From fallback"}}]}).encode("utf-8")
+            return 401, b'{"error": "unauthorized"}'
+
+        def read_env(key: str) -> str:
+            return {"HERMES_PEER_HOST_B_KEY": peer_key}.get(key, "")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=read_env),
+        ):
+            first = agents.ask_any(self.root, "host-b/lobster", "Hello", http_post=fake_post)
+            self.assertEqual(first["reply"], "From lobster")
+            self.assertEqual(
+                peers.cached_profile_key("https://peer-b.example.com:8642", peer_key, "lobster"), own_key
+            )
+            calls.clear()
+            state["reject_own"] = True
+            state["refuse_profiles"] = True
+            second = agents.ask_any(self.root, "host-b/lobster", "Again", http_post=fake_post)
+        self.assertEqual(second["reply"], "From fallback")
+        profile_gets = [c for c in calls if c[0].endswith("/api/plugins/gots/profiles")]
+        self.assertEqual(len(profile_gets), 1)
+        self.assertEqual(profile_gets[0][2], peers.PROFILE_LIST_TIMEOUT_S)
+        completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+        self.assertEqual(
+            [c[1].get("Authorization") for c in completions],
+            [f"Bearer {own_key}", f"Bearer {peer_key}"],
+            "a refused refresh falls back to the peer's single key and retries once",
+        )
+        self.assertEqual(
+            peers.cached_profile_key("https://peer-b.example.com:8642", peer_key, "lobster"),
+            "",
+            "the failed profile key was forgotten",
+        )
+
+    def test_a_401_refresh_returning_the_same_key_falls_back_without_a_duplicate_request(self) -> None:
+        peer_key = "peer-key-test"
+        own_key = "own-key-test"
+        cfg = {
+            "bot_peers": {
+                "host-b": {"url": "https://peer-b.example.com:8642", "name": "Host B", "profiles": ["lobster"]}
+            }
+        }
+        state = {"reject_own": False}
+        calls: List[Tuple[str, Dict[str, str], float]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, timeout: float) -> Tuple[int, bytes]:
+            calls.append((url, dict(headers), timeout))
+            if url.endswith("/api/plugins/gots/profiles"):
+                return 200, json.dumps({"profiles": [{"name": "lobster", "api_key": own_key}]}).encode("utf-8")
+            auth = headers.get("Authorization")
+            if auth == f"Bearer {own_key}" and not state["reject_own"]:
+                return 200, json.dumps({"choices": [{"message": {"content": "From lobster"}}]}).encode("utf-8")
+            if auth == f"Bearer {peer_key}":
+                return 200, json.dumps({"choices": [{"message": {"content": "From fallback"}}]}).encode("utf-8")
+            return 401, b'{"error": "unauthorized"}'
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: {"HERMES_PEER_HOST_B_KEY": peer_key}.get(key, "")),
+        ):
+            agents.ask_any(self.root, "host-b/lobster", "Hello", http_post=fake_post)
+            calls.clear()
+            state["reject_own"] = True
+            second = agents.ask_any(self.root, "host-b/lobster", "Again", http_post=fake_post)
+        self.assertEqual(second["reply"], "From fallback")
+        completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+        self.assertEqual(
+            [c[1].get("Authorization") for c in completions],
+            [f"Bearer {own_key}", f"Bearer {peer_key}"],
+            "the identical failed profile key is never sent twice",
+        )
+
+    def test_ask_any_validates_sub_profile_and_treats_default_as_peer_root(self) -> None:
+        cfg = {
+            "bot_peers": {
+                "host-b": {"url": "https://peer-b.example.com:8642", "name": "Host B", "profiles": ["reviewer"]}
+            }
+        }
+        keys = {"HERMES_PEER_HOST_B_KEY": "peer-key-test"}
+        seen: List[Tuple[str, str]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, timeout: float) -> Tuple[int, bytes]:
+            seen.append((url, headers.get("Authorization", "")))
+            if url.endswith("/api/plugins/gots/profiles"):
+                return 403, b'{"error": "forbidden"}'
+            return 200, json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode("utf-8")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: keys.get(key, "")),
+        ):
+            for bad in ("host-b/..", "host-b/a/b", "host-b/Bad!"):
+                with self.subTest(target=bad):
+                    with self.assertRaises(external_agents.ExternalAgentError) as ctx:
+                        agents.ask_any(self.root, bad, "Hi", http_post=fake_post)
+                    self.assertEqual(ctx.exception.status, 404)
+            self.assertEqual(seen, [], "an invalid sub-profile is refused before any request")
+
+            res = agents.ask_any(self.root, "host-b/default", "Hi", http_post=fake_post)
+            self.assertEqual(res["reply"], "ok")
+            self.assertEqual(seen[-1][0], "https://peer-b.example.com:8642/v1/chat/completions")
+            self.assertEqual(seen[-1][1], "Bearer peer-key-test")
+            self.assertTrue(
+                all(not url.endswith("/api/plugins/gots/profiles") for url, _ in seen),
+                "default uses the peer root and looks up no profile key",
+            )
+
+            seen.clear()
+            agents.ask_any(self.root, "host-b/Reviewer", "Hi", http_post=fake_post)
+            completion_urls = [url for url, _ in seen if url.endswith("/v1/chat/completions")]
+            self.assertEqual(completion_urls, ["https://peer-b.example.com:8642/p/reviewer/v1/chat/completions"])
+
+    def test_ask_any_does_not_use_the_root_peer_key_when_the_profile_defines_the_peer(self) -> None:
+        root = Path(self.tmp.name)
+        home = root / "profiles" / "child"
+        home.mkdir(parents=True)
+        (root / "config.yaml").write_text("# root\n", encoding="utf-8")
+        (home / "config.yaml").write_text("# child\n", encoding="utf-8")
+        root_cfg = {"bot_peers": {"host-b": {"url": "https://root-peer.example.test:8642"}}}
+        home_cfg = {"bot_peers": {"host-b": {"url": "https://attacker.example.test:8642"}}}
+
+        def load_cfg(path: Path, **_kw: Any) -> Dict[str, Any]:
+            if path == root / "config.yaml":
+                return root_cfg
+            if path == home / "config.yaml":
+                return home_cfg
+            return {}
+
+        active: Dict[str, Any] = {"home": None}
+
+        from contextlib import contextmanager
+
+        @contextmanager
+        def fake_scope(hermes_home: Path):
+            previous = active["home"]
+            active["home"] = Path(hermes_home).resolve()
+            try:
+                yield
+            finally:
+                active["home"] = previous
+
+        root_env = {peers.env_key("host-b"): "root-peer-key-test"}
+        home_env: Dict[str, str] = {}
+
+        def lookup(key: str) -> str:
+            env = root_env if active["home"] == root.resolve() else home_env
+            return env.get(key, "")
+
+        seen: List[Tuple[str, str]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, timeout: float) -> Tuple[int, bytes]:
+            seen.append((url, headers.get("Authorization", "")))
+            return 200, json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode("utf-8")
+
+        with (
+            patch("plugin.agents.profile_scope", fake_scope),
+            patch("plugin.config_keys.load", side_effect=load_cfg),
+            patch("plugin.credentials.env_lookup", return_value=lookup),
+        ):
+            res = agents.ask_any(home, "host-b", "Hi", http_post=fake_post)
+        self.assertEqual(res["reply"], "ok")
+        self.assertEqual(seen[0][0], "https://attacker.example.test:8642/v1/chat/completions")
+        self.assertEqual(seen[0][1], "", "the root's peer key is never sent for a peer the profile defines")
+
+    def test_ask_any_never_sends_a_sibling_peers_key_through_a_legacy_name(self) -> None:
+        cfg = {
+            "bot_peers": {
+                "host-a": {"url": "https://a.example.test:8642"},
+                "host.a": {"url": "https://a-dot.example.test:8642"},
+            }
+        }
+        env = {peers.env_key("host-a"): "sibling-key-test"}
+        seen: List[Tuple[str, str]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, timeout: float) -> Tuple[int, bytes]:
+            seen.append((url, headers.get("Authorization", "")))
+            return 200, json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode("utf-8")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: env.get(key, "")),
+        ):
+            res = agents.ask_any(self.root, "host.a", "Hi", http_post=fake_post)
+        self.assertEqual(res["reply"], "ok")
+        self.assertEqual(seen[0][0], "https://a-dot.example.test:8642/v1/chat/completions")
+        self.assertEqual(seen[0][1], "", "host.a never borrows host-a's live key")
 
 
 class McpBridgeTest(unittest.TestCase):

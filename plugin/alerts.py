@@ -236,8 +236,8 @@ def turn_finished(**kwargs: Any) -> None:
         session_id = _text(kwargs.get("session_id"))
         if not session_id:
             return
-        # The app's chats run on the API server; Main runs on the gateway's own surface (a Bot Chat
-        # is a local session), so a turn from anywhere else is let in only when it is Main's.
+        # Every Gots chat, Main included, runs on the API server (ADR 0368); a session no chat's
+        # ancestry names, or a turn another surface ended, is nobody's news.
         api = kwargs.get("platform") in (None, "api_server")
         with _lock:
             # Released here whichever way the turn went: a reply is only ever news of the run it
@@ -248,7 +248,7 @@ def turn_finished(**kwargs: Any) -> None:
         # A compressed child's turn and a subagent's end here too, and both are the chat's own
         # work: this is the chat's news, told for them (``sessions.chat_kind`` follows the ancestry).
         kind = sessions.chat_kind(home, session_id)
-        if kind is None or (not api and kind != "main"):
+        if kind is None or not api:
             return
         record = sessions.record_for(path, home, session_id) if path.exists() else None
         # A turn's end is where an earlier held run can have finished: its subagents may be gone.
