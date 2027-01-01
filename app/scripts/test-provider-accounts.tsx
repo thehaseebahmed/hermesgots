@@ -281,17 +281,41 @@ test("Sign in shows the host code and opens the portal", async () => {
         1,
         "Waiting for approval stands once, as the sheet's subtitle",
       )
-      assert.equal(
-        find("[data-account-url]")?.textContent?.trim(),
-        "https://portal.nousresearch.com/device?code=ABCD-1234",
-        "the portal URL stays on the sheet when the tab is closed",
+      assert.match(
+        find("[data-account-url]")?.textContent ?? "",
+        /Click here to go to the Nous Portal webpage to sign in/,
+        "the button says where it goes and what for",
       )
       assert.ok(
         find('[role="dialog"][aria-label="Nous Portal"] button[aria-label="Copy code"]'),
         "the copy control is an icon button",
       )
-      await click(find("[data-account-url]"))
-      await until(() => mock.calls.opened.length === 2, "the URL opens the portal again")
+      const beforeClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+      let releaseCopy: () => void = () => undefined
+      const copyGate = new Promise<void>((resolve) => {
+        releaseCopy = resolve
+      })
+      const writes: string[] = []
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            writes.push(text)
+            await copyGate
+          },
+        },
+      })
+      try {
+        await click(find("[data-account-url]"))
+        await until(() => writes.length === 1, "the button copies the code first")
+        assert.deepEqual(writes, ["ABCD-1234"], "the code is what it copies")
+        assert.equal(mock.calls.opened.length, 1, "the portal waits for the copy")
+        releaseCopy()
+        await until(() => mock.calls.opened.length === 2, "the URL opens the portal again")
+      } finally {
+        if (beforeClipboard) Object.defineProperty(navigator, "clipboard", beforeClipboard)
+        else Reflect.deleteProperty(navigator, "clipboard")
+      }
       assert.equal(mock.calls.polls[0]?.wait, "25", "the poll is the host's long poll")
       await click(closeSheet())
       await until(() => !dialog(), "the sheet closes")

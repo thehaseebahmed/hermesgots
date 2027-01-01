@@ -108,14 +108,16 @@ export function AccountSheetView({
               </Button>
             </div>
             {waiting.verification_url && (
-              <button
+              <Button
+                variant="secondary"
+                size="lg"
                 type="button"
                 data-account-url
                 onClick={onOpenPortal}
-                className="mx-auto max-w-full text-center text-sm break-all text-muted-foreground underline underline-offset-2"
+                className="min-h-11 w-full py-2 text-center text-sm whitespace-normal"
               >
-                {waiting.verification_url}
-              </button>
+                Click here to go to the {account.name} webpage to sign in
+              </Button>
             )}
           </div>
         ) : flow.k === "failed" ? (
@@ -335,7 +337,12 @@ export function AccountSheet({
       }}
       onOpenPortal={() => {
         if (!waiting?.verification_url) return
-        void openLink(waiting.verification_url).catch(() => undefined)
+        const url = waiting.verification_url
+        const codeText = waiting.user_code
+        void (async () => {
+          await copyText(codeText, noteCopied)
+          await openLink(url).catch(() => undefined)
+        })()
       }}
       onClose={close}
     />
