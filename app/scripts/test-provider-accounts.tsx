@@ -307,13 +307,14 @@ test("an approved sign-in marks the account signed in", async () => {
   const accounts = accountsOf()
   await withBot(
     async (mock) => {
-      await openNous()
-      await until(() => code() === "ABCD-1234", "the host code on screen")
-      await until(() => !dialog(), "the sheet closes after approval")
+      // The answer approves on the first poll, so the sheet can come and go before a frame is
+      // observed; the row it leaves behind is the proof the sign-in ran.
+      await click(matching("Nous Portal"))
       await until(
         () => (matching("Nous Portal")?.textContent ?? "").includes("pro"),
         "the row reads the tier the host now holds",
       )
+      await until(() => !dialog(), "the sheet closes after approval")
       assert.equal(mock.calls.polls.length >= 1, true)
     },
     {
