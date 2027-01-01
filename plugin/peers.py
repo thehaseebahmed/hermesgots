@@ -15,7 +15,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import config_keys, credentials, external_agents, link
 from .external_agents import ExternalAgentError as PeerError
@@ -52,14 +52,23 @@ def legacy_env_key(name: str) -> str:
     return f"HERMES_PEER_{token}_KEY"
 
 
-def _key_vars(name: str) -> Tuple[str, ...]:
+def _key_vars(name: str, peer_names: Iterable[str] = ()) -> Tuple[str, ...]:
+    """The variables that may hold ``name``'s key: Hermes's primary, and the old collapsed name.
+
+    The collapsed name is skipped when another configured peer owns it: a peer named ``host-a``
+    owns ``HERMES_PEER_HOST_A_KEY``, which is also the collapsed legacy name of ``host.a``.
+    """
     primary, legacy = env_key(name), legacy_env_key(name)
-    return (primary,) if legacy == primary else (primary, legacy)
+    if legacy == primary:
+        return (primary,)
+    if any(str(other) != name and env_key(str(other)) == legacy for other in peer_names):
+        return (primary,)
+    return (primary, legacy)
 
 
-def read_key(read_env: Callable[[str], Any], name: str) -> str:
+def read_key(read_env: Callable[[str], Any], name: str, peer_names: Iterable[str] = ()) -> str:
     """A peer's key through ``read_env``: Hermes's variable first, then the older collapsed one."""
-    for var in _key_vars(name):
+    for var in _key_vars(name, peer_names):
         value = read_env(var)
         if value:
             return str(value)
@@ -237,10 +246,10 @@ def peer_profiles(
     return list(names)
 
 
-def _key_held(name: str) -> bool:
+def _key_held(name: str, peer_names: Iterable[str] = ()) -> bool:
     """Whether `.env` holds the peer's key under Hermes's name or the older collapsed one."""
     try:
-        return any(credentials.present(var) for var in _key_vars(name))
+        return any(credentials.present(var) for var in _key_vars(name, peer_names))
     except ImportError:
         return False
 
@@ -312,27 +321,29 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
     lookup = env_lookup_or_none()
     rows: List[Dict[str, Any]] = []
     probes: List[Tuple[int, str, str]] = []
+    names = tuple(merged)
     for name, (meta, own) in sorted(merged.items()):
         url = str(meta.get("url") or "").strip()
         if not url:
             continue
         with profile_scope(home):
-            key_set = _key_held(name)
-            key = str(read_key(lookup, name)).strip() if lookup is not None else ""
+            key_set = _key_held(name, names)
+            key = str(read_key(lookup, name, names)).strip() if lookup is not None else ""
         if not own and root is not None and not key_set and not key:
             with profile_scope(root):
-                key_set = _key_held(name)
-                key = str(read_key(lookup, name)).strip() if lookup is not None else ""
+                key_set = _key_held(name, names)
+                key = str(read_key(lookup, name, names)).strip() if lookup is not None else ""
         enabled = bool(meta.get("enabled", True))
-        rows.append(
-            {
-                "name": name,
-                "url": url,
-                "key_set": key_set,
-                "enabled": enabled,
-                "profiles": [],
-            }
-        )
+        row: Dict[str, Any] = {
+            "name": name,
+            "url": url,
+            "key_set": key_set,
+            "enabled": enabled,
+        }
+        # A disabled peer is not probed; leaving ``profiles`` out keeps a "Reaches ..." line off it.
+        if enabled:
+            row["profiles"] = []
+        rows.append(row)
         if enabled and key:
             probes.append((len(rows) - 1, url, key))
     if probes:
@@ -465,9 +476,11 @@ def upsert_peer(
         reason = failed[row["name"]]
         raise PeerError(reason, 409 if "collides" in reason else 400)
     with profile_scope(home):
-        key_already_set = _key_held(row["name"])
         cfg = load_cfg()
-        stored = (cfg.get("bot_peers") or {}).get(row["name"]) if isinstance(cfg, dict) else None
+        stored_peers = cfg.get("bot_peers") if isinstance(cfg, dict) else None
+        names = tuple(stored_peers) if isinstance(stored_peers, dict) else ()
+        key_already_set = _key_held(row["name"], names)
+        stored = stored_peers.get(row["name"]) if isinstance(stored_peers, dict) else None
         enabled_stored = bool(stored.get("enabled", True)) if isinstance(stored, dict) else True
     return {
         "name": row["name"],
@@ -498,8 +511,10 @@ def remove_peer(
             return False
         del peers[name]
         save_cfg(cfg)
+        # A peer left behind may own a name in `_key_vars(name)` (host-a owns host.a's legacy name).
+        to_clear = _key_vars(name, tuple(peers))
 
-    for var in _key_vars(name):
+    for var in to_clear:
         try:
             write_env(home, var, "")
         except Exception:
@@ -579,8 +594,9 @@ def remove_peers(
             for name in gone:
                 del peers[name]
             save_cfg(cfg)
+        remaining = tuple(peers)
     for name in gone:
-        for var in _key_vars(name):
+        for var in _key_vars(name, remaining):
             try:
                 write_env(home, var, "")
             except Exception:

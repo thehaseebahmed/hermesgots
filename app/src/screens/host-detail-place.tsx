@@ -361,6 +361,7 @@ export function HostDetailPlace({
           setPeers((prev) =>
             prev.map((p) => (p.name === peerName ? { ...saved, profiles: saved.profiles ?? p.profiles } : p)),
           )
+          await refresh()
         } catch (err) {
           setPeers((prev) =>
             prev.map((p) => (p.name === peerName ? { ...p, enabled: target.enabled } : p)),

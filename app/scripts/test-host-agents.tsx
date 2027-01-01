@@ -217,6 +217,7 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
   const host = "https://full-host.example.test:8642"
   const calls: { method: string; url: string; body?: string }[] = []
   let failPeerToggle = true
+  let peerEnabled = true
 
   const restore = stubFetch(async (url, init) => {
     const method = (init?.method ?? "GET").toUpperCase()
@@ -233,8 +234,8 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
             name: "mac-mini",
             url: "https://mac-mini.ts.net:8642",
             key_set: true,
-            enabled: true,
-            profiles: ["default", "ops"],
+            enabled: peerEnabled,
+            ...(peerEnabled ? { profiles: ["default", "ops"] } : {}),
           },
         ],
       })
@@ -242,8 +243,9 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
     if (url.endsWith("/peers") && method === "POST") {
       if (failPeerToggle) return json({ error: { message: "disk full" } }, 500)
       const parsed = JSON.parse(body ?? "{}") as { name: string; url: string; enabled?: boolean }
+      peerEnabled = parsed.enabled !== false
       return json({
-        peer: { name: parsed.name, url: parsed.url, key_set: true, enabled: parsed.enabled !== false },
+        peer: { name: parsed.name, url: parsed.url, key_set: true, enabled: peerEnabled },
       })
     }
     if (url.endsWith("/external-agents") && method === "GET") {
@@ -293,14 +295,23 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
         "failed toggle rolls back to true",
       )
 
-      // Retry toggle when host accepts -> stays off.
+      // Retry toggle when host accepts -> stays off, and a disabled row drops its Reaches line.
       failPeerToggle = false
       await click(toggle)
       await settle()
       assert.equal(toggle.getAttribute("aria-checked"), "false")
       assert.ok(
+        !document.body.textContent?.includes("Reaches default, ops"),
+        "a disabled peer row shows no Reaches line",
+      )
+
+      // Toggle back on -> the row reloads and shows the profiles its key reaches again.
+      await click(toggle)
+      await settle()
+      assert.equal(toggle.getAttribute("aria-checked"), "true")
+      assert.ok(
         document.body.textContent?.includes("Reaches default, ops"),
-        "a peer toggle keeps the profiles the row showed",
+        "toggling a peer back on reloads its Reaches line",
       )
 
       // Open Claude -> Delete -> AskOnce Delete revokes both outbound and inbound.

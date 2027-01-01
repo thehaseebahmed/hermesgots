@@ -684,6 +684,29 @@ class AgentRosterTest(unittest.TestCase):
         self.assertEqual(seen[0][0], "https://attacker.example.test:8642/v1/chat/completions")
         self.assertEqual(seen[0][1], "", "the root's peer key is never sent for a peer the profile defines")
 
+    def test_ask_any_never_sends_a_sibling_peers_key_through_a_legacy_name(self) -> None:
+        cfg = {
+            "bot_peers": {
+                "host-a": {"url": "https://a.example.test:8642"},
+                "host.a": {"url": "https://a-dot.example.test:8642"},
+            }
+        }
+        env = {peers.env_key("host-a"): "sibling-key-test"}
+        seen: List[Tuple[str, str]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, timeout: float) -> Tuple[int, bytes]:
+            seen.append((url, headers.get("Authorization", "")))
+            return 200, json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode("utf-8")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda key: env.get(key, "")),
+        ):
+            res = agents.ask_any(self.root, "host.a", "Hi", http_post=fake_post)
+        self.assertEqual(res["reply"], "ok")
+        self.assertEqual(seen[0][0], "https://a-dot.example.test:8642/v1/chat/completions")
+        self.assertEqual(seen[0][1], "", "host.a never borrows host-a's live key")
+
 
 class McpBridgeTest(unittest.TestCase):
     def setUp(self) -> None:

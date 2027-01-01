@@ -401,13 +401,15 @@ def _read_peer_key(home: Path, peer_id: str) -> str:
     """A peer's key from the profile's `.env`; the host root's only for a root-only peer."""
     try:
         lookup = credentials.env_lookup()
+        # Every merged peer name guards the legacy collapse: host-a owns host.a's old variable.
+        names = tuple(_merged_bot_peers(home))
         with profile_scope(home):
-            key = peers.read_key(lookup, peer_id).strip()
+            key = peers.read_key(lookup, peer_id, names).strip()
         if not key and not _peer_defined_in_home(home, peer_id):
             root = _host_root(home)
             if root is not None:
                 with profile_scope(root):
-                    key = peers.read_key(lookup, peer_id).strip()
+                    key = peers.read_key(lookup, peer_id, names).strip()
         return key
     except ImportError:
         return ""

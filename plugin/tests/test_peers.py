@@ -135,6 +135,71 @@ class HostPeersTest(unittest.TestCase):
             "another peer in bot_peers owns that variable, so it is not cleared",
         )
 
+    def test_legacy_read_is_skipped_when_a_sibling_peer_owns_that_name(self) -> None:
+        store: Dict[str, Any] = {
+            "bot_peers": {
+                "host-a": {"url": "https://a.example.test"},
+                "host.a": {"url": "https://a-dot.example.test"},
+            }
+        }
+        (self.home / "config.yaml").write_text("# stub\n", encoding="utf-8")
+        written = {
+            peers.env_key("host-a"): "sibling-key-test",
+            peers.legacy_env_key("host.a"): "sibling-key-test",
+            peers.env_key("host.a"): "",
+        }
+        reader = lambda key: written.get(key, "")
+        names = ("host-a", "host.a")
+        self.assertEqual(
+            peers.read_key(reader, "host.a", names), "", "host.a never borrows host-a's live key"
+        )
+        self.assertEqual(peers.read_key(reader, "host-a", names), "sibling-key-test")
+        self.assertEqual(
+            peers.read_key(reader, "host.a", ("host.a",)),
+            "sibling-key-test",
+            "alone, the legacy name is still read",
+        )
+        with (
+            patch("plugin.config_keys.load", return_value=store),
+            patch("plugin.credentials.env_lookup", return_value=reader),
+            patch("plugin.credentials.present", side_effect=lambda key: bool(written.get(key))),
+        ):
+            rows = {row["name"]: row for row in peers.list_peers(self.home)}
+        self.assertFalse(rows["host.a"]["key_set"], "the sibling's key does not count as set")
+        self.assertTrue(rows["host-a"]["key_set"])
+
+    def test_remove_keeps_a_sibling_peers_key_on_a_shared_env_name(self) -> None:
+        store: Dict[str, Any] = {
+            "bot_peers": {
+                "host-a": {"url": "https://a.example.test"},
+                "host.a": {"url": "https://a-dot.example.test"},
+            }
+        }
+        writes: List[tuple] = []
+        removed = peers.remove_peer(
+            self.home,
+            "host.a",
+            config_io=(lambda: dict(store), lambda cfg: store.update(cfg)),
+            env_writer=lambda _home, key, value: writes.append((key, value)),
+        )
+        self.assertTrue(removed)
+        self.assertEqual(
+            writes,
+            [(peers.env_key("host.a"), "")],
+            "the shared legacy name still belongs to host-a and is kept",
+        )
+
+        store["bot_peers"]["host.a"] = {"url": "https://a-dot.example.test"}
+        writes.clear()
+        gone = peers.remove_peers(
+            self.home,
+            ["host.a"],
+            config_io=(lambda: dict(store), lambda cfg: store.update(cfg)),
+            env_writer=lambda _home, key, value: writes.append((key, value)),
+        )
+        self.assertEqual(gone, ["host.a"])
+        self.assertEqual(writes, [(peers.env_key("host.a"), "")])
+
     def test_remote_profile_keys_with_whitespace_or_control_characters_are_ignored(self) -> None:
         for bad in ("tok\nAPI_SERVER_KEY=evil", "tok\rkey", "tok key", "tok\tkey", "tok\x00key", "tok\x7fkey"):
             rows = [{"name": "lobster", "api_key": bad}]
@@ -335,7 +400,8 @@ class HostPeersTest(unittest.TestCase):
             patch("plugin.external_agents._default_http_post", side_effect=fake_post),
         ):
             listed = peers.list_peers(self.home)
-        self.assertEqual(listed[0].get("profiles"), [])
+        self.assertEqual(listed, [{"name": "disabled-peer", "url": url, "key_set": True, "enabled": False}], "a disabled peer carries no profiles field")
+        self.assertNotIn("profiles", listed[0])
         self.assertEqual(calls, [], "a disabled peer is never probed")
 
     def test_list_peers_probes_enabled_peers_in_parallel(self) -> None:
