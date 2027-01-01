@@ -3,6 +3,7 @@ import { existsSync } from "node:fs"
 import { readdir, realpath, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { PermissionMode } from "../agents/types.ts"
+import { workspacePrompt, type PromptWorkspace } from "../prompts/gots.ts"
 import {
   checkWorktreeClean,
   createWorktree,
@@ -34,6 +35,7 @@ import {
   profilesRoot,
   projectsLockPath,
   projectsPath,
+  sessionFilesDir,
   workspacesPath,
   worktreePath,
 } from "../store/paths.ts"
@@ -239,7 +241,9 @@ export interface TurnWorkspaceContext {
   cwd: string
   additionalDirectories: string[]
   mode: PermissionMode
-  /** The sentence that names the session's branch and repositories, for the agent. */
+  /** The worktree facts a turn's prompt names last. */
+  prompt: PromptWorkspace
+  /** The base prompt and the session's own facts. */
   instructions: string
 }
 
@@ -412,9 +416,20 @@ export class ProjectStore {
     })
   }
 
-  #instructionsFor(record: WorkspaceRecord): string {
-    const list = record.repos.map((r) => `${r.name} (${r.path})`).join(", ")
-    return `Work in branch ${record.branch}. Repositories: ${list}.`
+  #promptFor(profile: string, sessionId: string, record: WorkspaceRecord): PromptWorkspace {
+    return {
+      branch: record.branch,
+      repos: record.repos.map((repo) => ({
+        name: repo.name,
+        path: repo.path,
+        branch: repo.branch,
+      })),
+      filesDir: sessionFilesDir(this.home, profile, sessionId),
+    }
+  }
+
+  #instructionsFor(profile: string, sessionId: string, record: WorkspaceRecord): string {
+    return workspacePrompt(this.#promptFor(profile, sessionId, record))
   }
 
   async #blockedReason(profile: string, record: WorkspaceRecord | null): Promise<string | null> {
@@ -439,7 +454,7 @@ export class ProjectStore {
     return {
       object: "gots.workspace",
       workspace: record,
-      instructions: record ? this.#instructionsFor(record) : null,
+      instructions: record ? this.#instructionsFor(profile, sessionId, record) : null,
       blocked: await this.#blockedReason(profile, record),
     }
   }
@@ -482,7 +497,7 @@ export class ProjectStore {
       return {
         object: "gots.workspace",
         workspace: existing,
-        instructions: this.#instructionsFor(existing),
+        instructions: this.#instructionsFor(profile, sessionId, existing),
         blocked: null,
       }
     }
@@ -587,7 +602,7 @@ export class ProjectStore {
     return {
       object: "gots.workspace",
       workspace: record,
-      instructions: this.#instructionsFor(record),
+      instructions: this.#instructionsFor(profile, sessionId, record),
       blocked: null,
     }
   }
@@ -665,11 +680,13 @@ export class ProjectStore {
     if (blocked) {
       throw new ProjectError(blocked, 409, "workspace_unavailable")
     }
+    const prompt = this.#promptFor(profile, sessionId, record)
     return {
       cwd: record.path,
       additionalDirectories: record.repos.slice(1).map((r) => r.path),
       mode: record.mode,
-      instructions: this.#instructionsFor(record),
+      prompt,
+      instructions: workspacePrompt(prompt),
     }
   }
 
@@ -691,7 +708,7 @@ export class ProjectStore {
     return {
       object: "gots.workspace",
       workspace: updated,
-      instructions: this.#instructionsFor(updated),
+      instructions: this.#instructionsFor(profile, sessionId, updated),
       blocked: await this.#blockedReason(profile, updated),
     }
   }

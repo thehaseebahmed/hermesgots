@@ -472,6 +472,16 @@ test("nothing outside the project folders, worktrees, chats and attachments is s
     await writeFile(chatFile, "# out")
     assert.equal((await sign(rt, chatFile)).status, 200)
 
+    // A session's files folder is in scope for its profile alone.
+    const sessionFile = path.join(rt.home, "profiles", "default", "files", "gots-s1", "report.md")
+    await mkdir(path.dirname(sessionFile), { recursive: true })
+    await writeFile(sessionFile, "# report")
+    assert.equal((await sign(rt, sessionFile)).status, 200)
+    await refused(
+      path.join(rt.home, "profiles", "codex", "files", "gots-s1", "report.md"),
+      "another profile's session files",
+    )
+
     // A file past what its kind may carry is refused by name.
     const huge = path.join(rt.project, "huge.zip")
     await writeFile(huge, "")

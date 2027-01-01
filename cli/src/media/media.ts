@@ -8,8 +8,9 @@
  *
  * Unlike Hermes, which serves any file its own path check allows, this host serves only what lies
  * in its scope: the folders added with `gots project add`, the worktrees its sessions run in, the
- * folders its chats run in and the files the profile's users attached. Symlinks are resolved before
- * that check, and credential files are refused even inside it.
+ * folders its chats run in, the files its sessions made for the user and the files the profile's
+ * users attached. Symlinks are resolved before that check, and credential files are refused even
+ * inside it.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { createReadStream } from "node:fs"
@@ -17,7 +18,13 @@ import { readFile, realpath, stat } from "node:fs/promises"
 import path from "node:path"
 import { Readable } from "node:stream"
 import { ensurePrivateDir, writeJsonAtomic } from "../store/fs.ts"
-import { attachmentsRoot, chatsRoot, mediaKeyPath, worktreesRoot } from "../store/paths.ts"
+import {
+  attachmentsRoot,
+  chatsRoot,
+  mediaKeyPath,
+  sessionFilesRoot,
+  worktreesRoot,
+} from "../store/paths.ts"
 
 /** How long a minted address is good for, so a leaked one is worth one file for minutes. */
 export const URL_LIFETIME_S = 10 * 60
@@ -202,10 +209,16 @@ const within = (file: string, root: string) =>
 
 /**
  * The folders this host serves a profile's files from: the project folders it was given, and the
- * parts of `~/.gots` that hold work rather than settings: worktrees, chat folders and attachments.
+ * parts of `~/.gots` that hold work rather than settings: worktrees, chat folders, attachments and
+ * the files its sessions made for the user.
  */
 export function scopeRoots(home: string, profile: string, projectFolders: string[]): MediaScope {
-  const work = [worktreesRoot(home), chatsRoot(home), attachmentsRoot(home, profile)]
+  const work = [
+    worktreesRoot(home),
+    chatsRoot(home),
+    attachmentsRoot(home, profile),
+    sessionFilesRoot(home, profile),
+  ]
   return { roots: [...projectFolders, ...work], work, home }
 }
 

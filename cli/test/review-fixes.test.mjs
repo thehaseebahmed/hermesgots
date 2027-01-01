@@ -440,10 +440,12 @@ test("a plan from plan mode is filed in the worktree and waits for the user afte
     })
     const runId = await startRun(rt, "gots-plan", "make a plan")
     await waitFor(async () => (await runStatus(rt, runId)) === "completed")
-    // The workspace sentence reaches the agent; the body's Hermes hints do not.
-    assert.ok(
-      agent.requests[0].instructions.includes(`Work in branch ${ws.body.workspace.branch}.`),
-    )
+    // The base prompt and the session's facts reach the agent; the body's Hermes hints do not.
+    assert.ok(agent.requests[0].instructions.startsWith("# You are Gots!"))
+    assert.ok(agent.requests[0].instructions.includes("## Plan mode"))
+    assert.match(agent.requests[0].instructions, /ExitPlanMode/)
+    assert.ok(agent.requests[0].instructions.includes(`(branch ${ws.body.workspace.branch})`))
+    assert.equal(agent.requests[0].prompt, "make a plan")
 
     // The run reads as completed a moment before its last writes, the waiting plan among them.
     const after = await waitFor(async () => {

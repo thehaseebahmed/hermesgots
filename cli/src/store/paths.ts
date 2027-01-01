@@ -171,6 +171,15 @@ export function attachmentsDir(home: string, profileName: string, sessionId: str
   return safeChildPath(attachmentsRoot(home, profileName), sessionId)
 }
 
+/** Files a session made for the user (screenshots, reports), one folder per session. */
+export function sessionFilesRoot(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "files")
+}
+
+export function sessionFilesDir(home: string, profileName: string, sessionId: string): string {
+  return safeChildPath(sessionFilesRoot(home, profileName), sessionId)
+}
+
 /** The host's secret for signing media URLs, made on first use. */
 export function mediaKeyPath(home: string): string {
   return path.join(home, "media-key")
