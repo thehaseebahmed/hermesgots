@@ -50,6 +50,10 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 - An address typed with no scheme is https; a local, private or tailnet one that https doesn't
   answer is tried over http, where the app may call it. A Nous Portal host is refused before anything
   is sent.
+- Where the host's own page has to wait for a press, it is this step's next moment
+  (`plugin/dashboard/signin.html`): the same card and cable, in the default theme, with the host, where
+  it links to and **Link**. The cable plugs in on the press. Its threads are a copy of the cable in
+  `setup-threads.ts`; change both.
 - `/link/return` stands outside first run, so a device that holds nothing finishes there and goes on
   to meet its bot. The Android and desktop apps reach it from a `gots://link` address with a code.
 - An app that can't open the browser says so under the fields and stays on the form.

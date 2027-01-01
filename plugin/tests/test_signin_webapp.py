@@ -375,9 +375,8 @@ class NeverLinkedTest(unittest.TestCase):
         self.assertEqual(browser.password(PASSWORD).status_code, 200)
         self.assertEqual(browser.grant().status_code, 409)
 
-        other_port = host.api.rpartition(":")[0] + ":9"
-        self.assertEqual(browser.check(host=host.api).json()["skip"], "always")
-        self.assertEqual(browser.check(host=other_port).json()["skip"], "never")
+        mapped_port = host.api.rpartition(":")[0] + ":9"
+        self.assertEqual(browser.check(host=mapped_port).json()["skip"], "always")
 
         granted = browser.grant(host=host.api)
 

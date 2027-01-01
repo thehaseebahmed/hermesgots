@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import link, store
-from .host_env import DEFAULT_PORT, profile_name
+from .host_env import profile_name
 
 logger = logging.getLogger(__name__)
 
@@ -226,28 +226,6 @@ def _served_by_this_device(origin: str) -> bool:
         return ipaddress.ip_address(name).is_loopback
     except ValueError:
         return False
-
-
-def _api_server_port() -> int:
-    from gateway.config import Platform, load_gateway_config
-
-    settings = load_gateway_config().platforms.get(Platform.API_SERVER)
-    port = ((settings.extra if settings else None) or {}).get("port")
-    try:
-        return int(os.getenv("API_SERVER_PORT", "") if port is None else port)
-    except ValueError:
-        return DEFAULT_PORT
-
-
-def knows_address(home: Path, host: Optional[str]) -> bool:
-    """Whether the typed address is one this host can tell is its own: the saved one, its API
-    server's port, or its scheme's own port, where a proxy listens. Any other may be a mapped port
-    or another server on the machine, so the page shows the address and waits for the press."""
-    if host is None or host == link.load_state(home).get("url"):
-        return True
-    typed = _typed_address(host)
-    usual = 443 if host.lower().startswith("https:") else 80
-    return int(typed["port"] or usual) in (usual, _api_server_port())
 
 
 def skipped_press(return_to: str, typed: bool) -> str:

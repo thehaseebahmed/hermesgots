@@ -1,7 +1,7 @@
 """The sign-in page's own script, drawn by a real Chromium over faked answers.
 
-Skips where there is no Playwright or no Chromium. ``GOTS_SIGNIN_SHOTS`` names a folder to leave a
-screenshot of the page in, light and dark, at a phone's width.
+Skips where there is no Playwright or no Chromium. ``GOTS_SIGNIN_SHOTS`` names a folder to leave
+screenshots of its states in, light and dark, at three widths.
 """
 
 from __future__ import annotations
@@ -29,7 +29,9 @@ ASKED = {
     "challenge": "c" * 43,
 }
 QUERY = urllib.parse.urlencode(ASKED)
-SOURCE = Path(__file__).resolve().parents[1] / "dashboard" / "signin.html"
+DASHBOARD = Path(__file__).resolve().parents[1] / "dashboard"
+SOURCE = DASHBOARD / "signin.html"
+ASSETS = {"signin-threads.js": "application/javascript", "figtree-latin.woff2": "font/woff2"}
 LOGIN = "/hermes/login"
 NATIVE = {**ASKED, "return_to": "gots://link"}
 NATIVE_LOCATION = "gots://link?code=abc"
@@ -59,6 +61,7 @@ class SignInPageTest(unittest.TestCase):
         self.check = (200, dict(ASKED))
         self.grant: tuple | None = None
         self.location = ASKED["return_to"] + "#code=abc"
+        self.assets_missing = False
         self.asked: list = []
         self.launched: list = []
         self.signed_in_at = f"{HOST}{PAGE}?{QUERY}"
@@ -92,6 +95,8 @@ class SignInPageTest(unittest.TestCase):
                 route.fulfill(status=status, json=body)
         elif url.path == PAGE:
             route.fulfill(content_type="text/html", body=SOURCE.read_text(encoding="utf-8"))
+        elif (name := url.path.rpartition("/")[2]) in ASSETS and not self.assets_missing:
+            route.fulfill(content_type=ASSETS[name], body=(DASHBOARD / name).read_bytes())
         elif url.path == LOGIN:
             route.fulfill(content_type="text/html", body=LOGIN_PAGE)
         elif url.netloc == "idp.example":
@@ -109,7 +114,7 @@ class SignInPageTest(unittest.TestCase):
     def test_the_page_names_where_the_code_goes_and_waits_for_the_press(self) -> None:
         self.open()
 
-        self.assertEqual(self.page.inner_text("#return-to"), ASKED["return_to"])
+        self.assertEqual(self.page.inner_text("#return-to"), "app.hermesgots.dev")
         self.assertEqual(self.asked, [("GET", QUERY, None)])
         with self.page.expect_navigation():
             self.page.click("#link")
@@ -125,10 +130,41 @@ class SignInPageTest(unittest.TestCase):
         )
         self.open(f"{other}&{QUERY}")
 
-        self.assertEqual(self.page.inner_text("#return-to"), ASKED["return_to"])
+        self.assertEqual(self.page.inner_text("#return-to"), "app.hermesgots.dev")
         with self.page.expect_navigation():
             self.page.click("#link")
         self.assertEqual(json.loads(self.asked[1][2]), ASKED)
+
+    def test_a_return_to_the_apps_is_named_in_words(self) -> None:
+        self.native("never")
+        self.check[1]["host"] = "http://host.example:9322"
+        self.open()
+
+        self.assertNotIn("gots:", self.page.inner_text("#card"))
+        self.assertIn("this device", self.page.inner_text("#return-to"))
+        self.assertEqual(self.page.inner_text("#host"), "host.example:9322")
+
+    def test_the_host_named_is_the_one_the_browser_is_on(self) -> None:
+        """The typed address comes with the link, so a link could name another host."""
+        self.native("never")
+        self.check[1]["host"] = "https://bank.example"
+        self.open()
+
+        self.assertEqual(self.page.inner_text("#host"), "host.example")
+
+    def test_a_return_over_plain_http_says_so(self) -> None:
+        self.check = (200, {**ASKED, "return_to": "http://localhost:5173/link/return"})
+        self.open()
+
+        self.assertEqual(self.page.inner_text("#return-to"), "http://localhost:5173")
+
+    def test_the_page_links_without_its_drawing_or_its_font(self) -> None:
+        self.assets_missing = True
+        self.open()
+
+        with self.page.expect_navigation():
+            self.page.click("#link")
+        self.assertEqual(self.page.url, self.location)
 
     def test_a_failure_the_plugin_did_not_word_is_not_shown_raw(self) -> None:
         for answer in (
@@ -149,6 +185,8 @@ class SignInPageTest(unittest.TestCase):
         for answer, said in (
             ((409, {"error": {"message": "Run the link first.", "code": "no_address"}}),
              "Run the link first."),
+            ((409, {"error": {"message": "Run `hermes gots link`, then try again."}}),
+             "Run hermes gots link, then try again."),
             ((500, "boom"), "Couldn’t link. Reload and try again."),
         ):
             with self.subTest(said):
@@ -196,7 +234,7 @@ class SignInPageTest(unittest.TestCase):
         next_page = urllib.parse.quote(f"{PAGE}?{QUERY}", safe="")
         self.page.goto(f"{HOST}{LOGIN}?next={next_page}")
         self.page.click(how)
-        self.page.wait_for_url(f"**{PAGE}?*")
+        self.page.wait_for_url(f"**{PAGE}?*", wait_until="commit")
         self.settle()
 
     def settle(self) -> None:
@@ -262,20 +300,6 @@ class SignInPageTest(unittest.TestCase):
         self.sign_in()
 
         self.assert_waits_for_the_press()
-
-    def test_a_waiting_page_names_the_host_it_links(self) -> None:
-        host = "http://host.example:9999"
-        self.check = (200, {**ASKED, "host": host, "skip": "never"})
-
-        self.open()
-
-        self.assert_waits_for_the_press()
-        self.assertEqual(self.page.inner_text("#host"), host)
-
-    def test_a_page_told_no_host_names_none(self) -> None:
-        self.open()
-
-        self.assertFalse(self.page.is_visible("#linking"))
 
     def test_a_sign_in_through_another_site_keeps_the_press(self) -> None:
         self.native()
@@ -352,15 +376,27 @@ class SignInPageTest(unittest.TestCase):
         self.assertTrue(self.page.is_visible("#link"))
 
     @unittest.skipUnless(os.environ.get("GOTS_SIGNIN_SHOTS"), "no folder to draw into")
-    def test_the_page_in_light_and_dark_at_a_phones_width(self) -> None:
+    def test_each_state_in_light_and_dark_at_each_width(self) -> None:
         folder = Path(os.environ["GOTS_SIGNIN_SHOTS"])
         folder.mkdir(parents=True, exist_ok=True)
-        for scheme in ("light", "dark"):
-            self.page.emulate_media(color_scheme=scheme)
-            self.open()
-            self.page.screenshot(path=str(folder / f"signin-{scheme}-390.png"))
-            box = self.page.locator("#link").bounding_box()
-            self.assertGreaterEqual(box["height"], 44)
+        refused = (409, {"error": {"message": "Run `hermes gots link` on this host, then try again."}})
+        for width, height in ((390, 844), (834, 1112), (1440, 900)):
+            self.page.set_viewport_size({"width": width, "height": height})
+            for scheme in ("light", "dark"):
+                self.page.emulate_media(color_scheme=scheme)
+                for state in ("link", "failed", "open"):
+                    self.native("never")
+                    self.check[1]["host"] = "http://host.example:9322"
+                    self.grant = refused if state == "failed" else None
+                    self.open()
+                    self.assertGreaterEqual(self.page.locator("#link").bounding_box()["height"], 44)
+                    # Headless Chromium takes no more input once a page has asked for another app.
+                    if state != "link":
+                        self.page.dispatch_event("#link", "click")
+                    shown = {"link": "#link", "failed": "#status", "open": "#open"}[state]
+                    self.page.wait_for_selector(shown, state="visible")
+                    self.page.wait_for_timeout(1500)
+                    self.page.screenshot(path=str(folder / f"signin-{state}-{width}-{scheme}.png"))
 
 
 if __name__ == "__main__":

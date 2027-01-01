@@ -15,7 +15,9 @@ person approved it.
   origin it allows to call its API. It refuses `*` and the native apps' own page origins, which any program on a computer
   can listen on.
 - **The page presses for the person only where nobody else can collect the code** (see below).
-  Where it waits for **Link**, it shows where the code will go.
+  Where it waits for **Link**, it names the host and where the code will go, in words: “Gots on this
+  device” for `gots://link`, which another app could claim too, so it also says to link only what was
+  started in Gots. A web origin keeps its address, the one thing that tells it from another.
 - **The app takes only a return it started.** It keeps the secret on the device and trades the code at
   the address the person typed. When the host that signed them in names another address, the app shows
   both and asks first, since a false host could send a person to a true host's sign-in to take its key.
@@ -43,11 +45,11 @@ Amended after the first release: a sign-in took too many steps, and nobody shoul
   **Open Gots**, which goes to the same address.
 - **The typed address stands where the Webapp's host name vouches for it.** The app sends it as
   `host`, and the grant answers it when its host name is the one the browser reached the Webapp by, or
-  when it is the saved address. Otherwise it answers the saved address and the app asks. The
-  Webapp and the API server differ by their ports, so another server on the same machine has a name
-  that is vouched for too. Only the saved address, the API server's own port and the scheme's usual
-  port go without a press. Any other, which may be a container's mapped port or another server, is
-  shown on the page, which waits for **Link**.
+  when it is the saved address. Otherwise it answers the saved address and the app asks. Ports are
+  not compared, since the Webapp and the API server differ by theirs, so another server on the same
+  machine is vouched for too, and would be given the key by a person who typed its address. The page
+  asks nothing about it: it could only repeat the address they just typed, and a typed API key goes to
+  whatever address it is typed beside as well.
 - **A host nobody linked by hand is set up by its first sign-in.** The running API server allows the
   Gots origins beside its owner's, and the first traded code saves the vouched address, turns the Gots
   platform on and arms the served profiles. It is done at the trade, not the grant: a page another
