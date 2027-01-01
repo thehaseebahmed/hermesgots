@@ -9,12 +9,14 @@
 import { useEffect, useState } from "react"
 
 import type { ModelMenu } from "@/chat-next/api"
-import type { ModelChoice } from "@/lib/db"
+import type { ModelChoice, Profile } from "@/lib/db"
 import { MODELS_MS } from "@/lib/freshness"
 import { keepAnswer, keptAnswer } from "@/lib/host-answers"
+import { useHostChanges } from "@/lib/host-stream"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
-import type { HostConnection } from "@/lib/plugin-info"
+import { hostProfileOf, type HostConnection } from "@/lib/plugin-info"
 import { readModelMenu } from "@/lib/profile-host"
+import { useAllProfiles } from "@/lib/shared-records"
 
 /** What this session last saw the host answer, per connection, so a return opens from it at once. */
 const remembered = new Map<string, { at: number; menu: ModelMenu }>()
@@ -28,6 +30,9 @@ export function forgetModelMenus() {
   applied.clear()
 }
 
+const NO_PROFILES: Profile[] = []
+const SETTINGS_KINDS = ["settings"] as const
+
 /** The host's model menu and models.dev's catalog, read again after a change. */
 export function useModelMenu(host: HostConnection | undefined, offered: boolean) {
   const [menu, setMenu] = useState<{ key: string; menu: ModelMenu | null }>()
@@ -38,6 +43,11 @@ export function useModelMenu(host: HostConnection | undefined, offered: boolean)
   const server = host?.baseUrl
   const apiKey = host?.apiKey
   const key = `${server}\n${apiKey}`
+  const profiles = useAllProfiles()
+  const profile = hostProfileOf(profiles, host)
+  useHostChanges(offered && profile ? [profile] : NO_PROFILES, SETTINGS_KINDS, () =>
+    setRound((r) => ({ n: r.n + 1, refresh: false })),
+  )
   useEffect(() => {
     if (!offered || server === undefined || apiKey === undefined) return
     const k = `${server}\n${apiKey}`

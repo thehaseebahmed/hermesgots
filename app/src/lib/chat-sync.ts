@@ -7,12 +7,16 @@
  * Unlike the bots document this needs no sync key: the list lives on the bot's own host.
  */
 
+import { liveQuery } from "dexie"
+
 import { db, forgetSessions, type Conversation, type Profile, type Tombstone } from "@/lib/db"
 import { equal } from "@/lib/equal"
-import { CHATS_MERGE_WAIT_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { CHATS_MERGE_WAIT_MS, LIST_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
+import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
+import { hostWorkState, onHostFrame, subscribeHostStream, watchHostStream } from "@/lib/host-stream"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { hasFeature, pluginCall } from "@/lib/plugin-info"
-import { syncReads } from "@/lib/read-sync"
+import { readReads, syncReads } from "@/lib/read-sync"
 import { seats } from "@/lib/rooms"
 
 /** The fields a chat's record carries: earlier versions of Gots' too, so neither drops any. */
@@ -314,18 +318,78 @@ export async function syncChats(ids?: string[], waitMs = CHATS_MERGE_WAIT_MS): P
 }
 
 let started = false
+let watched: Profile[] = []
+let watchKey = ""
+let releaseWatch: (() => void) | undefined
+let stops: (() => void)[] = []
+let timer: ReturnType<typeof setTimeout> | undefined
+
+/** The bots whose chat lists and read statuses this app follows: enabled ones with a key. */
+const activeBots = () => watched.filter((bot) => !bot.disabled && bot.apiKey && bot.baseUrl.trim())
+
+/** The chat-list timer drops to the safety net while every host it reads is streaming. */
+function chatsPace() {
+  const bots = activeBots()
+  if (!bots.length) return LIST_MS
+  const hosts = [...new Set(bots.map((bot) => hostOriginUrl(bot.baseUrl)))]
+  return hosts.every((host) => hostWorkState(host).stream) ? SAFETY_MS : LIST_MS
+}
+
+/** Watches the host stream for the profiles this app holds and hears their chat and read changes. */
+function followProfiles(rows: Profile[]) {
+  watched = rows
+  const bots = activeBots()
+  const key = bots
+    .map(
+      (bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}\n${profileSlugOf(bot)}\n${bot.createdAt}`,
+    )
+    .sort()
+    .join("\n\n")
+  if (key === watchKey) return
+  watchKey = key
+  for (const stop of stops) stop()
+  stops = []
+  releaseWatch?.()
+  releaseWatch = undefined
+  if (!bots.length) return
+  releaseWatch = watchHostStream(bots)
+  for (const bot of bots) {
+    stops.push(
+      onHostFrame(bot.id, (frame) => {
+        if (frame.kind === "chats") void syncChats([bot.id])
+        else if (frame.kind === "reads") void readReads(bot)
+      }),
+    )
+  }
+}
+
+function scheduleChats() {
+  if (timer !== undefined) clearTimeout(timer)
+  timer = setTimeout(() => {
+    if (document.visibilityState === "visible") void syncChats()
+    scheduleChats()
+  }, chatsPace())
+}
 
 /** Keeps every bot's list merged: now, each minute while the app shows, and when it comes back. */
 export function startChatSync() {
   if (started) return
   started = true
   void syncChats()
-  setInterval(() => {
-    if (document.visibilityState === "visible") void syncChats()
-  }, LIST_MS)
+  liveQuery(() => db.profiles.toArray()).subscribe(
+    (rows) => {
+      followProfiles(rows)
+      if (timer !== undefined) scheduleChats()
+    },
+    () => undefined,
+  )
+  subscribeHostStream(() => {
+    if (timer !== undefined) scheduleChats()
+  })
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void syncChats()
   })
+  scheduleChats()
 }
 
 /**

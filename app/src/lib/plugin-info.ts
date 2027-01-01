@@ -5,12 +5,15 @@
  */
 import { useEffect, useState } from "react"
 
-import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
+import type { Profile } from "@/lib/db"
 import { HostRefusal } from "@/lib/host-refusal"
 import { readAnswer } from "@/lib/host-answers"
-import { pluginRoot } from "@/lib/host-url"
+import { useHostChanges } from "@/lib/host-stream"
+import { hostOriginUrl, isDefaultProfile, pluginRoot } from "@/lib/host-url"
 import { hostRequest, pluginRequest, readRefusal } from "@/lib/plugin-request"
 import { onReconnect } from "@/lib/reach"
+import { useAllProfiles } from "@/lib/shared-records"
 
 export interface HostConnection {
   baseUrl: string
@@ -18,7 +21,25 @@ export interface HostConnection {
 }
 
 /** How long one answer stands before the next ask. */
-const KEPT_MS = 5 * 60_000
+const KEPT_MS = SAFETY_MS
+
+/** The profile a host connection stands for, so its change frames find the bot they are about. */
+export function hostProfileOf(
+  profiles: readonly Profile[] | undefined,
+  host: HostConnection | undefined,
+): Profile | undefined {
+  if (!host || !profiles?.length) return undefined
+  const exact = profiles.find((one) => one.baseUrl === host.baseUrl && one.apiKey === host.apiKey)
+  if (exact) return exact
+  const origin = hostOriginUrl(host.baseUrl)
+  return (
+    profiles.find((one) => hostOriginUrl(one.baseUrl) === origin && isDefaultProfile(one)) ??
+    profiles.find((one) => hostOriginUrl(one.baseUrl) === origin)
+  )
+}
+
+const NO_PROFILES: Profile[] = []
+const SETTINGS_KINDS = ["settings"] as const
 
 export type HostRuntime = "claude" | "codex"
 
@@ -151,24 +172,34 @@ export async function pluginFeatures(host: HostConnection): Promise<string[] | u
 }
 
 /** Forgets every kept capability answer, so the next read asks the host again. */
-export function forgetPluginInfo() {
-  answers.clear()
+export function forgetPluginInfo(host?: HostConnection) {
+  if (!host) {
+    answers.clear()
+    return
+  }
+  answers.delete(`${host.baseUrl}\n${host.apiKey}`)
 }
 
 /**
  * The plugin's answer for a page that draws from it: undefined while it's asked, null when the
- * host didn't answer.
+ * host didn't answer. A `settings` frame drops the kept answer and asks again at once.
  */
 export function usePluginInfo(host: HostConnection | undefined): PluginInfo | null | undefined {
   const baseUrl = host?.baseUrl
   const apiKey = host?.apiKey
+  const profiles = useAllProfiles()
+  const profile = hostProfileOf(profiles, host)
   const [answer, setAnswer] = useState<{ key: string; info: PluginInfo | null }>()
+  const [round, setRound] = useState(0)
   const key = `${baseUrl}\n${apiKey}`
   // This device's network coming back is what makes the capabilities worth asking again: the page
-  // drew them from a copy while it was gone. Nothing else re-asks, since a page that is online has
-  // no reason to.
+  // drew them from a copy while it was gone. A settings frame is the other reason to ask again.
   const [back, setBack] = useState(0)
   useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
+  useHostChanges(profile ? [profile] : NO_PROFILES, SETTINGS_KINDS, () => {
+    if (baseUrl !== undefined && apiKey !== undefined) forgetPluginInfo({ baseUrl, apiKey })
+    setRound((n) => n + 1)
+  })
   useEffect(() => {
     if (baseUrl === undefined || apiKey === undefined) return
     let gone = false
@@ -178,9 +209,9 @@ export function usePluginInfo(host: HostConnection | undefined): PluginInfo | nu
     return () => {
       gone = true
     }
-    // `back` is the reconnect: the read is the same one, made again because the reason it could not
-    // be made is gone.
-  }, [baseUrl, apiKey, back])
+    // `back` is the reconnect and `round` a settings frame: the read is made again because the
+    // answer may have moved.
+  }, [baseUrl, apiKey, back, round])
   return answer?.key === key ? answer.info : undefined
 }
 

@@ -56,7 +56,10 @@ import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pausedQueue } from "@/chat-next/pending"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { settledWork, type Doing } from "@/chat-next/rows"
-import type { Conversation, ModelChoice } from "@/lib/db"
+import type { Conversation, ModelChoice, Profile } from "@/lib/db"
+import { CATCH_UP_MS, SAFETY_MS } from "@/lib/freshness"
+import { useHostChanges } from "@/lib/host-stream"
+import { takeHostTitle } from "@/lib/thread-lines"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
 import {
@@ -94,6 +97,9 @@ import { play } from "@/lib/sounds"
 
 /** How long the dock holds a call's card place for its next question before giving it back. */
 const BETWEEN_MS = 5_000
+
+const NO_PROFILES: Profile[] = []
+const CHAT_KINDS = ["session", "title"] as const
 
 const HostSttPracticeTip = lazy(() =>
   import("@/components/host-stt-practice-tip").then((m) => ({ default: m.HostSttPracticeTip })),
@@ -548,6 +554,33 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // a phone clock that runs behind the host cannot leave the dot standing.
   const openChat = chatRow?.id ?? driver?.chat_
   const openSession = chatRow?.hermesSessionId ?? driver?.session_
+  // An open chat catches up on the host stream's session frame and takes the host's title on its
+  // title frame; its timer is the fallback and drops to the safety net while the host streams.
+  const streaming = useHostChanges(
+    onScreen && profile && driver ? [profile] : NO_PROFILES,
+    CHAT_KINDS,
+    (botId, frame) => {
+      if (!driver || !profile || botId !== profile.id || !frame.sessionId) return
+      if (frame.sessionId !== openSession) return
+      if (frame.kind === "session") driver.catchUpNow()
+      else if (frame.kind === "title" && openChat)
+        void takeHostTitle(
+          openChat,
+          { server: profile.baseUrl, key: profile.apiKey },
+          frame.sessionId,
+        ).catch(() => undefined)
+    },
+  )
+  useEffect(() => {
+    if (!driver || !onScreen) return
+    const timer = window.setInterval(
+      () => {
+        if (document.visibilityState === "visible") driver.catchUpNow()
+      },
+      streaming ? SAFETY_MS : CATCH_UP_MS,
+    )
+    return () => window.clearInterval(timer)
+  }, [driver, onScreen, streaming])
   // A prompt that ran out in front of the reader was seen here too.
   const openEnd = openSession
     ? Math.max(ends[openSession] ?? 0, live.ranOut[openSession]?.at ?? 0) || undefined

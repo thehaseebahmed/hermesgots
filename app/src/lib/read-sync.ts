@@ -7,7 +7,7 @@
  * against: this device's local mark and the host's status merged, never moving backwards.
  */
 import { db, type Profile } from "@/lib/db"
-import { READ_BATCH_MS } from "@/lib/freshness"
+import { READ_BATCH_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { hasFeature, pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 /** The moments an answer really names: `{ id: at }`, both valid, so a bad payload writes nothing. */
@@ -133,6 +133,22 @@ async function carry(id: string, at: number, profileId: string): Promise<void> {
     if (await keepsReads(bot)) sendRead(bot, id, at)
   } catch {
     // Finding the host is best effort; the local read stands.
+  }
+}
+
+/**
+ * Reads every status this bot's host holds, for the stream's `reads` frame: another device's read
+ * clears this device's dot without a chat-list pass. A host that didn't answer keeps what it had.
+ */
+export async function readReads(bot: Profile): Promise<void> {
+  if (bot.disabled || !bot.apiKey) return
+  try {
+    const answer = await pluginCall<{ reads?: unknown }>(hostOf(bot), "/reads", {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    })
+    await adoptReads(bot, parseReads(answer?.reads))
+  } catch {
+    // The host is away: the next chat-list pass or reads frame tries again.
   }
 }
 

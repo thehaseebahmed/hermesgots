@@ -588,7 +588,7 @@ export function watchHostStream(bots: Profile[]): () => void {
 export function useHostChanges(
   bots: Profile[],
   kinds: readonly string[],
-  wake: (botId: string) => void,
+  wake: (botId: string, frame: HostFrame) => void,
 ): boolean {
   useHostStream(bots)
   const kindKey = kinds.join("\n")
@@ -602,7 +602,7 @@ export function useHostChanges(
     const wanted = new Set(kindKey.split("\n").filter(Boolean))
     const stops = bots.map((bot) =>
       onHostFrame(bot.id, (frame) => {
-        if (wanted.has(frame.kind)) heard(bot.id)
+        if (wanted.has(frame.kind)) heard(bot.id, frame)
       }),
     )
     return () => {
