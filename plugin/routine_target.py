@@ -53,16 +53,14 @@ def _is_chat(home: Path, session_id: str) -> bool:
 
 
 def main_session(path: Path) -> Optional[str]:
-    """The bot's main chat: the session its Main record names, else the canonical Bot Chat's."""
+    """The bot's main chat: the session its Main record names, else the bot's own Main session."""
     for entry in chats.read(path).values():
         value = entry.get("value")
         if isinstance(value, dict) and value.get(chats.MAIN):
             session = _session_of(entry)
             if session:
                 return session
-    found = sessions.bot_chat(home_of(path))
-    session = found.get("id") if isinstance(found, dict) else None
-    return session if isinstance(session, str) and session else None
+    return chats.own_main_id(path)
 
 
 def _session_of(entry: Any) -> Optional[str]:

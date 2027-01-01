@@ -757,7 +757,7 @@ class TheListAnswer(TempHome):
     def flagged(self, listed: Dict[str, Dict[str, Any]]) -> List[str]:
         return [chat_id for chat_id, held in listed.items() if (held.get("value") or {}).get(MAIN)]
 
-    def test_the_bots_main_is_the_hosts_bot_chat_and_it_is_the_only_record_flagged(self) -> None:
+    def test_the_own_Main_is_the_only_record_flagged_and_an_older_main_keeps_its_history(self) -> None:
         store(self.home, [bot_chat_row()])
         self.seed(
             **{
@@ -769,95 +769,15 @@ class TheListAnswer(TempHome):
             }
         )
         listed = self.listed()
-        self.assertEqual(self.flagged(listed), [MAIN_ID])
-        self.assertEqual(
-            listed[MAIN_ID]["value"],
-            {
-                "title": BOT_CHAT,
-                "hermesSessionId": "bot-1",
-                "createdAt": 1_700_000_000_000,
-                "updatedAt": 1_700_000_000_000,
-                MAIN: True,
-            },
-        )
+        own = chats.own_main_id(db_path(self.home))
+        self.assertEqual(self.flagged(listed), [chats.main_id(BOT, own)])
+        self.assertEqual(listed[chats.main_id(BOT, own)]["value"]["hermesSessionId"], own)
         self.assertEqual(
             listed["main-old"]["value"],
             {"title": "Main", "hermesSessionId": "memento-main-x"},
             "an older Main keeps its history as an ordinary side chat",
         )
         self.assertEqual(listed["a-chat"]["value"]["title"], "A chat")
-
-    def test_a_host_with_no_bot_chat_is_asked_once_and_the_mint_bound(self) -> None:
-        store(self.home, [])
-        authority = Authority(self.home)
-        host(self, authority)
-        listed = self.listed(HostAdapter(object()))
-        self.assertEqual(self.flagged(listed), [MAIN_ID], "the chat the gateway minted is Main")
-        self.assertEqual(len(authority.actors), 1, "the mint is the gateway's own creation")
-        self.listed(HostAdapter(object()))
-        self.assertEqual(len(authority.actors), 1, "and a host that has one now is never asked again")
-
-    def test_a_main_minted_as_gots_main_is_moved_aside_and_the_owners_becomes_main(self) -> None:
-        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
-        authority = Authority(self.home)
-        host(self, authority)
-        # The record every device already holds for the old Main.
-        self.seed(**{MAIN_ID: {"at": 3, "value": {"title": BOT_CHAT, "hermesSessionId": "bot-1", MAIN: True}}})
-        listed = self.listed(HostAdapter(object()))
-        self.assertEqual(self.flagged(listed), ["main-default-bot-2"], "the owner's own chat is Main")
-        self.assertNotIn(MAIN, listed[MAIN_ID]["value"], "the old one stays a side chat with all it had")
-        self.assertEqual(authority.retitled, ["bot-1"], "moved once")
-        self.listed(HostAdapter(object()))
-        self.assertEqual(authority.retitled, ["bot-1"], "and never again")
-
-    def test_a_misowned_main_a_host_cannot_move_stays_main_and_is_asked_once_a_window(self) -> None:
-        # The chat still answers Gots's own turns, so it is Main until a host can move it; the ask is
-        # paced like a mint, or every list read would take the gateway's titled-create lock.
-        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
-        authority = Authority(self.home, retitles=False)
-        host(self, authority)
-        with mock.patch.object(sessions, "reown_bot_chat", wraps=sessions.reown_bot_chat) as asked:
-            self.assertEqual(self.flagged(self.listed(HostAdapter(object()))), [MAIN_ID])
-            self.assertEqual(self.flagged(self.listed(HostAdapter(object()))), [MAIN_ID])
-        self.assertEqual(asked.call_count, 1)
-
-    def test_a_main_the_owner_minted_is_never_moved(self) -> None:
-        store(self.home, [bot_chat_row(user_id=OWNER)])
-        authority = Authority(self.home)
-        host(self, authority)
-        self.assertEqual(self.flagged(self.listed(HostAdapter(object()))), [MAIN_ID])
-        self.assertEqual((authority.retitled, authority.actors), ([], []))
-
-    def test_two_answers_in_a_row_ask_the_host_once(self) -> None:
-        # A host that answers no Bot Chat is asked once, not on every list read: the mint is awaited
-        # on the API server's loop and takes the gateway's titled-create lock, and a profile whose
-        # store cannot hold a record would otherwise be asked for ever. Main is a Gots chat of its own
-        # here, so the records never gain one and only the remembered answer can stop the retry.
-        store(self.home, [])
-        authority = Authority(self.home, refused=True)
-        host(self, authority)
-        own = {"id": "bot-main-own", "hidden": False, "at": 5}
-        with mock.patch.object(chats, "own_main", return_value=own):
-            self.listed(HostAdapter(object()))
-            self.listed(HostAdapter(object()))
-        self.assertEqual(len(authority.actors), 1, "one attempt, then the answer stands for a while")
-
-    def test_a_mint_refused_once_is_asked_again_when_the_window_opens(self) -> None:
-        # A refusal is a moment's — an owner draining, a writer holding the title — and not a state.
-        # The window opened, the host answered, and a bot that had been left on a Gots chat of its own
-        # was moved onto the Bot Chat Hermes minted for it.
-        store(self.home, [])
-        authority = Authority(self.home, refused=True)
-        host(self, authority)
-        first = self.flagged(self.listed(HostAdapter(object())))
-        self.assertEqual(len(authority.actors), 1, "the first window is spent on a refusal")
-        self.assertEqual(len(first), 1, "and the bot is given a Main of its own meanwhile")
-        authority.refused = False
-        with mock.patch.object(plugin, "MAIN_ABSENT_TTL_S", 0):
-            listed = self.listed(HostAdapter(object()))
-        self.assertEqual(len(authority.actors), 2, "the next window asks again")
-        self.assertEqual(self.flagged(listed), [MAIN_ID], "and the minted chat is Main")
-        self.assertNotIn(MAIN, listed[first[0]]["value"], "the fallback stays a side chat with all it had")
 
     def test_a_store_that_will_not_take_the_write_still_answers_the_list(self) -> None:
         # Main of the bot's own is a write the list read does not need: a store another writer holds,
@@ -872,21 +792,6 @@ class TheListAnswer(TempHome):
             self.flagged(listed),
             [chats.main_id(BOT, chats.own_main_id(db_path(self.home)))],
             "Main is still the answer",
-        )
-
-    def test_a_title_another_surface_holds_is_deferred_to_and_never_overwritten(self) -> None:
-        # A conversation the gateway can never own holding the canonical title: Hermes's own mint
-        # answers nothing rather than displacing it, so the chat it named is Main and nothing moved.
-        store(self.home, [{"id": "api-1", "title": BOT_CHAT, "started_at": 1_700_000_500.0, "hidden": 0, "archived": 0}])
-        authority = Authority(self.home)
-        host(self, authority)
-        listed = self.listed(HostAdapter(object()))
-        self.assertEqual(self.flagged(listed), ["main-default-api-1"], "the deferred row, keyed by the bot and the session")
-        self.assertEqual(authority.actors, [], "nothing is minted over a title another surface holds")
-        self.assertEqual(
-            [(row["id"], row["title"], row["hidden"], row["archived"]) for row in rows(self.home / "state.db")],
-            [("api-1", BOT_CHAT, 0, 0)],
-            "and its own row is exactly as it was: not retitled, not displaced, nothing added",
         )
 
     def test_a_host_that_cannot_mint_is_answered_with_a_gots_chat_of_its_own(self) -> None:
@@ -907,23 +812,6 @@ class TheListAnswer(TempHome):
         again = self.listed(HostAdapter())
         self.assertEqual(self.flagged(again), [main], "and the bot is not given a second Main")
         self.assertEqual(again, listed, "a second answer says the same thing")
-
-    def test_a_host_that_later_names_a_bot_chat_rebinds_and_the_old_record_stays(self) -> None:
-        self.seed(**{"a-chat": {"at": 4, "value": {"title": "A chat", "hermesSessionId": "gots-a"}}})
-        first = self.flagged(self.listed(HostAdapter()))[0]
-        self.assertTrue(self.listed(HostAdapter())[first]["value"]["hermesSessionId"].startswith("gots-"))
-        store(self.home, [bot_chat_row()])
-        host(self, Authority(self.home))
-        listed = self.listed(HostAdapter(object()))
-        self.assertEqual(self.flagged(listed), [MAIN_ID], "Main is the host's chat now")
-        self.assertIn(first, listed, "the conversation it was is still a chat of this bot's")
-        self.assertNotIn(MAIN, listed[first]["value"])
-        self.assertEqual(
-            listed[first]["value"]["hermesSessionId"],
-            chats.own_main_id(db_path(self.home)),
-            "and keeps the session its history is in",
-        )
-        self.assertEqual(listed[first]["value"]["title"], BOT_CHAT)
 
     def test_a_bot_chat_archived_on_the_dashboard_retires_main_rather_than_archiving_it(self) -> None:
         store(self.home, [bot_chat_row(archived=1)])
@@ -959,15 +847,16 @@ class TheListAnswer(TempHome):
         listed = self.listed()
         self.assertEqual(listed["a-chat"]["value"]["archived"], True, "the Dashboard's archive")
         self.assertNotIn("archived", listed["b-chat"]["value"])
-        self.assertEqual(self.flagged(listed), [MAIN_ID], "and the same one Main")
+        own = chats.own_main_id(db_path(self.home))
+        self.assertEqual(self.flagged(listed), [chats.main_id(BOT, own)], "and the same one Main")
 
     def test_a_second_answer_writes_nothing_new(self) -> None:
         store(self.home, [bot_chat_row()])
         self.seed(**{"a-chat": {"at": 4, "value": {"title": "A chat", "hermesSessionId": "gots-a"}}})
-        before = chats.read(db_path(self.home))
         first = self.listed(HostAdapter(object()))
-        self.assertEqual(chats.read(db_path(self.home)), before, "a read of the list stores nothing")
+        before = chats.read(db_path(self.home))
         self.assertEqual(self.listed(HostAdapter(object())), first)
+        self.assertEqual(chats.read(db_path(self.home)), before, "a second read writes nothing")
 
     def test_the_list_flags_the_own_Main_and_keeps_it_through_host_Bot_Chat_changes(self) -> None:
         # A bot's Main is Gots's own chat, minted once into this store, not Hermes's Bot Chat.

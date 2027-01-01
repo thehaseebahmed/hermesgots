@@ -146,26 +146,6 @@ PREFIX = "/api/plugins/gots"
 PRS_BATCH_DEADLINE_S = 8.0
 # The resolve passes a batch starts, held here so nothing collects a future still running.
 _resolving: Set[Any] = set()
-# How long "this profile names no Bot Chat" is trusted before the gateway is asked again. Seconds and
-# not minutes: the answer costs a list read nothing, but the mint that follows it runs on this loop
-# and takes the gateway's titled-create lock, so a profile whose store holds no record — and every
-# archived Bot Chat, or one whose title an unownable row holds — must not re-ask on every request. A
-# host that gains Bot Mode writes its own Bot Chat, which the read sees at once; this is only the
-# window a mint is retried in.
-MAIN_ABSENT_TTL_S = 30.0
-_main_absent: Dict[Path, float] = {}
-
-
-def _may_mint(home: Path) -> bool:
-    """Whether the gateway may be asked again for this profile's Main: the last "none" has aged out.
-
-    The mint runs on the API server's loop and takes the gateway's titled-create lock, so a list read
-    asks once and remembers the answer for ``MAIN_ABSENT_TTL_S`` rather than on every request.
-    """
-    asked = _main_absent.get(home)
-    return asked is None or time.monotonic() - asked >= MAIN_ABSENT_TTL_S
-
-
 # The workers a batch's pull-request chains run on: a slot here is a thread, and a read still queued
 # when the batch answers is a future that never starts, where `to_thread` could only be abandoned
 # running. Sized from `github.MAX_OUTBOUND`, made on first use so a test can patch the limit.
@@ -1956,48 +1936,14 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         """
         return _request_profile() or link.profile_name(profile_home())
 
-    async def main_session(
-        records: Dict[str, Dict[str, Any]], found: Optional[Dict[str, Any]]
-    ) -> Optional[Dict[str, Any]]:
-        """Which session this bot's Main is, from the store's own answer and, failing that, a mint.
+    async def main_session(records: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+        """This bot's Main: a Gots chat of the bot's own, minted once into this store.
 
-        ``found`` is the profile's canonical Bot Chat as one pass over the store answered it
-        (``sessions.list_state``). Where this host names none — no Bot Mode, nothing minted yet — the
-        gateway is asked to mint one, through its own creation and never a row of this plugin's
-        making; a mint that named a chat is read back, since a "Bot Chat" another surface already
-        holds is deferred to rather than fought over the title. Where the host cannot answer at all,
-        Main is a Gots chat of the bot's own (``chats.own_main``), which is the one this plugin may
-        make.
-
-        A Bot Chat an earlier build minted as Gots's own subject is moved aside and the owner's minted
-        in its place (``sessions.reown_bot_chat``, ADR 0252), paced by the same window as a mint.
-
-        A read never retries the mint on every request, which is what it did while this was asked on
-        the loop: the answer that named nothing is remembered per profile for ``MAIN_ABSENT_TTL_S``.
-        The window alone paces it — a bot holding a Main of its own is asked again when the window
-        opens, because a refusal is a moment's (an owner draining, a writer holding the title) and not
-        a state: skipped for holding one, a single refusal left the bot on a Gots Main for ever, and
-        a host that answered on the next window was never adopted. The one write the fallback makes
-        stays one (``chats.own_main``).
+        Main is one conversation the bot lives in for its whole life, so it is this plugin's own
+        chat (``chats.own_main``), not Hermes's canonical Bot Chat: the record is minted once, keyed
+        by the bot and a session id derived from the store's path, and every answer after it names
+        the same chat. Hermes's Bot Chat is never resolved, minted, re-owned or adopted for Main.
         """
-        home = profile_home()
-        misowned = sessions.is_misowned(found)
-        if misowned and _may_mint(home):
-            found = await sessions.reown_bot_chat(home, found)
-            misowned = sessions.is_misowned(found)
-            if misowned or found is None:
-                _main_absent[home] = time.monotonic()
-        if found is not None:
-            if not misowned:
-                _main_absent.pop(home, None)
-            return found
-        if _may_mint(home):
-            if await sessions.mint_bot_chat(home) is not None:
-                found = (await asyncio.to_thread(sessions.list_state, home)).bot_chat
-            if found is not None:
-                _main_absent.pop(home, None)
-                return found
-            _main_absent[home] = time.monotonic()
         return await asyncio.to_thread(
             chats.own_main, records, store_path(), int(time.time() * 1000), bot_name()
         )
@@ -2019,10 +1965,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         this list's pinned group, and a pin made here is already Hermes's (chats.carrying_pin, ADR
         0204). It is laid in one way only, so a device's own pin is never taken off it.
 
-        Main is laid over that, last and on top: exactly one record flagged ``main``, the profile's
-        canonical Bot Chat (chats.carrying_main, G9), keyed by the bot and the session. It runs after
-        the archive, since a Bot Chat archived on the Dashboard is a retired Main rather than an
-        archived one.
+        Main is laid over that, last and on top: exactly one record flagged ``main`` (chats.carrying_main,
+        G9), the bot's own chat from ``chats.own_main``, keyed by the bot and the session. It runs
+        after the archive, since a retired Main record keeps its host archive off the row it is.
 
         The store is read in one pass (a session's flags and its title together, ``sessions.
         list_state``) beside the Host's rooms, which are a projection and not a read of this store:
@@ -2043,7 +1988,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             ),
             state.pinned,
         )
-        return chats.carrying_main(carried, await main_session(records, state.bot_chat), bot_name())
+        return chats.carrying_main(carried, await main_session(records), bot_name())
 
     async def list_chats(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
