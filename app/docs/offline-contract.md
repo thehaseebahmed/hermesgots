@@ -71,6 +71,7 @@ with no row fails the gates.
 | `src/lib/job-output.ts` | online-only | A running job's output is the host's answer now; the view says it could not read the job when the host is away. |
 | `src/lib/link-host-runtime.ts` | online-only | Linking is one exchange with a host that has to answer; there is nothing to keep. |
 | `src/lib/live-runs.ts` | online-only | What a run is doing now is the host's answer and nobody else's; a poll that cannot land says nothing rather than the last thing it said. |
+| `src/lib/llm-accounts-host.ts` | online-only | The Accounts section's rows and the sign-in are the host's answers now; with the host away the read fails and the section draws no rows. |
 | `src/lib/mcp-host.ts` | cached | The tool servers a bot has keep their last answer; connecting one is a write and is refused (step 5). |
 | `src/lib/meetings-host.ts` | cached | The list and a meeting's notes keep their last answer; the recording and every step that makes one are online-only (step 5). |
 | `src/lib/plugin-info.ts` | cached | What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5). |
