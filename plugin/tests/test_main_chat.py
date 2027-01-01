@@ -969,6 +969,33 @@ class TheListAnswer(TempHome):
         self.assertEqual(chats.read(db_path(self.home)), before, "a read of the list stores nothing")
         self.assertEqual(self.listed(HostAdapter(object())), first)
 
+    def test_the_list_flags_the_own_Main_and_keeps_it_through_host_Bot_Chat_changes(self) -> None:
+        # A bot's Main is Gots's own chat, minted once into this store, not Hermes's Bot Chat.
+        own = chats.own_main_id(db_path(self.home))
+        expected = chats.main_id(BOT, own)
+        first = self.listed(HostAdapter())
+        self.assertEqual(self.flagged(first), [expected])
+        self.assertEqual(first[expected]["value"]["hermesSessionId"], own)
+
+        store(self.home, [bot_chat_row()])
+        second = self.listed(HostAdapter(object()))
+        self.assertEqual(self.flagged(second), [expected], "a host Bot Chat does not steal Main")
+        self.assertEqual(second[expected]["value"]["hermesSessionId"], own)
+
+        with closing(sqlite3.connect(self.home / "state.db")) as conn:
+            conn.execute("UPDATE sessions SET archived = 1")
+            conn.commit()
+        self.assertEqual(self.flagged(self.listed(HostAdapter(object()))), [expected])
+
+        with closing(sqlite3.connect(self.home / "state.db")) as conn:
+            conn.execute(
+                "UPDATE sessions SET archived = 0, user_id = ?", (sessions.GOTS_MINT_SUBJECT,)
+            )
+            conn.commit()
+        fourth = self.listed(HostAdapter(object()))
+        self.assertEqual(self.flagged(fourth), [expected], "a misowned Bot Chat does not steal Main")
+        self.assertEqual(fourth[expected]["value"]["hermesSessionId"], own)
+
 
 class TheArchiveRoute(TempHome):
     """Main is never offered an archive, and a device that asks anyway is refused."""
