@@ -1,5 +1,8 @@
 # A bot's Main is its host's Bot Chat
 
+**Superseded by [ADR 0368](0368-a-bots-main-is-a-gots-chat-of-its-own.md):** Main is a Gots chat of
+the bot's own, minted once into the plugin's store and never bound to Hermes's Bot Chat.
+
 **Amended by [ADR 0252](0252-a-main-is-minted-as-the-host-owner.md):** the mint acts as the host owner,
 not as `gots-main`, and a Main an earlier build minted as `gots-main` is moved aside once.
 

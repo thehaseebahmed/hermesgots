@@ -155,13 +155,6 @@ class SearchTest(unittest.TestCase):
         [hit] = self.find("invoice")["hits"]
         self.assertEqual((hit["id"], hit["session"], hit["row"], hit["count"]), ("s1", "s2", row, 2))
 
-    def test_a_bots_own_chat_is_found_before_a_device_has_its_record(self) -> None:
-        self.chat("main", **{"title": None})
-        with closing(sqlite3.connect(self.home / "state.db")) as conn, conn:
-            conn.execute("UPDATE sessions SET title = ? WHERE id = 'main'", (chats.BOT_CHAT_TITLE,))
-        self.say("main", "good morning")
-        self.assertEqual(self.ids("morning"), [("chat", "main")])
-
     def test_a_message_with_parts_is_read_by_its_words_alone(self) -> None:
         self.chat("s1", "Pictures")
         self.say("s1", structured([{"type": "image", "data": "walrus"}, {"type": "text", "text": "My otter"}]), "user")

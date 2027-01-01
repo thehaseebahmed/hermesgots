@@ -1,5 +1,8 @@
 # A bot's Chat opens the chat its row stands for, and a Main is dated at its session's newest activity
 
+**Amended by [ADR 0368](0368-a-bots-main-is-a-gots-chat-of-its-own.md):** Main is a Gots chat of the
+bot's own, so its record's own clock dates it and `sessions.bot_chat` is gone.
+
 Two rules that only make sense together: what Lineup's Bots row says, where pressing it goes, and when
 its words are read again.
 

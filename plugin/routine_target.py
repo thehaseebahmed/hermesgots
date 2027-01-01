@@ -6,8 +6,8 @@ bot's chats by the id its own screens open. A ref naming nothing this store hold
 chat, because a lost answer is worse than a wrong chat.
 
 The answer is the Hermes **session** the chat's transcript is written in, never the chat's own id: the
-app keys its records by an id of its making and names the session inside them. A main chat no record
-and no canonical Bot Chat can name is no target at all, and the delivery writes nothing.
+app keys its records by an id of its making and names the session inside them. A bare ref names the
+bot's Main: the session its Main record carries, else the bot's own Main session id.
 """
 
 from __future__ import annotations
@@ -53,16 +53,14 @@ def _is_chat(home: Path, session_id: str) -> bool:
 
 
 def main_session(path: Path) -> Optional[str]:
-    """The bot's main chat: the session its Main record names, else the canonical Bot Chat's."""
+    """The bot's main chat: the session its Main record names, else the bot's own Main session."""
     for entry in chats.read(path).values():
         value = entry.get("value")
         if isinstance(value, dict) and value.get(chats.MAIN):
             session = _session_of(entry)
             if session:
                 return session
-    found = sessions.bot_chat(home_of(path))
-    session = found.get("id") if isinstance(found, dict) else None
-    return session if isinstance(session, str) and session else None
+    return chats.own_main_id(path)
 
 
 def _session_of(entry: Any) -> Optional[str]:

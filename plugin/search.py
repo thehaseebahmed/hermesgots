@@ -161,25 +161,20 @@ def said(content: Any) -> str:
     return _MARKER_LINE.sub("", text).strip()
 
 
-def listed(path: Path, home: Path) -> Dict[str, str]:
+def listed(path: Path) -> Dict[str, str]:
     """Each session the app lists as a chat, and what it is called."""
-    held = {
+    return {
         value["hermesSessionId"]: str(value.get("title") or "")
         for record in chats.read(path).values()
         if isinstance(value := record.get("value"), dict) and isinstance(value.get("hermesSessionId"), str)
     }
-    # A bot's own chat is Hermes's before any device has sent its record.
-    own = sessions.bot_chat(home)
-    if own:
-        held.setdefault(own["id"], chats.BOT_CHAT_TITLE)
-    return held
 
 
 def in_chats(path: Path, home: Path, words: Sequence[str]) -> Tuple[List[Dict[str, Any]], bool]:
     conn = sessions._open_state(home)
     if conn is None:
         return [], False
-    names = listed(path, home)
+    names = listed(path)
     roots: Dict[str, str] = {}
     found: Dict[str, Dict[str, Any]] = {}
     with closing(conn):

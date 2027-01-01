@@ -1,5 +1,8 @@
 # A Main is minted as the host owner, and one minted as Gots is moved aside
 
+**Superseded by [ADR 0368](0368-a-bots-main-is-a-gots-chat-of-its-own.md):** the plugin no longer
+mints or re-owns Hermes's Bot Chat for Main.
+
 **Amends [ADR 0160](0160-a-bot-s-main-is-its-host-s-bot-chat.md)'s mint, whose rule stands:** a bot's
 Main is its host's Bot Chat, and where the host has none the plugin asks the gateway's own creation for
 one.

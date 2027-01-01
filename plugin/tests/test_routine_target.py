@@ -45,8 +45,13 @@ class Target(unittest.TestCase):
         chats.merge(self.path, {"chat-empty": {"at": 3, "value": {"title": "Draft"}}})
         self.assertEqual(routine_target.session_for("chat-empty", self.path), MAIN_SESSION)
 
-    def test_a_store_with_no_main_at_all_names_no_session(self) -> None:
-        self.assertEqual(routine_target.session_for("gots", self.path), None)
+    def test_the_resolver_names_the_own_Main_for_a_bare_gots_ref(self) -> None:
+        own = chats.own_main_id(self.path)
+        self.assertEqual(routine_target.session_for("gots", self.path), own)
+        self.assertEqual(routine_target.session_for("main", self.path), own)
+
+    def test_a_store_with_no_record_yet_still_names_its_own_Main(self) -> None:
+        self.assertEqual(routine_target.session_for("gots", self.path), chats.own_main_id(self.path))
 
 
 if __name__ == "__main__":
