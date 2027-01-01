@@ -52,7 +52,8 @@ test("a host that refuses the key is not green even though /health answers", asy
       const url = String(input)
       asked.push(url)
       if (url.endsWith("/health")) return json({ status: "ok" })
-      if (url.endsWith("/api/plugins/gots/info")) return json({ error: { message: "Invalid" } }, 401)
+      if (url.endsWith("/api/plugins/gots/info"))
+        return json({ error: { message: "Invalid" } }, 401)
       return new Promise<Response>(() => undefined)
     }) as typeof fetch
     await mount(<Probe />, async () => {

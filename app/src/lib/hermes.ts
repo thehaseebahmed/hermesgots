@@ -97,7 +97,7 @@ export async function checkBot(config: HermesConfig, signal?: AbortSignal) {
   let message: string | undefined
   try {
     const body = await response.json()
-    message = typeof body?.error === "string" ? body.error : body?.error?.message ?? body?.message
+    message = typeof body?.error === "string" ? body.error : (body?.error?.message ?? body?.message)
   } catch {
     // Not JSON.
   }

@@ -109,7 +109,10 @@ export async function readAnswer<T>(
   // A read that cannot be sent is not waited on, and a host that stopped answering is not asked
   // again by every screen that opens on it — but only for a moment, so one that came back is. A
   // user ask (an opened screen, a switch, a send) is always asked once.
-  if (deviceHasNoNetwork() || (ask === "auto" && awayHolds(awaySince({ baseUrl: host }), Date.now())))
+  if (
+    deviceHasNoNetwork() ||
+    (ask === "auto" && awayHolds(awaySince({ baseUrl: host }), Date.now()))
+  )
     return await heldOrThrow(host, kind, item)
   try {
     const value = await read()

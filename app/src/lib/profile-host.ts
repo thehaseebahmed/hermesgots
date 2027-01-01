@@ -89,7 +89,8 @@ export async function setHostModel(
     signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
   return {
-    provider: typeof answer.provider === "string" && answer.provider ? answer.provider : choice.provider,
+    provider:
+      typeof answer.provider === "string" && answer.provider ? answer.provider : choice.provider,
     model: typeof answer.model === "string" && answer.model ? answer.model : choice.model,
   }
 }

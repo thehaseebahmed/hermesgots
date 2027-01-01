@@ -61,10 +61,7 @@ export function useHostAnswers(bots: Profile[]) {
         return
       }
       misses.current += 1
-      const wait = Math.min(
-        HOST_RETRY_MAX_MS,
-        HOST_RETRY_MS * 2 ** Math.min(misses.current - 1, 4),
-      )
+      const wait = Math.min(HOST_RETRY_MAX_MS, HOST_RETRY_MS * 2 ** Math.min(misses.current - 1, 4))
       timer = setTimeout(() => setBack((n) => n + 1), wait)
     }
     for (const [host, config] of configs) {

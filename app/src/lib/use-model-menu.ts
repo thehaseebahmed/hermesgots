@@ -94,11 +94,12 @@ export function useModelMenu(host: HostConnection | undefined, offered: boolean)
     if (server === undefined || apiKey === undefined) return
     const k = `${server}\n${apiKey}`
     const current = remembered.get(k)?.menu ?? shown
-    const providers = current?.providers.map((one) =>
-      one.slug === choice.provider && !one.models.includes(choice.model)
-        ? { ...one, models: [choice.model, ...one.models] }
-        : one,
-    ) ?? []
+    const providers =
+      current?.providers.map((one) =>
+        one.slug === choice.provider && !one.models.includes(choice.model)
+          ? { ...one, models: [choice.model, ...one.models] }
+          : one,
+      ) ?? []
     const next: ModelMenu = {
       ...(current ?? { providers: [] }),
       model: choice.model,

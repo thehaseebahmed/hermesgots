@@ -52,7 +52,8 @@ const fakeHost = (onFiles: () => Promise<Response>): typeof fetch =>
     if (url.endsWith("/api/plugins/gots/info"))
       return json({ features: ["profile_files", "host_model"] })
     if (url.endsWith("/api/plugins/gots/profile-files")) return onFiles()
-    if (url.includes("/api/model/options")) return json({ model: "m", provider: "acme", providers: [] })
+    if (url.includes("/api/model/options"))
+      return json({ model: "m", provider: "acme", providers: [] })
     return new Promise<Response>(() => undefined)
   }) as typeof fetch
 
@@ -95,7 +96,13 @@ test("a profile files read that never landed says the host could not be reached"
 })
 test("a profile opened while its host is held away still asks the host once", async () => {
   const realFetch = globalThis.fetch
-  const away = { ...profile, id: "p2", name: "Away", botId: "p2", baseUrl: "https://away-files.invalid/v1" }
+  const away = {
+    ...profile,
+    id: "p2",
+    name: "Away",
+    botId: "p2",
+    baseUrl: "https://away-files.invalid/v1",
+  }
   try {
     await db.profiles.clear()
     await db.profiles.put(away)
@@ -105,8 +112,6 @@ test("a profile opened while its host is held away still asks the host once", as
       const url = String(input)
       if (url.endsWith("/api/plugins/gots/info"))
         return json({ features: ["profile_files", "host_model"] })
-      if (url.endsWith("/api/plugins/gots/profile-files000"))
-        return json({ files: [] })
       if (url.endsWith("/profile-files"))
         return json({
           object: "gots.profile-files",
@@ -116,7 +121,8 @@ test("a profile opened while its host is held away still asks the host once", as
             { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
           ],
         })
-      if (url.includes("/api/model/options")) return json({ model: "m", provider: "acme", providers: [] })
+      if (url.includes("/api/model/options"))
+        return json({ model: "m", provider: "acme", providers: [] })
       return new Promise<Response>(() => undefined)
     }) as typeof fetch
     await mount(
@@ -126,9 +132,16 @@ test("a profile opened while its host is held away still asks the host once", as
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => sectionText().includes("Soul"), "the files section reads the host on open")
+        await until(
+          () => sectionText().includes("Soul"),
+          "the files section reads the host on open",
+        )
         await settle()
-        assert.doesNotMatch(sectionText(), /Couldn.t reach the host/, "the away hold did not refuse it")
+        assert.doesNotMatch(
+          sectionText(),
+          /Couldn.t reach the host/,
+          "the away hold did not refuse it",
+        )
       },
     )
   } finally {
