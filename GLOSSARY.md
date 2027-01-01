@@ -253,6 +253,10 @@ _Avoid_: alert, limit banner, usage warning
 One Hermes profile the user has linked to Gots: its own agent, skills and settings, reached at the host it runs on.
 _Avoid_: profile, agent, assistant
 
+**Host stream**:
+The one change stream a device opens to a host, covering every bot on that host's profiles. Only the host's default-profile bot opens it, with its key.
+_Avoid_: event stream, SSE, host events
+
 **Character**:
 The face and voice a bot wears: its picture, how it moves, who it is and the five lines it says on an empty chat. One of nine, chosen in the bot's settings under Image. It has a picture per **mood** and changes between them in a poof (ADR 0155); an id a device kept for a retired character is the one that replaced it. Its full profile lives in the gots-universe repository, not in the app.
 _Avoid_: avatar, skin, bot (which is the Hermes profile)
