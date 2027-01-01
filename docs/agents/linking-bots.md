@@ -21,7 +21,7 @@ no linked host or through its **Link another host** button
 **Use this Mac** step and the Hosts page's **This Mac** group install, link and start the gots CLI on
 that Mac and run the same link with the address and key it answers (ADR 0345, `docs/agents/desktop.md`). The link step shows
 **Host address** and **Sign in with Hermes** inline (`LinkHostForm` in
-`app/src/components/link-host-form.tsx`), and behind **Sign in with API key instead** the
+`app/src/components/link-host-form.tsx`), and behind **Sign in with API key instead** (shown after five taps on the disabled **Sign in with Hermes** button) the
 `hermes gots link` command and the **API key** field, which runs the same link flow as the QR deep
 link; no sheet stands in front of them, and the whole `gots://link` address pasted in either field
 fills both. A `gots://link` arrival is handled in `app/src/App.tsx` beside
