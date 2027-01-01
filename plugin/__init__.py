@@ -720,14 +720,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # A chat's title lands after the turn that caused it, sometimes long after the app was put
         # away; it is noted for every device, listening or not; see stream.py.
         title_db = await host_sessions.open_async(adapter)
-        if title_db is not None:
-            # The reader hands back its task, so the shutdown below cancels it with the rest.
-            tasks.append(stream.watch_titles(store_path(), title_db, home))
         # Whether this host can hear a take decides whether the app offers a mic, and a device keeps
         # that answer for five minutes: the plugin's own writes note a change as they make it, and
         # this watches the file for the ones made by the CLI or another Hermes; see stream.py
         # (ADR 0164).
-        tasks.append(stream.watch_config(store_path(), home))
+        profile_pass = stream.ProfilePass(store_path(), str(store_path()), home)
+        # The readers hand back their tasks, so the shutdown below cancels them with the rest.
+        tasks.extend(profile_pass.start_watchers(title_db))
         yield
         for task in tasks:
             task.cancel()

@@ -13,7 +13,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from . import events, push
 from .sessions import chat_session
@@ -190,6 +190,101 @@ async def _read_config(path: Path, home: Path) -> None:
         events.note("settings", path=path, force=True)
 
 
+class PassRead(NamedTuple):
+    """One read of a profile's ledger: its cursor now, whether it reset, and what changed."""
+
+    cursor: int
+    reset: bool
+    changed: List[Tuple[str, Optional[str]]]
+
+
+class ProfilePass:
+    """One profile's change pass: its ledger read, session walk, cron stamp and its watchers.
+
+    The per-profile stream runs one of these; the host stream runs one for each profile it serves
+    (ADR 0369).
+    """
+
+    def __init__(self, path: Path, profile: str, home: Path) -> None:
+        self.path = path
+        self.profile = profile
+        self.home = home
+        self.cursor: Optional[int] = None
+        # Session -> the chat it started as, which is the id the app knows a chat by.
+        self.chat_sessions: Dict[str, str] = {}
+        self.cron: Any = None
+        self.cron_checked = 0.0
+
+    def start_watchers(self, db: Any = None) -> List["asyncio.Task[None]"]:
+        """Starts this profile's title and settings readers and hands back their tasks."""
+        tasks: List["asyncio.Task[None]"] = []
+        if db is not None:
+            tasks.append(watch_titles(self.path, db, self.home))
+        tasks.append(watch_config(self.path, self.home))
+        return tasks
+
+    async def open(self) -> int:
+        """Opens this pass at the ledger's newest row."""
+        if self.cursor is None:
+            self.cursor = await asyncio.to_thread(events.latest, self.path)
+        return self.cursor
+
+    async def stamp_cron(self) -> None:
+        """Reads the cron fingerprint this pass compares its later checks against."""
+        try:
+            self.cron = await cron_mark(self.profile)
+        except Exception:
+            self.cron = None
+        self.cron_checked = asyncio.get_running_loop().time()
+
+    async def read(self) -> PassRead:
+        """Reads the ledger after its cursor and walks each changed session to its chat."""
+        if self.cursor is None:
+            self.cursor = await asyncio.to_thread(events.latest, self.path)
+        rows, gap = await asyncio.to_thread(events.read_since, self.path, self.cursor)
+        if gap:
+            self.cursor = await asyncio.to_thread(events.latest, self.path)
+            return PassRead(self.cursor, True, [])
+        if not rows:
+            return PassRead(self.cursor, False, [])
+        self.cursor = rows[-1]["id"]
+        changed: List[Tuple[str, Optional[str]]] = []
+        for row in rows:
+            session_id = row["session_id"]
+            # Runs name the Hermes session of the run, which the app matches itself.
+            if session_id and row["kind"] == "session":
+                session_id = await self.session_root(session_id)
+            if (row["kind"], session_id) not in changed:
+                changed.append((row["kind"], session_id))
+        return PassRead(self.cursor, False, changed)
+
+    async def session_root(self, session_id: str) -> str:
+        """The chat a session started as, cached for this pass; a failed walk keeps its id."""
+        if session_id not in self.chat_sessions:
+            try:
+                self.chat_sessions[session_id] = await asyncio.to_thread(
+                    chat_session, self.home, session_id
+                )
+            except Exception:
+                logger.debug("gots: couldn't follow session %s", session_id, exc_info=True)
+                return session_id
+        return self.chat_sessions[session_id]
+
+    async def cron_changed(self, now: float) -> bool:
+        """Whether the cron fingerprint moved since the last check, at most once an interval."""
+        if now - self.cron_checked < CRON_SECONDS:
+            return False
+        self.cron_checked = now
+        try:
+            latest = await cron_mark(self.profile)
+        except Exception:
+            latest = self.cron
+        if latest == self.cron:
+            return False
+        self.cron = latest
+        return True
+
+
 def sse_headers(adapter: Any, request: Any) -> Dict[str, str]:
     # The CORS middleware only touches a response after its handler returns, by which time a stream
     # has long sent its head, so CORS goes in up front.
@@ -219,35 +314,21 @@ async def serve(
     loop = asyncio.get_running_loop()
     wake = asyncio.Event()
     events.subscribe(loop, wake)
-    chat_sessions: Dict[str, str] = {}
+    profile_pass = ProfilePass(path, profile, home)
+    profile_pass.cursor = cursor
 
     async def send(kind: str, data: Dict[str, Any]) -> None:
         await response.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
-
-    async def root_session(session_id: str) -> str:
-        if session_id not in chat_sessions:
-            try:
-                chat_sessions[session_id] = await asyncio.to_thread(
-                    chat_session, home, session_id
-                )
-            except Exception:
-                logger.debug("gots: couldn't follow session %s", session_id, exc_info=True)
-                return session_id
-        return chat_sessions[session_id]
 
     # A device with a stream open has the app on screen, so it isn't sent pushes.
     presence = push.watching(path, device) if device else None
     if presence:
         presence.__enter__()
     try:
-        if cursor is None:
-            cursor = await asyncio.to_thread(events.latest, path)
+        cursor = await profile_pass.open()
         await send("hello", {"cursor": cursor, "version": version})
-        try:
-            mark = await cron_mark(profile)
-        except Exception:
-            mark = None
-        pinged = cron_checked = loop.time()
+        await profile_pass.stamp_cron()
+        pinged = loop.time()
         while True:
             # A client that hung up is found out here rather than at the next ping, so a device
             # that closed the app is sent pushes again within a tick.
@@ -256,32 +337,16 @@ async def serve(
                 break
             # Cleared before reading, so a change noted while this pass runs wakes the next.
             wake.clear()
-            rows, gap = await asyncio.to_thread(events.read_since, path, cursor)
-            if gap:
-                cursor = await asyncio.to_thread(events.latest, path)
-                await send("reset", {"cursor": cursor})
-                rows = []
-            if rows:
-                cursor = rows[-1]["id"]
-                changed: List[Tuple[str, Optional[str]]] = []
-                for row in rows:
-                    session_id = row["session_id"]
-                    # Runs name the Hermes session of the run, which the app matches itself.
-                    if session_id and row["kind"] == "session":
-                        session_id = await root_session(session_id)
-                    if (row["kind"], session_id) not in changed:
-                        changed.append((row["kind"], session_id))
-                for kind, session_id in changed:
-                    await send(kind, {"cursor": cursor, **({"session_id": session_id} if session_id else {})})
-            if loop.time() - cron_checked >= CRON_SECONDS:
-                cron_checked = loop.time()
-                try:
-                    latest_mark = await cron_mark(profile)
-                except Exception:
-                    latest_mark = mark
-                if latest_mark != mark:
-                    mark = latest_mark
-                    await send("cron", {})
+            read = await profile_pass.read()
+            if read.reset:
+                await send("reset", {"cursor": read.cursor})
+            for kind, session_id in read.changed:
+                await send(
+                    kind,
+                    {"cursor": read.cursor, **({"session_id": session_id} if session_id else {})},
+                )
+            if await profile_pass.cron_changed(loop.time()):
+                await send("cron", {})
             if loop.time() - pinged >= PING_SECONDS:
                 pinged = loop.time()
                 await response.write(b": ping\n\n")
