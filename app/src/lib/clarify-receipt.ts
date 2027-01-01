@@ -118,9 +118,13 @@ function stateOf(
   skipWord: boolean,
 ): ReceiptState {
   const status = typeof raw.status === "string" ? raw.status : undefined
+  // A response answered before the call's wait ran out stays answered: the outcome grades only the
+  // questions nothing answered, so a later question's timeout never erases an earlier pick.
+  if (skipWord) return "skipped"
+  if (status === "answered") return "answered"
   if ((outcome !== undefined && outcome !== "submitted") || status === "unanswered")
     return "unanswered"
-  if (status === "skipped" || skipWord) return "skipped"
+  if (status === "skipped") return "skipped"
   return "answered"
 }
 

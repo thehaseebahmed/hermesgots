@@ -31,7 +31,7 @@ import { ChatSkeleton } from "@/components/chat-skeleton"
 import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
 import { QueuePausedCard } from "@/components/docked-cards"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
-import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
+import { NextQuestionCard, PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { NoMainCard } from "@/components/no-main-card"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
@@ -91,6 +91,9 @@ import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useChat, useProfile } from "@/lib/shared-records"
 import { play } from "@/lib/sounds"
+
+/** How long the dock holds a call's card place for its next question before giving it back. */
+const BETWEEN_MS = 5_000
 
 const HostSttPracticeTip = lazy(() =>
   import("@/components/host-stt-practice-tip").then((m) => ({ default: m.HostSttPracticeTip })),
@@ -286,8 +289,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const paused = pausedQueue(snap?.pending)
   const discardLost = async () => {
     if (!driver || !paused) return
-    if (!(await driver.discardLost(paused.lost)))
-      throw new Error("Couldn’t discard the lost turn.")
+    if (!(await driver.discardLost(paused.lost))) throw new Error("Couldn’t discard the lost turn.")
     // The turn a discard frees starts a beat later: asked for, the shared poll joins it at once.
     if (profile) refreshRuns(profile)
   }
@@ -577,6 +579,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   const waiting = snap?.thread.waiting
   const own = Boolean(waiting && ownFor === waiting.promptId)
+  // The next question of the call is on its way: the card holds the dock's place for a moment
+  // instead of the composer, and lets go if the host asks nothing more.
+  const between = snap?.thread.between
+  useEffect(() => {
+    if (!between || !driver) return
+    const timer = window.setTimeout(() => driver.lapseBetween(), BETWEEN_MS)
+    return () => window.clearTimeout(timer)
+  }, [between?.promptId, driver])
 
   // A turn that ends, or stops to ask, in front of the reader. One they stopped themselves, or that
   // was over before this chat opened, is no news.
@@ -929,7 +939,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       />
     ) : null
   const todos =
-    !own && !note && !usageEdge && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
+    !own && !note && !usageEdge && snap?.todos?.items.length ? (
+      <TodoPill todos={snap.todos} />
+    ) : null
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
   const modelPill =
     modelPicker && modelOffered ? (
@@ -1044,6 +1056,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onAnswer={(given) => void answer(given)}
         onOwnWords={() => setOwnFor(waiting.promptId)}
       />
+    ) : between ? (
+      <NextQuestionCard botName={bot.name} />
     ) : (
       <DraftComposer
         botName={bot.name}

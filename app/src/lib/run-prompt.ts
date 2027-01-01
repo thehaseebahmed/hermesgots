@@ -16,26 +16,26 @@ import {
 import { questionAt } from "./clarify.ts"
 
 /** A prompt the run waits on. Each question is a prompt of its own, one at a time. */
-export type RunPrompt =
+export type RunPrompt = {
+  kind: "question" | "approval"
+  run: string
+  promptId: string
+  generation: number
+  /** When the host will settle the prompt unanswered, in ms, where its status stamps a deadline. */
+  endsAt?: number
+  choices: string[]
+} & (
   | {
       kind: "question"
-      run: string
-      promptId: string
-      generation: number
       question: string
-      choices: string[]
       /** The choice Hermes marked "(Recommended)", without the mark; the card draws its badge. */
       recommended?: string
       multiSelect: boolean
     }
   | {
       kind: "approval"
-      run: string
-      promptId: string
-      generation: number
       command: string
       description?: string
-      choices: string[]
       /** Why Hermes asked, in the policy layer's own sentence, when the host says. */
       why?: string
       /** Which machine runs the command: `device`, `ssh`, `docker` or a sandbox name. */
@@ -45,6 +45,7 @@ export type RunPrompt =
       /** What a connector call will do: recipients, account and whether it can be undone. */
       effect?: ApprovalEffect
     }
+)
 
 const held = (raw: unknown): Record<string, unknown> | undefined =>
   raw && typeof raw === "object" ? (raw as Record<string, unknown>) : undefined
@@ -146,10 +147,19 @@ export function promptFrom(raw: unknown, runId: string): RunPrompt | undefined {
   const promptId =
     named(entry.prompt_id) ?? (kind === "approval" ? named(entry.request_id) : undefined)
   if (!promptId) return undefined
+  // Hermes 1.0 stamps a prompt with the deadline its wait ends on (`deadline_at`, Unix seconds);
+  // a client can ask the run's status when that moment passes instead of waiting for an event a
+  // host publishes only when something reads its pending controls.
+  const stamped = entry.deadline_at
+  const endsAt =
+    typeof stamped === "number" && Number.isFinite(stamped) && stamped > 0
+      ? Math.round(stamped < 1e11 ? stamped * 1000 : stamped)
+      : undefined
   const base = {
     run: typeof entry.run_id === "string" && entry.run_id ? entry.run_id : runId,
     promptId,
     generation: generationOf(entry),
+    ...(endsAt !== undefined ? { endsAt } : {}),
   }
   if (kind === "approval") {
     const why = typeof entry.why === "string" && entry.why.trim() ? entry.why.trim() : undefined

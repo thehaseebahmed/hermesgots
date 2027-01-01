@@ -389,6 +389,28 @@ export async function readRun(
 }
 
 /**
+ * What a run waits on now, told apart from a host that could not be asked: a prompt on screen ends
+ * on `none`, and only a read that landed says no prompt waits any more. An answer given elsewhere,
+ * a window that ran out and a run whose wait settled while this page's stream was silent are all
+ * `none`; a failed or refused read is `unknown`, and leaves the card standing.
+ */
+export type PromptRead =
+  { state: "prompt"; waiting: Waiting } | { state: "none" } | { state: "unknown" }
+
+export async function readPrompt(
+  connection: Connection,
+  runId: string,
+  signal?: AbortSignal,
+): Promise<PromptRead> {
+  try {
+    const waiting = promptOf(await readRunState(connection, runId, signal), runId)
+    return waiting ? { state: "prompt", waiting } : { state: "none" }
+  } catch {
+    return { state: "unknown" }
+  }
+}
+
+/**
  * What the session's last failed run ended with, as the plugin kept it (`failures.py`). Hermes writes
  * one notice for every failed turn and keeps the provider's own words out of the transcript, so a
  * device that never watched the run — a second one, or this one opened the next morning — reads the

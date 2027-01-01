@@ -390,24 +390,6 @@ so a photo steered into a running reply is not drawn.
 
 ---
 
-# A waiting prompt and a dead stream
-
-## Risky
-
-### 1. A status read that confirms no prompt cannot settle a wait
-
-`readRun` (`app/src/chat-next/api.ts`) answers `undefined` both for "the host holds no prompt" and for
-"the host could not be asked", and `driver.ts::readWaiting` acts only when a prompt was found. The run's
-status can raise a wait and never settle one.
-
-- Cost: a prompt answered elsewhere while this page's stream is dead stays on screen until the rejoin
-  replays `clarify.settled` or the turn ends.
-- Suggested fix: make the read three-state (the prompt, "none", "unknown") and settle a held wait only
-  on a "none" that landed.
-- Why it is risky: every wait reads through it.
-
----
-
 # Dictation in the plugin
 
 ## Careful
