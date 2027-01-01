@@ -28,7 +28,7 @@ It appears in Gots shortly after. You don't need to install the plugin again: th
 
 1. On the other computer, do steps 1 to 4 of the [Quick start](quick-start.md).
 2. In Gots, open **Settings › Hosts › Link a host**.
-3. Enter its address and [sign in with Hermes](#sign-in-with-hermes), or tap **Sign in with API key instead** and paste its key.
+3. Enter its address and [sign in with Hermes](#sign-in-with-hermes). To use its key instead, tap the disabled **Sign in with Hermes** button five times, then tap **Sign in with API key instead** and paste its key.
 
 Its bots join the ones you already have. The first host you linked stays your **sync server**: it keeps the bot list and settings that your devices share. It shows a **Sync server** badge in the list.
 

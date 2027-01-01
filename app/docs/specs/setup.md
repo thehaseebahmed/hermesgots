@@ -10,7 +10,7 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
 - **Welcome in the Mac app** · `mac-welcome` · New in the app · desktop
   The Mac app can also set up the computer it runs on.
 - **Linking a host** · `link` · New in the app
-  The threads gather into a cable that stops short of the card. The card is one address field, **Sign in with Hermes**, and under it the small link **Sign in with API key instead**.
+  The threads gather into a cable that stops short of the card. The card is one address field and **Sign in with Hermes**. Five taps on that disabled button reveal, under it, the small link **Sign in with API key instead**.
 - **Waiting for the host** · `linking` · New in the app
   The cable plugs in and light runs down it.
 - **A refused key** · `wrong` · New in the app
@@ -44,6 +44,9 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
   is on the API key side alone, and the Hosts page draws none. A page with no Web Crypto (plain
   `http`) is the API key side with no switch. A pasted `gots://link?url=&key=` fills both fields and
   shows the API key side.
+- The Hermes side hides its **Sign in with API key instead** link until five taps on the disabled
+  **Sign in with Hermes** button. The API key side keeps its **Sign in with Hermes** link as the way
+  back.
 - An address typed with no scheme is https; a local, private or tailnet one that https doesn't
   answer is tried over http, where the app may call it. A Nous Portal host is refused before anything
   is sent.
