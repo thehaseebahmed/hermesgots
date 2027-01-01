@@ -89,11 +89,12 @@ const CHUNK_TIMEOUT_MS = 120_000
 async function sendChunk(host: HostConnection, id: string, n: number, chunk: Blob) {
   for (let attempt = 1; ; attempt++) {
     try {
-      await pluginFetch(host, path(id, `/parts?n=${n}`), {
+      const response = await pluginFetch(host, path(id, `/parts?n=${n}`), {
         body: chunk,
         type: chunk.type || "application/octet-stream",
         signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS),
       })
+      await response.body?.cancel().catch(() => undefined)
       return
     } catch (error) {
       // A refusal the host meant (a 4xx) won't change on a second try.

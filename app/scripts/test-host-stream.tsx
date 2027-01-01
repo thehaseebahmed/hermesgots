@@ -8,7 +8,11 @@ import { act } from "react"
 
 import { hubBot } from "@/lib/hub-bots"
 import { useBotsActivity } from "@/lib/bot-activity"
+import { useHostAnswers } from "@/lib/bots"
 import type { Profile } from "@/lib/db"
+import { hostConnection, useHostStream } from "@/lib/host-stream"
+import { watchRequests } from "@/lib/net-watch"
+import { useBotsJobs } from "@/lib/routines-today"
 import { mount } from "./component-kit"
 
 const ORIGIN = "https://thirty.invalid"
@@ -36,6 +40,32 @@ const bots = profiles.map((one) => hubBot(one))
 function Lineup() {
   const listed = useBotsActivity(bots, profiles)
   return <p data-slot="bots">{listed.length}</p>
+}
+
+function StayWatcher({ people }: { people: Profile[] }) {
+  useHostStream(people)
+  return <p data-slot="stay-watch">{people.length}</p>
+}
+
+function StayLineup({
+  listed,
+  people,
+}: {
+  listed: ReturnType<typeof hubBot>[]
+  people: Profile[]
+}) {
+  const activity = useBotsActivity(listed, people)
+  return <p data-slot="stay-bots">{activity.length}</p>
+}
+
+function StayProbe({ people }: { people: Profile[] }) {
+  const answers = useHostAnswers(people)
+  return <p data-slot="stay-answers">{JSON.stringify(answers)}</p>
+}
+
+function StayJobs({ people }: { people: Profile[] }) {
+  const jobs = useBotsJobs(people)
+  return <p data-slot="stay-jobs">{jobs.size}</p>
 }
 
 const json = (body: unknown, status = 200) =>
@@ -125,6 +155,286 @@ test("one host stream opens for thirty bots on one origin", async () => {
         // Already closed by the aborted reader.
       }
     }
+    globalThis.fetch = realFetch
+  }
+})
+
+test("thirty bots on one host stay online", async () => {
+  const STAY = "https://stay-online.invalid"
+  const people: Profile[] = profiles.map((one, index) => ({
+    ...one,
+    id: `stay-${index}`,
+    baseUrl: one.baseUrl.replace(ORIGIN, STAY),
+  }))
+  const listed = people.map((one) => hubBot(one))
+  const slugs = people.map((one) => one.hermesProfile ?? "default")
+  const realFetch = globalThis.fetch
+  const encoder = new TextEncoder()
+  const seen: { path: string; background: boolean }[] = []
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  const CAP = 6
+  let active = 0
+  let closed = false
+  let backgroundStarted = 0
+  let ordinaryActive = 0
+  let backgroundActive = 0
+  let peakOrdinary = 0
+  let peakBackground = 0
+  let openGate: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    openGate = resolve
+  })
+  const waiting: (() => void)[] = []
+  const freeSlot = () => {
+    const next = waiting.shift()
+    if (next) next()
+    else active -= 1
+  }
+  const slot = (signal?: AbortSignal | null) => {
+    if (active < CAP) {
+      active += 1
+      return Promise.resolve()
+    }
+    return new Promise<void>((resolve, reject) => {
+      const start = () => {
+        signal?.removeEventListener("abort", abort)
+        resolve()
+      }
+      const abort = () => {
+        const at = waiting.indexOf(start)
+        if (at >= 0) waiting.splice(at, 1)
+        signal?.removeEventListener("abort", abort)
+        reject(signal?.reason ?? new DOMException("Aborted", "AbortError"))
+      }
+      if (signal?.aborted) return abort()
+      waiting.push(start)
+      signal?.addEventListener("abort", abort, { once: true })
+    })
+  }
+  const hold = (response: Response, release: () => void) => {
+    const body = response.body
+    if (!body) {
+      release()
+      return response
+    }
+    const reader = body.getReader()
+    let ended = false
+    const end = () => {
+      if (ended) return
+      ended = true
+      release()
+    }
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const read = await reader.read()
+          if (read.done) {
+            end()
+            controller.close()
+            return
+          }
+          controller.enqueue(read.value)
+        } catch (error) {
+          end()
+          controller.error(error)
+        }
+      },
+      async cancel(reason) {
+        end()
+        try {
+          await reader.cancel(reason)
+        } catch {
+          // Already closed.
+        }
+      },
+    })
+    return new Response(stream, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    })
+  }
+  const respond = async (url: URL) => {
+    if (url.pathname === "/health") return json({ status: "ok" })
+    if (url.pathname === "/api/plugins/gots/info")
+      return json({ version: "0.1.0", features: ["host_events", "host_batch"] })
+    if (/^\/api\/plugins\/gots\/p\/[^/]+\/info$/.test(url.pathname))
+      return json({ version: "0.1.0", features: [] })
+    if (url.pathname === "/api/plugins/gots/host/events") {
+      if (closed) return json({ error: { message: "none" } }, 404)
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streams.push(controller)
+          controller.enqueue(
+            encoder.encode(
+              `event: hello\ndata: ${JSON.stringify({
+                version: "0.1.0",
+                profiles: slugs,
+                cursors: Object.fromEntries(slugs.map((slug) => [slug, 1])),
+                since: "first-token",
+              })}\n\n`,
+            ),
+          )
+        },
+      })
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      })
+    }
+    if (url.pathname === "/api/plugins/gots/host/runs/live")
+      return json({
+        profiles: Object.fromEntries(slugs.map((slug) => [slug, { sessions: {}, run_ids: {} }])),
+      })
+    if (url.pathname === "/api/plugins/gots/host/jobs")
+      return json({
+        profiles: Object.fromEntries(slugs.map((slug) => [slug, { jobs: [] }])),
+      })
+    if (url.pathname.endsWith("/runs/live")) {
+      backgroundStarted += 1
+      await gate
+      return json({ sessions: {}, run_ids: {} })
+    }
+    if (url.pathname.endsWith("/api/jobs")) return json({ jobs: [] })
+    return json({ error: { message: "none" } }, 404)
+  }
+  watchRequests({
+    ask: (input, init, options) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      const background = options?.background === true
+      seen.push({ path: url.pathname, background })
+      return (async () => {
+        await slot(init?.signal)
+        const isStream = url.pathname === "/api/plugins/gots/host/events"
+        if (!isStream) {
+          ordinaryActive += 1
+          peakOrdinary = Math.max(peakOrdinary, ordinaryActive)
+        }
+        if (background) {
+          backgroundActive += 1
+          peakBackground = Math.max(peakBackground, backgroundActive)
+        }
+        let released = false
+        const release = () => {
+          if (released) return
+          released = true
+          if (!isStream) ordinaryActive -= 1
+          if (background) backgroundActive -= 1
+          freeSlot()
+        }
+        try {
+          const response = await respond(url)
+          return hold(response, release)
+        } catch (error) {
+          release()
+          throw error
+        }
+      })()
+    },
+    frame: () => undefined,
+    words: () => undefined,
+  })
+  const stayAnswers = () => document.querySelector('[data-slot="stay-answers"]')?.textContent ?? ""
+  try {
+    await mount(<StayWatcher people={people} />, async () => {
+      await waitFor(() => hostConnection(STAY).state === "stream", 3000, "the host stream opens")
+      await mount(<StayLineup listed={listed} people={people} />, async () => {
+        await waitFor(() => backgroundStarted >= 2, 2500, "the host starts its background polls")
+        assert.equal(
+          seen.filter((one) => one.path === "/api/plugins/gots/host/events").length,
+          1,
+          "one host stream opens for the origin",
+        )
+        await mount(<StayProbe people={people} />, async () => {
+          await waitFor(
+            () => {
+              const settled = stayAnswers()
+              return settled !== "" && settled !== "{}"
+            },
+            8000,
+            "the probe settles",
+          )
+          assert.equal(
+            JSON.parse(stayAnswers() || "{}")["stay-0"],
+            true,
+            "the probe answers while background polls wait",
+          )
+        })
+        assert.ok(
+          peakOrdinary <= 3,
+          `ordinary requests stay inside the budget (peak ${peakOrdinary})`,
+        )
+        assert.ok(
+          peakBackground <= 2,
+          `background requests stay inside the budget (peak ${peakBackground})`,
+        )
+        openGate()
+        await waitFor(() => backgroundActive === 0, 2500, "the background polls settle")
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        })
+        closed = true
+        for (const controller of streams) {
+          try {
+            controller.close()
+          } catch {
+            // Already closed.
+          }
+        }
+        await waitFor(
+          () => hostConnection(STAY).state === "polling",
+          2000,
+          "the host stream closes",
+        )
+        const perBotBefore = seen.filter(
+          (one) => one.path.endsWith("/runs/live") && !one.path.includes("/api/plugins/gots/host/"),
+        ).length
+        window.dispatchEvent(new Event("online"))
+        await waitFor(
+          () => seen.some((one) => one.path === "/api/plugins/gots/host/runs/live"),
+          2500,
+          "runs fall back to the host batch",
+        )
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 150))
+        })
+        const runsBatches = seen.filter((one) => one.path === "/api/plugins/gots/host/runs/live")
+        assert.equal(runsBatches.length, 1, "runs fall back to one batch per origin")
+        assert.equal(runsBatches[0].background, true, "the runs fallback read is background")
+        assert.equal(
+          seen.filter(
+            (one) =>
+              one.path.endsWith("/runs/live") && !one.path.includes("/api/plugins/gots/host/"),
+          ).length,
+          perBotBefore,
+          "no bot is polled for runs after the stream closes",
+        )
+        await mount(<StayJobs people={people} />, async () => {
+          await waitFor(
+            () => seen.some((one) => one.path === "/api/plugins/gots/host/jobs"),
+            2500,
+            "jobs fall back to the host batch",
+          )
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 150))
+          })
+          const jobBatches = seen.filter((one) => one.path === "/api/plugins/gots/host/jobs")
+          assert.equal(jobBatches.length, 1, "jobs fall back to one batch per origin")
+          assert.equal(jobBatches[0].background, true, "the jobs fallback read is background")
+        })
+      })
+    })
+  } finally {
+    closed = true
+    openGate()
+    for (const controller of streams) {
+      try {
+        controller.close()
+      } catch {
+        // Already closed.
+      }
+    }
+    watchRequests(undefined)
     globalThis.fetch = realFetch
   }
 })

@@ -351,7 +351,7 @@ async function readStream(watch: HostWatch, bot: Profile, controller: AbortContr
     const response = await pluginRequest(
       { baseUrl: bot.baseUrl, apiKey: bot.apiKey },
       `/host/events${query}`,
-      { signal: controller.signal },
+      { signal: controller.signal, stream: true },
     )
     if (!response.ok) {
       if (response.status === 401 || response.status === 403 || response.status === 404) {

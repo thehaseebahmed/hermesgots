@@ -93,7 +93,10 @@ async function readPluginInfo(host: HostConnection): Promise<PluginInfo> {
     signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   // A host without `/info` (a 404) is an older plugin and has no features.
-  if (response.status === 404) return { features: [] }
+  if (response.status === 404) {
+    await response.body?.cancel().catch(() => undefined)
+    return { features: [] }
+  }
   if (!response.ok) {
     const { message } = await readRefusal(response)
     throw new PluginRefused(message ?? `The host answered ${response.status}.`, response.status)
