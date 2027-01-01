@@ -273,8 +273,10 @@ test("the Settings row asks the shared updates module, not a Mac-only one", () =
   assert.match(row, /from "@\/lib\/updates"/)
   assert.match(row, /import \{ isNative \} from "@\/lib\/platform"/)
   assert.doesNotMatch(row, /Capacitor\.isNativePlatform\(\)/)
-  assert.ok(row.includes("Which builds this phone installs"))
-  assert.ok(row.includes("Which builds this Mac installs"))
+  assert.ok(row.includes("New phone app"))
+  assert.ok(row.includes("New Mac app"))
+  assert.ok(row.includes("useDeveloperShown"))
+  assert.ok(row.includes('title: "Dev"'))
 })
 
 test("the Android page bridge reads the platform once, through the app's own rule", () => {

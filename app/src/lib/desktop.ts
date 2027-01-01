@@ -136,8 +136,9 @@ export function handleDesktop() {
 }
 
 /**
- * Which builds the native apps update to: Stable, the releases, or Latest, every merge (ADR 0311,
- * ADR 0360). The Mac app's commands are below; the Android app's channel lives in `updates.ts`.
+ * Which builds the native apps update to: Stable, the releases, or Dev (stored as "latest"), every
+ * merge (ADR 0311, ADR 0360, ADR 0367). The Mac app's commands are below; the Android app's channel
+ * lives in `updates.ts`.
  */
 export type UpdateChannel = "stable" | "latest"
 

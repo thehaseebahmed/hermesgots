@@ -1,8 +1,10 @@
 /**
  * Settings › This device › Updates, in the Mac and Android apps: which builds the app updates itself
- * to — Stable, the releases, or Latest, every merge to main (ADR 0311, ADR 0360). A `SettingsRow`
- * with a ghost-pill trigger at its end: a phone raises a bottom sheet of radio rows, and wider
- * screens drop the two channels as a menu (exception E13).
+ * to — Stable, the releases, or Dev, every merge to main (ADR 0311, ADR 0360, ADR 0367). The channel
+ * picker is a Developer setting: off, the row draws no trigger, sheet or menu; on, a ghost-pill
+ * trigger raises a bottom sheet of radio rows on a phone and drops the two channels as a menu on
+ * wider screens (exception E13). A stored channel stays as it is, so turning Developer settings on
+ * restores the picker showing the channel the device already follows.
  * Beside it, a button checks the picked channel at once and downloads what it finds, after which the
  * app asks to restart on a Mac or opens the phone's installer on Android. Nothing shows where there
  * is no channel to pick: a browser, or a Mac build made without the updater's key.
@@ -24,11 +26,12 @@ import {
 import { isNative } from "@/lib/platform"
 import { tell } from "@/lib/tell"
 import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/updates"
+import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { cn } from "@/lib/utils"
 
 const CHANNELS: { id: UpdateChannel; title: string; sub: string }[] = [
   { id: "stable", title: "Stable", sub: "Each release" },
-  { id: "latest", title: "Latest", sub: "Every change, as it merges" },
+  { id: "latest", title: "Dev", sub: "Every change, as it merges" },
 ]
 
 const isChannel = (value: unknown): value is UpdateChannel =>
@@ -50,6 +53,7 @@ export function UpdateChannelRow({
 }) {
   const device = useDevice()
   const onPhone = device === "phone"
+  const developer = useDeveloperShown() === true
   const [channel, setChannel] = useState<UpdateChannel>()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -61,8 +65,8 @@ export function UpdateChannelRow({
     }
   }, [read])
   useEffect(() => {
-    if (!onPhone) setPickerOpen(false)
-  }, [onPhone])
+    if (!onPhone || !developer) setPickerOpen(false)
+  }, [onPhone, developer])
   if (!channel) return null
   const pick = (id: unknown) => {
     setPickerOpen(false)
@@ -88,44 +92,45 @@ export function UpdateChannelRow({
       <SettingsRow
         icon={DownloadIcon}
         title="Updates"
-        sub={phone ? "Which builds this phone installs" : "Which builds this Mac installs"}
+        sub={phone ? "New phone app" : "New Mac app"}
         end={
           <span className="flex shrink-0 items-center">
-            {onPhone ? (
-              <button
-                type="button"
-                aria-label={`Update channel: ${title}`}
-                aria-haspopup="dialog"
-                aria-expanded={pickerOpen}
-                onClick={() => setPickerOpen(true)}
-                className={TRIGGER_CLASS}
-              >
-                {title}
-                <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
-              </button>
-            ) : (
-              <DropdownMenu>
-                <DropdownMenuTrigger
+            {developer &&
+              (onPhone ? (
+                <button
+                  type="button"
                   aria-label={`Update channel: ${title}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={pickerOpen}
+                  onClick={() => setPickerOpen(true)}
                   className={TRIGGER_CLASS}
                 >
                   {title}
                   <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuRadioGroup value={channel} onValueChange={pick}>
-                    {CHANNELS.map((one) => (
-                      <DropdownMenuRadioItem key={one.id} value={one.id} closeOnClick>
-                        <span className="flex flex-col">
-                          <span>{one.title}</span>
-                          <span className="text-xs text-muted-foreground">{one.sub}</span>
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+                </button>
+              ) : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label={`Update channel: ${title}`}
+                    className={TRIGGER_CLASS}
+                  >
+                    {title}
+                    <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-60">
+                    <DropdownMenuRadioGroup value={channel} onValueChange={pick}>
+                      {CHANNELS.map((one) => (
+                        <DropdownMenuRadioItem key={one.id} value={one.id} closeOnClick>
+                          <span className="flex flex-col">
+                            <span>{one.title}</span>
+                            <span className="text-xs text-muted-foreground">{one.sub}</span>
+                          </span>
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ))}
             <button
               type="button"
               aria-label={checking ? "Checking for updates" : "Check for updates"}
@@ -143,7 +148,7 @@ export function UpdateChannelRow({
         }
       />
       <Presence>
-        {onPhone && pickerOpen && (
+        {developer && onPhone && pickerOpen && (
           <BottomSheet label="Update channel" onClose={() => setPickerOpen(false)}>
             <p className="px-2 pb-1 font-semibold">Update channel</p>
             <div role="radiogroup" aria-label="Update channel" className="flex flex-col">
