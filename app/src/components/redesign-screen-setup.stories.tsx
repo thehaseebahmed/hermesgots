@@ -76,12 +76,12 @@ export const Asking: Story = {
   ),
 }
 
-export const Hermes: Story = {
-  name: "Signing in with Hermes",
+export const ApiKey: Story = {
+  name: "Linking with an API key instead",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <SetupPreview start="hermes" />
+      <SetupPreview start="api-key" />
     </Screen>
   ),
 }

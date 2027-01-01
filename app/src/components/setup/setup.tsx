@@ -49,8 +49,8 @@ const landed = () =>
   })
 
 /**
- * First run: welcome, link a host by the QR code `hermes gots link` prints or by its address and
- * key (or, in the Mac app, make this Mac the host), then meet the bots that joined and make the
+ * First run: welcome, link a host by its Hermes sign-in, or by the key or QR code `hermes gots link`
+ * prints (or, in the Mac app, make this Mac the host), then meet the bots that joined and make the
  * first one yours. `SetupView` draws it.
  */
 export function Setup() {

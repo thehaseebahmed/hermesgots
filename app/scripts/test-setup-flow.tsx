@@ -99,6 +99,14 @@ async function clearDevice() {
   await db.vault.clear()
 }
 
+/** From the form's first side to the one that takes a key. */
+const useKey = () =>
+  click(
+    [...document.querySelectorAll("button")].find(
+      (one) => one.textContent?.trim() === "Sign in with API key instead",
+    ) ?? null,
+  )
+
 test("home opens with local bots and no account or vault", async () => {
   await clearDevice()
   await db.profiles.put(profile("p1", "Hermes"))
@@ -160,17 +168,14 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
       const start = buttons().find((button) => button.textContent?.trim() === "Link a host")
       await click(start ?? null)
       await until(
-        () => Boolean(find('button[aria-label="Copy hermes gots link"]')),
-        "the link step shows hermes gots link",
+        () => Boolean(find('input[aria-label="Host address"]')),
+        "the host address is entered inline on the page",
       )
+      await useKey()
       assert.equal(
         Boolean(find('button[aria-label="Copy gots link"]')),
         SHOW_GOTS_CLI_LINK,
         "the gots link row shows only once @hermesgots/cli is published",
-      )
-      assert.ok(
-        find('input[aria-label="Host address"]'),
-        "the host address is entered inline on the page",
       )
       assert.ok(find('input[aria-label="API key"]'), "the API key is entered inline on the page")
       assert.equal(
@@ -191,6 +196,7 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
 test("the link step shows gots link with its copy button only when the CLI row is on", async () => {
   for (const showGotsCli of [false, true]) {
     await mount(<LinkStep showGotsCli={showGotsCli} />, async () => {
+      await useKey()
       assert.ok(find('button[aria-label="Copy hermes gots link"]'), "the Hermes row always shows")
       assert.equal(
         Boolean(find('button[aria-label="Copy gots link"]')),
@@ -260,12 +266,14 @@ test("coins inside a control that names its bot say nothing of their own", async
 
 test("a touch screen is told to scan the code, however wide it is", async () => {
   await mount(<LinkStep />, async () => {
+    await useKey()
     assert.match(words(), /scan the code/)
   })
   const wide = Object.getOwnPropertyDescriptor(window, "innerWidth")
   Object.defineProperty(window, "innerWidth", { value: 1366, configurable: true })
   try {
     await mount(<LinkStep />, async () => {
+      await useKey()
       assert.match(words(), /scan the code/, "a tablet on its side still has a camera")
     })
   } finally {
@@ -342,6 +350,7 @@ test("a face that arrives while a bot is being dressed leaves the reader where t
 
 test("the whole link pasted in either field fills both", async () => {
   await mount(<LinkHostForm />, async () => {
+    await useKey()
     const link = "gots://link?url=https%3A%2F%2Fhost.example&key=secret"
     for (const field of ["Host address", "API key"]) {
       await type(`input[aria-label="${field}"]`, link)
@@ -353,6 +362,27 @@ test("the whole link pasted in either field fills both", async () => {
       await type('input[aria-label="API key"]', "")
     }
   })
+})
+
+test("an address typed with no scheme is linked, not held back by the browser", async () => {
+  const realFetch = globalThis.fetch
+  const asked: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    asked.push(String(input))
+    throw new TypeError("Failed to fetch")
+  }) as typeof fetch
+  try {
+    await mount(<LinkHostForm />, async () => {
+      await useKey()
+      await type('input[aria-label="Host address"]', "127.0.0.1:8642")
+      await type('input[aria-label="API key"]', "key-1")
+      await click(button("Link"))
+      await until(() => Boolean(find('[role="alert"]')), "the host was asked")
+    })
+    assert.ok(asked.includes("http://127.0.0.1:8642/health"), asked.join())
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })
 
 test("a host in another sync group names its sync server in the alert", async () => {
@@ -381,6 +411,7 @@ test("a host in another sync group names its sync server in the alert", async ()
   }) as typeof fetch
   try {
     await mount(<LinkHostForm />, async () => {
+      await useKey()
       const type = async (selector: string, text: string) => {
         const field = find(selector) as HTMLInputElement
         await act(async () => {
@@ -517,6 +548,7 @@ test("a host that cannot be reached is named in the product's words", async () =
   }) as typeof fetch
   try {
     await mount(<LinkHostForm />, async () => {
+      await useKey()
       await type('input[aria-label="Host address"]', "https://offline.example")
       await type('input[aria-label="API key"]', "key-1")
       const link = [...document.querySelectorAll("button")].find(
@@ -526,7 +558,7 @@ test("a host that cannot be reached is named in the product's words", async () =
       await until(() => Boolean(find('[role="alert"]')), "the alert appears")
       assert.equal(
         find('[role="alert"]')?.textContent,
-        "Couldn’t reach that host. Check the address and that the host is running.",
+        "Couldn’t reach the host. Check the address, and that Gots is installed on it.",
         "the alert says what failed and what to check",
       )
       assert.equal(/Failed to fetch/.test(words()), false, "not the browser's own message")

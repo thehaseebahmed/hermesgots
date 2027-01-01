@@ -2,7 +2,12 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import test, { beforeEach } from "node:test"
 
-import { readSignInReturn, startHermesSignIn, tradeSignIn } from "../src/lib/hermes-sign-in.ts"
+import {
+  LINK_RETURN_URL,
+  readSignInReturn,
+  startHermesSignIn,
+  tradeSignIn,
+} from "../src/lib/hermes-sign-in.ts"
 
 const HOST = "https://host.example"
 const WEBAPP = "https://hermes.example/webapp"
@@ -54,8 +59,8 @@ test("a Hermes sign-in links the host", async () => {
 
   const started = await startHermesSignIn(" host.example/ ", RETURN_TO)
 
-  assert.equal(started.webapp, WEBAPP)
-  const page = opened(started.page)
+  const page = opened(started)
+  assert.equal(page.values.get("host"), HOST, "the page is told the address that was typed")
   assert.equal(page.at, `${WEBAPP}/login`)
   assert.equal(page.path, "/dashboard-plugins/gots/signin.html")
   assert.equal(page.values.get("return_to"), RETURN_TO)
@@ -106,8 +111,11 @@ test("each reason has its own message", async () => {
     // Hermes' API server sends no CORS headers on its 404, so a browser only sees a failed request.
     [healthy, unsupported],
     [{ [asked]: [200, { reason: "a reason from a newer plugin" }] }, unsupported],
-    [{}, "Couldn’t reach the host. Check the address."],
-    [{ [asked]: timeout, ...healthy }, "Couldn’t reach the host. Check the address."],
+    [{}, "Couldn’t reach the host. Check the address, and that Gots is installed on it."],
+    [
+      { [asked]: timeout, ...healthy },
+      "Couldn’t reach the host. Check the address, and that Gots is installed on it.",
+    ],
     [{ [asked]: [500, { error: { message: "/root/.hermes" } }] }, refused],
     // An address this app would not call is neither shown nor opened.
     ...[
@@ -127,16 +135,15 @@ test("each reason has its own message", async () => {
 
 /** Starts a sign-in and answers the state its page was opened with. */
 async function startedState(address = HOST) {
-  const { page } = await startHermesSignIn(address, RETURN_TO)
+  const page = await startHermesSignIn(address, RETURN_TO)
   return opened(page).values.get("state")
 }
 
-test("the Webapp address is opened as it is shown", async () => {
+test("the Webapp address is opened as this app writes it", async () => {
   fakeHost({ [asked]: [200, { url: "HTTPS://Hermes.Example:443/webapp/#" }] })
 
-  const { webapp, page } = await startHermesSignIn(HOST, RETURN_TO)
+  const page = await startHermesSignIn(HOST, RETURN_TO)
 
-  assert.equal(webapp, WEBAPP)
   assert.equal(opened(page).at, `${WEBAPP}/login`)
 })
 
@@ -230,4 +237,139 @@ test("a different host address asks first", async () => {
 
   assert.deepEqual(await tradeSignIn(back.claim), { url: HOST, key: "host-key" })
   assert.equal(calls.at(-1).request, traded, "the trade goes to the typed address alone")
+})
+
+/** A host on `address` that answers over http alone, as one without a certificate does. */
+function httpOnly(address) {
+  const plain = `http://${address}`
+  return fakeHost({
+    [`GET ${plain}/health`]: [200, { status: "ok" }],
+    [`GET ${plain}/api/plugins/gots/signin/webapp`]: [200, { url: WEBAPP }],
+  })
+}
+
+const hostOf = (page) => opened(page).values.get("host")
+
+/** Runs `body` as a page served over `protocol` would. */
+async function onPage(protocol, body) {
+  Object.defineProperty(globalThis, "location", { value: { protocol }, configurable: true })
+  try {
+    await body()
+  } finally {
+    delete globalThis.location
+  }
+}
+
+test("a local address with no scheme that https does not answer is tried over http", async () => {
+  for (const address of [
+    "localhost:8642",
+    "127.0.0.1:8642",
+    "[::1]:8642",
+    "10.0.0.5:8642",
+    "172.16.4.1:8642",
+    "172.31.255.1:8642",
+    "192.168.1.5:8642",
+    "100.64.0.2:8642",
+    "100.127.255.254:8642",
+    "box.tail1234.ts.net:8642",
+    "homelab:8642",
+    "homelab.local:8642",
+    "[fd7a:115c:a1e0::1]:8642",
+    "[fe80::1]:8642",
+  ]) {
+    httpOnly(address)
+    assert.equal(hostOf(await startHermesSignIn(address, LINK_RETURN_URL)), `http://${address}`)
+  }
+})
+
+test("a public address, and a scheme someone typed, are never changed", async () => {
+  for (const typed of [
+    "host.example:8642",
+    "8.8.8.8:8642",
+    "100.63.0.1:8642",
+    "100.128.0.1:8642",
+    "172.32.0.1:8642",
+    "https://192.168.1.5:8642",
+    "ts.net.evil.example",
+    "homelab.dev",
+    "com.",
+    "[2001:db8::1]:8642",
+    "[fd::1]:8642",
+    "[fe8::1]:8642",
+  ]) {
+    const calls = httpOnly(typed.replace("https://", ""))
+    await assert.rejects(startHermesSignIn(typed, LINK_RETURN_URL), { code: "unreachable" }, typed)
+    assert.deepEqual(
+      calls.filter(({ request }) => request.includes(" http:")),
+      [],
+      `${typed} is not tried over http`,
+    )
+  }
+})
+
+test("a web page on https calls http only on this device", async () => {
+  await onPage("https:", async () => {
+    const calls = httpOnly("192.168.1.5:8642")
+    await assert.rejects(startHermesSignIn("192.168.1.5:8642", RETURN_TO), { code: "unreachable" })
+    assert.ok(calls.every(({ request }) => !request.includes(" http:")))
+
+    httpOnly("127.0.0.1:8642")
+    const page = await startHermesSignIn("127.0.0.1:8642", RETURN_TO)
+    assert.equal(hostOf(page), "http://127.0.0.1:8642")
+  })
+})
+
+test("an address that answers over https stays on https", async () => {
+  fakeHost({
+    "GET https://192.168.1.5/health": [200, {}],
+    "GET https://192.168.1.5/api/plugins/gots/signin/webapp": [200, { url: WEBAPP }],
+  })
+  assert.equal(
+    hostOf(await startHermesSignIn("192.168.1.5", LINK_RETURN_URL)),
+    "https://192.168.1.5",
+  )
+})
+
+test("a host linked over https is never asked over http", async () => {
+  for (const linked of ["https://192.168.1.5:8642/v1", "https://192.168.1.5:8642/p/alpha/v1"]) {
+    const calls = httpOnly("192.168.1.5:8642")
+    await assert.rejects(startHermesSignIn("192.168.1.5:8642", LINK_RETURN_URL, [linked]), {
+      code: "unreachable",
+    })
+    assert.ok(calls.every(({ request }) => !request.includes(" http:")))
+  }
+  httpOnly("192.168.1.5:8642")
+  const others = ["https://192.168.1.5:8643/v1", "http://192.168.1.5:8642/v1"]
+  const page = await startHermesSignIn("192.168.1.5:8642", LINK_RETURN_URL, others)
+  assert.equal(hostOf(page), "http://192.168.1.5:8642")
+})
+
+test("a mistyped scheme is not taken for a host's name", async () => {
+  for (const typed of ["http//box:8642", "https/box", "http:/box", "HTTPS:box"]) {
+    const calls = fakeHost({})
+    await assert.rejects(startHermesSignIn(typed, LINK_RETURN_URL), { code: "invalid_address" })
+    assert.equal(calls.length, 0, typed)
+  }
+})
+
+test("another port on the same machine is another host", async () => {
+  fakeHost(offers)
+  const back = readSignInReturn(returned(await startedState(), `${HOST}:8643`))
+  assert.equal(back.kind, "ask")
+  assert.equal(back.named, `${HOST}:8643`)
+})
+
+test("a Nous Portal host is refused before anything is sent", async () => {
+  for (const typed of ["abc.agents.nousresearch.com", "HTTPS://A.B.Agents.NousResearch.com./x"]) {
+    const calls = fakeHost(offers)
+    await assert.rejects(startHermesSignIn(typed, RETURN_TO), {
+      message: "Hosts on Nous Portal can’t be linked yet.",
+    })
+    assert.equal(calls.length, 0)
+    assert.equal(items.size, 0)
+  }
+  fakeHost({})
+  await assert.rejects(startHermesSignIn("abc.agents.nousresearch.com.example", RETURN_TO), {
+    code: "unreachable",
+  })
 })

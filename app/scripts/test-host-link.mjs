@@ -152,7 +152,10 @@ test("the app refuses a host in another sync group", async () => {
   )
 
   assert.equal(bots.length, 0)
-  assert.equal(calls.some((call) => call.path === "/sync/group/join"), false)
+  assert.equal(
+    calls.some((call) => call.path === "/sync/group/join"),
+    false,
+  )
   assert.deepEqual(storedServer(storage), server)
 })
 
@@ -204,7 +207,10 @@ test("a host already in the group adds its bot without joining again", async () 
     { url: "https://joined.example", key: "joined-key" },
     { connect, saveBot: (bot) => void bots.push(bot) },
   )
-  assert.equal(calls.some((call) => call.path.endsWith("/join")), false)
+  assert.equal(
+    calls.some((call) => call.path.endsWith("/join")),
+    false,
+  )
   assert.equal(bots.length, 1)
   assert.equal(bots[0].hostId, "host-5")
 })
@@ -256,10 +262,10 @@ test("a named profile is refused and adds no bot", async () => {
 })
 
 test("a gots link gives its host and key", () => {
-  assert.deepEqual(
-    parseHostLink("gots://link?url=https%3A%2F%2FHermes.example%2F&key=abc%2B123"),
-    { url: "https://hermes.example", key: "abc+123" },
-  )
+  assert.deepEqual(parseHostLink("gots://link?url=https%3A%2F%2FHermes.example%2F&key=abc%2B123"), {
+    url: "https://hermes.example",
+    key: "abc+123",
+  })
   assert.equal(parseHostLink("gots://canvas?id=1"), null)
   // A code makes it a sign-in's return, which has checks a key link doesn't (ADR 0365).
   assert.equal(parseHostLink("gots://link?url=https%3A%2F%2Fhermes.example&key=abc&code=x"), null)
@@ -295,7 +301,7 @@ test("manual entry links the same way as a deep link", async () => {
     key: "secret-key",
     group: "group-1",
   })
-  assert.equal(bots[0].baseUrl, parseHostLink("gots://link?url=Hermes.example&key=k").url + "/v1")
+  assert.equal(bots[0].baseUrl, "https://hermes.example/v1")
 })
 
 test("a host's bot id comes from its normalized address", () => {
@@ -411,7 +417,7 @@ test("link refusal messages do not say Hermes or plugin", async () => {
 })
 
 test("a failed link says why in words a reader can act on", () => {
-  const away = "Couldn’t reach that host. Check the address and that the host is running."
+  const away = "Couldn’t reach the host. Check the address, and that Gots is installed on it."
   assert.equal(linkErrorText(new TypeError("Failed to fetch")), away)
   assert.equal(linkErrorText(new DOMException("signal timed out", "TimeoutError")), away)
   assert.equal(
@@ -419,8 +425,82 @@ test("a failed link says why in words a reader can act on", () => {
     "The host didn’t accept that key.",
   )
   assert.equal(
-    linkErrorText(new HostLinkError("Only the default profile can link.", { code: "not_default_profile" })),
+    linkErrorText(
+      new HostLinkError("Only the default profile can link.", { code: "not_default_profile" }),
+    ),
     "Only the default profile can link.",
   )
   assert.equal(linkErrorText("not an error"), away)
+})
+
+const answering = {
+  "GET /info": INFO,
+  "GET /sync/group": { hostId: "host-1", group: null },
+  "POST /sync/group": { hostId: "host-1", group: "group-1" },
+}
+
+test("a typed address and key reach a local host that answers over http alone", async () => {
+  memoryStorage()
+  const probed = []
+  globalThis.fetch = async (url) => {
+    probed.push(String(url))
+    if (String(url).startsWith("https:")) throw new TypeError("refused")
+    return new Response("{}")
+  }
+  const { calls, connect } = fakeHost(answering)
+
+  const { server } = await linkHost(
+    { url: "192.168.1.5:8642", key: "k" },
+    { connect, saveBot: () => {} },
+  )
+
+  assert.equal(server.url, "http://192.168.1.5:8642")
+  assert.equal(calls[0].host.baseUrl, "http://192.168.1.5:8642/v1")
+  assert.deepEqual(probed, ["https://192.168.1.5:8642/health", "http://192.168.1.5:8642/health"])
+})
+
+test("only an app's https page tries a typed address over http", async () => {
+  const plain = "http://192.168.1.5:8642"
+  Object.defineProperty(globalThis, "location", {
+    value: { protocol: "https:" },
+    configurable: true,
+  })
+  try {
+    for (const [app, linked, reached] of [
+      [true, [], plain],
+      [false, [], "https://192.168.1.5:8642"],
+      [true, ["https://192.168.1.5:8642/v1"], "https://192.168.1.5:8642"],
+    ]) {
+      memoryStorage()
+      globalThis.fetch = async (url) => {
+        if (String(url).startsWith("https:")) throw new TypeError("refused")
+        return new Response("{}")
+      }
+      const { connect } = fakeHost(answering)
+      const input = { url: "192.168.1.5:8642", key: "k" }
+      const { server } = await linkHost(input, { connect, saveBot: () => {}, app, linked })
+      assert.equal(server.url, reached)
+    }
+  } finally {
+    delete globalThis.location
+  }
+})
+
+test("a link that names no scheme leaves it open, as a typed address does", () => {
+  const link = (url) => parseHostLink(`gots://link?${new URLSearchParams({ url, key: "k" })}`).url
+  assert.equal(link("192.168.1.5:8642/"), "192.168.1.5:8642")
+  assert.equal(link("https://192.168.1.5:8642/"), "https://192.168.1.5:8642")
+})
+
+test("a Nous Portal host is refused before any request, however it arrives", async () => {
+  memoryStorage()
+  const { calls, connect } = fakeHost(answering)
+  globalThis.fetch = async () => assert.fail("nothing is sent")
+
+  for (const url of ["abc.agents.nousresearch.com", "https://abc.agents.nousresearch.com:443"])
+    await assert.rejects(linkHost({ url, key: "k" }, { connect, saveBot: () => {} }), {
+      code: "nous_hosted",
+      message: "Hosts on Nous Portal can’t be linked yet.",
+    })
+  assert.equal(calls.length, 0)
 })

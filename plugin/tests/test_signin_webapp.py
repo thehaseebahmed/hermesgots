@@ -35,7 +35,7 @@ class Host:
 
     def __init__(
         self, profile: str = "default", isolation: str = "in_process",
-        root_isolation: str | None = None, login: bool = True,
+        root_isolation: str | None = None, login: bool = True, linked: bool = True,
     ) -> None:
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.folder.name)
@@ -51,7 +51,8 @@ class Host:
         with self.output.open("w") as output:
             self.process = subprocess.Popen(
                 [sys.executable, "-m", "plugin.tests.signin_host", str(self.root), profile,
-                 isolation, root_isolation or isolation, "login" if login else "no-login"],
+                 isolation, root_isolation or isolation, "login" if login else "no-login",
+                 "linked" if linked else "unlinked"],
                 env=env, stdout=subprocess.PIPE, stderr=output, text=True,
             )
         line = self.process.stdout.readline()
@@ -193,7 +194,11 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
         self.assertEqual(signed_in.status_code, 200)
         self.assertTrue(signed_in.json()["next"].startswith(PAGE))
         checked = browser.check()
-        self.assertEqual((checked.status_code, checked.json()), (200, browser.values()))
+        self.assertEqual(
+            (checked.status_code, checked.json()), (200, {**browser.values(), "skip": "always"})
+        )
+        native = browser.check(return_to="gots://link").json()
+        self.assertEqual(native["skip"], "after_login", "a password session")
         self.assertEqual(self.host.codes(), [], "looking saves no code")
 
         self.assertEqual(browser.grant(origin="https://evil.example").status_code, 403)
@@ -223,6 +228,8 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
         self.assertEqual((landed.status_code, landed.url.path), (200, PAGE))
         landed_with = dict(urllib.parse.parse_qsl(landed.url.query.decode()))
         self.assertEqual(landed_with, browser.values())
+        native = browser.check(return_to="gots://link").json()
+        self.assertEqual(native["skip"], "never", "a session an identity provider made")
 
         granted = browser.grant()
         self.assertEqual(granted.status_code, 200)
@@ -233,8 +240,9 @@ class InProcessSignInTest(SignInContract, unittest.TestCase):
     def test_a_repeated_value_gets_no_check(self) -> None:
         browser = Browser(self.host)
         browser.redirect_sign_in()
-        for name, value in browser.values().items():
-            repeated = [*browser.values().items(), (name, "gots://link" if name == "return_to" else value)]
+        asked = browser.values(host=HOST_URL)
+        for name, value in asked.items():
+            repeated = [*asked.items(), (name, "gots://link" if name == "return_to" else value)]
 
             answer = browser.http.get(GRANT, params=repeated)
 
@@ -342,6 +350,80 @@ class HostIsolationSignInTest(SignInContract, unittest.TestCase):
 
     def test_the_plugin_ran_in_a_host_of_its_own(self) -> None:
         self.assertIn("Mounted plugin API routes via the plugin host", self.host.logs())
+
+
+@unittest.skipUnless(HERMES, "Hermes is not installed")
+class NeverLinkedTest(unittest.TestCase):
+    """A host nobody ran ``hermes gots link`` on: no origin listed and no address saved."""
+
+    def test_an_app_origin_signs_in_and_the_host_keeps_the_address(self) -> None:
+        import httpx
+        import yaml
+
+        host = Host(linked=False)
+        self.addCleanup(host.close)
+        before = yaml.safe_load((host.home / "config.yaml").read_text())
+        saved = host.home / "plugin-data" / "gots" / "link.json"
+        self.assertFalse(saved.exists())
+        for origin in (APP_ORIGIN, "https://localhost", "tauri://localhost"):
+            answer = httpx.get(host.api + WEBAPP, headers={"Origin": origin}, timeout=30)
+            self.assertEqual(answer.status_code, 200, origin)
+            self.assertEqual(answer.headers["access-control-allow-origin"], origin)
+        refused = httpx.get(host.api + WEBAPP, headers={"Origin": "https://evil.example"})
+        self.assertEqual(refused.status_code, 403)
+        browser = Browser(host)
+        self.assertEqual(browser.password(PASSWORD).status_code, 200)
+        self.assertEqual(browser.grant().status_code, 409)
+
+        other_port = host.api.rpartition(":")[0] + ":9"
+        self.assertEqual(browser.check(host=host.api).json()["skip"], "always")
+        self.assertEqual(browser.check(host=other_port).json()["skip"], "never")
+
+        granted = browser.grant(host=host.api)
+
+        self.assertEqual(granted.status_code, 200)
+        location = granted.json()["location"]
+        values = dict(urllib.parse.parse_qsl(location.partition("#")[2]))
+        self.assertEqual(values["url"], host.api)
+        self.assertEqual(browser.trade(location)[1].json(), {"key": API_KEY})
+        self.assertEqual(json.loads(saved.read_text())["url"], host.api)
+        after = yaml.safe_load((host.home / "config.yaml").read_text())
+        self.assertTrue(after["platforms"]["gots"]["enabled"])
+        for section in ("webapp", "dashboard"):
+            self.assertEqual(after[section], before[section])
+        self.assertEqual(after["platforms"]["api_server"], before["platforms"]["api_server"])
+
+
+@unittest.skipUnless(HERMES, "Hermes is not installed")
+class PlatformTurnedOffTest(unittest.TestCase):
+    """A first sign-in asks the owner nothing, so it leaves what they turned off as it is."""
+
+    def enable(self, home: Path, unless_off: bool) -> bool:
+        """In a process of its own, so Hermes' modules stay out of the faked tests here."""
+        code = (
+            "import sys; from pathlib import Path; from plugin import host_env; "
+            f"sys.exit(0 if host_env.enable_platform(Path(sys.argv[1]), unless_off={unless_off}) else 3)"
+        )
+        ran = subprocess.run(
+            [sys.executable, "-c", code, str(home)],
+            cwd=Path(__file__).resolve().parents[2], env={**os.environ, "HERMES_HOME": str(home)},
+            capture_output=True, text=True,
+        )
+        self.assertIn(ran.returncode, (0, 3), ran.stderr)
+        return ran.returncode == 0
+
+    def test_only_the_link_command_turns_it_back_on(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        home = Path(folder.name)
+        config = home / "config.yaml"
+        config.write_text("platforms:\n  gots:\n    enabled: false\n")
+        before = config.read_text()
+
+        self.assertFalse(self.enable(home, unless_off=True))
+        self.assertEqual(config.read_text(), before)
+        self.assertTrue(self.enable(home, unless_off=False))
+        self.assertNotEqual(config.read_text(), before)
 
 
 @unittest.skipUnless(HERMES, "Hermes is not installed")

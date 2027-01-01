@@ -452,7 +452,7 @@ function HostsSettings({ onSelectHost }: { onSelectHost?: (url: string) => void 
               <SettingsRow
                 icon={PlusIcon}
                 title="Link a host"
-                sub="Enter its address and API key"
+                sub="Enter its address"
                 onClick={() => setAdding(true)}
               />
             )}

@@ -1,9 +1,9 @@
 /**
- * Manual host linking: the host's address and API key, run through the same link flow as the
- * `gots://link` QR deep link. It also offers to sign in with the host's Hermes. Drawn
- * inside the page that links a host, never in a sheet of its own.
+ * Manual host linking: the host's address, then its Hermes sign-in, or its API key run through the
+ * same link flow as the `gots://link` QR deep link. Drawn inside the page that links a host, never
+ * in a sheet of its own.
  */
-import { useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { Said } from "@/components/said"
 import { Input } from "@/components/ui/input"
@@ -14,11 +14,10 @@ import {
   LINK_RETURN_URL,
   SignInError,
   startHermesSignIn,
-  type SignInPage,
 } from "@/lib/hermes-sign-in"
 import { linkErrorText, parseHostLink } from "@/lib/link-host"
-import { linkHostFromEntry } from "@/lib/link-host-runtime"
-import { openLink } from "@/lib/open-link"
+import { linkedHosts, linkHostFromEntry } from "@/lib/link-host-runtime"
+import { openLink, thisTab } from "@/lib/open-link"
 import { isNative } from "@/lib/platform"
 import type { LinkState } from "@/lib/setup-threads"
 import { play } from "@/lib/sounds"
@@ -29,25 +28,30 @@ const ROW =
 const FIELD =
   "h-full flex-1 rounded-none border-0 bg-transparent px-0 pr-4 text-base focus-visible:ring-0 md:text-base dark:bg-transparent"
 
-const SIGN_IN =
-  "flex h-11 items-center justify-center gap-2 rounded-full bg-secondary px-6 text-base font-semibold whitespace-nowrap text-secondary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
+const MAIN =
+  "flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
 
-/** The host's sign-in, as the form offers it: where it leads is shown before it is opened. */
+const SWITCH =
+  "-mt-1 min-h-11 self-center px-3 text-sm font-medium whitespace-nowrap text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+
+/** The host's sign-in, as the form offers it. */
 export interface SignInOffer {
   busy?: boolean
-  found?: SignInPage
   onStart: () => void
-  /** Opens the page outside an app's own webview; the web follows a link to it instead. */
-  onOpen?: (page: string) => void
 }
 
-/** The two fields and their button. The whole `gots://link` address pasted in either fills both. */
+/**
+ * The address, with one way in at a time: the host's Hermes sign-in, or its API key. The whole
+ * `gots://link` address pasted in either field fills both.
+ */
 export function HostFields({
   url,
   hostKey,
   busy = false,
   error,
   signIn,
+  keyHelp,
+  startKeyed = false,
   onChange,
   onSubmit,
 }: {
@@ -57,35 +61,54 @@ export function HostFields({
   error?: string
   /** Absent where this app can't sign in with Hermes. */
   signIn?: SignInOffer
+  /** Where the key comes from, drawn on the API key side alone. */
+  keyHelp?: ReactNode
+  /** Opens on the API key side, for a story of it. */
+  startKeyed?: boolean
   onChange: (url: string, key: string) => void
   onSubmit: () => void
 }) {
-  const found = signIn?.found
-  const openPage = { className: SIGN_IN, children: "Open sign-in page" }
-  const can = url.trim() !== "" && hostKey.trim() !== "" && !busy
+  const [wantsKey, setWantsKey] = useState(startKeyed || hostKey !== "")
+  const keyed = wantsKey || !signIn
+  const waiting = busy || Boolean(signIn?.busy)
+  const errorId = useId()
+  const can = url.trim() !== "" && (!keyed || hostKey.trim() !== "") && !waiting
   const change = (nextUrl: string, nextKey: string, typed: string) => {
     const link = parseHostLink(typed.trim())
-    if (link) onChange(link.url, link.key)
-    else onChange(nextUrl, nextKey)
+    if (link) {
+      setWantsKey(true)
+      onChange(link.url, link.key)
+    } else onChange(nextUrl, nextKey)
+  }
+  const swap = () => {
+    setWantsKey(!keyed)
+    onChange(url, hostKey)
   }
   return (
     <form
+      // An address is typed without its scheme, which the browser's own check would refuse.
+      noValidate
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault()
-        if (can) onSubmit()
+        if (!can) return
+        if (keyed) onSubmit()
+        else signIn?.onStart()
       }}
     >
+      {keyed && keyHelp}
       <div
         className={cn(
           "overflow-hidden rounded-[18px] bg-muted",
           error && "ring-2 ring-destructive ring-inset",
         )}
       >
-        <label className={cn(ROW, "rounded-t-[18px]")}>
+        <label className={cn(ROW, keyed ? "rounded-t-[18px]" : "rounded-[18px]")}>
           <span className="w-[78px] shrink-0 text-[15px] font-semibold">Address</span>
           <Input
             aria-label="Host address"
+            aria-describedby={error ? errorId : undefined}
+            readOnly={waiting}
             type="url"
             inputMode="url"
             autoComplete="off"
@@ -96,70 +119,51 @@ export function HostFields({
             className={FIELD}
           />
         </label>
-        <label className={cn(ROW, "rounded-b-[18px] border-t border-border")}>
-          <span className="w-[78px] shrink-0 text-[15px] font-semibold">API key</span>
-          <Input
-            aria-label="API key"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={hostKey}
-            placeholder="Paste the key"
-            onChange={(event) => change(url, event.target.value, event.target.value)}
-            className={FIELD}
-          />
-        </label>
+        {keyed && (
+          <label className={cn(ROW, "rounded-b-[18px] border-t border-border")}>
+            <span className="w-[78px] shrink-0 text-[15px] font-semibold">API key</span>
+            <Input
+              aria-label="API key"
+              readOnly={waiting}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={hostKey}
+              placeholder="Paste the key"
+              onChange={(event) => change(url, event.target.value, event.target.value)}
+              className={FIELD}
+            />
+          </label>
+        )}
       </div>
       {error && (
-        <p role="alert" className="m-0 text-sm leading-snug font-medium text-destructive-ink">
+        <p
+          id={errorId}
+          role="alert"
+          className="m-0 text-sm leading-snug font-medium text-destructive-ink"
+        >
           <Said>{error}</Said>
         </p>
       )}
-      <button
-        type="submit"
-        disabled={!can}
-        className="flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
-      >
-        {busy ? (
-          <>
-            <Spinner className="size-[18px]" />
-            Linking…
-          </>
-        ) : (
-          "Link"
-        )}
+      <button type="submit" disabled={!can} aria-busy={waiting} className={MAIN}>
+        {waiting && <Spinner className="size-[18px]" />}
+        {!keyed ? "Sign in with Hermes" : busy ? "Linking…" : "Link"}
       </button>
-      {signIn &&
-        (found ? (
-          <>
-            <p className="m-0 text-center font-mono text-[13px] break-all text-muted-foreground">
-              {found.webapp}
-            </p>
-            {signIn.onOpen ? (
-              <button type="button" onClick={() => signIn.onOpen?.(found.page)} {...openPage} />
-            ) : (
-              <a href={found.page} {...openPage} />
-            )}
-          </>
-        ) : (
-          <button
-            type="button"
-            disabled={!url.trim() || busy || signIn.busy}
-            onClick={signIn.onStart}
-            className={SIGN_IN}
-          >
-            {signIn.busy && <Spinner className="size-[18px]" />}
-            Sign in with Hermes
-          </button>
-        ))}
+      {signIn && (
+        <button type="button" disabled={waiting} onClick={swap} className={SWITCH}>
+          {keyed ? "Sign in with Hermes" : "Sign in with API key instead"}
+        </button>
+      )}
     </form>
   )
 }
 
 export function LinkHostForm({
+  keyHelp,
   onLinked,
   onState,
 }: {
+  keyHelp?: ReactNode
   onLinked?: () => void
   /** Told where the link stands, for a page that shows it. */
   onState?: (state: LinkState) => void
@@ -169,7 +173,6 @@ export function LinkHostForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [signingIn, setSigningIn] = useState(false)
-  const [found, setFound] = useState<SignInPage & { typed: string }>()
   // Without Web Crypto, as on plain http, there is no challenge to make.
   const signsIn = Boolean(globalThis.crypto?.subtle)
   const inApp = isNative() || isDesktop()
@@ -178,22 +181,36 @@ export function LinkHostForm({
     onState?.("failed")
     play("failure")
   }
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => void (closed.current = true)
+  }, [])
+  // A page brought back from the back-forward cache is as it was left: busy leaving.
+  useEffect(() => {
+    const back = (event: PageTransitionEvent) => event.persisted && setSigningIn(false)
+    window.addEventListener("pageshow", back)
+    return () => window.removeEventListener("pageshow", back)
+  }, [])
   const startSignIn = async () => {
     setSigningIn(true)
     setError(undefined)
     try {
-      const returnTo = inApp ? LINK_RETURN_URL : `${location.origin}${LINK_RETURN_PATH}`
-      const started = await startHermesSignIn(url, returnTo)
-      setFound({ ...started, typed: url })
+      const page = await startHermesSignIn(
+        url,
+        inApp ? LINK_RETURN_URL : `${location.origin}${LINK_RETURN_PATH}`,
+        await linkedHosts(),
+      )
+      // Whoever closed the form while the host was asked has given this sign-in up.
+      if (closed.current) return
+      // The web leaves this page, so it stays busy until it is gone.
+      if (!inApp) return thisTab.go(page)
+      if (!(await openLink(page))) fail(new SignInError("no_browser"))
     } catch (reason) {
+      if (closed.current) return
       fail(reason)
-    } finally {
-      setSigningIn(false)
     }
-  }
-  const openSignInPage = async (page: string) => {
-    setError(undefined)
-    if (!(await openLink(page))) fail(new SignInError("no_browser"))
+    setSigningIn(false)
   }
   const submit = async () => {
     setBusy(true)
@@ -218,17 +235,8 @@ export function LinkHostForm({
       hostKey={key}
       busy={busy}
       error={error}
-      signIn={
-        signsIn
-          ? {
-              busy: signingIn,
-              // An address typed since is another host's.
-              found: found?.typed === url ? found : undefined,
-              onStart: () => void startSignIn(),
-              onOpen: inApp ? (page) => void openSignInPage(page) : undefined,
-            }
-          : undefined
-      }
+      keyHelp={keyHelp}
+      signIn={signsIn ? { busy: signingIn, onStart: () => void startSignIn() } : undefined}
       onChange={(nextUrl, nextKey) => {
         setUrl(nextUrl)
         setKey(nextKey)

@@ -1,7 +1,7 @@
 /**
  * New bot, from Roster: a bot is made on one of your linked hosts, by
  * name, with what it's for. Bots aren't linked one by one any more, only hosts: with no host yet,
- * or for another computer, the sheet shows the commands that link one. The moment a bot this device
+ * or for another computer, the sheet shows the form that links one. The moment a bot this device
  * hadn't seen arrives, the sheet closes on it.
  */
 import { useEffect, useMemo, useState, type FormEvent } from "react"

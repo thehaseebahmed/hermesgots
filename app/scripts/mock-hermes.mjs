@@ -4970,7 +4970,7 @@ http
       const back = new URLSearchParams({
         code: "m".repeat(43),
         state: next.searchParams.get("state") ?? "",
-        url: url.origin,
+        url: next.searchParams.get("host") ?? url.origin,
       })
       const location = `${next.searchParams.get("return_to")}#${back}`
       return res.writeHead(302, { Location: location }).end()
