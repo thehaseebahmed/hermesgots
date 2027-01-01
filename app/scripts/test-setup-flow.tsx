@@ -10,6 +10,7 @@ import { SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
 import { defaultFace, READY_FACES, readyFace, sameFace } from "@/lib/face"
 import { click, find, mount, settle } from "./component-kit"
+import { offerKeySide } from "./hermes-sign-in-kit"
 
 const profile = (id: string, name: string): Profile => ({
   id,
@@ -100,12 +101,10 @@ async function clearDevice() {
 }
 
 /** From the form's first side to the one that takes a key. */
-const useKey = () =>
-  click(
-    [...document.querySelectorAll("button")].find(
-      (one) => one.textContent?.trim() === "Sign in with API key instead",
-    ) ?? null,
-  )
+const useKey = async () => {
+  await offerKeySide()
+  await click(button("Sign in with API key instead"))
+}
 
 test("home opens with local bots and no account or vault", async () => {
   await clearDevice()

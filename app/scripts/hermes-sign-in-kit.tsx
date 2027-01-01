@@ -2,12 +2,13 @@
  * What the two Hermes sign-in screen tests share. It imports the app, so a test that sets up a
  * platform first imports it dynamically, after.
  */
+import assert from "node:assert/strict"
 import { StrictMode, act } from "react"
 import { MemoryRouter } from "react-router"
 
 import App from "@/App"
 import { db } from "@/lib/db"
-import { find } from "./component-kit"
+import { find, pressDown } from "./component-kit"
 
 export const HOST = "https://host.example"
 export const WEBAPP = "https://hermes.example"
@@ -51,6 +52,14 @@ export async function clearDevice() {
 export const words = () => document.body.textContent ?? ""
 export const button = (name: string) =>
   [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name) ?? null
+
+/** Taps the disabled Sign in with Hermes button the five times that offer the API key side. */
+export async function offerKeySide() {
+  const primary = button("Sign in with Hermes") as HTMLButtonElement | null
+  assert.ok(primary, "the Hermes button is on screen")
+  assert.equal(primary.disabled, true, "the Hermes button is disabled while the address is empty")
+  for (let tap = 0; tap < 5; tap += 1) await pressDown(primary)
+}
 
 export async function type(label: string, value: string) {
   const field = find(`input[aria-label="${label}"]`) as HTMLInputElement

@@ -34,6 +34,8 @@ const MAIN =
 const SWITCH =
   "-mt-1 min-h-11 self-center px-3 text-sm font-medium whitespace-nowrap text-muted-foreground underline underline-offset-4 disabled:opacity-50"
 
+const TAPS_TO_OFFER_KEY = 5
+
 /** The host's sign-in, as the form offers it. */
 export interface SignInOffer {
   busy?: boolean
@@ -69,10 +71,16 @@ export function HostFields({
   onSubmit: () => void
 }) {
   const [wantsKey, setWantsKey] = useState(startKeyed || hostKey !== "")
+  const [keyTaps, setKeyTaps] = useState(0)
   const keyed = wantsKey || !signIn
+  const offersKey = keyTaps >= TAPS_TO_OFFER_KEY
   const waiting = busy || Boolean(signIn?.busy)
   const errorId = useId()
   const can = url.trim() !== "" && (!keyed || hostKey.trim() !== "") && !waiting
+  // A disabled button takes no click, but Chrome still sends its pointer events.
+  const countTap = () => {
+    if (!keyed && !can) setKeyTaps((taps) => taps + 1)
+  }
   const change = (nextUrl: string, nextKey: string, typed: string) => {
     const link = parseHostLink(typed.trim())
     if (link) {
@@ -145,11 +153,17 @@ export function HostFields({
           <Said>{error}</Said>
         </p>
       )}
-      <button type="submit" disabled={!can} aria-busy={waiting} className={MAIN}>
+      <button
+        type="submit"
+        disabled={!can}
+        aria-busy={waiting}
+        onPointerDown={countTap}
+        className={MAIN}
+      >
         {waiting && <Spinner className="size-[18px]" />}
         {!keyed ? "Sign in with Hermes" : busy ? "Linking…" : "Link"}
       </button>
-      {signIn && (
+      {signIn && (keyed || offersKey) && (
         <button type="button" disabled={waiting} onClick={swap} className={SWITCH}>
           {keyed ? "Sign in with Hermes" : "Sign in with API key instead"}
         </button>
