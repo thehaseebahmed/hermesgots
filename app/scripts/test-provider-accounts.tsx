@@ -233,6 +233,9 @@ async function openNous() {
   await until(() => !!dialog(), "the account sheet")
 }
 
+const closeSheet = () =>
+  find('[role="dialog"][aria-label="Nous Portal"] button[aria-label="Close"]')
+
 test("the Accounts section lists the host device-code providers", async () => {
   await withBot(
     async () => {
@@ -264,16 +267,33 @@ test("Sign in shows the host code and opens the portal", async () => {
   await withBot(
     async (mock) => {
       await openNous()
-      await click(button("Sign in"))
       await until(() => code() === "ABCD-1234", "the host code on screen")
+      assert.equal(mock.calls.starts.length, 1, "the tap started the sign-in")
       assert.equal(
         mock.calls.opened[0],
         "https://portal.nousresearch.com/device?code=ABCD-1234",
         "the portal link opens",
       )
-      assert.equal(mock.calls.starts.length, 1)
+      assert.equal(button("Sign in"), null, "no second Sign in press is asked")
+      assert.equal(button("Cancel"), null, "the sheet's close mark is its one way out")
+      assert.equal(
+        dialog()?.textContent?.match(/Waiting for approval/g)?.length,
+        1,
+        "Waiting for approval stands once, as the sheet's subtitle",
+      )
+      assert.equal(
+        find("[data-account-url]")?.textContent?.trim(),
+        "https://portal.nousresearch.com/device?code=ABCD-1234",
+        "the portal URL stays on the sheet when the tab is closed",
+      )
+      assert.ok(
+        find('[role="dialog"][aria-label="Nous Portal"] button[aria-label="Copy code"]'),
+        "the copy control is an icon button",
+      )
+      await click(find("[data-account-url]"))
+      await until(() => mock.calls.opened.length === 2, "the URL opens the portal again")
       assert.equal(mock.calls.polls[0]?.wait, "25", "the poll is the host's long poll")
-      await click(button("Cancel"))
+      await click(closeSheet())
       await until(() => !dialog(), "the sheet closes")
       await until(() => mock.calls.cancels.length >= 1, "the pending host session is cancelled")
       await settle()
@@ -288,7 +308,6 @@ test("an approved sign-in marks the account signed in", async () => {
   await withBot(
     async (mock) => {
       await openNous()
-      await click(button("Sign in"))
       await until(() => code() === "ABCD-1234", "the host code on screen")
       await until(() => !dialog(), "the sheet closes after approval")
       await until(
@@ -316,10 +335,8 @@ test("closing the sheet cancels the host session", async () => {
   await withBot(
     async (mock) => {
       await openNous()
-      await click(button("Sign in"))
       await until(() => code() === "ABCD-1234", "the host code on screen")
-      const close = find('[role="dialog"][aria-label="Nous Portal"] button[aria-label="Close"]')
-      await click(close)
+      await click(closeSheet())
       await leave()
       await until(() => !dialog(), "the sheet closes")
       await until(() => mock.calls.cancels.length >= 1, "the host session is cancelled on close")
@@ -338,9 +355,10 @@ test("closing while the host starts cancels the session it was handed", async ()
   await withBot(
     async (mock) => {
       await openNous()
-      await click(button("Sign in"))
       await until(() => mock.calls.starts.length === 1, "the start request left")
-      await click(button("Cancel"))
+      assert.match(dialog()?.textContent ?? "", /Signing in…/, "the sheet says it is starting")
+      assert.equal(button("Cancel"), null, "no bottom Cancel to press")
+      await click(closeSheet())
       await leave()
       await until(() => !dialog(), "the sheet closes before the host answers")
       release()
@@ -357,7 +375,6 @@ test("a refused sign-in shows the host message", async () => {
   await withBot(
     async (mock) => {
       await openNous()
-      await click(button("Sign in"))
       await until(() => !!button("Try again"), "the retry control")
       const alert = find('[role="dialog"][aria-label="Nous Portal"] [role="alert"]')
       assert.match(
@@ -368,7 +385,7 @@ test("a refused sign-in shows the host message", async () => {
       await click(button("Try again"))
       await until(() => mock.calls.starts.length === 2, "a second sign-in starts")
       await until(() => code() === "ABCD-1234", "the sign-in restarts at its code")
-      await click(button("Cancel"))
+      await click(closeSheet())
       await leave()
       await until(() => !dialog(), "the sheet closes")
     },

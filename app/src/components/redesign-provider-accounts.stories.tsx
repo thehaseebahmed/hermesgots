@@ -55,21 +55,15 @@ function Sheet({
         asking={asking}
         busy={busy}
         copied={copied}
-        onSignIn={() => undefined}
         onTryAgain={() => undefined}
         onSignOut={() => undefined}
         onAsk={() => undefined}
         onCopy={() => undefined}
+        onOpenPortal={() => undefined}
         onClose={() => undefined}
       />
     </Screen>
   )
-}
-
-export const SignedOut: Story = {
-  name: "Sign in",
-  tags: ["new-in-the-app"],
-  render: () => <Sheet account={SIGNED_OUT} />,
 }
 
 export const Waiting: Story = {

@@ -8,6 +8,7 @@
  * disconnected from here shows that sentence in place of Sign out.
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { CheckIcon, CopyIcon } from "lucide-react"
 
 import { Presence } from "@/components/presence"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
@@ -42,7 +43,7 @@ export type AccountFlow =
 const POLL_WAIT_SECONDS = 25
 
 /**
- * The sheet's drawing, with its actions handed in: every shape the sheet has — signed out,
+ * The sheet's drawing, with its actions handed in: every shape the sheet has — signing in,
  * waiting on the code, a refused sign-in, signed in, and the host's disconnect hint where Sign
  * out would be — as the same component the sheet is. Stories draw this over fixtures.
  */
@@ -52,11 +53,11 @@ export function AccountSheetView({
   asking,
   busy,
   copied,
-  onSignIn,
   onTryAgain,
   onSignOut,
   onAsk,
   onCopy,
+  onOpenPortal,
   onClose,
 }: {
   account: LlmAccount
@@ -64,11 +65,11 @@ export function AccountSheetView({
   asking: boolean
   busy: boolean
   copied: boolean
-  onSignIn: () => void
   onTryAgain: () => void
   onSignOut: () => void
   onAsk: (asking: boolean) => void
   onCopy: () => void
+  onOpenPortal: () => void
   onClose: () => void
 }) {
   const signedIn = account.status.logged_in
@@ -87,38 +88,42 @@ export function AccountSheetView({
       <BottomSheet label={account.name} onClose={onClose}>
         <SheetHead title={account.name} sub={sub} onClose={onClose} />
         {waiting ? (
-          <div className="flex flex-col gap-3 px-1 pt-1">
-            <div className="flex items-center gap-2 rounded-xl border px-3 py-2">
+          <div className="flex flex-col gap-4 px-1 pt-1">
+            <div className="relative flex items-center justify-center rounded-xl border px-12 py-3">
               <span
                 data-account-code
-                className="flex-1 font-mono text-lg tracking-[0.2em] select-all"
+                className="text-center font-mono text-lg tracking-[0.2em] select-all"
               >
                 {waiting.user_code}
               </span>
-              <Button variant="ghost" size="sm" type="button" onClick={onCopy}>
-                {copied ? "Copied" : "Copy"}
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                aria-label={copied ? "Copied" : "Copy code"}
+                onClick={onCopy}
+                className="absolute top-1/2 right-2 h-11 w-11 -translate-y-1/2"
+              >
+                {copied ? <CheckIcon /> : <CopyIcon />}
               </Button>
             </div>
-            <p role="status" className="text-sm text-muted-foreground">
-              Waiting for approval…
-            </p>
-            <div className="flex items-center gap-2 pt-1">
-              <span className="flex-1" />
-              <Button variant="ghost" size="lg" type="button" onClick={onClose} className="h-11">
-                Cancel
-              </Button>
-            </div>
+            {waiting.verification_url && (
+              <button
+                type="button"
+                data-account-url
+                onClick={onOpenPortal}
+                className="mx-auto max-w-full text-center text-sm break-all text-muted-foreground underline underline-offset-2"
+              >
+                {waiting.verification_url}
+              </button>
+            )}
           </div>
         ) : flow.k === "failed" ? (
           <div className="flex flex-col gap-3 px-1 pt-1">
             <p role="alert" className="text-sm text-destructive-ink">
               {flow.message}
             </p>
-            <div className="flex items-center gap-2 pt-1">
-              <span className="flex-1" />
-              <Button variant="ghost" size="lg" type="button" onClick={onClose} className="h-11">
-                Close
-              </Button>
+            <div className="flex items-center justify-end pt-1">
               <Button
                 variant="default"
                 size="lg"
@@ -137,51 +142,22 @@ export function AccountSheetView({
                 {account.hint}
               </p>
             ) : (
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onAsk(true)}
-                  className="h-11 text-destructive-ink hover:bg-destructive/10"
-                >
-                  Sign out
-                </Button>
-                <span className="flex-1" />
-                <Button variant="ghost" size="lg" type="button" onClick={onClose} className="h-11">
-                  Close
-                </Button>
-              </div>
-            )}
-            {account.hint && (
-              <div className="flex items-center gap-2">
-                <span className="flex-1" />
-                <Button variant="ghost" size="lg" type="button" onClick={onClose} className="h-11">
-                  Close
-                </Button>
-              </div>
+              <Button
+                variant="ghost"
+                size="lg"
+                type="button"
+                disabled={busy}
+                onClick={() => onAsk(true)}
+                className="h-11 self-start text-destructive-ink hover:bg-destructive/10"
+              >
+                Sign out
+              </Button>
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-3 px-1 pt-1">
-            <div className="flex items-center gap-2">
-              <span className="flex-1" />
-              <Button variant="ghost" size="lg" type="button" onClick={onClose} className="h-11">
-                Cancel
-              </Button>
-              <Button
-                variant="default"
-                size="lg"
-                type="button"
-                disabled={busy || flow.k === "starting"}
-                onClick={onSignIn}
-                className="h-11 px-5"
-              >
-                {flow.k === "starting" ? "Signing in…" : "Sign in"}
-              </Button>
-            </div>
-          </div>
+          <p role="status" className="px-1 pt-1 text-sm text-muted-foreground">
+            Signing in…
+          </p>
         )}
       </BottomSheet>
       <Presence>
@@ -217,10 +193,13 @@ export function AccountSheet({
   /** Called with the fresh block the host answered after a disconnect. */
   onDisconnected: (accounts: LlmAccount[]) => void
 }) {
-  const [flow, setFlow] = useState<AccountFlow>({ k: "idle" })
+  const [flow, setFlow] = useState<AccountFlow>(() =>
+    account.status.logged_in ? { k: "idle" } : { k: "starting" },
+  )
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const closed = useRef(false)
+  const started = useRef(false)
   const { copied, noteCopied } = useCopied()
   const waiting = flow.k === "waiting" ? flow.session : undefined
   const approved = useEffectEvent(() => {
@@ -311,10 +290,19 @@ export function AccountSheet({
       }
     } catch (error) {
       if (closed.current) return
-      setFlow({ k: "idle" })
-      tell.error(words(error, "Couldn’t start the sign-in."))
+      setFlow({ k: "failed", message: words(error, "Couldn’t start the sign-in.") })
     }
   }
+
+  const beginSignIn = useEffectEvent(() => {
+    void signIn()
+  })
+
+  useEffect(() => {
+    if (account.status.logged_in || started.current) return
+    started.current = true
+    beginSignIn()
+  }, [account.id, account.status.logged_in])
 
   const signOut = async () => {
     setBusy(true)
@@ -338,13 +326,16 @@ export function AccountSheet({
       asking={asking}
       busy={busy}
       copied={copied}
-      onSignIn={() => void signIn()}
       onTryAgain={() => void signIn()}
       onSignOut={() => void signOut()}
       onAsk={setAsking}
       onCopy={() => {
         if (!waiting) return
         void copyText(waiting.user_code, noteCopied)
+      }}
+      onOpenPortal={() => {
+        if (!waiting?.verification_url) return
+        void openLink(waiting.verification_url).catch(() => undefined)
       }}
       onClose={close}
     />
