@@ -1,0 +1,132 @@
+name: Rankings check
+
+on:
+  schedule:
+    # Weekly, not daily: the published rankings move upstream, the refresh commits what it fetched,
+    # and the check reports model-id coverage without failing on genuinely unranked models.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  # The payload the app ships is committed, so the refresh below writes to the repository.
+  contents: write
+  # A check that cannot read its input opens one issue in place; coverage gaps alone do not.
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: app
+      # The scores the app ships are a committed file, so this is where they are kept fresh: one
+      # fetch of LLMBenchmark.ai's complete published index, validated and written, and committed
+      # only when it moved. The source is public, so no key is needed.
+      - name: Refresh the shipped rankings
+        run: node --experimental-strip-types scripts/build-rankings.mjs
+        working-directory: app
+      - name: Commit the refreshed payload
+        run: |
+          if git diff --quiet -- app/src/lib/rankings-data.ts; then
+            echo "LLMBenchmark's published index is the one already committed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/lib/rankings-data.ts
+          git commit -m "chore(rankings): refresh the LLMBenchmark payload"
+          git push
+      - name: Check model id coverage
+        id: check
+        run: node --experimental-strip-types scripts/check-benchlm-matches.mjs --report "$RUNNER_TEMP/rankings-report.json"
+        working-directory: app
+        continue-on-error: true
+      # Coverage is telemetry, not a gate: genuinely unranked models are reported here and in the
+      # job log, while only an unreadable or invalid source fails the job.
+      - name: Report coverage
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          REPORT: ${{ runner.temp }}/rankings-report.json
+        with:
+          script: |
+            const fs = require("fs")
+            let report
+            try {
+              report = JSON.parse(fs.readFileSync(process.env.REPORT, "utf8"))
+            } catch {
+              report = null
+            }
+            if (!report) {
+              await core.summary
+                .addHeading("LLMBenchmark coverage", 3)
+                .addRaw("The coverage check wrote no report; see the job log.")
+                .write()
+              return
+            }
+            const percent = (value) => (value == null ? "—" : `${(value * 100).toFixed(1)}%`)
+            const rows = Object.entries(report.summary).map(([provider, row]) => [
+              provider,
+              String(row.checked),
+              String(row.matched),
+              String(row.unmatched),
+              percent(row.coverage),
+            ])
+            rows.push([
+              "total",
+              String(report.totals.checked),
+              String(report.totals.matched),
+              String(report.totals.unmatched),
+              percent(report.totals.coverage),
+            ])
+            const table = [
+              "| provider | checked | matched | unranked | coverage |",
+              "| --- | ---: | ---: | ---: | ---: |",
+              ...rows.map((row) => `| ${row.join(" | ")} |`),
+            ].join("\n")
+            await core.summary
+              .addHeading("LLMBenchmark coverage", 3)
+              .addRaw(`Shipped rankings data as of ${report.dataAsOf ?? "unknown"}.\n\n${table}\n`)
+              .write()
+      - name: Open or update issue
+        if: steps.check.outcome == 'failure'
+        uses: actions/github-script@v7
+        env:
+          REPORT: ${{ runner.temp }}/rankings-report.json
+        with:
+          script: |
+            const fs = require("fs")
+            // The check writes its report only once its input was read and validated, so a missing
+            // file is a fetch or validation failure — say so instead of failing to parse.
+            let report
+            try {
+              report = JSON.parse(fs.readFileSync(process.env.REPORT, "utf8"))
+            } catch {
+              report = null
+            }
+            const title = "LLMBenchmark: rankings coverage check failed"
+            const body = report
+              ? `Checked ${report.checkedAt} against rankings data as of ${report.dataAsOf}. See the job log.`
+              : "The coverage check wrote no report, so models.dev or the shipped rankings could not be read or were invalid. See the job log."
+            const { data: found } = await github.rest.search.issuesAndPullRequests({
+              q: `repo:${context.repo.owner}/${context.repo.repo} is:issue is:open in:title "${title}"`,
+            })
+            const existing = found.items.find((i) => i.title === title)
+            if (existing) {
+              await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body })
+            } else {
+              await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body })
+            }
+      - name: Fail the job
+        if: steps.check.outcome == 'failure'
+        run: exit 1

@@ -1,11 +1,11 @@
 /**
  * The model pill in the composer's controls row and the picker it opens: the bot's own model on
  * its host, the chat's recent picks, and every provider the host is configured for, each model with
- * its BenchLM overall score. With Developer's Model selector switch on, the pill stands beside + in
- * place of the thinking chip, wearing the model's provider mark like the chip's brain and carrying
- * no score; the same chooser carries the thinking levels and drops the model scores too. The bot
- * profile's Models rows open the chooser to set the model the bot runs on and the one it falls
- * back to, with the same BenchLM scores.
+ * its LLMBenchmark Index score. With Developer's Model selector switch on, the pill stands beside +
+ * in place of the thinking chip, wearing the model's provider mark like the chip's brain and
+ * carrying no score; the same chooser carries the thinking levels and drops the model scores too.
+ * The bot profile's Models rows open the chooser to set the model the bot runs on and the one it
+ * falls back to, with the same LLMBenchmark Index scores.
  */
 import {
   ArrowDownWideNarrowIcon,
@@ -175,14 +175,17 @@ export interface ModelChooserProps {
   /**
    * What a model row says under its name, where the catalogue can't say it — another route's own
    * list, such as the host's speech models, which carries a download and a measurement instead of
-   * BenchLM's facts.
+   * the LLMBenchmark Index's facts.
    */
   detail?: (provider: string, model: string) => string
-  /** Whether BenchLM ranks this list: off for one it doesn't, which draws no score and no sort. */
+  /**
+   * Whether the LLMBenchmark Index ranks this list: off for one it doesn't, which draws no score
+   * and no sort.
+   */
   ranked?: boolean
   /**
-   * Whether each row shows its BenchLM score and the score note: off for the composer's selector,
-   * where neither the pill nor the rows show a score.
+   * Whether each row shows its LLMBenchmark Index score and the score note: off for the
+   * composer's selector, where neither the pill nor the rows show a score.
    */
   scores?: boolean
   /** Effort as a row inside the selector, where the composer's effort meter lives while it is on. */
@@ -429,7 +432,7 @@ export function ModelChooser({
             onClick={() => setSortOpen(!sortOpen)}
             className={cn(
               "flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
-              sort.key === "benchlm" ? "bg-primary/12 text-primary" : "bg-muted",
+              sort.key === "score" ? "bg-primary/12 text-primary" : "bg-muted",
             )}
           >
             <SortArrow aria-hidden className="size-4" />
@@ -514,7 +517,7 @@ export function ModelChooser({
                           {none
                             ? none.line
                             : own
-                              ? `${own}${scores && ownScore !== undefined ? ` · BenchLM ${ownScore}` : ""}`
+                              ? `${own}${scores && ownScore !== undefined ? ` · LLMBenchmark Index ${ownScore}` : ""}`
                               : "The model set on its host"}
                         </span>
                       </span>
@@ -556,7 +559,16 @@ export function ModelChooser({
               {flat && rows.length === 0 && <Note>No model matches “{query.trim()}”</Note>}
               {ranked && scores && date && (rows.length > 0 || !flat) && (
                 <p className="px-2.5 pt-3 text-center text-xs text-muted-foreground">
-                  Scores: BenchLM overall, {date}
+                  Scores:{" "}
+                  <a
+                    href="https://llmbenchmark.ai"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline hover:text-foreground"
+                  >
+                    LLMBenchmark Index
+                  </a>
+                  , {date}
                 </p>
               )}
             </div>
@@ -636,7 +648,7 @@ function ModelRow({
   catalog?: Catalog
   /** What the row says under the model's name, where another route's list names it. */
   detail?: string
-  /** Whether BenchLM ranks it: a list it doesn't carries no score. */
+  /** Whether the LLMBenchmark Index ranks it: a list it doesn't carries no score. */
   ranked: boolean
   /** Whether the row draws the score; off for the composer's selector. */
   scores: boolean
@@ -651,7 +663,7 @@ function ModelRow({
       onClick={onPick}
       aria-label={
         ranked && scores
-          ? `${row.model}, ${row.provider.name}, ${score !== undefined ? `BenchLM score ${score}` : "not ranked by BenchLM"}`
+          ? `${row.model}, ${row.provider.name}, ${score !== undefined ? `LLMBenchmark Index score ${score}` : "not ranked by LLMBenchmark Index"}`
           : `${row.model}, ${row.provider.name}`
       }
       className={cn(

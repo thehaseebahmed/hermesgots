@@ -7,7 +7,7 @@ export const lastSegment = (id: string) => id.slice(id.lastIndexOf("/") + 1)
 export const sameModel = (a: string, b: string) =>
   !!a && !!b && normalise(lastSegment(a)) === normalise(lastSegment(b))
 
-/** A ranking row as BenchLM returns it: a key/slug/name and a numeric score. */
+/** A ranking row: a key/slug/name and a numeric score. */
 export interface ScoredRow {
   modelKey?: unknown
   slug?: unknown
@@ -49,7 +49,7 @@ export function scoreMapOf(rows: ScoredRow[]): Map<string, number | undefined> {
 
 /**
  * Looks up a model's score: the first candidate spelling with a row, exact before last-segment.
- * The map is keyed by the same candidates, so a catalog id reaches a BenchLM row it spells differently.
+ * The map is keyed by the same candidates, so a catalog id reaches a ranking row it spells differently.
  */
 export function scoreFor(map: Map<string, number | undefined>, model: string): number | undefined {
   for (const key of benchCandidates(model)) {
@@ -61,7 +61,7 @@ export function scoreFor(map: Map<string, number | undefined>, model: string): n
 const DATE_SUFFIX = /-(\d{8}|\d{4}-\d{2}-\d{2}|\d{2}-\d{4}|\d{4}|latest)$/
 const VARIANT_SUFFIX = /-(preview|free)$/
 
-const BENCHLM_KEY_BY_FAMILY: Record<string, string> = {
+const RANKING_KEY_BY_FAMILY: Record<string, string> = {
   gemma4: "gemma-4",
   beam: "reflection-beam",
 }
@@ -71,11 +71,10 @@ const rewriteSegments = (id: string, rewrite: (segment: string) => string) =>
 
 const aliasFamily = (id: string) =>
   rewriteSegments(id, (segment) =>
-    segment.replace(/^([a-z0-9]+)/, (token) => BENCHLM_KEY_BY_FAMILY[token] ?? token),
+    segment.replace(/^([a-z0-9]+)/, (token) => RANKING_KEY_BY_FAMILY[token] ?? token),
   )
 
-// BenchLM keys the K3 family without the k (`kimi-3-1-pro` for the catalog's `kimi-k3.1-pro`);
-// the K2.x rows keep it (`kimi-k2-5`, `kimi-k2-7-code`).
+// Some ranking sources omit the k in Kimi model slugs.
 const kimiFamily = (id: string) =>
   rewriteSegments(id, (segment) => segment.replace(/^kimi-k(?=\d)/, "kimi-"))
 
@@ -83,7 +82,7 @@ const candidateCache = new Map<string, string[]>()
 
 /**
  * Ids a catalog spelling might be stored under, most specific first. A lookup takes the first
- * candidate that has a BenchLM row, so an exact row always beats a looser reading.
+ * candidate that has a ranking row, so an exact row always beats a looser reading.
  */
 export function benchCandidates(id: string): string[] {
   // Built once per id: a lookup runs for every row, and again for every keystroke while the

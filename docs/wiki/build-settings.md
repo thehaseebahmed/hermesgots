@@ -73,6 +73,5 @@ The plugin can send its crash reports to a [Sentry](https://sentry.io) project: 
 ## Not in this list
 
 - `GITHUB_TOKEN` inside a workflow is made by GitHub for each run. You don't add it.
-- `BENCHLM_DATA_KEY` updates a table of model scores. A fork doesn't need it.
 
 **Adding a new setting to a workflow?** Add it here in the same pull request: what it is, and what happens without it.
