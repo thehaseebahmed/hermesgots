@@ -103,7 +103,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], away 
     if (path.startsWith("/cron/runs")) return new Response(JSON.stringify(RUNS))
     if (path.startsWith("/api/sessions/") && path.includes("/messages"))
       return new Response(JSON.stringify({ data: [] }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 
@@ -283,7 +283,7 @@ test("a silent run says No response, and Open this run opens a full page rather 
           ],
         }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await db.profiles.bulkPut([profile("silent")])

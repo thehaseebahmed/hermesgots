@@ -128,7 +128,7 @@ function host(
       const data = typeof rows === "function" ? rows(offset) : rows
       return new Response(JSON.stringify({ data }))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

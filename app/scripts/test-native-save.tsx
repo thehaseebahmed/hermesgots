@@ -211,7 +211,7 @@ function canvasHost() {
     if (path === "/canvases/c1/builds") return new Response(JSON.stringify({ builds: [] }))
     if (path.startsWith("/canvases/c1/export"))
       return new Response(PACKAGE, { headers: { "Content-Type": "application/json" } })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

@@ -57,7 +57,7 @@ const hub = () => (
   </MemoryRouter>
 )
 
-globalThis.fetch = () => new Promise(() => undefined)
+globalThis.fetch = () => new Response(JSON.stringify({ error: "not found" }), { status: 404 })
 
 test("page Back and browser Back both return to the page that opened the profile", async () => {
   await db.profiles.put(profile)
@@ -274,7 +274,7 @@ test("a routine run is a pushed page and browser Back returns to its routine", a
           ],
         },
       })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -325,7 +325,7 @@ test("a Shelf answer is addressable and browser Back and Forward restore it", as
         },
       })
     if (url.endsWith("/shelf")) return json({ items: [] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -398,7 +398,7 @@ test("Back from a canvas opened from the sidebar returns to the page it was open
       return new Response(
         JSON.stringify({ canvas: { ...canvas, html: "<p>Ok</p>", tools: [], grants: [] } }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await db.profiles.put({ ...profile, apiKey: "own" })
   await saveSettings({

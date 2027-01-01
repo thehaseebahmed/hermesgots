@@ -72,7 +72,7 @@ test("a visited profile keeps its model on the device and a reload draws it at o
           providers: [{ slug: "acme", name: "Acme", models: ["main-model"] }],
         })
       }
-      return new Promise(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }) as typeof fetch
 
     await mount(screen, async () => {
@@ -94,9 +94,9 @@ test("a visited profile keeps its model on the device and a reload draws it at o
       if (url.endsWith("/api/plugins/gots/profile-files")) return json({ files: [] })
       if (url.includes("/api/model/options")) {
         modelCalls += 1
-        return new Promise(() => undefined)
+        return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
       }
-      return new Promise(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }) as typeof fetch
     await mount(screen, async () => {
       await until(
@@ -134,7 +134,7 @@ test("a switched model shows the host's answer when the menu re-read fails", asy
           })
         throw new TypeError("Failed to fetch")
       }
-      return new Promise<Response>(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }) as typeof fetch
 
     await mount(screen, async () => {
@@ -180,7 +180,7 @@ test("returning to the profile inside the window shows the model without asking 
           providers: [{ slug: "acme", name: "Acme", models: ["return-model"] }],
         })
       }
-      return new Promise(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }
     globalThis.fetch = answer as typeof fetch
     await mount(screen, async () => {
