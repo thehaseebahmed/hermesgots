@@ -80,7 +80,7 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
         !controller.signal.aborted &&
         setHeld((was) => ({
           key,
-          projects: (was?.key === key ? was.projects : undefined) ?? lastLists.get(cacheKey),
+          projects: was?.key === key ? was.projects : undefined,
           failed: true,
         })),
     )
