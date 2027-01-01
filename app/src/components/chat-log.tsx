@@ -255,7 +255,7 @@ export function ChatLog({
       routineRuns,
     ],
   )
-  /** A simple chat's rows, the last reply carrying the stretch of work that made it; a code
+  /** A simple chat's rows, each reply carrying the stretch of work that made it; a code
    * session's rows as they are, its work block in place. */
   // A message naming a `/word` asks for the bot's skills, read once and shared with the composer, so
   // its bubble lights the skill the way the composer did.
@@ -273,6 +273,8 @@ export function ChatLog({
     () => (calm ? withWork(rows) : rows.map((row) => ({ row }))),
     [calm, rows],
   )
+  /** The reply whose pill stands under it without a tap; older replies raise theirs on one. */
+  const lastReply = all.findLast(({ row }) => row.k === "bot")?.row.id
   const waiting = thread.waiting
   const writes = writing(turns)
   const look = loaderLook({ working, busy, turns, agents: thread.agents })
@@ -860,7 +862,7 @@ export function ChatLog({
         )
         if (!calm || row.caret) return reply
         return (
-          <ActivityReveal work={made} onOpen={onOpenActivity}>
+          <ActivityReveal work={made} onOpen={onOpenActivity} latest={row.id === lastReply}>
             {reply}
           </ActivityReveal>
         )

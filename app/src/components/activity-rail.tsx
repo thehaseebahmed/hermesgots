@@ -6,9 +6,10 @@
  * stream, where a developer reads it.
  */
 import { ChevronRightIcon, SparklesIcon, XIcon } from "lucide-react"
-import { type ReactNode } from "react"
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
 
 import type { ChatRow } from "@/chat-next/rows"
+import { HOLD_MS, HOLD_SLOP_PX } from "@/lib/press-hold"
 import { cn } from "@/lib/utils"
 import { WorkAside } from "./code-parts"
 import { PageSheet } from "./page-frame"
@@ -89,30 +90,111 @@ function subtitleOf(work: ActivityWork) {
 export function ActivityReveal({
   work,
   onOpen,
+  latest = false,
   children,
 }: {
   work?: ActivityWork
   /** Opens the steps in the rail. */
   onOpen?: (work: ActivityWork) => void
+  /** The chat's last reply: its pill stands under the words without a tap. */
+  latest?: boolean
   children: ReactNode
 }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const press = useRef<{ at: number; x: number; y: number }>(undefined)
+  const held = useRef(false)
+  // A tap anywhere else puts a revealed reply's pill back. A click rather than a press, so scrolling
+  // the chat leaves it open, and caught on the way down, so a control that keeps its click counts.
+  useEffect(() => {
+    if (!open || latest) return
+    const outside = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener("click", outside, true)
+    return () => document.removeEventListener("click", outside, true)
+  }, [open, latest])
   if (!work) return children
   const line = subtitleOf(work)
-  return (
-    <div className="flex flex-col gap-1.5">
-      {children}
-      <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
-        <button
-          type="button"
-          aria-label={`${line}. Show how it worked`}
-          onClick={() => onOpen?.(work)}
-          className="inline-flex h-11 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-border hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <SparklesIcon className="size-3.5 shrink-0 text-(--hub-fg)" aria-hidden />
-          <span className="truncate">{line}</span>
-          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        </button>
+  const pill = (
+    <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
+      <button
+        type="button"
+        aria-label={`${line}. Show how it worked`}
+        onClick={() => onOpen?.(work)}
+        className="inline-flex h-11 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-xs font-medium whitespace-nowrap text-foreground ring-1 ring-border hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <SparklesIcon className="size-3.5 shrink-0 text-(--hub-fg)" aria-hidden />
+        <span className="truncate">{line}</span>
+        <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      </button>
+    </div>
+  )
+  if (latest)
+    return (
+      <div className="flex flex-col gap-1.5">
+        {children}
+        {pill}
       </div>
+    )
+  return (
+    <div ref={root} className="flex flex-col gap-1.5">
+      {/* A plain tap on the reply's words, never on its own buttons or links, and never a drag that
+          selects text or a finger held to copy it. Not a button itself: the reply holds real ones.
+          The reply's markdown carries its own data-slot, so guard only the actions row and controls. */}
+      <div
+        data-reveal=""
+        data-open={open || undefined}
+        onPointerDown={(event: PointerEvent) => {
+          held.current = false
+          if (event.pointerType !== "touch") return
+          press.current = { at: Date.now(), x: event.clientX, y: event.clientY }
+        }}
+        onPointerMove={(event: PointerEvent) => {
+          const from = press.current
+          if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP_PX)
+            press.current = undefined
+        }}
+        onPointerUp={() => {
+          const from = press.current
+          press.current = undefined
+          if (from && Date.now() - from.at >= HOLD_MS) held.current = true
+        }}
+        onPointerCancel={() => {
+          press.current = undefined
+        }}
+        onContextMenu={() => {
+          // A long press or right-click opens the copy menu: no tap on the reply.
+          held.current = true
+          press.current = undefined
+        }}
+        onClick={(event) => {
+          const target = event.target as Element
+          if (target.closest?.('button, a, input, textarea, [data-slot="reply-actions"]')) return
+          if (held.current) {
+            held.current = false
+            return
+          }
+          if (window.getSelection()?.toString()) return
+          setOpen((was) => !was)
+        }}
+        className={cn(
+          "-mx-2 cursor-pointer rounded-2xl px-2 py-1 transition-colors hover:bg-muted/50",
+          open && "bg-muted/60",
+        )}
+      >
+        {children}
+      </div>
+      {/* The keyboard's way to the same pill: hidden until it holds focus. */}
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+        className="sr-only self-start rounded-full px-3 text-xs font-medium focus-visible:not-sr-only focus-visible:inline-flex focus-visible:h-11 focus-visible:items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {open ? "Hide how it worked" : "Show how it worked"}
+      </button>
+      {open && pill}
     </div>
   )
 }

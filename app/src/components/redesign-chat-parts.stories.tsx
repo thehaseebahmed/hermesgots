@@ -217,6 +217,15 @@ const WORK: ActivityWork = {
 /** A simple chat's last finished reply: prose, with the work pill under its actions row. */
 export const CalmReply: Story = {
   render: () => (
+    <ActivityReveal work={WORK} latest>
+      <BotText text="Tonight’s backup finished at 3:12 with no errors." at={Date.now() - 300_000} />
+    </ActivityReveal>
+  ),
+}
+
+/** An older reply: prose alone until it is tapped, when its own work pill appears under it. */
+export const OlderReply: Story = {
+  render: () => (
     <ActivityReveal work={WORK}>
       <BotText text="Tonight’s backup finished at 3:12 with no errors." at={Date.now() - 300_000} />
     </ActivityReveal>

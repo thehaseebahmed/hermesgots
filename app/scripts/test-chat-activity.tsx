@@ -33,10 +33,10 @@ const work: ActivityWork = {
   done: true,
 }
 
-test("a finished reply shows its work pill and the pill opens the activity", async () => {
+test("the last reply shows its work pill and the pill opens the activity", async () => {
   const opened: ActivityWork[] = []
   await mount(
-    <ActivityReveal work={work} onOpen={(one) => opened.push(one)}>
+    <ActivityReveal work={work} latest onOpen={(one) => opened.push(one)}>
       <p>Tonight’s backup finished at 3:12 with no errors.</p>
     </ActivityReveal>,
     async () => {
@@ -67,7 +67,7 @@ test("a finished reply shows its work pill and the pill opens the activity", asy
   )
 })
 
-test("a simple chat keeps the work pill only on its last reply", () => {
+test("a simple chat pairs every reply with the work that made it", () => {
   const other = { ...work, id: "w2", title: "Worked for 3s" }
   const rows: ChatRow[] = [
     work,
@@ -82,15 +82,88 @@ test("a simple chat keeps the work pill only on its last reply", () => {
     ["b1", "b2", "d2"],
     "no work row is drawn in the stream",
   )
-  assert.equal(shown[0].work, undefined, "an older reply carries none")
+  assert.deepEqual(shown[0].work, work, "an older reply carries the work that made it")
   assert.deepEqual(shown[1].work, other, "the last reply carries its work")
   const plain = withWork([
     work,
     { k: "bot", id: "p1", t: "One." },
     { k: "bot", id: "p2", t: "Two." },
   ])
-  assert.equal(plain[0].work, undefined, "an older reply with work above it still carries none")
+  assert.deepEqual(plain[0].work, work, "a reply carries the work above it")
   assert.equal(plain[1].work, undefined, "a last reply with no work above it carries none")
+})
+
+test("an older reply reveals its pill on a tap, never a hold, and a tap outside hides it", async () => {
+  const realNow = Date.now
+  let now = 1_000
+  Date.now = () => now
+  try {
+    await mount(
+      <div>
+        <ActivityReveal work={work}>
+          <p>An older reply.</p>
+        </ActivityReveal>
+        <p data-outside>Elsewhere</p>
+      </div>,
+      async () => {
+        const pill = () =>
+          [...document.querySelectorAll("button")].find((one) =>
+            /Worked for/.test(one.textContent ?? ""),
+          )
+        const words = find("p")!
+        const touch = async (type: "pointerdown" | "pointerup") => {
+          await act(async () => {
+            words.dispatchEvent(
+              new window.PointerEvent(type, {
+                bubbles: true,
+                pointerType: "touch",
+                clientX: 2,
+                clientY: 2,
+              }),
+            )
+          })
+        }
+        assert.equal(pill(), undefined, "an older reply hides its pill until it is tapped")
+
+        await touch("pointerdown")
+        now += 450
+        await touch("pointerup")
+        await click(words)
+        assert.equal(pill(), undefined, "a finger held on the reply reveals nothing")
+
+        await act(async () => {
+          words.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })
+        await click(words)
+        assert.equal(pill(), undefined, "a long-press or right-click menu reveals nothing")
+
+        await touch("pointerdown")
+        now += 100
+        await touch("pointerup")
+        await click(words)
+        assert.ok(pill(), "a quick tap on the words shows its pill")
+
+        await touch("pointerdown")
+        now += 450
+        await touch("pointerup")
+        await click(words)
+        assert.ok(pill(), "holding the reply leaves its shown pill where it is")
+
+        await click(find("[data-outside]"))
+        assert.equal(pill(), undefined, "a tap anywhere outside puts the pill away")
+
+        await click(words)
+        assert.ok(pill(), "the reply shows its pill again")
+        const hide = [...document.querySelectorAll("button")].find(
+          (one) => one.textContent?.trim() === "Hide how it worked",
+        )
+        await click(hide ?? null)
+        assert.equal(pill(), undefined, "the keyboard toggle closes it too")
+      },
+    )
+  } finally {
+    Date.now = realNow
+  }
 })
 
 
@@ -156,7 +229,7 @@ test("the activity panel takes the work panel's width and responsive floors", as
 test("a reply keeps its pill when its own buttons and prose are pressed", async () => {
   const copied: string[] = []
   await mount(
-    <ActivityReveal work={work}>
+    <ActivityReveal work={work} latest>
       <p>Done.</p>
       <div data-slot="reply-actions">
         <button type="button" aria-label="Copy this text" onClick={() => copied.push("Done.")} />
@@ -304,26 +377,46 @@ test("a thread's revealed work pill opens the activity panel beside it", async (
           () => /All tests pass/.test(find('[role="log"]')?.textContent ?? ""),
           "the thread is read",
         )
-        const pills = [...document.querySelectorAll("button")].filter((one) =>
-          /Worked for/.test(one.textContent ?? ""),
-        )
-        assert.equal(pills.length, 1, "only the last reply shows a work pill")
+        const pillList = () =>
+          [...document.querySelectorAll("button")].filter((one) =>
+            /Worked for/.test(one.textContent ?? ""),
+          )
+        assert.equal(pillList().length, 1, "only the last reply shows a work pill by default")
         const lastText = [...(find('[role="log"]')?.querySelectorAll("p") ?? [])].find((p) =>
           /All tests pass/.test(p.textContent ?? ""),
         )
         assert.ok(lastText, "the last reply is drawn")
         assert.equal(
-          lastText.compareDocumentPosition(pills[0]) & 4,
+          lastText.compareDocumentPosition(pillList()[0]) & 4,
           4,
           "the pill stands under the last reply",
         )
-        await click(pills[0])
+        const olderText = [...(find('[role="log"]')?.querySelectorAll("p") ?? [])].find((p) =>
+          /All green/.test(p.textContent ?? ""),
+        )
+        assert.ok(olderText, "the older reply is drawn")
+        await act(async () => {
+          olderText.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })
+        await click(olderText)
+        assert.equal(pillList().length, 1, "a hold on an older reply reveals no pill")
+        await click(olderText)
+        assert.equal(pillList().length, 2, "a tap on an older reply shows its own pill")
+        assert.ok(
+          pillList().some((one) => olderText.compareDocumentPosition(one) & 4),
+          "the revealed pill stands under the older reply",
+        )
+        await click(find('[role="log"]'))
+        assert.equal(pillList().length, 1, "a tap outside puts the older pill away")
+        await click(olderText)
+        const olderPill = pillList().find((one) => olderText.compareDocumentPosition(one) & 4)
+        await click(olderPill ?? null)
         const panel = find('aside[aria-label="Activity"]')
         assert.ok(panel, "the activity panel opens beside the thread")
         assert.match(
           panel.textContent ?? "",
-          /pnpm test|Ran a command/,
-          "it shows the last work's step",
+          /pnpm lint|Ran a command/,
+          "it shows the older reply's work",
         )
         await click(find('[aria-label="Close activity"]'))
         assert.equal(find('aside[aria-label="Activity"]'), null, "closing it leaves the panel")
