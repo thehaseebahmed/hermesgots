@@ -306,6 +306,10 @@ def _sync_default_only(web: Any):
     return _error(web, "Sync serves the default profile only.", 403, "forbidden")
 
 
+def _host_default_only(web: Any):
+    return _error(web, "Only the default profile serves the host stream.", 403, "not_default_profile")
+
+
 def _not_linked(web: Any):
     """A host no bot is linked to: no token was ever minted here to judge one against."""
     return _error(
@@ -505,6 +509,12 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
 
     setattr(refuse_sync, "gots_mirror", False)
     app.router.add_route("*", f"{PREFIX}/p/{{profile}}/sync/{{rest:.*}}", refuse_sync)
+
+    async def refuse_host(request: "web.Request"):
+        return _host_default_only(web)
+
+    setattr(refuse_host, "gots_mirror", False)
+    app.router.add_route("*", f"{PREFIX}/p/{{profile}}/host/{{rest:.*}}", refuse_host)
 
     try:
         from gateway.platforms.api_server import _api_request_profile
@@ -727,7 +737,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # (ADR 0164).
         profile_pass = stream.ProfilePass(store_path(), str(store_path()), home)
         # The readers hand back their tasks, so the shutdown below cancels them with the rest.
-        tasks.extend(profile_pass.start_watchers(title_db))
+        tasks.extend(profile_pass.start_once(title_db))
         yield
         for task in tasks:
             task.cancel()
@@ -1014,6 +1024,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "closes",
                     "merge_resolve",
                     "events",
+                    # The host stream covering every profile this host serves (`host/events`,
+                    # ADR 0369): advertised only on the default profile, whose key opens it.
+                    *([stream.HOST_FEATURE] if _serves_sync(info_home) else []),
                     "push",
                     "push_ntfy",
                     # A phone's key, which a press of a link the relay carried is signed with
@@ -3539,6 +3552,58 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             request.query.get("device") or None,
         )
 
+    def host_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
+        """The host stream serves the default profile's key and store alone (ADR 0369)."""
+        named = request.match_info.get("profile") or _request_profile()
+        if named and named != "default":
+            return _host_default_only(web)
+        home = _stored(profile_home, None, "this profile's home")
+        if home is None or link.profile_name(home) != "default":
+            return _host_default_only(web)
+        return None
+
+    def host_profile_entries(home: Path) -> List[tuple]:
+        """Every served profile as ``(slug, home)``, the default home first and each once."""
+        try:
+            served = link.served_homes(adapter)
+        except Exception:
+            served = []
+        entries: List[tuple] = []
+        seen = set()
+        for candidate in [home, *served]:
+            slug = link.profile_name(candidate)
+            if slug in seen:
+                continue
+            seen.add(slug)
+            entries.append((slug, candidate))
+        return entries
+
+    async def stream_host_events(request: "web.Request") -> "web.StreamResponse":
+        """One change stream for every profile this host serves, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        try:
+            since = stream.decode_host_since(request.query.get("since"))
+        except ValueError:
+            return _error(web, "since must be a host cursor token", 400)
+        home = hermes_home()
+        return await stream.serve_host(
+            web,
+            request,
+            stream.sse_headers(adapter, request),
+            host_profile_entries(home),
+            since,
+            VERSION,
+            adapter=adapter,
+            device=request.query.get("device") or None,
+        )
+
+    setattr(stream_host_events, "gots_mirror", False)
+
     async def push_subscribe(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -4687,6 +4752,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/attachments", upload_attachment)
     app.router.add_get(f"{PREFIX}/runs/live", live_runs)
     app.router.add_get(f"{PREFIX}/events", stream_events)
+    app.router.add_get(f"{PREFIX}/host/events", stream_host_events)
     app.router.add_post(f"{PREFIX}/push", push_subscribe)
     app.router.add_post(f"{PREFIX}/push/remove", push_unsubscribe)
     app.router.add_post(f"{PREFIX}/push/mute", push_mute)
