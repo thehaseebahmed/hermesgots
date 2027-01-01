@@ -5,9 +5,14 @@
 import { useEffect, useEffectEvent, useState } from "react"
 import { useNavigate } from "react-router"
 
+import {
+  LinkConfirmActions,
+  LinkConfirmCard,
+  LinkConfirmFailed,
+  LinkConfirmRow,
+  LinkConfirmShell,
+} from "@/components/link-confirm-layout"
 import { Mark } from "@/components/mark"
-import { Said } from "@/components/said"
-import { pillButton, primaryPill } from "@/components/ui/button"
 import {
   SIGN_IN_WORDS,
   cancelSignIn,
@@ -17,11 +22,8 @@ import {
   tradeSignIn,
   type SignInClaim,
 } from "@/lib/hermes-sign-in"
-import { db } from "@/lib/db"
 import { linkErrorText } from "@/lib/link-host"
-import { linkHostFromInput } from "@/lib/link-host-runtime"
-import { play } from "@/lib/sounds"
-import { tell } from "@/lib/tell"
+import { announceHostLinked, linkHostFromInput } from "@/lib/link-host-runtime"
 
 /** One trade and link for each return: a page drawn twice must not spend its code twice. */
 const links = new Map<string, Promise<string>>()
@@ -42,15 +44,6 @@ export type ReturnView =
   | { kind: "ask"; typed: string; named: string }
   | { kind: "failed"; said: string }
 
-function Address({ label, address }: { label: string; address: string }) {
-  return (
-    <div className="px-4 py-3">
-      <dt className="text-[13px] font-semibold text-muted-foreground">{label}</dt>
-      <dd className="m-0 font-mono text-sm break-all">{address}</dd>
-    </div>
-  )
-}
-
 export function HermesReturnView({
   view,
   onSend,
@@ -62,38 +55,20 @@ export function HermesReturnView({
 }) {
   if (view.kind === "working") return <Mark />
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-6 pt-[calc(var(--safe-top)+24px)] pb-[calc(var(--safe-bottom)+24px)] text-center text-foreground">
+    <LinkConfirmShell>
       {view.kind === "ask" ? (
         <>
           <h1 className="m-0 text-xl font-semibold text-balance">Send the code?</h1>
-          <dl className="m-0 w-full max-w-[360px] divide-y divide-border rounded-[18px] bg-muted text-left">
-            <Address label="You typed" address={view.typed} />
-            <Address label="Signed in at" address={view.named} />
-          </dl>
-          <div className="flex w-full max-w-[360px] gap-3">
-            <button
-              type="button"
-              onClick={onLeave}
-              className={`${pillButton} flex-1 bg-secondary text-secondary-foreground`}
-            >
-              Cancel
-            </button>
-            <button type="button" onClick={onSend} className={`${primaryPill} flex-1`}>
-              Send code
-            </button>
-          </div>
+          <LinkConfirmCard>
+            <LinkConfirmRow label="You typed" value={view.typed} mono />
+            <LinkConfirmRow label="Signed in at" value={view.named} mono />
+          </LinkConfirmCard>
+          <LinkConfirmActions confirmLabel="Send code" onCancel={onLeave} onConfirm={onSend} />
         </>
       ) : (
-        <>
-          <p role="alert" className="m-0 max-w-[360px] text-lg text-balance">
-            <Said>{view.said}</Said>
-          </p>
-          <button type="button" onClick={onLeave} className={primaryPill}>
-            Go to Gots
-          </button>
-        </>
+        <LinkConfirmFailed said={view.said} onLeave={onLeave} />
       )}
-    </main>
+    </LinkConfirmShell>
   )
 }
 
@@ -105,9 +80,7 @@ export function HermesReturn() {
   const [sending, setSending] = useState(() => back.kind === "ready" || links.has(params))
   const [failed, setFailed] = useState<string>()
   const linked = useEffectEvent(async (name: string) => {
-    // First run goes on to meet the bot, where a toast would stand over its button.
-    if ((await db.settings.get("setupDone"))?.value === true) tell(`${name} linked`, "connect")
-    else play("connect")
+    await announceHostLinked(name)
     void navigate("/", { replace: true })
   })
   // An Android launch hands its link over twice, so the second draw joins a code already sent.

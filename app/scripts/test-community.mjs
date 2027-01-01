@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { buildBoard, cleanDays, cleanProviders, handleCommunity, modelName } from "../netlify/lib/community.ts"
+import { stampGithubIdOnSignup, verifiedGithubIdFromMetadata } from "../netlify/lib/identity-events.ts"
 import {
   CATALOG_RETRY_MS,
   CATALOG_TTL_MS,
@@ -42,19 +43,18 @@ const user = {
   kind: "user",
   userId: "u1",
   provider: "github",
-  pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+  githubId: "583231",
 }
 /** A Google sign-in: a picture from Google, which names no account the board may show. */
 const google = {
   kind: "user",
   userId: "g2",
   provider: "google",
-  pictureUrl: "https://lh3.googleusercontent.com/a/abc",
 }
 /**
  * The same account reached by its other sign-in: Netlify keeps a user per provider, and
  * `netlify/lib/accounts.ts` is what hands the function the one account id, so a GitHub sign-in lands
- * here as the Google account's id with GitHub's provider and avatar (ADR 0207).
+ * here as the Google account's id with GitHub's provider and server-managed githubId (ADR 0207).
  */
 const githubSame = { ...user, userId: "g2" }
 
@@ -355,7 +355,7 @@ test("a GitHub account can't be claimed by a second sign-in; failures are report
   const other = { ...user, userId: "u2" }
   assert.equal((await call(env, other, "POST", "join")).status, 409)
   assert.equal(
-    (await call(env, { ...user, userId: "u3", pictureUrl: "https://x/y.png" }, "POST", "join")).status,
+    (await call(env, { ...user, userId: "u3", githubId: undefined }, "POST", "join")).status,
     422,
   )
   const failing = async () => {
@@ -784,3 +784,151 @@ test("an id is looked up under its own spelling, then without a snapshot date", 
   assert.deepEqual(modelKeys("claude-sonnet-4-5-latest"), ["claude-sonnet-4-5-latest", "claude-sonnet-4-5"])
   assert.deepEqual(modelKeys("claude-opus-5-5"), ["claude-opus-5-5"])
 })
+
+test("a device token cannot bind a GitHub identity via join, me, or name", async () => {
+  const env = setup()
+  const deviceGithub = {
+    kind: "device",
+    userId: "u-spoof",
+    provider: "github",
+    pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+  }
+  const joinRes = await call(env, deviceGithub, "POST", "join", {}, async () => "octocat")
+  assert.equal(joinRes.status, 403)
+  assert.equal(env.registry.data.has("community/accounts/u-spoof"), false)
+  assert.equal(env.registry.data.has("community/owners/octocat"), false)
+
+  // Even after joining via Google, a device token carrying GitHub metadata must not bind account.github.
+  const deviceGoogle = {
+    kind: "device",
+    userId: "g-dev",
+    provider: "google",
+    pictureUrl: "https://lh3.googleusercontent.com/a/abc",
+  }
+  const googleJoin = await call(env, deviceGoogle, "POST", "join", {})
+  assert.equal(googleJoin.status, 200)
+  assert.equal(googleJoin.body.via, "google")
+  assert.equal(googleJoin.body.github, undefined)
+
+  const deviceEscalated = { ...deviceGithub, userId: "g-dev" }
+  let githubLookups = 0
+  const lookup = async () => {
+    githubLookups += 1
+    return "octocat"
+  }
+  const meRes = await call(env, deviceEscalated, "GET", "me", undefined, lookup)
+  assert.equal(meRes.status, 200)
+  assert.equal(meRes.body.github, undefined)
+  const nameRes = await call(
+    env,
+    deviceEscalated,
+    "POST",
+    "name",
+    { login: "octocat" },
+    lookup,
+    async (login) => login === "octocat",
+  )
+  assert.equal(nameRes.status, 409)
+  assert.equal(githubLookups, 0)
+  assert.equal(env.registry.data.get("community/accounts/g-dev")?.github, undefined)
+
+  // Leaving still works for a device token.
+  const leaveRes = await call(env, deviceGoogle, "POST", "leave", {})
+  assert.equal(leaveRes.status, 200)
+  assert.equal(env.registry.data.has("community/accounts/g-dev"), false)
+
+  // Real Identity callers still bind GitHub normally.
+  const realJoin = await call(env, user, "POST", "join", {}, async () => "octocat")
+  assert.equal(realJoin.status, 200)
+  assert.equal(realJoin.body.login, "octocat")
+  assert.equal(realJoin.body.via, "github")
+})
+
+test("stampGithubIdOnSignup and verifiedGithubIdFromMetadata require provider=github and ignore editable avatars", () => {
+  const stamped = stampGithubIdOnSignup({
+    provider: "github",
+    pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+    appMetadata: { provider: "github", roles: ["member"] },
+  })
+  assert.deepEqual(stamped?.user.appMetadata, {
+    provider: "github",
+    roles: ["member"],
+    github_id: "583231",
+  })
+  assert.equal(verifiedGithubIdFromMetadata(stamped?.user.appMetadata), "583231")
+
+  // Falls back to userMetadata.avatar_url during signup when pictureUrl is absent.
+  const fromMeta = stampGithubIdOnSignup({
+    appMetadata: { provider: "github" },
+    userMetadata: { avatar_url: "https://avatars.githubusercontent.com/u/42?v=4" },
+  })
+  assert.equal(verifiedGithubIdFromMetadata(fromMeta?.user.appMetadata), "42")
+
+  // Google or missing/bad avatar URLs are never stamped.
+  assert.equal(
+    stampGithubIdOnSignup({
+      provider: "google",
+      pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+      appMetadata: { provider: "google" },
+    }),
+    undefined,
+  )
+  assert.equal(
+    stampGithubIdOnSignup({
+      provider: "github",
+      pictureUrl: "https://example.com/avatar.png",
+      appMetadata: { provider: "github" },
+    }),
+    undefined,
+  )
+
+  // Reading ignores non-github providers and malformed ids.
+  assert.equal(verifiedGithubIdFromMetadata({ provider: "google", github_id: "583231" }), undefined)
+  assert.equal(verifiedGithubIdFromMetadata({ provider: "github", github_id: "abc" }), undefined)
+  assert.equal(verifiedGithubIdFromMetadata({ provider: "github" }), undefined)
+})
+
+test("direct sign-ins cannot prove GitHub via editable pictureUrl or non-GitHub providers", async () => {
+  const env = setup()
+  let lookups = 0
+  const lookup = async () => {
+    lookups += 1
+    return "octocat"
+  }
+
+  // A direct GitHub user with only a user-editable pictureUrl and no server-managed githubId is refused.
+  const editableOnly = {
+    kind: "user",
+    userId: "u-editable",
+    provider: "github",
+    pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+  }
+  assert.equal((await call(env, editableOnly, "POST", "join", {}, lookup)).status, 422)
+  assert.equal(lookups, 0)
+
+  // Even after joining via Google, a direct GitHub sign-in without githubId learns nothing.
+  assert.equal((await call(env, google, "POST", "join", {})).status, 200)
+  const sameEditable = { ...editableOnly, userId: "g2" }
+  assert.equal((await call(env, sameEditable, "GET", "me", undefined, lookup)).body.github, undefined)
+  assert.equal(
+    (await call(env, sameEditable, "POST", "name", { login: "octocat" }, lookup, async (l) => l === "octocat")).status,
+    409,
+  )
+  assert.equal(lookups, 0)
+
+  // A non-GitHub/non-Google provider is refused with 403 even if githubId is populated.
+  for (const provider of ["email", undefined]) {
+    const res = await call(
+      env,
+      { kind: "user", userId: `u-${provider ?? "none"}`, provider, githubId: "583231" },
+      "POST",
+      "join",
+      {},
+      lookup,
+    )
+    assert.equal(res.status, 403)
+  }
+  assert.equal(lookups, 0)
+})
+
+

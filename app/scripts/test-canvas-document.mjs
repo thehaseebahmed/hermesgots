@@ -17,6 +17,7 @@ import {
   themeVariables,
 } from "../src/lib/canvas-document.ts"
 import { canvasClasses, CANVAS_THEME, compileCanvasCss } from "../src/lib/canvas-tailwind.ts"
+import { NO_PEER, findHead, previewerPage } from "../src/lib/sandboxed-document.ts"
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -619,7 +620,10 @@ test("a <head> written inside an attribute, a script or a title is not the page'
       `<!doctype html><html><head><script>const s = "<head>"</script></head><body></body></html>`,
       `<script>const s = "<head>"</script>`,
     ],
-    [`<html><title><head></title><head></head><body></body></html>`, `<title><head></title>`],
+    [
+      `<html><head><title><head></title></head><body></body></html>`,
+      `<title><head></title>`,
+    ],
   ]) {
     const drawn = canvasDocument(page, { mode: "light", tokens: LIGHT })
     assert.ok(drawn.includes(kept), `the page's own text stays whole: ${kept}`)
@@ -647,3 +651,57 @@ test("a <!-- inside a script doesn't hide the markup after it from the class sca
   const page = `<script>const open = "<!--"</script><div class="bg-primary text-foreground"></div><script>const close = "-->"</script>`
   assert.deepEqual(canvasClasses(page), ["bg-primary", "text-foreground"])
 })
+
+test("findHead refuses every HTML5 bypass before head while previewerPage prepends a real head", () => {
+  const bypasses = [
+    `<body><head></head></body>`,
+    `<p><head></head></p>`,
+    `<img src=x><head></head>`,
+    `<script>steal()</script><head></head>`,
+    `<title>x</title><head></head>`,
+    `<meta charset="utf-8"><head></head>`,
+    `<style>body{}</style><head></head>`,
+    `<template><head></head></template>`,
+    `<svg><head></head></svg>`,
+    `<math><head></head></math>`,
+    `x<head></head>`,
+    `\u00a0<head></head>`,
+    `<!-- x --!><script>steal()</script><!-- --><head></head>`,
+    `<!--><script>steal()</script><!-- --><head></head>`,
+    `<!---><script>steal()</script><!-- --><head></head>`,
+    `<html a=x"><script>steal()</script>"><head></head></html>`,
+    `<html "><script>steal()</script>"><head></head></html>`,
+    `<html><html><head></head></html>`,
+    `<html><!doctype html><head></head></html>`,
+  ]
+  for (const payload of bypasses) {
+    assert.equal(findHead(payload), null, `findHead must reject: ${JSON.stringify(payload)}`)
+    assert.throws(
+      () => canvasDocument(payload, { mode: "light", tokens: LIGHT }),
+      /head/,
+      `canvasDocument must reject: ${JSON.stringify(payload)}`,
+    )
+    const preview = previewerPage(payload)
+    assert.ok(
+      preview.startsWith('<head><meta http-equiv="Content-Security-Policy"'),
+      `previewerPage must prepend a real head for: ${JSON.stringify(payload)}`,
+    )
+    const peerAt = preview.indexOf(NO_PEER)
+    const submitAt = preview.indexOf(SUBMIT_IN_PLACE)
+    const payloadAt = preview.indexOf(payload)
+    assert.ok(peerAt > 0 && peerAt < payloadAt, "NO_PEER precedes payload")
+    assert.ok(submitAt > 0 && submitAt < payloadAt, "SUBMIT_IN_PLACE precedes payload")
+  }
+})
+
+test("findHead accepts leading BOM and valid HTML5 comments before head", () => {
+  for (const page of [
+    `\uFEFF<!doctype html><html><head></head><body></body></html>`,
+    `<!-- note --!><!doctype html><!--><!--><html><!---><head></head><body></body></html>`,
+  ]) {
+    const found = findHead(page)
+    assert.ok(found, `expected head in ${JSON.stringify(page)}`)
+    assert.equal(page.slice(found.index, found.index + found.length), "<head>")
+  }
+})
+

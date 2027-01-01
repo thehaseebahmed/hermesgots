@@ -96,10 +96,16 @@ is not `default` (`not_default_profile`) or that does not advertise `sync_host`
   server's member route best effort. A 409 from the join carries its sync server and again adds no
   bot. The group contract and its routes are summarised in `docs/agents/sync.md`; the
   `plugin/sync.py` docstring is canonical.
-- **The link is saved and synced in one flow.** `link-host-runtime.ts` gives `linkHostFromLink`
-  (QR) and `linkHostFromEntry` (typed address and key) the same path: it saves the bot row in
-  `db.profiles` and starts `syncNow()`. On a new device, linking the sync server pulls the `bots`
-  document and restores every linked host from its rows.
+- **The link is saved and synced in one flow.** `link-host-runtime.ts` gives `HostLinkConfirm`
+  (incoming `gots://link?url=&key=` deep links) and `linkHostFromEntry` (typed address and key) the
+  same `linkHostFromInput` path: it saves the bot row in `db.profiles` and starts `syncNow()`.
+  Incoming key-carrying `gots://link` arrivals are held in memory (`host-link-confirm.ts`) and
+  routed to `/link/confirm` (`host-link-confirm.tsx`) with zero network calls or writes until
+  confirmed; omitted schemes pin to HTTPS on confirm (HTTP-only hosts require an explicit `http://`
+  scheme in the deep link), leaving the screen clears the captured link by reference identity, and
+  account host-credential handoff is bound to the account impact shown at confirmation time. On a
+  new device, linking the sync server pulls the `bots` document and restores every linked host from
+  its rows.
 
 **The sync pass lists every profile the host serves.** After the `bots` document merges,
 `syncNow` (`app/src/lib/sync.ts`) runs `discoverProfiles`

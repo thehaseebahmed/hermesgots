@@ -2,11 +2,12 @@
  * The community leaderboard: who spent the most tokens, and which models people run, by day.
  *
  * The only thing kept about a person is a name. A GitHub sign-in joins with `POST join`, which reads
- * their GitHub account id from the avatar GitHub gave Netlify Identity and asks GitHub for the
- * username, so nobody types one in and nobody can claim another's. A Google sign-in names nobody
- * publicly, so the same route mints a handle for it (`gots-xxxxxx`, renamed later with `POST name`
- * to anything no GitHub account holds). Their hosts (the Gots plugin) then report counts: tokens by
- * day, model and permission mode, never a prompt, a repo or a path.
+ * their GitHub account id from server-managed `app_metadata.github_id` (stamped by Netlify Identity's
+ * signup event) and asks GitHub for the username, so nobody types one in and nobody can claim
+ * another's through editable profile metadata. A Google sign-in names nobody publicly, so the same
+ * route mints a handle for it (`gots-xxxxxx`, renamed later with `POST name` to anything no GitHub
+ * account holds). Their hosts (the Gots plugin) then report counts: tokens by day, model and
+ * permission mode, never a prompt, a repo or a path.
  *
  * Two stores keep it apart. The registry store holds what must stay private (which account joined,
  * from which provider, and each host's own report); the community store holds the public aggregate,
@@ -14,6 +15,7 @@
  * names a person, and leaving deletes the lot.
  */
 
+import { GITHUB_ID } from "./identity-events.ts"
 import { modelKeys, type Catalog } from "./models-dev.ts"
 import { resolveHost, type RegistryStore } from "./registry.ts"
 
@@ -55,7 +57,8 @@ export interface Member {
 }
 
 export type Caller =
-  | { kind: "user"; userId: string; pictureUrl?: string; provider?: string }
+  | { kind: "user"; userId: string; provider?: string; githubId?: string }
+  | { kind: "device"; userId: string; provider?: string }
   | { kind: "host"; token: string }
   | null
 
@@ -138,7 +141,6 @@ const MAX_MODELS_PER_DAY = 24
 const MAX_DAY_TOKENS = 5_000_000_000
 const MAX_DAY_CALLS = 2_000_000
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
-const AVATAR_ID = /^https:\/\/avatars\.githubusercontent\.com\/u\/(\d{1,12})(?:[?/]|$)/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const MODEL = /^[a-z0-9][a-z0-9._:+-]{0,63}$/
 
@@ -612,18 +614,29 @@ async function mintFor(ctx: CommunityContext, userId: string): Promise<string | 
 }
 
 /**
+ * The server-managed GitHub user id (`app_metadata.github_id`) for a direct GitHub sign-in, or null
+ * for device sessions, other providers, or sign-ins without a stamped id.
+ */
+function verifiedGithubId(caller: Extract<Caller, { kind: "user" | "device" }>): string | null {
+  if (caller.kind !== "user" || caller.provider !== "github") return null
+  return typeof caller.githubId === "string" && GITHUB_ID.test(caller.githubId)
+    ? caller.githubId
+    : null
+}
+
+/**
  * The GitHub login this sign-in proves, written onto the account the first time one reaches it. Null
- * where the sign-in isn't GitHub's, where Identity gave no GitHub avatar id, or where GitHub didn't
- * answer: the switch simply isn't offered, and the name the board has keeps working.
+ * where the caller isn't a direct GitHub sign-in, where Identity gave no server-managed GitHub id,
+ * or where GitHub didn't answer: the switch simply isn't offered, and the name the board has keeps
+ * working.
  */
 async function learned(
   ctx: CommunityContext,
-  caller: Extract<Caller, { kind: "user" }>,
+  caller: Extract<Caller, { kind: "user" | "device" }>,
   account: Account,
 ): Promise<string | null> {
   if (account.github) return account.github
-  if (caller.provider !== "github") return null
-  const id = AVATAR_ID.exec(caller.pictureUrl ?? "")?.[1]
+  const id = verifiedGithubId(caller)
   if (!id) return null
   let login: string | null
   try {
@@ -796,7 +809,7 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     return error("Not found", 404)
   }
 
-  if (caller?.kind !== "user") return error("Sign in first", 401)
+  if (caller?.kind !== "user" && caller?.kind !== "device") return error("Sign in first", 401)
   const { userId } = caller
   const account = await read<Account>(ctx.registry, accountKey(userId))
 
@@ -819,8 +832,8 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
 
   if (op === "GET me") {
     if (!account) return json({ joined: false })
-    // A GitHub sign-in that reaches this account is the proof its login is theirs, so it is kept the
-    // first time one does: the name can then be changed to it, or from it (`learnGithub`).
+    // A direct GitHub sign-in that reaches this account is the proof its login is theirs, so it is
+    // kept the first time one does: the name can then be changed to it, or from it (`learned`).
     const github = account.github ?? (await learned(ctx, caller, account))
     return joined(account.login, account.via, github)
   }
@@ -850,7 +863,10 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
       } satisfies Account)
       return joined(login, "google", null, true)
     }
-    const id = AVATAR_ID.exec(caller.pictureUrl ?? "")?.[1]
+    if (caller.kind !== "user" || caller.provider !== "github") {
+      return error("Sign in with GitHub directly to join the leaderboard.", 403)
+    }
+    const id = verifiedGithubId(caller)
     if (!id) return error("Couldn't read your GitHub account from your sign-in.", 422)
     let login: string | null
     try {

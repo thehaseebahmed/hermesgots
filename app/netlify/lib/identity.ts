@@ -2,6 +2,7 @@ import { getStore } from "@netlify/blobs"
 import { getUser, verifyRequestOrigin } from "@netlify/identity"
 
 import { accountOf } from "./accounts.ts"
+import { providerOfMetadata, verifiedGithubIdFromMetadata } from "./identity-events.ts"
 import { orphaned as rememberOrphan } from "./orphans.ts"
 
 /**
@@ -13,6 +14,8 @@ export interface SignedIn {
   id: string
   /** The provider this sign-in came through, as Identity names it (`github`, `google`). */
   provider: string
+  /** Server-managed GitHub user id from `app_metadata.github_id`; never derived from editable avatars. */
+  githubId?: string
   pictureUrl?: string
 }
 
@@ -24,12 +27,6 @@ type BearerCheck =
   /** Identity couldn't be asked (a hiccup, a rate limit, no answer): no verdict about the token. */
   | { kind: "unreachable" }
 
-/** The provider a sign-in came through, as Identity's own metadata names it. */
-function providerOf(metadata: unknown) {
-  const provider = (metadata as { provider?: unknown } | null)?.provider
-  return typeof provider === "string" ? provider : ""
-}
-
 /**
  * The account a sign-in belongs to: its own identity, or the one that already proved its address.
  * The registry holds that mapping and the sync store holds the vaults the rule turns on, so both
@@ -39,6 +36,7 @@ async function accountOfSignIn(signIn: {
   id: string
   email?: string
   provider: string
+  githubId?: string
   pictureUrl?: string
 }): Promise<SignedIn> {
   const registry = getStore({ name: "gots-registry", consistency: "strong" })
@@ -55,7 +53,12 @@ async function accountOfSignIn(signIn: {
     },
     signIn,
   )
-  return { id, provider: signIn.provider, pictureUrl: signIn.pictureUrl }
+  return {
+    id,
+    provider: signIn.provider,
+    ...(signIn.githubId ? { githubId: signIn.githubId } : {}),
+    pictureUrl: signIn.pictureUrl,
+  }
 }
 
 /** The Android app authenticates with a Bearer token; Identity vouches for it. */
@@ -84,7 +87,8 @@ async function bearerUser(req: Request, authorization: string): Promise<BearerCh
     user: await accountOfSignIn({
       id: user.id,
       email: typeof user.email === "string" ? user.email : undefined,
-      provider: providerOf(user.app_metadata),
+      provider: providerOfMetadata(user.app_metadata),
+      githubId: verifiedGithubIdFromMetadata(user.app_metadata),
       pictureUrl: typeof picture === "string" ? picture : undefined,
     }),
   }
@@ -125,7 +129,8 @@ export async function requireUser(req: Request): Promise<SignedIn | Response> {
   return accountOfSignIn({
     id: cookie.id,
     email: cookie.email,
-    provider: providerOf(cookie.appMetadata),
+    provider: providerOfMetadata(cookie.appMetadata),
+    githubId: verifiedGithubIdFromMetadata(cookie.appMetadata),
     pictureUrl: cookie.pictureUrl,
   })
 }

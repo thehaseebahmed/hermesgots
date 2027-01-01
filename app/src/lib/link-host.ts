@@ -219,7 +219,9 @@ export function parseHostLink(link: string): { url: string; key: string } | null
   const named = values.get("url") ?? ""
   const url = normalizeHostAddress(named)
   if (!url || !key) return null
-  // A scheme the link doesn't name stays open, as it is for a typed address.
+  // At parse time an omitted scheme stays open so pasting into the form behaves like typing;
+  // incoming `gots://link` confirmation pins omitted schemes to HTTPS, so HTTP-only deep links
+  // must specify `http://` explicitly.
   return { url: schemeOf(named) ? url : url.replace("https://", ""), key }
 }
 

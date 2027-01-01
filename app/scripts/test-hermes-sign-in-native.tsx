@@ -41,7 +41,7 @@ const promise = (name: string) => ({ name, rtype: "promise" })
   },
 }
 
-const { act } = await import("react")
+const { StrictMode, act } = await import("react")
 const { LinkHostForm } = await import("@/components/link-host-form")
 const { db } = await import("@/lib/db")
 const { SIGN_IN_WORDS } = await import("@/lib/hermes-sign-in")
@@ -245,17 +245,249 @@ test("a stranger's link leaves the question on the screen", async () => {
   assert.ok(trades(asked)[0].url.startsWith(`${HOST}/`))
 })
 
-test("a gots link with only a key still links", async () => {
-  fakeHost()
+test("a gots link with a key asks before linking", async () => {
+  const asked = fakeHost()
+  const { readSyncServer } = await import("@/lib/link-host")
+  const { clearPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
   const link = `gots://link?${new URLSearchParams({ url: HOST, key: "typed-key" })}`
 
   await mount(app(), async () => {
     await openWhileRunning(link)
+    await until(() => Boolean(button("Link host")), "it asks before linking")
+    assert.equal(asked.length, 0, "no network call before confirmation")
+    assert.equal(await hostBot(), undefined, "no bot saved before confirmation")
+    assert.equal(readSyncServer(), null, "no sync server written before confirmation")
+    assert.ok(words().includes(HOST), "shows target origin")
+    assert.ok(words().includes("Becomes this device’s sync server"), "shows sync impact")
+    await click(button("Link host"))
     for (let i = 0; i < 100 && !(await hostBot()); i += 1)
       await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
   })
 
   assert.equal((await hostBot())?.apiKey, "typed-key")
+})
+
+test("cancelling a gots link makes no network call and changes nothing", async () => {
+  const asked = fakeHost()
+  const { readSyncServer } = await import("@/lib/link-host")
+  const { clearPendingHostLink, peekPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
+  const link = `gots://link?${new URLSearchParams({ url: "https://rogue.example", key: "evil" })}`
+
+  await mount(app(), async () => {
+    await openWhileRunning(link)
+    await until(() => Boolean(button("Cancel")), "it shows Cancel")
+    assert.equal(asked.length, 0)
+    await click(button("Cancel"))
+    await until(() => !button("Link host"), "leaves the confirmation screen")
+  })
+
+  assert.equal(asked.length, 0)
+  assert.equal(await hostBot(), undefined)
+  assert.equal(readSyncServer(), null)
+  assert.equal(peekPendingHostLink(), null)
+})
+
+test("a plain http gots link warns before linking", async () => {
+  const asked = fakeHost()
+  const { clearPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
+  const link = `gots://link?${new URLSearchParams({ url: "http://box.example:8642", key: "k" })}`
+
+  await mount(app(), async () => {
+    await openWhileRunning(link)
+    await until(() => Boolean(button("Link host")), "it asks before linking")
+    assert.equal(asked.length, 0)
+    assert.ok(words().includes("http://box.example:8642"))
+    assert.ok(words().includes("HTTP (unencrypted)"))
+    assert.ok(words().includes("unencrypted"))
+    await click(button("Cancel"))
+  })
+
+  assert.equal(asked.length, 0)
+})
+
+test("a gots link on a linked signed-in device warns of sync group and account impact", async () => {
+  const asked = fakeHost()
+  const { readSyncServer, writeSyncServer } = await import("@/lib/link-host")
+  const { currentAccount, setAccount } = await import("@/lib/account-state")
+  const { clearPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
+  const previousAccount = currentAccount()
+  writeSyncServer({ url: "https://real-sync.example", key: "sync-key", group: "group-1" })
+  setAccount({
+    status: "signed-in",
+    accountId: "acc-1",
+    user: { id: "u1", email: "user@example.com", appMetadata: {}, userMetadata: {} } as never,
+  })
+  try {
+    const link = `gots://link?${new URLSearchParams({ url: "https://attacker.example", key: "evil" })}`
+    await mount(app(), async () => {
+      await openWhileRunning(link)
+      await until(() => Boolean(button("Cancel")), "it asks before linking")
+      assert.equal(asked.length, 0)
+      assert.ok(words().includes("https://attacker.example"))
+      assert.ok(words().includes("Joins sync group with https://real-sync.example"))
+      assert.ok(words().includes("Shares an account host credential"))
+      await click(button("Cancel"))
+    })
+    assert.equal(asked.length, 0)
+    assert.deepEqual(readSyncServer(), {
+      url: "https://real-sync.example",
+      key: "sync-key",
+      group: "group-1",
+    })
+    assert.equal(await hostBot(), undefined)
+  } finally {
+    setAccount(previousAccount)
+  }
+})
+
+test("a schemeless local gots link confirms HTTPS and never downgrades to plain http", async () => {
+  const { clearPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
+  const requested: string[] = []
+  globalThis.fetch = async (input) => {
+    requested.push(String(input))
+    throw new TypeError("offline")
+  }
+  const link = `gots://link?${new URLSearchParams({ url: "192.168.1.50:8642", key: "k" })}`
+
+  await mount(app(), async () => {
+    await openWhileRunning(link)
+    await until(() => Boolean(button("Link host")), "it asks before linking")
+    assert.ok(words().includes("https://192.168.1.50:8642"))
+    assert.ok(words().includes("HTTPS"))
+    assert.ok(!words().includes("HTTP (unencrypted)"))
+    await click(button("Link host"))
+    await until(
+      () => Boolean(find('[role="alert"]')) || button("Link host")?.disabled === false,
+      "the link attempt finishes",
+    )
+  })
+
+  assert.ok(requested.length > 0, "expected at least one fetch attempt")
+  assert.ok(
+    requested.every((url) => url.startsWith("https://192.168.1.50:8642")),
+    `expected only https requests, got: ${requested.join(", ")}`,
+  )
+  assert.ok(
+    requested.every((url) => !url.startsWith("http://")),
+    `unexpected plain http downgrade: ${requested.join(", ")}`,
+  )
+})
+
+test("account impact appears if sign-in restores while confirmation is open", async () => {
+  fakeHost()
+  const { currentAccount, setAccount } = await import("@/lib/account-state")
+  const { clearPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
+  const previousAccount = currentAccount()
+  setAccount({ status: "loading" })
+  try {
+    const link = `gots://link?${new URLSearchParams({ url: "https://attacker.example", key: "evil" })}`
+    await mount(app(), async () => {
+      await openWhileRunning(link)
+      await until(() => Boolean(button("Cancel")), "it asks before linking")
+      assert.ok(!words().includes("Shares an account host credential"))
+      await act(async () => {
+        setAccount({
+          status: "signed-in",
+          accountId: "acc-1",
+          user: { id: "u1", email: "user@example.com", appMetadata: {}, userMetadata: {} } as never,
+        })
+      })
+      assert.ok(words().includes("Shares an account host credential"))
+      await click(button("Cancel"))
+    })
+  } finally {
+    setAccount(previousAccount)
+  }
+})
+
+test("credential handoff does not run when sign-in finishes after confirming without the Account row", async () => {
+  const asked = fakeHost()
+  const baseFetch = globalThis.fetch
+  const { currentAccount, setAccount } = await import("@/lib/account-state")
+  const { clearPendingHostLink } = await import("@/lib/host-link-confirm")
+  clearPendingHostLink()
+  const previousAccount = currentAccount()
+  setAccount({ status: "loading" })
+  let flipped = false
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+    if (!flipped && url.endsWith("/info")) {
+      flipped = true
+      setAccount({
+        status: "signed-in",
+        accountId: "acc-1",
+        user: { id: "u1", email: "user@example.com", appMetadata: {}, userMetadata: {} } as never,
+      })
+    }
+    return baseFetch(input, init)
+  }
+  try {
+    const link = `gots://link?${new URLSearchParams({ url: HOST, key: "typed-key" })}`
+    await mount(app(), async () => {
+      await openWhileRunning(link)
+      await until(() => Boolean(button("Link host")), "it asks before linking")
+      assert.ok(!words().includes("Shares an account host credential"))
+      await click(button("Link host"))
+      for (let i = 0; i < 100 && !(await hostBot()); i += 1)
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+    })
+    assert.ok(flipped, "sign-in settled mid-link")
+    assert.equal(
+      asked.some(({ url }) => url.includes("/.netlify/functions/registry") && url.includes("route=host")),
+      false,
+      "must not mint a host credential when Account row was not confirmed",
+    )
+    assert.equal(
+      asked.some(({ url }) => url.endsWith("/api/plugins/gots/account")),
+      false,
+      "must not post an account credential when Account row was not confirmed",
+    )
+  } finally {
+    setAccount(previousAccount)
+  }
+})
+
+test("leaving confirmation clears the pending link without clearing a newer arrival", async () => {
+  fakeHost()
+  const { clearPendingHostLink, peekPendingHostLink, receiveHostLink } = await import(
+    "@/lib/host-link-confirm"
+  )
+  clearPendingHostLink()
+  const first = `gots://link?${new URLSearchParams({ url: "https://first.example", key: "k1" })}`
+
+  await mount(<StrictMode>{app()}</StrictMode>, async () => {
+    await openWhileRunning(first)
+    await until(() => Boolean(button("Link host")), "it shows confirmation")
+    assert.ok(peekPendingHostLink() !== null, "StrictMode mount keeps the captured link alive")
+  })
+  assert.equal(peekPendingHostLink(), null, "unmounting clears the captured link")
+
+  await mount(app("/link/confirm"), async () => {
+    await until(
+      () => words().includes("That host link is no longer waiting."),
+      "remounting /link/confirm finds no stale link",
+    )
+  })
+
+  // If a newer link arrives (even with the same url/key) while confirmation is open, leaving the
+  // old screen must preserve the newer arrival.
+  const newer = `gots://link?${new URLSearchParams({ url: "https://first.example", key: "k1" })}`
+  let secondRef: ReturnType<typeof peekPendingHostLink> = null
+  await mount(app(), async () => {
+    await openWhileRunning(first)
+    await until(() => Boolean(button("Link host")), "first confirmation is open")
+    assert.equal(receiveHostLink(newer), true)
+    secondRef = peekPendingHostLink()
+  })
+  assert.equal(peekPendingHostLink(), secondRef, "unmounting old screen preserves newer arrival")
+  clearPendingHostLink()
 })
 
 test("another host address asks first in the app too", async () => {

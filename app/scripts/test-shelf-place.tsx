@@ -639,3 +639,116 @@ test("Shelf's heading is the shared home title while loading, loaded and missing
   for (const state of ["loading", "missing", "loaded"])
     assert.deepEqual(seen[state], HOME_HEADING, `${state} Shelf draws the shared heading`)
 })
+
+async function openShelfFile(fileName: string, contentType: string, body: string) {
+  const realFetch = globalThis.fetch
+  const opened: { url: string; target?: string; features?: string }[] = []
+  const createdBlobs: Blob[] = []
+  let downloads = 0
+  const fileItem = item({
+    id: "f1",
+    url: null,
+    file_name: fileName,
+    title: fileName,
+    state: "failed",
+    parts: 0,
+  })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (path === "/info") return new Response(JSON.stringify({ features: ["shelf"] }))
+    if (path === "/shelf") return new Response(JSON.stringify({ items: [fileItem], unavailable: null }))
+    if (path === "/shelf/f1") return new Response(JSON.stringify({ item: fileItem }))
+    if (path === "/shelf/f1/file") {
+      return new Response(body, { status: 200, headers: { "Content-Type": contentType } })
+    }
+    return new Response("{}", { status: 404 })
+  }) as typeof fetch
+  let iframeSandbox: string | null = null
+  let hasImage = false
+  try {
+    await db.profiles.bulkPut([profile("shelf-xss")])
+    await on("/bot/p1/shelf/f1", async () => {
+      const realOpen = window.open
+      const realCreateObjectURL = URL.createObjectURL
+      const realRevokeObjectURL = URL.revokeObjectURL
+      const realAnchorClick = window.HTMLAnchorElement.prototype.click
+      window.open = ((url?: string | URL, target?: string, features?: string) => {
+        opened.push({ url: String(url), target, features })
+        return null
+      }) as typeof window.open
+      URL.createObjectURL = ((blob: Blob) => {
+        createdBlobs.push(blob)
+        return `blob:test-${createdBlobs.length}`
+      }) as typeof URL.createObjectURL
+      URL.revokeObjectURL = () => undefined
+      window.HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+        if (this.hasAttribute("download")) downloads += 1
+        else realAnchorClick.call(this)
+      }
+      try {
+        await settled()
+        await click(button("Open the file"))
+        await settle()
+        await settle()
+        iframeSandbox = document.querySelector("iframe")?.getAttribute("sandbox") ?? null
+        hasImage = Boolean(document.querySelector('[role="dialog"] img'))
+      } finally {
+        window.open = realOpen
+        URL.createObjectURL = realCreateObjectURL
+        URL.revokeObjectURL = realRevokeObjectURL
+        window.HTMLAnchorElement.prototype.click = realAnchorClick
+      }
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+    localStorage.clear()
+  }
+  return { opened, createdBlobs, downloads, iframeSandbox, hasImage }
+}
+
+test("Shelf downloads XML instead of opening a same-origin blob tab", async () => {
+  for (const [name, type] of [
+    ["feed.xml", "text/xml"],
+    ["feed.xml", "application/xml"],
+  ]) {
+    const result = await openShelfFile(
+      name,
+      type,
+      `<x xmlns:h="http://www.w3.org/1999/xhtml"><h:script>alert(1)</h:script></x>`,
+    )
+    assert.equal(result.opened.length, 0, `${type} must never window.open`)
+    assert.equal(result.downloads, 1, `${type} triggers a download`)
+    assert.equal(result.createdBlobs.at(-1)?.type, "application/octet-stream")
+  }
+})
+
+test("Shelf renders XHTML in a sandboxed iframe and parameterized SVG as an image", async () => {
+  const xhtml = await openShelfFile(
+    "evil.xhtml",
+    "application/xhtml+xml",
+    `<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body><script>alert(1)</script></body></html>`,
+  )
+  assert.equal(xhtml.opened.length, 0)
+  assert.equal(xhtml.iframeSandbox, "allow-scripts")
+
+  const svg = await openShelfFile(
+    "evil.svg",
+    "image/svg+xml; charset=utf-8",
+    `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+  )
+  assert.equal(svg.opened.length, 0)
+  assert.equal(svg.hasImage, true)
+})
+
+test("Shelf still opens PDFs in a new tab with normalized MIME type", async () => {
+  const pdf = await openShelfFile("notes.pdf", "application/pdf; version=1.7", "%PDF-1.7")
+  assert.equal(pdf.downloads, 0)
+  assert.equal(pdf.opened.length, 1)
+  assert.equal(pdf.opened[0].target, "_blank")
+  assert.equal(pdf.opened[0].features, "noopener,noreferrer")
+  assert.equal(pdf.createdBlobs[0]?.type, "application/pdf")
+})
+

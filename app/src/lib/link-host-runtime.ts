@@ -11,7 +11,6 @@ import { isDesktop } from "@/lib/desktop"
 import {
   HostLinkError,
   linkHost,
-  parseHostLink,
   readSyncServer,
   subscribeSyncServer,
   type HostLinkConnect,
@@ -19,8 +18,10 @@ import {
 } from "@/lib/link-host"
 import { isNative } from "@/lib/platform"
 import { PluginRefused, pluginCall } from "@/lib/plugin-info"
+import { play } from "@/lib/sounds"
 import { syncNow } from "@/lib/sync"
 import { mergeLinkedBot } from "@/lib/sync-bots"
+import { tell } from "@/lib/tell"
 
 const connect: HostLinkConnect = async (host, path, options) => {
   try {
@@ -41,8 +42,17 @@ export async function linkedHosts(): Promise<string[]> {
   return (await db.profiles.toArray()).map(({ baseUrl }) => baseUrl)
 }
 
-/** The one link flow both a QR deep link and a typed address and key run. */
-export async function linkHostFromInput(input: { url: string; key: string }): Promise<LinkedHost> {
+/** Plays the connect sound, and toasts the link once setup is done (first run meets the bot). */
+export async function announceHostLinked(name: string): Promise<void> {
+  if ((await db.settings.get("setupDone"))?.value === true) tell(`${name} linked`, "connect")
+  else play("connect")
+}
+
+/** The one link flow both a confirmed deep link and a typed address and key run. */
+export async function linkHostFromInput(
+  input: { url: string; key: string },
+  options: { shareAccount?: boolean } = {},
+): Promise<LinkedHost> {
   const linked = await linkHost(input, {
     connect,
     app: isNative() || isDesktop(),
@@ -61,7 +71,8 @@ export async function linkHostFromInput(input: { url: string; key: string }): Pr
     },
   })
   await syncNow()
-  if (isSignedIn()) {
+  const shareAccount = options.shareAccount ?? isSignedIn()
+  if (shareAccount && isSignedIn()) {
     await giveHostCredential(hostOf(linked.bot)).catch((error: unknown) => {
       console.debug("[gots] host credential handoff failed", error)
     })
@@ -72,16 +83,6 @@ export async function linkHostFromInput(input: { url: string; key: string }): Pr
 /** Links a host from a typed address and API key. */
 export function linkHostFromEntry(address: string, key: string): Promise<LinkedHost> {
   return linkHostFromInput({ url: address, key })
-}
-
-/** Links the host a `gots://link?url=…&key=…` address names. */
-export function linkHostFromLink(link: string): Promise<LinkedHost> {
-  const input = parseHostLink(link)
-  if (!input)
-    return Promise.reject(
-      new HostLinkError("That link isn't a host link.", { code: "bad_link", status: 400 }),
-    )
-  return linkHostFromInput(input)
 }
 
 /** This device's stored sync server record, or null before the first host links. */

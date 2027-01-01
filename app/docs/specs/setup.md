@@ -25,6 +25,8 @@ Why it moves when nothing else does is [ADR 0361](../../../docs/adr/0361-first-r
   Back from the host, when it names another address than the one typed: both are shown, and nothing is sent until **Send code**.
 - **A sign-in to start again** · `start-again` · New in the app
   A return this device didn't start, or one it has used: one line and **Go to Gots**.
+- **Confirm a host link** · `confirm-link` · New in the app
+  An external `gots://link` address asks before anything is sent: origin, connection warning on plain HTTP, sync impact and account impact.
 - **Setting up this Mac** · `mac` · New in the app · desktop
   The Mac app’s own setup in the same card, with the same cable.
 - **One bot joined** · `one` · New in the app

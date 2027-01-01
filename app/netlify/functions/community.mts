@@ -60,10 +60,9 @@ export default async (req: Request) => {
     const device = await resolveDeviceSession(registry, deviceToken)
     if (!device) return Response.json({ error: "Sign in first" }, { status: 401 })
     caller = {
-      kind: "user",
+      kind: "device",
       userId: device.userId,
       ...(device.provider ? { provider: device.provider } : {}),
-      ...(device.pictureUrl ? { pictureUrl: device.pictureUrl } : {}),
     }
   } else if (!(req.method === "GET" && route === "board")) {
     const user = await requireUser(req)
@@ -71,8 +70,8 @@ export default async (req: Request) => {
     caller = {
       kind: "user",
       userId: user.id,
-      pictureUrl: user.pictureUrl,
       provider: user.provider,
+      ...(user.githubId ? { githubId: user.githubId } : {}),
     }
   }
   const store = getStore({ name: "gots-community", consistency: "strong" })

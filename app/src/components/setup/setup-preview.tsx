@@ -9,6 +9,7 @@ import { LinkStep } from "@/components/link-step"
 import { SetupView, type SetupBot } from "@/components/setup/setup-view"
 import { ThisMacSetup } from "@/components/this-mac"
 import { HermesReturnView, type ReturnView } from "@/screens/hermes-return"
+import { HostLinkConfirmView } from "@/screens/host-link-confirm"
 import type { LocalHostState } from "@/lib/desktop-local-host"
 import { READY_FACES, faceOf, readyFace, sameFace } from "@/lib/face"
 import { SIGN_IN_WORDS } from "@/lib/hermes-sign-in"
@@ -36,6 +37,7 @@ export type SetupStart =
   | "no-hermes"
   | "address"
   | "start-again"
+  | "confirm-link"
   | "mac"
   | "one"
   | "four"
@@ -54,6 +56,7 @@ const STEPS: Record<SetupStart, Step> = {
   "no-hermes": "link",
   address: "link",
   "start-again": "link",
+  "confirm-link": "link",
   mac: "mac",
   one: "meet",
   four: "meet",
@@ -65,6 +68,17 @@ const STEPS: Record<SetupStart, Step> = {
 const RETURNS: Partial<Record<SetupStart, ReturnView>> = {
   address: { kind: "ask", typed: "https://hermes.local", named: "http://homelab.local:8642" },
   "start-again": { kind: "failed", said: SIGN_IN_WORDS.start_again },
+}
+const CONFIRM_LINK = {
+  kind: "ask" as const,
+  summary: {
+    origin: "http://homelab.local:8642",
+    address: "http://homelab.local:8642",
+    plainHttp: true,
+    schemeLabel: "HTTP (unencrypted)",
+    syncImpact: "Becomes this device’s sync server",
+    sharesAccount: true,
+  },
 }
 const LINKS: Partial<Record<SetupStart, LinkState>> = {
   linking: "linking",
@@ -94,6 +108,7 @@ export function SetupPreview({ start }: { start: SetupStart }) {
   const [signingIn, setSigningIn] = useState(start === "asking")
   const [refusal, setRefusal] = useState(REFUSALS[start] ?? WRONG_KEY)
   const [view, setView] = useState(RETURNS[start])
+  const [confirming, setConfirming] = useState(start === "confirm-link")
   const [asked, setAsked] = useState(false)
   const [copies, setCopies] = useState(0)
   const [bots, setBots] = useState(start === "one" ? FOUR.slice(0, 1) : FOUR)
@@ -128,6 +143,14 @@ export function SetupPreview({ start }: { start: SetupStart }) {
     setStep(next)
   }
   const used = new Set(bots.filter((one) => one !== own).map((one) => faceType(one.face)))
+  if (confirming)
+    return (
+      <HostLinkConfirmView
+        state={CONFIRM_LINK}
+        onConfirm={() => setConfirming(false)}
+        onCancel={() => setConfirming(false)}
+      />
+    )
   if (view)
     return (
       <HermesReturnView
