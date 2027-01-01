@@ -9,9 +9,9 @@ import { READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
 import type { Profile } from "@/lib/db"
 import { HostRefusal } from "@/lib/host-refusal"
 import { readAnswer } from "@/lib/host-answers"
-import { useHostChanges } from "@/lib/host-stream"
+import { NO_PROFILES, SETTINGS_KINDS, useHostChanges } from "@/lib/host-stream"
 import { hostOriginUrl, isDefaultProfile, pluginRoot } from "@/lib/host-url"
-import { hostRequest, pluginRequest, readRefusal } from "@/lib/plugin-request"
+import { hostRequest, pluginRequest, readRefusal, type PluginRequestOptions } from "@/lib/plugin-request"
 import { onReconnect } from "@/lib/reach"
 import { useAllProfiles } from "@/lib/shared-records"
 
@@ -37,9 +37,6 @@ export function hostProfileOf(
     profiles.find((one) => hostOriginUrl(one.baseUrl) === origin)
   )
 }
-
-const NO_PROFILES: Profile[] = []
-const SETTINGS_KINDS = ["settings"] as const
 
 export type HostRuntime = "claude" | "codex"
 
@@ -93,10 +90,7 @@ async function readPluginInfo(host: HostConnection): Promise<PluginInfo> {
     signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   // A host without `/info` (a 404) is an older plugin and has no features.
-  if (response.status === 404) {
-    await response.body?.cancel().catch(() => undefined)
-    return { features: [] }
-  }
+  if (response.status === 404) return { features: [] }
   if (!response.ok) {
     const { message } = await readRefusal(response)
     throw new PluginRefused(message ?? `The host answered ${response.status}.`, response.status)
@@ -230,30 +224,9 @@ export async function hasFeature(host: HostConnection, feature: string): Promise
 export async function pluginFetch(
   host: HostConnection,
   path: string,
-  {
-    body,
-    type,
-    method,
-    signal,
-    keepalive,
-    background,
-  }: {
-    body?: BodyInit
-    type?: string
-    method?: string
-    signal?: AbortSignal
-    keepalive?: boolean
-    background?: boolean
-  } = {},
+  options: PluginRequestOptions = {},
 ): Promise<Response> {
-  const response = await pluginRequest(host, path, {
-    body,
-    type,
-    method,
-    signal,
-    keepalive,
-    ...(background ? { background: true } : {}),
-  })
+  const response = await pluginRequest(host, path, options)
   if (!response.ok) {
     const { message, code, syncServer } = await readRefusal(response)
     throw new PluginRefused(
@@ -272,23 +245,11 @@ export async function pluginCall<T = unknown>(
   path: string,
   {
     body,
-    method,
-    signal,
-    keepalive,
-    background,
-  }: {
-    body?: unknown
-    method?: string
-    signal?: AbortSignal
-    keepalive?: boolean
-    background?: boolean
-  } = {},
+    ...options
+  }: Omit<PluginRequestOptions, "type" | "body"> & { body?: unknown } = {},
 ): Promise<T> {
   const response = await pluginFetch(host, path, {
-    method,
-    signal,
-    keepalive,
-    ...(background ? { background: true } : {}),
+    ...options,
     ...(body === undefined ? {} : { body: JSON.stringify(body), type: "application/json" }),
   })
   return (await response.json().catch(() => ({}))) as T

@@ -9,7 +9,9 @@ import { act } from "react"
 import type { Profile } from "@/lib/db"
 import { useHostAnswers } from "@/lib/bots"
 import { HOST_RETRY_MS } from "@/lib/bots"
+import { hostConnection, useHostStream } from "@/lib/host-stream"
 import { useLiveRuns } from "@/lib/live-runs"
+import { ask } from "@/lib/net-watch"
 import { pluginCall } from "@/lib/plugin-info"
 import { awaySince, forgetReach, reachFor } from "@/lib/reach"
 import { mount, settle } from "./component-kit"
@@ -280,6 +282,108 @@ test("a failed background poll keeps the host online", async () => {
       "host-offline",
       "a failed foreground read still marks the host away",
     )
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+function WatchHost({ bots }: { bots: Profile[] }) {
+  useHostStream(bots)
+  return <p data-slot="watch">watching</p>
+}
+
+test("a failed host stream request does not mark the host away", async () => {
+  const origin = "https://stream-away.invalid"
+  const bot: Profile = {
+    ...profile,
+    id: "stream-away-bot",
+    baseUrl: `${origin}/v1`,
+    hermesProfile: "default",
+  }
+  const realFetch = globalThis.fetch
+  let streamCalls = 0
+  try {
+    forgetReach()
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.pathname === "/api/plugins/gots/info")
+        return json({ version: "0.1.0", features: ["host_events"] })
+      if (url.pathname === "/api/plugins/gots/host/events") {
+        streamCalls += 1
+        throw new TypeError("Failed to fetch")
+      }
+      return json({}, 404)
+    }) as typeof fetch
+    await mount(<WatchHost bots={[bot]} />, async () => {
+      await waitFor(() => streamCalls >= 1, 2000, "the stream is attempted")
+      await settle()
+      assert.equal(awaySince(bot), undefined, "the stream is a background request for away rules")
+      assert.equal(reachFor(bot), "online", "the host stays online")
+      assert.notEqual(hostConnection(origin).state, "stream")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test("cancelling a response body releases its budget slot and cancels the source", async () => {
+  const origin = "https://cancel-slot.invalid"
+  const realFetch = globalThis.fetch
+  let started = 0
+  let sourceCancelled = false
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.pathname === "/stalled") {
+        const stalled = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("{"))
+          },
+          pull() {
+            return new Promise(() => undefined)
+          },
+          cancel() {
+            sourceCancelled = true
+          },
+        })
+        return new Response(stalled, {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      started += 1
+      const held = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("{"))
+        },
+        pull() {
+          return new Promise(() => undefined)
+        },
+      })
+      return new Response(held, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch
+    const signal = new AbortController().signal
+    const response = await ask(`${origin}/stalled`, { signal })
+    let cancelSettled = false
+    void response.body
+      ?.cancel()
+      .then(() => {
+        cancelSettled = true
+      })
+      .catch(() => undefined)
+    await settle()
+    void Promise.all([
+      ask(`${origin}/a`, { signal }),
+      ask(`${origin}/b`, { signal }),
+      ask(`${origin}/c`, { signal }),
+    ])
+    await settle()
+    assert.equal(started, 3, "the cancelled body's slot is free for three new reads")
+    assert.equal(sourceCancelled, true, "cancelling the response body cancels the host request")
+    assert.equal(cancelSettled, true, "the body cancel settles instead of hanging")
   } finally {
     globalThis.fetch = realFetch
   }

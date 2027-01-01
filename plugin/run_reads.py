@@ -18,6 +18,19 @@ from . import alerts, builds, delegation, sessions, waits
 logger = logging.getLogger(__name__)
 
 
+def owned_runs(adapter: Any, request: Any) -> Optional[Callable[[str], bool]]:
+    """This request's ownership filter for one profile's runs, or None where the seam is absent."""
+    owners = getattr(adapter, "_run_owners", None)
+    scope = getattr(adapter, "_run_idempotency_scope", None)
+    if not isinstance(owners, dict) or not callable(scope):
+        return None
+    try:
+        mine = scope(request)
+    except Exception:
+        return None
+    return lambda run_id: owners.get(run_id) == mine
+
+
 async def answer(
     adapter: Any,
     path: Path,

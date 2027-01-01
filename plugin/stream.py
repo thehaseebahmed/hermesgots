@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextlib
 import json
 import logging
 import time
@@ -83,14 +84,15 @@ def _cron_mark() -> Any:
     return json.dumps([jobs, runs], sort_keys=True, default=str)
 
 
-async def cron_mark(profile: str) -> Any:
-    """The profile's fingerprint, read at most once per interval however many streams ask."""
+async def cron_mark(path: Path) -> Any:
+    """The store's fingerprint, read at most once per interval however many streams ask."""
+    key = str(path)
     now = time.monotonic()
-    cached = _cron.get(profile)
+    cached = _cron.get(key)
     if cached and now - cached[0] < CRON_SECONDS / 2:
         return cached[1]
     mark = await asyncio.to_thread(_cron_mark)
-    _cron[profile] = [now, mark]
+    _cron[key] = [now, mark]
     return mark
 
 
@@ -217,15 +219,18 @@ class ProfilePass:
     (ADR 0369).
     """
 
-    def __init__(self, path: Path, profile: str, home: Path) -> None:
+    def __init__(self, path: Path, home: Path) -> None:
         self.path = path
-        self.profile = profile
         self.home = home
         self.cursor: Optional[int] = None
         # Session -> the chat it started as, which is the id the app knows a chat by.
         self.chat_sessions: Dict[str, str] = {}
         self.cron: Any = None
         self.cron_checked = 0.0
+
+    def has_watchers(self) -> bool:
+        """Whether this store's title and settings readers already run for the plugin."""
+        return str(self.path) in _profile_watchers
 
     def start_watchers(self, db: Any = None) -> List["asyncio.Task[None]"]:
         """Starts this profile's title and settings readers and hands back their tasks."""
@@ -255,7 +260,7 @@ class ProfilePass:
         """Reads the cron fingerprint this pass compares its later checks against."""
         try:
             with profile_scope(self.home):
-                self.cron = await cron_mark(self.profile)
+                self.cron = await cron_mark(self.path)
         except Exception:
             self.cron = None
         self.cron_checked = asyncio.get_running_loop().time()
@@ -300,7 +305,7 @@ class ProfilePass:
         self.cron_checked = now
         try:
             with profile_scope(self.home):
-                latest = await cron_mark(self.profile)
+                latest = await cron_mark(self.path)
         except Exception:
             latest = self.cron
         if latest == self.cron:
@@ -322,6 +327,54 @@ def sse_headers(adapter: Any, request: Any) -> Dict[str, str]:
     return headers
 
 
+class SseSession:
+    """One SSE response: its open, frame write, ping, hang-up check, wake and cleanup."""
+
+    def __init__(self, web: Any, request: Any, headers: Dict[str, str]) -> None:
+        self.web = web
+        self.request = request
+        self.headers = headers
+        self.response: Any = None
+        self.loop: Optional[asyncio.AbstractEventLoop] = None
+        self.wake: Optional[asyncio.Event] = None
+
+    async def start(self) -> None:
+        self.response = self.web.StreamResponse(status=200, headers=self.headers)
+        await self.response.prepare(self.request)
+        self.loop = asyncio.get_running_loop()
+        self.wake = asyncio.Event()
+        events.subscribe(self.loop, self.wake)
+
+    async def send(self, kind: str, data: Dict[str, Any]) -> None:
+        await self.response.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
+
+    async def ping(self) -> None:
+        await self.response.write(b": ping\n\n")
+
+    def hung_up(self) -> bool:
+        # A client that hung up is found out here rather than at the next ping, so a device
+        # that closed the app is sent pushes again within a tick.
+        transport = getattr(self.request, "transport", None)
+        return transport is None or transport.is_closing()
+
+    def clear(self) -> None:
+        if self.wake is not None:
+            self.wake.clear()
+
+    async def wait(self, timeout: float) -> None:
+        assert self.wake is not None
+        try:
+            await asyncio.wait_for(self.wake.wait(), timeout=timeout)
+        except asyncio.TimeoutError:
+            pass
+
+    def close(self) -> None:
+        if self.loop is not None and self.wake is not None:
+            events.unsubscribe(self.loop, self.wake)
+            self.loop = None
+            self.wake = None
+
+
 async def serve(
     web: Any,
     request: Any,
@@ -333,59 +386,48 @@ async def serve(
     version: str,
     device: Optional[str] = None,
 ) -> Any:
-    response = web.StreamResponse(status=200, headers=headers)
-    await response.prepare(request)
-    loop = asyncio.get_running_loop()
-    wake = asyncio.Event()
-    events.subscribe(loop, wake)
-    profile_pass = ProfilePass(path, profile, home)
+    session = SseSession(web, request, headers)
+    await session.start()
+    assert session.loop is not None
+    profile_pass = ProfilePass(path, home)
     profile_pass.cursor = cursor
 
-    async def send(kind: str, data: Dict[str, Any]) -> None:
-        await response.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
-
-    # A device with a stream open has the app on screen, so it isn't sent pushes.
-    presence = push.watching(path, device) if device else None
-    if presence:
-        presence.__enter__()
-    try:
-        cursor = await profile_pass.open()
-        await send("hello", {"cursor": cursor, "version": version})
-        await profile_pass.stamp_cron()
-        pinged = loop.time()
-        while True:
-            # A client that hung up is found out here rather than at the next ping, so a device
-            # that closed the app is sent pushes again within a tick.
-            transport = request.transport
-            if transport is None or transport.is_closing():
-                break
-            # Cleared before reading, so a change noted while this pass runs wakes the next.
-            wake.clear()
-            read = await profile_pass.read()
-            if read.reset:
-                await send("reset", {"cursor": read.cursor})
-            for kind, session_id in read.changed:
-                await send(
-                    kind,
-                    {"cursor": read.cursor, **({"session_id": session_id} if session_id else {})},
-                )
-            if await profile_pass.cron_changed(loop.time()):
-                await send("cron", {})
-            if loop.time() - pinged >= PING_SECONDS:
-                pinged = loop.time()
-                await response.write(b": ping\n\n")
-            try:
-                await asyncio.wait_for(wake.wait(), timeout=TICK_SECONDS)
-            except asyncio.TimeoutError:
-                pass
-    except (ConnectionResetError, ConnectionError):
-        # The app went away (backgrounded, offline); it resumes from its cursor.
-        pass
-    finally:
-        events.unsubscribe(loop, wake)
-        if presence:
-            presence.__exit__(None, None, None)
-    return response
+    with contextlib.ExitStack() as stack:
+        stack.callback(session.close)
+        # A device with a stream open has the app on screen, so it isn't sent pushes.
+        if device:
+            stack.enter_context(push.watching(path, device))
+        try:
+            cursor = await profile_pass.open()
+            await session.send("hello", {"cursor": cursor, "version": version})
+            await profile_pass.stamp_cron()
+            pinged = session.loop.time()
+            while True:
+                if session.hung_up():
+                    break
+                # Cleared before reading, so a change noted while this pass runs wakes the next.
+                session.clear()
+                read = await profile_pass.read()
+                if read.reset:
+                    await session.send("reset", {"cursor": read.cursor})
+                for kind, session_id in read.changed:
+                    await session.send(
+                        kind,
+                        {
+                            "cursor": read.cursor,
+                            **({"session_id": session_id} if session_id else {}),
+                        },
+                    )
+                if await profile_pass.cron_changed(session.loop.time()):
+                    await session.send("cron", {})
+                if session.loop.time() - pinged >= PING_SECONDS:
+                    pinged = session.loop.time()
+                    await session.ping()
+                await session.wait(TICK_SECONDS)
+        except (ConnectionResetError, ConnectionError):
+            # The app went away (backgrounded, offline); it resumes from its cursor.
+            pass
+    return session.response
 
 
 def encode_host_since(cursors: Dict[str, int]) -> str:
@@ -423,6 +465,22 @@ def decode_host_since(token: Optional[Any]) -> Dict[str, int]:
     return cursors
 
 
+def _host_frame(
+    slug: str,
+    cursors: Dict[str, int],
+    cursor: int,
+    session_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """One host-stream frame envelope: profile slug, cursor, optional session and shared token."""
+    cursors[slug] = cursor
+    return {
+        "profile": slug,
+        "cursor": cursor,
+        **({"session_id": session_id} if session_id else {}),
+        "since": encode_host_since(cursors),
+    }
+
+
 async def serve_host(
     web: Any,
     request: Any,
@@ -439,114 +497,148 @@ async def serve_host(
     cursor and an optional session id. One opaque token carries every profile's cursor, and a gap
     resets only the profile whose rows fell out of its table.
     """
-    response = web.StreamResponse(status=200, headers=headers)
-    await response.prepare(request)
-    loop = asyncio.get_running_loop()
-    wake = asyncio.Event()
-    events.subscribe(loop, wake)
+    session = SseSession(web, request, headers)
+    await session.start()
+    assert session.loop is not None and session.wake is not None
+    loop = session.loop
 
     passes: List[Tuple[str, Path, ProfilePass]] = []
     for slug, home in profiles:
         path = db_path(home)
-        profile_pass = ProfilePass(path, slug, home)
+        profile_pass = ProfilePass(path, home)
         if since and slug in since:
             profile_pass.cursor = since[slug]
         passes.append((slug, path, profile_pass))
 
-    cursors: Dict[str, int] = {}
-    watches = [push.watching(path, device) for _, path, _ in passes] if device else []
-    for watch in watches:
-        watch.__enter__()
+    with contextlib.ExitStack() as stack:
+        stack.callback(session.close)
+        if device:
+            for _slug, _path, profile_pass in passes:
+                stack.enter_context(push.watching(profile_pass.path, device))
 
-    async def send(kind: str, data: Dict[str, Any]) -> None:
-        await response.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
+        try:
+            # Start watchers only where they are not already running, and open each missing
+            # profile's session store in its own scope concurrently so one slow store holds up none.
+            missing = [
+                (slug, profile_pass)
+                for slug, _path, profile_pass in passes
+                if not profile_pass.has_watchers()
+            ]
+            if missing:
+                async def open_store(profile_pass: ProfilePass) -> Any:
+                    if adapter is None:
+                        return None
+                    try:
+                        with profile_scope(profile_pass.home):
+                            return await host_sessions.open_async(adapter)
+                    except Exception:
+                        logger.debug(
+                            "gots: host stream couldn't open %s", profile_pass.path, exc_info=True
+                        )
+                        return None
 
-    try:
-        for _slug, _path, profile_pass in passes:
-            with profile_scope(profile_pass.home):
-                db = await host_sessions.open_async(adapter) if adapter is not None else None
-            profile_pass.start_once(db)
-        for slug, _path, profile_pass in passes:
-            cursors[slug] = await profile_pass.open()
-        await send(
-            "hello",
-            {
-                "version": version,
-                "profiles": [slug for slug, _, _ in passes],
-                "cursors": cursors,
-                "since": encode_host_since(cursors),
-            },
-        )
-        for _slug, _path, profile_pass in passes:
-            await profile_pass.stamp_cron()
-        pinged = loop.time()
-        while True:
-            # A client that hung up is found out here rather than at the next ping, so a device
-            # that closed the app is sent pushes again within a tick.
-            transport = request.transport
-            if transport is None or transport.is_closing():
-                break
-            # Cleared before reading, so a change noted while this pass runs wakes the next.
-            wake.clear()
-            for slug, _path, profile_pass in passes:
+                opened = await asyncio.gather(*(open_store(profile_pass) for _, profile_pass in missing))
+                for (_slug, profile_pass), db in zip(missing, opened):
+                    profile_pass.start_once(db)
+
+            async def prepare(slug: str, profile_pass: ProfilePass) -> Tuple[str, int]:
                 try:
-                    read = await profile_pass.read()
+                    cursor = await profile_pass.open()
                 except Exception:
-                    logger.debug("gots: host stream couldn't read %s", slug, exc_info=True)
-                    continue
-                if read.reset:
-                    cursors[slug] = read.cursor
-                    await send(
-                        "reset",
-                        {
-                            "profile": slug,
-                            "cursor": read.cursor,
-                            "since": encode_host_since(cursors),
-                        },
-                    )
-                for kind, session_id in read.changed:
-                    cursors[slug] = read.cursor
-                    await send(
-                        kind,
-                        {
-                            "profile": slug,
-                            "cursor": read.cursor,
-                            **({"session_id": session_id} if session_id else {}),
-                            "since": encode_host_since(cursors),
-                        },
-                    )
-            for slug, _path, profile_pass in passes:
+                    logger.debug("gots: host stream couldn't open %s", slug, exc_info=True)
+                    cursor = since.get(slug, 0) if since else 0
+                    profile_pass.cursor = cursor
                 try:
-                    changed = await profile_pass.cron_changed(loop.time())
+                    await profile_pass.stamp_cron()
                 except Exception:
-                    logger.debug("gots: host stream couldn't check cron for %s", slug, exc_info=True)
-                    changed = False
-                if changed:
-                    cursors[slug] = (
-                        profile_pass.cursor
-                        if profile_pass.cursor is not None
-                        else cursors.get(slug, 0)
+                    logger.debug("gots: host stream couldn't stamp cron for %s", slug, exc_info=True)
+                return slug, cursor
+
+            prepared = await asyncio.gather(
+                *(prepare(slug, profile_pass) for slug, _path, profile_pass in passes)
+            )
+            cursors: Dict[str, int] = {slug: cursor for slug, cursor in prepared}
+            await session.send(
+                "hello",
+                {
+                    "version": version,
+                    "profiles": [slug for slug, _, _ in passes],
+                    "cursors": cursors,
+                    "since": encode_host_since(cursors),
+                },
+            )
+
+            send_lock = asyncio.Lock()
+
+            async def send_frame(
+                slug: str, kind: str, cursor: int, session_id: Optional[str] = None
+            ) -> None:
+                async with send_lock:
+                    await session.send(
+                        kind, _host_frame(slug, cursors, cursor, session_id)
                     )
-                    await send(
-                        "cron",
-                        {
-                            "profile": slug,
-                            "cursor": cursors[slug],
-                            "since": encode_host_since(cursors),
-                        },
-                    )
-            if loop.time() - pinged >= PING_SECONDS:
-                pinged = loop.time()
-                await response.write(b": ping\n\n")
+
+            async def follow_profile(slug: str, profile_pass: ProfilePass) -> None:
+                wake = asyncio.Event()
+                events.subscribe(loop, wake)
+                try:
+                    while True:
+                        wake.clear()
+                        try:
+                            read = await profile_pass.read()
+                        except Exception:
+                            logger.debug("gots: host stream couldn't read %s", slug, exc_info=True)
+                            read = None
+                        if read is not None:
+                            if read.reset:
+                                await send_frame(slug, "reset", read.cursor)
+                            for kind, session_id in read.changed:
+                                await send_frame(slug, kind, read.cursor, session_id)
+                        try:
+                            changed = await profile_pass.cron_changed(loop.time())
+                        except Exception:
+                            logger.debug(
+                                "gots: host stream couldn't check cron for %s", slug, exc_info=True
+                            )
+                            changed = False
+                        if changed:
+                            cursor = (
+                                profile_pass.cursor
+                                if profile_pass.cursor is not None
+                                else cursors.get(slug, 0)
+                            )
+                            await send_frame(slug, "cron", cursor)
+                        try:
+                            await asyncio.wait_for(wake.wait(), timeout=TICK_SECONDS)
+                        except asyncio.TimeoutError:
+                            pass
+                except asyncio.CancelledError:
+                    raise
+                finally:
+                    events.unsubscribe(loop, wake)
+
+            tasks = [
+                asyncio.create_task(follow_profile(slug, profile_pass))
+                for slug, _path, profile_pass in passes
+            ]
             try:
-                await asyncio.wait_for(wake.wait(), timeout=TICK_SECONDS)
-            except asyncio.TimeoutError:
+                pinged = loop.time()
+                while True:
+                    if session.hung_up():
+                        break
+                    if loop.time() - pinged >= PING_SECONDS:
+                        pinged = loop.time()
+                        await session.ping()
+                    session.clear()
+                    await session.wait(TICK_SECONDS)
+            except (ConnectionResetError, ConnectionError):
+                # The app went away (backgrounded, offline); it resumes from its cursor.
                 pass
-    except (ConnectionResetError, ConnectionError):
-        # The app went away (backgrounded, offline); it resumes from its cursor.
-        pass
-    finally:
-        events.unsubscribe(loop, wake)
-        for watch in watches:
-            watch.__exit__(None, None, None)
-    return response
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+        except (ConnectionResetError, ConnectionError):
+            # The app went away (backgrounded, offline); it resumes from its cursor.
+            pass
+    return session.response

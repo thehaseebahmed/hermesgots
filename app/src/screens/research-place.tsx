@@ -1061,9 +1061,10 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
 const heldByHost: ListCache<HostMission, HostMission> = new Map()
 
 /**
- * The bot's missions, read while Research shows: once a minute, and every few seconds while one is
- * being worked on. A delivered mission, or the one open, is read on its own (with its ledger and
- * what it came back with) once, and again when the host says it changed.
+ * The bot's missions, read while Research shows: on change frames while the host stream is open and
+ * otherwise once a minute, and every few seconds while one is being worked on. A delivered mission,
+ * or the one open, is read on its own (with its ledger and what it came back with) once, and again
+ * when the host says it changed.
  */
 function useMissions(
   profile: Profile | undefined,

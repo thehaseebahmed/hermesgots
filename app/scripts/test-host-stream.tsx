@@ -10,7 +10,8 @@ import { hubBot } from "@/lib/hub-bots"
 import { useBotsActivity } from "@/lib/bot-activity"
 import { useHostAnswers } from "@/lib/bots"
 import type { Profile } from "@/lib/db"
-import { hostConnection, useHostStream } from "@/lib/host-stream"
+import { saveSettings } from "@/lib/device-settings"
+import { HOST_STREAM_TIMINGS, hostConnection, useHostStream } from "@/lib/host-stream"
 import { watchRequests } from "@/lib/net-watch"
 import { useBotsJobs } from "@/lib/routines-today"
 import { mount } from "./component-kit"
@@ -310,7 +311,7 @@ test("thirty bots on one host stay online", async () => {
           ordinaryActive += 1
           peakOrdinary = Math.max(peakOrdinary, ordinaryActive)
         }
-        if (background) {
+        if (background && !isStream) {
           backgroundActive += 1
           peakBackground = Math.max(peakBackground, backgroundActive)
         }
@@ -319,7 +320,7 @@ test("thirty bots on one host stay online", async () => {
           if (released) return
           released = true
           if (!isStream) ordinaryActive -= 1
-          if (background) backgroundActive -= 1
+          if (background && !isStream) backgroundActive -= 1
           freeSlot()
         }
         try {
@@ -435,6 +436,161 @@ test("thirty bots on one host stay online", async () => {
       }
     }
     watchRequests(undefined)
+    globalThis.fetch = realFetch
+  }
+})
+
+function Watch({ people }: { people: Profile[] }) {
+  useHostStream(people)
+  return <p data-slot="watch">{people.length}</p>
+}
+
+function sseHello(streams: ReadableStreamDefaultController<Uint8Array>[], since = "first-token") {
+  const encoder = new TextEncoder()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      streams.push(controller)
+      controller.enqueue(
+        encoder.encode(
+          `event: hello\ndata: ${JSON.stringify({
+            version: "0.1.0",
+            profiles: ["default"],
+            cursors: { default: 1 },
+            since,
+          })}\n\n`,
+        ),
+      )
+    },
+  })
+  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } })
+}
+
+test("the host stream names this device so its host suppresses pushes", async () => {
+  const origin = "https://device-stream.invalid"
+  const bot = profile("device-bot", "default", 1)
+  const people: Profile[] = [{ ...bot, baseUrl: `${origin}/v1` }]
+  const realFetch = globalThis.fetch
+  const streamUrls: string[] = []
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  try {
+    await saveSettings({
+      push: { device: "phone-123", vapidKey: "k", vapidPublic: "p", on: true },
+    })
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.pathname === "/api/plugins/gots/info")
+        return json({ version: "0.1.0", features: ["host_events"] })
+      if (url.pathname === "/api/plugins/gots/host/events") {
+        streamUrls.push(url.toString())
+        return sseHello(streams)
+      }
+      return json({}, 404)
+    }) as typeof fetch
+    await mount(<Watch people={people} />, async () => {
+      await waitFor(() => hostConnection(origin).state === "stream", 3000, "the stream opens")
+      assert.equal(streamUrls.length, 1)
+      const opened = new URL(streamUrls[0])
+      assert.equal(opened.searchParams.get("device"), "phone-123")
+    })
+  } finally {
+    for (const controller of streams) {
+      try {
+        controller.close()
+      } catch {
+        // already closed
+      }
+    }
+    globalThis.fetch = realFetch
+    const { db } = await import("@/lib/db")
+    await db.settings.clear()
+  }
+})
+
+test("a silent host stream is reopened with the saved cursor", async () => {
+  const origin = "https://idle-stream.invalid"
+  const bot = profile("idle-bot", "default", 1)
+  const people: Profile[] = [{ ...bot, baseUrl: `${origin}/v1` }]
+  const realFetch = globalThis.fetch
+  const streamUrls: string[] = []
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  const previous = HOST_STREAM_TIMINGS.idleMs
+  HOST_STREAM_TIMINGS.idleMs = 80
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.pathname === "/api/plugins/gots/info")
+        return json({ version: "0.1.0", features: ["host_events"] })
+      if (url.pathname === "/api/plugins/gots/host/events") {
+        streamUrls.push(url.toString())
+        return sseHello(streams)
+      }
+      return json({}, 404)
+    }) as typeof fetch
+    await mount(<Watch people={people} />, async () => {
+      await waitFor(() => hostConnection(origin).state === "stream", 3000, "the stream opens")
+      await waitFor(() => streamUrls.length >= 2, 3000, "the silent stream reopens")
+      assert.equal(new URL(streamUrls[1]).searchParams.get("since"), "first-token")
+    })
+  } finally {
+    HOST_STREAM_TIMINGS.idleMs = previous
+    for (const controller of streams) {
+      try {
+        controller.close()
+      } catch {
+        // already closed
+      }
+    }
+    globalThis.fetch = realFetch
+  }
+})
+
+test("a transient /info failure keeps the stream unknown and retries", async () => {
+  const origin = "https://info-transient.invalid"
+  const bot = profile("info-bot", "default", 1)
+  const people: Profile[] = [{ ...bot, baseUrl: `${origin}/v1` }]
+  const realFetch = globalThis.fetch
+  let infoCalls = 0
+  let streamCalls = 0
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.pathname === "/api/plugins/gots/info") {
+        infoCalls += 1
+        if (infoCalls === 1) return json({ error: { message: "restarting" } }, 503)
+        return json({ version: "0.1.0", features: ["host_events"] })
+      }
+      if (url.pathname === "/api/plugins/gots/host/events") {
+        streamCalls += 1
+        return sseHello(streams)
+      }
+      return json({}, 404)
+    }) as typeof fetch
+    await mount(<Watch people={people} />, async () => {
+      await waitFor(() => infoCalls >= 1, 2000, "the feature probe runs")
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+      })
+      assert.notEqual(
+        hostConnection(origin).reason,
+        "no-host-stream",
+        "a transient /info failure does not latch the host as having no stream",
+      )
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"))
+      })
+      await waitFor(() => hostConnection(origin).state === "stream", 2000, "the stream opens")
+      assert.ok(infoCalls >= 2, "the host answers /info again")
+      assert.equal(streamCalls, 1)
+    })
+  } finally {
+    for (const controller of streams) {
+      try {
+        controller.close()
+      } catch {
+        // already closed
+      }
+    }
     globalThis.fetch = realFetch
   }
 })

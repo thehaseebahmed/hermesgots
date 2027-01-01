@@ -75,12 +75,11 @@ import {
 import { tell } from "@/lib/tell"
 import { usePreviewer } from "@/screens/use-previewer"
 import { isThread, titleOf } from "@/lib/threads"
+import { NO_PROFILES } from "@/lib/host-stream"
 import { useHostRead, useProjectList, useSessionPrsGroups } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
 import { useMinute } from "@/lib/use-minute"
 import { useAllProfiles, useProfile } from "@/lib/shared-records"
-
-const NO_PROFILES: Profile[] = []
 
 type Sheet = "" | "new" | "edit" | "agents" | "files" | "usage" | "delete"
 

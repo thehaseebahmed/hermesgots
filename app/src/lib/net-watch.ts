@@ -63,9 +63,7 @@ export async function ask(input: RequestInfo | URL, init?: RequestInit, options?
   if (!origin) return sending(input, init, options)
   const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
   const release = await acquireSlot(origin, {
-    ...(options?.background ? { background: true } : {}),
-    ...(options?.probe ? { probe: true } : {}),
-    ...(options?.stream ? { stream: true } : {}),
+    ...options,
     ...(signal ? { signal } : {}),
   })
   let response: Response

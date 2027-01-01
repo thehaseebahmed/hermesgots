@@ -11,7 +11,7 @@ import { writeRoomRecord } from "@/lib/chat-sync"
 import { db, ROOM_LOG_ROWS, type Conversation, type Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { CHAT_IDLE_MS, CHAT_POLL_MS, ROOM_NEEDS_MS, SAFETY_MS } from "@/lib/freshness"
-import { useHostChanges } from "@/lib/host-stream"
+import { NO_PROFILES, useHostChanges } from "@/lib/host-stream"
 import { PluginRefused, type HostConnection } from "@/lib/plugin-info"
 import {
   approveInRoom,
@@ -175,8 +175,7 @@ export async function readNeeds(chat: Conversation, host: HostConnection) {
   }
 }
 
-/** The profiles and change kinds a room read follows on the host stream. */
-const NO_PROFILES: Profile[] = []
+/** The change kinds a room read follows on the host stream. */
 const ROOM_KINDS = ["room"] as const
 
 /**
@@ -280,8 +279,9 @@ export async function sendFirst(host: HostConnection, roomId: string, words: str
 
 /**
  * One room's screen: its rows folded from the page this device keeps, and the live state of the
- * Host's last answer. It reads as it opens, every `CHAT_POLL_MS` while a member works and every
- * `CHAT_IDLE_MS` at rest, and only while the screen shows.
+ * Host's last answer. It reads as it opens and on the host stream's `room` frames, with a timer at
+ * `SAFETY_MS` while the stream is open, or otherwise every `CHAT_POLL_MS` while a member works and
+ * every `CHAT_IDLE_MS` at rest, and only while the screen shows.
  */
 export function useRoom(
   chat: Conversation | undefined,

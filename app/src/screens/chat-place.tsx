@@ -56,9 +56,9 @@ import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pausedQueue } from "@/chat-next/pending"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { settledWork, type Doing } from "@/chat-next/rows"
-import type { Conversation, ModelChoice, Profile } from "@/lib/db"
+import type { Conversation, ModelChoice } from "@/lib/db"
 import { CATCH_UP_MS, SAFETY_MS } from "@/lib/freshness"
-import { useHostChanges } from "@/lib/host-stream"
+import { NO_PROFILES, useHostChanges } from "@/lib/host-stream"
 import { takeHostTitle } from "@/lib/thread-lines"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
@@ -98,7 +98,6 @@ import { play } from "@/lib/sounds"
 /** How long the dock holds a call's card place for its next question before giving it back. */
 const BETWEEN_MS = 5_000
 
-const NO_PROFILES: Profile[] = []
 const CHAT_KINDS = ["session", "title"] as const
 
 const HostSttPracticeTip = lazy(() =>

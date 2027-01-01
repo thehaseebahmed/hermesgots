@@ -307,6 +307,16 @@ def _sync_default_only(web: Any):
     return _error(web, "Sync serves the default profile only.", 403, "forbidden")
 
 
+def _default_profile_refusal(web: Any, request: "web.Request", home: Optional[Path], refusal: Any):
+    """The one rule for default-profile-only routes: no named sibling and only the default store."""
+    named = request.match_info.get("profile") or _request_profile()
+    if named and named != "default":
+        return refusal(web)
+    if not _serves_sync(home):
+        return refusal(web)
+    return None
+
+
 def _host_default_only(web: Any):
     return _error(web, "Only the default profile serves the host stream.", 403, "not_default_profile")
 
@@ -736,7 +746,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # that answer for five minutes: the plugin's own writes note a change as they make it, and
         # this watches the file for the ones made by the CLI or another Hermes; see stream.py
         # (ADR 0164).
-        profile_pass = stream.ProfilePass(store_path(), str(store_path()), home)
+        profile_pass = stream.ProfilePass(store_path(), home)
         # The readers hand back their tasks, so the shutdown below cancels them with the rest.
         tasks.extend(profile_pass.start_once(title_db))
         yield
@@ -771,17 +781,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return True
 
     def owned_runs(request: "web.Request"):
-        # _run_statuses belongs to the one adapter every profile shares; a run is owned by the
-        # profile and key that started it. Fail open if a Hermes update renames the scope.
-        owners = getattr(adapter, "_run_owners", None)
-        scope = getattr(adapter, "_run_idempotency_scope", None)
-        if not isinstance(owners, dict) or not callable(scope):
-            return None
-        try:
-            mine = scope(request)
-        except Exception:
-            return None
-        return lambda run_id: owners.get(run_id) == mine
+        return run_reads.owned_runs(adapter, request)
 
     def _dictation_store() -> Optional[Path]:
         try:
@@ -3559,13 +3559,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
     def host_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
         """The host stream serves the default profile's key and store alone (ADR 0369)."""
-        named = request.match_info.get("profile") or _request_profile()
-        if named and named != "default":
-            return _host_default_only(web)
         home = _stored(profile_home, None, "this profile's home")
-        if home is None or link.profile_name(home) != "default":
-            return _host_default_only(web)
-        return None
+        return _default_profile_refusal(web, request, home, _host_default_only)
 
     def host_profile_entries(home: Path) -> List[tuple]:
         """Every served profile as ``(slug, home)``, the default home first and each once."""
@@ -4067,12 +4062,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return _serves_sync(_stored(profile_home, None, "this profile's home"))
 
     def sync_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
-        named = request.match_info.get("profile") or _request_profile()
-        if named and named != "default":
-            return _sync_default_only(web)
-        if not sync_serves_default():
-            return _sync_default_only(web)
-        return None
+        home = _stored(profile_home, None, "this profile's home")
+        return _default_profile_refusal(web, request, home, _sync_default_only)
 
     def sync_guard(request: "web.Request") -> Optional["web.Response"]:
         denied = unauthorized(request)

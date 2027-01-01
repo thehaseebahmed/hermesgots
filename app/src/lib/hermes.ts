@@ -108,14 +108,8 @@ export async function checkBot(config: HermesConfig, signal?: AbortSignal) {
     },
     { probe: true },
   )
-  if (response.ok) {
-    await response.body?.cancel().catch(() => undefined)
-    return
-  }
-  if (response.status === 404) {
-    await response.body?.cancel().catch(() => undefined)
-    return checkHealth(config, signal)
-  }
+  if (response.ok) return
+  if (response.status === 404) return checkHealth(config, signal)
   let message: string | undefined
   try {
     const body = await response.json()

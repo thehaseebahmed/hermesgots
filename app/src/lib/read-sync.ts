@@ -136,20 +136,39 @@ async function carry(id: string, at: number, profileId: string): Promise<void> {
   }
 }
 
+/** Frame-driven reads share one request per bot: overlapping frames ask again once, not in parallel. */
+const reading = new Map<string, { running: Promise<void>; again: boolean }>()
+
 /**
  * Reads every status this bot's host holds, for the stream's `reads` frame: another device's read
  * clears this device's dot without a chat-list pass. A host that didn't answer keeps what it had.
  */
-export async function readReads(bot: Profile): Promise<void> {
-  if (bot.disabled || !bot.apiKey) return
-  try {
-    const answer = await pluginCall<{ reads?: unknown }>(hostOf(bot), "/reads", {
-      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-    })
-    await adoptReads(bot, parseReads(answer?.reads))
-  } catch {
-    // The host is away: the next chat-list pass or reads frame tries again.
+export function readReads(bot: Profile): Promise<void> {
+  if (bot.disabled || !bot.apiKey) return Promise.resolve()
+  const held = reading.get(bot.id)
+  if (held) {
+    held.again = true
+    return held.running
   }
+  const state = { running: Promise.resolve(), again: false }
+  state.running = (async () => {
+    try {
+      const answer = await pluginCall<{ reads?: unknown }>(hostOf(bot), "/reads", {
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      })
+      await adoptReads(bot, parseReads(answer?.reads))
+    } catch {
+      // The host is away: the next chat-list pass or reads frame tries again.
+    } finally {
+      if (reading.get(bot.id) === state) reading.delete(bot.id)
+      if (state.again) {
+        state.again = false
+        void readReads(bot)
+      }
+    }
+  })()
+  reading.set(bot.id, state)
+  return state.running
 }
 
 /**

@@ -16,7 +16,7 @@ import { equal } from "@/lib/equal"
 import { isRefusal } from "@/lib/host-refusal"
 import { READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
-import { useHostChanges } from "@/lib/host-stream"
+import { NO_KINDS, NO_PROFILES, useHostChanges } from "@/lib/host-stream"
 import type { HostConnection } from "@/lib/plugin-info"
 import { DONE_WINDOW_MS, type HostProject, type PullRequest } from "@/lib/project-board"
 import { listProjects, readSessionPrs } from "@/lib/projects-host"
@@ -30,8 +30,6 @@ const LIST_MS = 30_000
 const PRS_MS = 60_000
 const TODOS_MS = 20_000
 
-const NO_PROFILES: Profile[] = []
-const NO_KINDS: readonly string[] = []
 const PROJECT_KINDS = ["projects"] as const
 const PR_KINDS = ["projects", "runs", "session", "closes"] as const
 const TODO_KINDS = ["runs", "session"] as const
@@ -218,13 +216,14 @@ function pollTodos(
   host: HostConnection,
   id: string,
   onList: (list: SessionTodos) => void,
-  stats: { botId: string; streaming: boolean },
+  stats: { botId: string; pace: () => number },
 ): TodoPoll {
   const connection = { server: host.baseUrl, key: host.apiKey }
   const controller = new AbortController()
   const { signal } = controller
   // Older pages are searched once; after that a new list is on the newest page.
   let scanned = false
+  let stopped = false
   const read = async () => {
     let list = await readTodos(connection, id, signal)
     if (!list && !scanned) list = await readTodos(connection, id, signal, { allPages: true })
@@ -234,19 +233,23 @@ function pollTodos(
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const schedule = () => {
-    timer = setTimeout(
-      () => {
-        void read().finally(schedule)
-      },
-      stats.streaming ? SAFETY_MS : TODOS_MS,
-    )
+    if (stopped) return
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (stopped) return
+      void read()
+        .catch(() => undefined)
+        .finally(schedule)
+    }, stats.pace())
   }
   void read()
-  schedule()
+    .catch(() => undefined)
+    .finally(schedule)
   return {
     botId: stats.botId,
-    read: () => void read(),
+    read: () => void read().catch(() => undefined),
     stop: () => {
+      stopped = true
       controller.abort()
       clearTimeout(timer)
     },
@@ -290,13 +293,11 @@ export function useWorkingTodos(groups: WorkingGroup[]) {
   const streaming = useHostChanges(watched, TODO_KINDS, (botId) => {
     for (const poll of polls.values()) if (poll.botId === botId) poll.read()
   })
-  const lastStreaming = useRef(streaming)
+  const pace = useRef(streaming)
+  useEffect(() => {
+    pace.current = streaming
+  }, [streaming])
   const follow = useEffectEvent(() => {
-    if (lastStreaming.current !== streaming) {
-      lastStreaming.current = streaming
-      for (const poll of polls.values()) poll.stop()
-      polls.clear()
-    }
     for (const [key, poll] of polls)
       if (!wanted.has(key)) {
         poll.stop()
@@ -313,11 +314,11 @@ export function useWorkingTodos(groups: WorkingGroup[]) {
               rememberTodos(key, list)
               setHeld((was) => (equal(was[key], list) ? was : { ...was, [key]: list }))
             },
-            { botId, streaming },
+            { botId, pace: () => (pace.current ? SAFETY_MS : TODOS_MS) },
           ),
         )
   })
-  useEffect(() => follow(), [signature, streaming])
+  useEffect(() => follow(), [signature])
   useEffect(
     () => () => {
       for (const poll of polls.values()) poll.stop()

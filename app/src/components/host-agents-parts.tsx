@@ -38,7 +38,7 @@ import { ProviderMark } from "@/components/provider-marks"
 import { useDevice } from "@/components/responsive"
 import { Segmented } from "@/components/segmented"
 import { AskOnce, SheetRow } from "@/components/sheets"
-import type { HostConnection as HostStreamConnection } from "@/lib/host-stream"
+import type { HostStreamState as HostStreamConnection } from "@/lib/host-stream"
 import type { HostRuntime } from "@/lib/plugin-info"
 import { updateAvailable } from "@/lib/plugin-release"
 import {

@@ -1,20 +1,19 @@
 /**
- * A list a host keeps, read while its place shows: once a minute, and every few seconds while the
- * host is working on something. Meetings, Research, Canvas and Shelf read their lists this way. Each
- * place says how one round reads its list and when it is busy; this hook keeps what each host last
- * answered (the newest dozen, since Lineup reads every bot’s at once), reads again on a reread, and reads the open item at once when it opens.
+ * A list a host keeps, read while its place shows: on change frames while the host stream is open
+ * and otherwise once a minute, and every few seconds while the host is working on something.
+ * Meetings, Research, Canvas and Shelf read their lists this way. Each place says how one round
+ * reads its list and when it is busy; this hook keeps what each host last answered (the newest
+ * dozen, since Lineup reads every bot’s at once), reads again on a reread, and reads the open item
+ * at once when it opens.
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
-import { useHostChanges } from "@/lib/host-stream"
+import { NO_KINDS, NO_PROFILES, useHostChanges } from "@/lib/host-stream"
 import type { Profile } from "@/lib/db"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
 import type { HostConnection } from "@/lib/plugin-info"
-
-const NO_PROFILES: Profile[] = []
-const NO_KINDS: readonly string[] = []
 
 export interface Listed<T, D> {
   key: string

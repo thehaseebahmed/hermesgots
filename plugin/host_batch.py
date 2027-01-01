@@ -57,19 +57,6 @@ def _request_profile(slug: str) -> Iterator[None]:
         _api_request_profile.reset(token)
 
 
-def owned_runs(adapter: Any, request: Any) -> Optional[Callable[[str], bool]]:
-    """This request's ownership filter for one profile's runs, or None where the seam is absent."""
-    owners = getattr(adapter, "_run_owners", None)
-    scope = getattr(adapter, "_run_idempotency_scope", None)
-    if not isinstance(owners, dict) or not callable(scope):
-        return None
-    try:
-        mine = scope(request)
-    except Exception:
-        return None
-    return lambda run_id: owners.get(run_id) == mine
-
-
 async def runs(
     entries: List[Tuple[str, Path]], adapter: Any, request: Any
 ) -> Dict[str, Dict[str, Any]]:
@@ -78,7 +65,7 @@ async def runs(
     async def one(slug: str, home: Path) -> Tuple[str, Optional[Dict[str, Any]]]:
         try:
             with profile_scope(home), _request_profile(slug):
-                owned = owned_runs(adapter, request)
+                owned = run_reads.owned_runs(adapter, request)
                 answer = await run_reads.answer(adapter, db_path(home), home, owned)
         except Exception:
             logger.debug("gots: host batch couldn't read runs for %s", slug, exc_info=True)

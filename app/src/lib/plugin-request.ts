@@ -17,15 +17,12 @@ export interface PluginHost {
   apiKey?: string
 }
 
-export interface PluginRequestOptions {
+export interface PluginRequestOptions extends AskOptions {
   body?: BodyInit
   type?: string
   method?: string
   signal?: AbortSignal
   keepalive?: boolean
-  background?: boolean
-  probe?: boolean
-  stream?: boolean
 }
 
 /**
@@ -41,14 +38,9 @@ export async function hostRequest(
   options: AskOptions = {},
 ): Promise<Response> {
   if (deviceHasNoNetwork()) throw new NoNetwork()
-  const askOptions: AskOptions = {
-    ...(options.background ? { background: true } : {}),
-    ...(options.probe ? { probe: true } : {}),
-    ...(options.stream ? { stream: true } : {}),
-  }
   let response: Response
   try {
-    response = await ask(url, init, askOptions)
+    response = await ask(url, init, options)
   } catch (error) {
     // Nothing answered — a timeout or a dropped connection — so the host is away rather than refused.
     if (!options.background && !(error instanceof DOMException && error.name === "AbortError"))
@@ -63,8 +55,9 @@ export async function hostRequest(
 export function pluginRequest(
   host: PluginHost,
   path: string,
-  { body, type, method, signal, keepalive, background, probe, stream }: PluginRequestOptions = {},
+  options: PluginRequestOptions = {},
 ): Promise<Response> {
+  const { body, type, method, signal, keepalive, ...askOptions } = options
   return hostRequest(
     host,
     `${pluginRoot(host.baseUrl)}${path}`,
@@ -78,11 +71,7 @@ export function pluginRequest(
       ...(keepalive ? { keepalive: true } : {}),
       signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
     },
-    {
-      ...(background ? { background: true } : {}),
-      ...(probe ? { probe: true } : {}),
-      ...(stream ? { stream: true } : {}),
-    },
+    askOptions,
   )
 }
 

@@ -12,8 +12,8 @@ import { liveQuery } from "dexie"
 import { db, forgetSessions, type Conversation, type Profile, type Tombstone } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { CHATS_MERGE_WAIT_MS, LIST_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
-import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
-import { hostWorkState, onHostFrame, subscribeHostStream, watchHostStream } from "@/lib/host-stream"
+import { hostOriginUrl } from "@/lib/host-url"
+import { botsWatchKey, frameWakes, hostsStreaming, onHostFrame, subscribeHostStream, watchHostStream } from "@/lib/host-stream"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { hasFeature, pluginCall } from "@/lib/plugin-info"
 import { readReads, syncReads } from "@/lib/read-sync"
@@ -332,19 +332,14 @@ function chatsPace() {
   const bots = activeBots()
   if (!bots.length) return LIST_MS
   const hosts = [...new Set(bots.map((bot) => hostOriginUrl(bot.baseUrl)))]
-  return hosts.every((host) => hostWorkState(host).stream) ? SAFETY_MS : LIST_MS
+  return hostsStreaming(hosts) ? SAFETY_MS : LIST_MS
 }
 
 /** Watches the host stream for the profiles this app holds and hears their chat and read changes. */
 function followProfiles(rows: Profile[]) {
   watched = rows
   const bots = activeBots()
-  const key = bots
-    .map(
-      (bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}\n${profileSlugOf(bot)}\n${bot.createdAt}`,
-    )
-    .sort()
-    .join("\n\n")
+  const key = botsWatchKey(bots, true)
   if (key === watchKey) return
   watchKey = key
   for (const stop of stops) stop()
@@ -356,8 +351,8 @@ function followProfiles(rows: Profile[]) {
   for (const bot of bots) {
     stops.push(
       onHostFrame(bot.id, (frame) => {
-        if (frame.kind === "chats") void syncChats([bot.id])
-        else if (frame.kind === "reads") void readReads(bot)
+        if (frameWakes(frame, ["chats"])) void syncChats([bot.id])
+        if (frameWakes(frame, ["reads"])) void readReads(bot)
       }),
     )
   }
@@ -371,7 +366,7 @@ function scheduleChats() {
   }, chatsPace())
 }
 
-/** Keeps every bot's list merged: now, each minute while the app shows, and when it comes back. */
+/** Keeps every bot's list merged: now, on a chats frame or every `chatsPace()` while the app shows, and when it comes back. */
 export function startChatSync() {
   if (started) return
   started = true

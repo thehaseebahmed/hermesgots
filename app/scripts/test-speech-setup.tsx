@@ -110,7 +110,7 @@ function fakeHost(configured = false) {
     }
     if (url.endsWith("/config/stt")) return json(stt(enabled))
     if (url.endsWith("/speech")) return json(answer())
-    return new Promise(() => undefined)
+    return json({ error: "not found" }, 404)
   }) as typeof fetch
   return {
     writes,

@@ -7,10 +7,13 @@
  * opaque host cursor token is kept and sent back on reconnect. The stream closes while the page is
  * hidden or the device offline, and existing polls stay as the fallback.
  */
+import { liveQuery } from "dexie"
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react"
 
 import { db, type Profile } from "@/lib/db"
-import { hostOriginUrl, isDefaultProfile, profileSlugOf } from "@/lib/host-url"
+import { getSettings } from "@/lib/device-settings"
+import { MISSING_ROUTE_MS } from "@/lib/freshness"
+import { hostOriginUrl, isDefaultProfile, profileSlugOf, defaultProfileOf } from "@/lib/host-url"
 import { pluginInfo } from "@/lib/plugin-info"
 import { pluginRequest } from "@/lib/plugin-request"
 import { deviceIsOnline, noteDevice, subscribeReach } from "@/lib/reach"
@@ -24,8 +27,17 @@ export const HOST_BATCH_FEATURE = "host_batch"
 /** A `runs` frame often arrives before the host sets the status the frame follows. */
 export const RUNS_SETTLE_MS = 300
 
+/** How long the stream may be silent before the client treats it as dead and reconnects. */
+export const EVENTS_IDLE_MS = 50_000
+
+/** Stream timings in one place, so a test can shorten the idle wait without waiting a minute. */
+export const HOST_STREAM_TIMINGS = { idleMs: EVENTS_IDLE_MS }
+
 /** Backoff between reconnects while the host is still wanted and the device is online. */
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const
+
+/** The host's own proof of a missing stream route is rechecked after this while. */
+const FEATURE_RECHECK_MS = MISSING_ROUTE_MS
 
 /** The one table naming every host connection state and reason. */
 export const HOST_CONNECTION_LABELS = {
@@ -47,11 +59,34 @@ export const HOST_CONNECTION_LABELS = {
 
 export type HostConnectionReason = keyof typeof HOST_CONNECTION_LABELS
 
-export interface HostConnection {
+export interface HostStreamState {
   state: "stream" | "polling"
   stateLabel: "Stream" | "Polling"
   reason: HostConnectionReason
   reasonLabel: string
+}
+
+/** Shared empty watch lists and change kinds, so hooks pass the same stable values. */
+export const NO_PROFILES: Profile[] = []
+export const NO_KINDS: readonly string[] = []
+export const SETTINGS_KINDS = ["settings"] as const
+export const ROUTINE_KINDS = ["cron", "runs"] as const
+
+/** One bot's identity as the host stream watches it. */
+export const botWatchKey = (bot: Profile) =>
+  `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}\n${profileSlugOf(bot)}`
+
+/** Every bot's identity, sorted, for an effect that watches the same set. */
+export const botsWatchKey = (bots: Profile[], withCreated = false) =>
+  bots
+    .map((bot) => (withCreated ? `${botWatchKey(bot)}\n${bot.createdAt}` : botWatchKey(bot)))
+    .sort()
+    .join("\n\n")
+
+/** Whether every host origin named is Stream open now. */
+export function hostsStreaming(hosts: readonly string[]): boolean {
+  const wanted = [...new Set(hosts.filter(Boolean))]
+  return wanted.length > 0 && wanted.every((host) => hostWorkState(host).stream)
 }
 
 /** A change frame, routed to the bot its profile slug names on its host origin. */
@@ -64,13 +99,13 @@ export interface HostFrame {
   since?: string
 }
 
-const connections = new Map<HostConnectionReason, HostConnection>()
+const connections = new Map<HostConnectionReason, HostStreamState>()
 
 /** The connection state and reason for one label table entry. */
-export function connectionOf(reason: HostConnectionReason): HostConnection {
+export function connectionOf(reason: HostConnectionReason): HostStreamState {
   const held = connections.get(reason)
   if (held) return held
-  const next: HostConnection = { reason, ...HOST_CONNECTION_LABELS[reason] }
+  const next: HostStreamState = { reason, ...HOST_CONNECTION_LABELS[reason] }
   connections.set(reason, next)
   return next
 }
@@ -87,13 +122,16 @@ interface HostWatch {
   known: Map<string, Profile>
   loaded: boolean
   knownLoaded: boolean
-  connection: HostConnection
+  stopKnown?: () => void
+  connection: HostStreamState
   feature: "unknown" | "yes" | "no"
   batch: "unknown" | "yes" | "no"
   featureBot?: string
   checking: boolean
   controller?: AbortController
   retryTimer?: ReturnType<typeof setTimeout>
+  featureTimer?: ReturnType<typeof setTimeout>
+  recheckTimer?: ReturnType<typeof setTimeout>
   failures: number
   open: boolean
   runTimers: Map<string, ReturnType<typeof setTimeout>>
@@ -127,7 +165,7 @@ function subscribeHostStream(listener: () => void) {
 export { subscribeHostStream }
 
 /** The connection state and reason for a host origin, for a screen to draw. */
-export function hostConnection(host: string): HostConnection {
+export function hostConnection(host: string): HostStreamState {
   const watch = watches.get(host)
   if (watch) return watch.connection
   if (typeof document !== "undefined" && document.visibilityState === "hidden")
@@ -155,23 +193,23 @@ export function hostWorkState(host: string): HostWorkState {
   const watch = watches.get(host)
   if (!watch) return { ready: true, stream: false, batch: false }
   const defaultBot = defaultBotOf(watch)
+  const withBot = defaultBot ? { defaultBot } : {}
+  const work = (ready: boolean, stream: boolean, batch: boolean): HostWorkState => ({
+    ready,
+    stream,
+    batch,
+    ...withBot,
+  })
   const reason = watch.connection.reason
   if (reason === "hidden" || reason === "offline" || reason === "no-default-bot")
-    return { ready: true, stream: false, batch: false }
-  if (!watch.knownLoaded)
-    return { ready: false, stream: false, batch: false, ...(defaultBot ? { defaultBot } : {}) }
-  if (watch.feature === "unknown" || watch.batch === "unknown")
-    return { ready: false, stream: false, batch: false, ...(defaultBot ? { defaultBot } : {}) }
-  return {
-    ready: true,
-    stream: watch.connection.state === "stream" && watch.open,
-    batch: watch.batch === "yes",
-    ...(defaultBot ? { defaultBot } : {}),
-  }
+    return work(true, false, false)
+  if (!watch.knownLoaded) return work(false, false, false)
+  if (watch.feature === "unknown" || watch.batch === "unknown") return work(false, false, false)
+  return work(true, watch.connection.state === "stream" && watch.open, watch.batch === "yes")
 }
 
 /** The connection state and reason for a host origin, read in React. */
-export function useHostConnection(host: string): HostConnection {
+export function useHostConnection(host: string): HostStreamState {
   return useSyncExternalStore(subscribeHostStream, () => hostConnection(host))
 }
 
@@ -193,12 +231,9 @@ const botHasServer = (bot: Profile) =>
   Boolean(bot.baseUrl.trim() && typeof bot.apiKey === "string" && bot.apiKey.trim())
 
 function defaultBotOf(watch: HostWatch): Profile | undefined {
-  let found: Profile | undefined
-  for (const profile of watch.known.values()) {
-    if (!botHasServer(profile) || !isDefaultProfile(profile)) continue
-    if (!found || profile.createdAt < found.createdAt) found = profile
-  }
-  return found
+  return defaultProfileOf(
+    [...watch.known.values()].filter((profile) => botHasServer(profile) && isDefaultProfile(profile)),
+  )
 }
 
 function profileBotOf(watch: HostWatch, slug: string): Profile | undefined {
@@ -213,7 +248,7 @@ function profileBotOf(watch: HostWatch, slug: string): Profile | undefined {
 }
 
 function botKey(bot: Profile) {
-  return `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}\n${profileSlugOf(bot)}`
+  return botWatchKey(bot)
 }
 
 function deliver(botId: string, frame: HostFrame) {
@@ -236,6 +271,11 @@ function settleRuns(watch: HostWatch, botId: string, frame: HostFrame) {
 function route(watch: HostWatch, botId: string, frame: HostFrame) {
   if (frame.kind === "runs") settleRuns(watch, botId, frame)
   else deliver(botId, frame)
+}
+
+/** A reset catches every reader up, so it wakes a listener whatever kinds it asked for. */
+export function frameWakes(frame: HostFrame, kinds: readonly string[]): boolean {
+  return frame.kind === "reset" || kinds.includes(frame.kind)
 }
 
 function applyFrame(watch: HostWatch, kind: string, data: Record<string, unknown>) {
@@ -302,9 +342,20 @@ function drainFrames(
 }
 
 function clearRetry(watch: HostWatch) {
-  if (watch.retryTimer === undefined) return
-  clearTimeout(watch.retryTimer)
-  watch.retryTimer = undefined
+  if (watch.retryTimer !== undefined) {
+    clearTimeout(watch.retryTimer)
+    watch.retryTimer = undefined
+  }
+  if (watch.featureTimer !== undefined) {
+    clearTimeout(watch.featureTimer)
+    watch.featureTimer = undefined
+  }
+}
+
+function clearRecheck(watch: HostWatch) {
+  if (watch.recheckTimer === undefined) return
+  clearTimeout(watch.recheckTimer)
+  watch.recheckTimer = undefined
 }
 
 function cancel(watch: HostWatch) {
@@ -312,11 +363,13 @@ function cancel(watch: HostWatch) {
   const controller = watch.controller
   if (!controller) {
     watch.open = false
+    clearRunTimers(watch)
     return
   }
   watch.controller = undefined
   watch.open = false
   controller.abort()
+  clearRunTimers(watch)
 }
 
 function clearRunTimers(watch: HostWatch) {
@@ -339,42 +392,88 @@ function scheduleRetry(watch: HostWatch) {
   }, wait)
 }
 
+function scheduleFeatureCheck(watch: HostWatch, key: string) {
+  if (watches.get(watch.host) !== watch) return
+  if (watch.featureTimer !== undefined) return
+  if (document.visibilityState === "hidden" || !deviceIsOnline()) return
+  if (watch.feature !== "unknown" || watch.featureBot !== key) return
+  const wait = RETRY_MS[Math.min(watch.failures, RETRY_MS.length - 1)]
+  watch.failures += 1
+  watch.featureTimer = setTimeout(() => {
+    watch.featureTimer = undefined
+    reconcile(watch)
+  }, wait)
+}
+
+function scheduleFeatureRecheck(watch: HostWatch, key: string) {
+  if (watches.get(watch.host) !== watch) return
+  if (watch.recheckTimer !== undefined) return
+  if (watch.feature !== "no" || watch.featureBot !== key) return
+  watch.recheckTimer = setTimeout(() => {
+    watch.recheckTimer = undefined
+    if (watches.get(watch.host) !== watch || watch.featureBot !== key) return
+    if (watch.feature !== "no") return
+    watch.feature = "unknown"
+    watch.batch = "unknown"
+    watch.checking = false
+    reconcile(watch)
+  }, FEATURE_RECHECK_MS)
+}
+
+function readWithin(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  ms: number,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const quiet = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new DOMException("The host stopped sending.", "TimeoutError")),
+      ms,
+    )
+  })
+  return Promise.race([reader.read(), quiet]).finally(() => clearTimeout(timer))
+}
+
 async function readStream(watch: HostWatch, bot: Profile, controller: AbortController) {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  let ended = false
   const onAbort = () => {
     void reader?.cancel().catch(() => undefined)
   }
   controller.signal.addEventListener("abort", onAbort, { once: true })
   try {
+    const settings = await getSettings()
+    const device = (settings.push ?? settings.fcm)?.device
     const since = cursors.get(watch.host)
-    const query = since ? `?since=${encodeURIComponent(since)}` : ""
+    const params = new URLSearchParams()
+    if (since) params.set("since", since)
+    if (device) params.set("device", device)
+    const query = params.toString() ? `?${params.toString()}` : ""
     const response = await pluginRequest(
       { baseUrl: bot.baseUrl, apiKey: bot.apiKey },
       `/host/events${query}`,
-      { signal: controller.signal, stream: true },
+      { signal: controller.signal, stream: true, background: true },
     )
-    if (!response.ok) {
-      if (response.status === 401 || response.status === 403 || response.status === 404) {
-        watch.feature = "no"
-        setConnection(watch, "no-host-stream")
-        return
-      }
-      throw new Error(`The host refused the stream (${response.status}).`)
-    }
+    if (!response.ok) throw new Error(`The host refused the stream (${response.status}).`)
     if (!response.body) throw new Error("The host sent no stream body.")
     reader = response.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ""
     while (!controller.signal.aborted) {
-      const { done, value } = await reader.read()
-      if (done) break
+      const { done, value } = await readWithin(reader, HOST_STREAM_TIMINGS.idleMs)
+      if (done) {
+        ended = true
+        break
+      }
       buffer += decoder.decode(value, { stream: true })
       buffer = drainFrames(buffer, (kind, data) => applyFrame(watch, kind, data))
     }
   } catch {
-    // A stream that dropped is reopened below while the host is still wanted.
+    // A stream that dropped or went quiet is reopened below while the host is still wanted.
   } finally {
     controller.signal.removeEventListener("abort", onAbort)
+    if (reader && !ended && !controller.signal.aborted)
+      void reader.cancel().catch(() => undefined)
     if (watch.controller === controller) {
       watch.controller = undefined
       watch.open = false
@@ -396,22 +495,27 @@ function ensureFeature(watch: HostWatch, bot: Profile, key: string) {
   watch.checking = true
   setConnection(watch, "connecting")
   void pluginInfo({ baseUrl: bot.baseUrl, apiKey: bot.apiKey })
-    .then((info): "yes" | "no" => {
-      const features = info?.features ?? []
-      watch.batch = features.includes(HOST_BATCH_FEATURE) ? "yes" : "no"
-      return features.includes(HOST_EVENTS_FEATURE) ? "yes" : "no"
-    })
-    .catch((): "no" => {
-      watch.batch = "no"
-      return "no"
-    })
-    .then((feature) => {
+    .then((info) => {
       if (watches.get(watch.host) !== watch || watch.featureBot !== key) return
       watch.checking = false
+      if (!info) {
+        // A transient miss says nothing about the plugin's features: stay unknown and ask again.
+        scheduleFeatureCheck(watch, key)
+        return
+      }
+      const features = info.features ?? []
       const previous = watch.connection
-      watch.feature = feature
+      watch.failures = 0
+      watch.batch = features.includes(HOST_BATCH_FEATURE) ? "yes" : "no"
+      watch.feature = features.includes(HOST_EVENTS_FEATURE) ? "yes" : "no"
       reconcile(watch)
+      if (watch.feature === "no") scheduleFeatureRecheck(watch, key)
       if (watch.connection === previous) notify()
+    })
+    .catch(() => {
+      if (watches.get(watch.host) !== watch || watch.featureBot !== key) return
+      watch.checking = false
+      scheduleFeatureCheck(watch, key)
     })
 }
 
@@ -448,6 +552,7 @@ function reconcile(watch: HostWatch) {
   if (watch.feature === "no") {
     cancel(watch)
     setConnection(watch, "no-host-stream")
+    scheduleFeatureRecheck(watch, key)
     return
   }
   if (watch.controller || watch.retryTimer !== undefined) {
@@ -460,25 +565,27 @@ function reconcile(watch: HostWatch) {
 function loadKnown(watch: HostWatch) {
   if (watch.loaded) return
   watch.loaded = true
-  void db.profiles
-    .toArray()
-    .then((rows) => {
-      if (watches.get(watch.host) !== watch) return
-      for (const row of rows) {
-        if (hostOriginUrl(row.baseUrl) !== watch.host) continue
-        if (!watch.known.has(row.id)) watch.known.set(row.id, row)
-      }
-      watch.knownLoaded = true
-      reconcile(watch)
-      notify()
-    })
-    .catch(() => {
-      if (watches.get(watch.host) !== watch) return
-      watch.knownLoaded = true
-      reconcile(watch)
-      notify()
-    })
-}
+  const apply = (rows: Profile[]) => {
+    if (watches.get(watch.host) !== watch) return
+    const onHost = rows.filter((row) => hostOriginUrl(row.baseUrl) === watch.host)
+    const present = new Set(onHost.map((row) => row.id))
+    for (const id of [...watch.known.keys()]) {
+      if (watch.bots.has(id)) continue
+      if (!present.has(id)) watch.known.delete(id)
+    }
+    for (const row of onHost) watch.known.set(row.id, row)
+    watch.knownLoaded = true
+    reconcile(watch)
+    notify()
+  }
+  const stop = liveQuery(() => db.profiles.toArray()).subscribe(apply, () => {
+    if (watches.get(watch.host) !== watch) return
+    watch.knownLoaded = true
+    reconcile(watch)
+    notify()
+  })
+  watch.stopKnown = () => stop.unsubscribe()
+  }
 
 function reconcileAll() {
   for (const watch of [...watches.values()]) reconcile(watch)
@@ -570,6 +677,9 @@ export function watchHostStream(bots: Profile[]): () => void {
       if (watch.bots.size === 0) {
         cancel(watch)
         clearRunTimers(watch)
+        clearRecheck(watch)
+        watch.stopKnown?.()
+        watch.stopKnown = undefined
         watches.delete(host)
         notify()
       } else {
@@ -592,44 +702,34 @@ export function useHostChanges(
 ): boolean {
   useHostStream(bots)
   const kindKey = kinds.join("\n")
-  const botsKey = bots
-    .map((bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}\n${profileSlugOf(bot)}`)
-    .sort()
-    .join("\n\n")
+  const botsKey = botsWatchKey(bots)
   const heard = useEffectEvent(wake)
+  const currentBots = useEffectEvent(() => bots)
   useEffect(() => {
     if (!botsKey) return
     const wanted = new Set(kindKey.split("\n").filter(Boolean))
-    const stops = bots.map((bot) =>
+    const stops = currentBots().map((bot) =>
       onHostFrame(bot.id, (frame) => {
-        if (wanted.has(frame.kind)) heard(bot.id, frame)
+        if (frameWakes(frame, [...wanted])) heard(bot.id, frame)
       }),
     )
     return () => {
       for (const stop of stops) stop()
     }
-    // botsKey and kindKey name every bot and kind the listeners follow.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botsKey, kindKey])
   const hosts = [...new Set(bots.map((bot) => hostOriginUrl(bot.baseUrl)).filter(Boolean))].sort()
   const hostKey = hosts.join("\n")
   return useSyncExternalStore(subscribeHostStream, () =>
-    hostKey ? hosts.every((host) => hostWorkState(host).stream) : false,
+    hostKey ? hostsStreaming(hosts) : false,
   )
 }
 
 /** Watches the bots named through the app's host stream, keyed by their addresses and keys. */
 export function useHostStream(bots: Profile[]) {
-  const key = bots
-    .map(
-      (bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}\n${profileSlugOf(bot)}\n${bot.createdAt}`,
-    )
-    .sort()
-    .join("\n")
+  const key = botsWatchKey(bots, true)
+  const currentBots = useEffectEvent(() => bots)
   useEffect(() => {
     if (!key) return
-    return watchHostStream(bots)
-    // The key holds every field the stream watches; a new array of the same bots is the same watch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return watchHostStream(currentBots())
   }, [key])
 }

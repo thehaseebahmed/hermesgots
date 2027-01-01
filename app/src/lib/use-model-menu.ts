@@ -9,10 +9,10 @@
 import { useEffect, useState } from "react"
 
 import type { ModelMenu } from "@/chat-next/api"
-import type { ModelChoice, Profile } from "@/lib/db"
+import type { ModelChoice } from "@/lib/db"
 import { MODELS_MS } from "@/lib/freshness"
 import { keepAnswer, keptAnswer } from "@/lib/host-answers"
-import { useHostChanges } from "@/lib/host-stream"
+import { useHostChanges, NO_PROFILES, SETTINGS_KINDS } from "@/lib/host-stream"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
 import { hostProfileOf, type HostConnection } from "@/lib/plugin-info"
 import { readModelMenu } from "@/lib/profile-host"
@@ -29,9 +29,6 @@ export function forgetModelMenus() {
   remembered.clear()
   applied.clear()
 }
-
-const NO_PROFILES: Profile[] = []
-const SETTINGS_KINDS = ["settings"] as const
 
 /** The host's model menu and models.dev's catalog, read again after a change. */
 export function useModelMenu(host: HostConnection | undefined, offered: boolean) {

@@ -12,7 +12,7 @@ const STREAM_LIMIT = 1
 /** How many ordinary requests one origin may have open, stream excluded. */
 const ORDINARY_LIMIT = 3
 /** How many of those ordinary slots background polls may hold. */
-const BACKGROUND_LIMIT = 2
+export const BACKGROUND_LIMIT = 2
 
 /** A background read that found no free slot: its hook tries again on its next tick. */
 export class BudgetSkipped extends Error {
@@ -177,7 +177,8 @@ export function acquireSlot(origin: string, request: BudgetRequest): Promise<() 
 /**
  * Wraps a response so its slot is held until the body ends or is cancelled. An event stream keeps
  * its slot until the stream ends; any other body is drained alongside its caller, so a caller that
- * ignores a small answer still lets the slot go once the body has arrived.
+ * ignores a small answer still lets the slot go once the body has arrived, and cancelling the
+ * returned body cancels the source and releases the slot at once.
  */
 export function holdSlot(response: Response, release: () => void): Response {
   const body = response.body
@@ -187,29 +188,60 @@ export function holdSlot(response: Response, release: () => void): Response {
   }
   const type = response.headers.get("content-type")?.toLowerCase() ?? ""
   if (type.includes("text/event-stream")) return holdStreaming(response, body, release)
-  const [forCaller, drained] = body.tee()
-  void drain(drained, release)
-  const held = new Response(forCaller, {
+  return holdBody(response, body, release)
+}
+
+function holdBody(response: Response, body: ReadableStream<Uint8Array>, release: () => void) {
+  const reader = body.getReader()
+  let ended = false
+  let cancelled = false
+  const end = () => {
+    if (ended) return
+    ended = true
+    release()
+  }
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      void (async () => {
+        try {
+          for (;;) {
+            const read = await reader.read()
+            if (cancelled) return
+            if (read.done) {
+              end()
+              controller.close()
+              return
+            }
+            controller.enqueue(read.value)
+          }
+        } catch (error) {
+          if (cancelled) return
+          end()
+          controller.error(error)
+        }
+      })()
+    },
+    async cancel(reason) {
+      cancelled = true
+      end()
+      try {
+        await reader.cancel(reason)
+      } catch {
+        // The body was already closed.
+      }
+    },
+  })
+  return withBody(response, stream)
+}
+
+function withBody(response: Response, body: ReadableStream<Uint8Array>): Response {
+  const held = new Response(body, {
     status: response.status,
     statusText: response.statusText,
     headers: response.headers,
   })
   Object.defineProperty(held, "url", { value: response.url })
   return held
-}
-
-async function drain(body: ReadableStream<Uint8Array>, release: () => void) {
-  const reader = body.getReader()
-  try {
-    for (;;) {
-      const read = await reader.read()
-      if (read.done) break
-    }
-  } catch {
-    // The body failed or was abandoned; the slot still goes back.
-  } finally {
-    release()
-  }
 }
 
 function holdStreaming(response: Response, body: ReadableStream<Uint8Array>, release: () => void) {
@@ -244,11 +276,5 @@ function holdStreaming(response: Response, body: ReadableStream<Uint8Array>, rel
       }
     },
   })
-  const held = new Response(stream, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  })
-  Object.defineProperty(held, "url", { value: response.url })
-  return held
+  return withBody(response, stream)
 }

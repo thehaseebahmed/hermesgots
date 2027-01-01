@@ -1527,9 +1527,10 @@ const answers = (chat: { from: string }[]) => chat.filter((line) => line.from ==
 const heldByHost: ListCache<HostMeeting, HostMeeting> = new Map()
 
 /**
- * The bot's meetings, read while Meetings shows: once a minute, and every few seconds while one is
- * on its way, a question waits for its answer, or this page is sending. A written-up meeting is read
- * on its own once, and again when the host says it changed, since the list carries no notes.
+ * The bot's meetings, read while Meetings shows: on change frames while the host stream is open and
+ * otherwise once a minute, and every few seconds while one is on its way, a question waits for its
+ * answer, or this page is sending. A written-up meeting is read on its own once, and again when the
+ * host says it changed, since the list carries no notes.
  */
 function useMeetings(
   profile: Profile | undefined,

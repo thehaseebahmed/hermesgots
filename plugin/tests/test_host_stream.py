@@ -101,8 +101,8 @@ class HostStream(unittest.IsolatedAsyncioTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-        async def cron_mark(profile: str) -> Any:
-            self.cron_seen.append(profile)
+        async def cron_mark(path: Path) -> Any:
+            self.cron_seen.append(str(path))
             return None
 
         def fake_titles(path: Path, db: Any, home: Path) -> asyncio.Task:
@@ -212,7 +212,11 @@ class HostStream(unittest.IsolatedAsyncioTestCase):
             expected,
             "each served home starts a settings check",
         )
-        self.assertEqual(self.cron_seen, ["default", "alpha", "beta"], "each served home checks cron")
+        self.assertEqual(
+            sorted(self.cron_seen),
+            sorted(str(db_path(home)) for home in homes),
+            "each served home checks cron",
+        )
         await self.until(
             lambda: all(push._on_screen(db_path(home), "phone-1") for home in homes),
             "the device was never marked watching every covered profile",
@@ -267,7 +271,7 @@ class HostStream(unittest.IsolatedAsyncioTestCase):
         self.assertIn("host_events", info["payload"]["features"])
 
         constants = ModuleType("hermes_constants")
-        constants.get_hermes_home = lambda: str(alpha)  # type: ignore[attr-defined]
+        setattr(constants, "get_hermes_home", lambda: str(alpha))
         with mock.patch.dict(sys.modules, {"hermes_constants": constants}):
             refused = await handler(self.request())
             self.assertEqual(refused["status"], 403, "a non-default store serves no host stream")
@@ -320,6 +324,54 @@ class HostStream(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runs[0]["profile"], "p3")
         self.assertEqual(runs[0]["session_id"], "run_three")
         self.assertEqual(runs[0]["cursor"], 1)
+
+    async def test_a_slow_profile_does_not_hold_up_a_healthy_sibling(self) -> None:
+        alpha = self.make_profile("alpha")
+        self.served(self.root, alpha)
+        alpha_path = db_path(alpha)
+        real_read_since = events.read_since
+
+        def read_since(path, cursor):
+            if str(path) == str(alpha_path):
+                import time
+
+                time.sleep(1.5)
+            return real_read_since(path, cursor)
+
+        with mock.patch.object(events, "read_since", read_since):
+            response, _request, _task = await self.open_stream()
+            events.note("projects", path=db_path(self.root), force=True)
+            await self.until(
+                lambda: any(name == "projects" for name, _ in response.frames()),
+                "a healthy profile's frame waited on a slow sibling profile",
+            )
+            projects = [data for name, data in response.frames() if name == "projects"]
+            self.assertEqual(projects[0]["profile"], "default")
+
+    async def test_reconnect_reuses_started_watchers_without_reopening_stores(self) -> None:
+        alpha = self.make_profile("alpha")
+        homes = (self.root, alpha)
+        self.served(*homes)
+        opened = []
+        real_open = stream.host_sessions.open_async
+
+        async def count_open(adapter):
+            opened.append(adapter)
+            return await real_open(adapter)
+
+        with mock.patch.object(stream.host_sessions, "open_async", count_open):
+            first, _request, first_task = await self.open_stream()
+            self.assertTrue(any(name == "hello" for name, _ in first.frames()))
+            first_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await first_task
+            calls = len(self.watch_calls)
+            opened_before = len(opened)
+            second, _request, _task = await self.open_stream()
+            self.assertTrue(any(name == "hello" for name, _ in second.frames()))
+            await asyncio.sleep(0.05)
+            self.assertEqual(len(self.watch_calls), calls, "watchers already run for every home")
+            self.assertEqual(len(opened), opened_before, "no store is reopened for running watchers")
 
 
 if __name__ == "__main__":

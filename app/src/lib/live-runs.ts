@@ -1,7 +1,8 @@
 /**
  * What each bot's runs are doing (`GET /runs/live`): sessions in flight, what waits on the reader and
- * why, helpers still at work, and when each run last ended. Polled every few seconds for the bots a
- * screen watches, one poll per bot however many screens ask.
+ * why, helpers still at work, and when each run last ended. Read on the host stream's runs and
+ * session frames, and otherwise polled every few seconds for the bots a screen watches, one poll per
+ * bot however many screens ask.
  */
 import { useEffect, useSyncExternalStore } from "react"
 
@@ -9,7 +10,9 @@ import type { Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS, RUNS_MS, SAFETY_MS } from "@/lib/freshness"
 import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
+import { BudgetSkipped, BACKGROUND_LIMIT } from "@/lib/host-budget"
 import {
+  frameWakes,
   hostWorkState,
   onHostFrame,
   subscribeHostStream,
@@ -295,6 +298,7 @@ interface OriginWatch {
   pending: boolean
   frames: Map<string, () => void>
   busy: boolean
+  cursor: number
 }
 
 /** A host's `/info` answers in a moment; if it doesn't, per-bot polling starts rather than waiting. */
@@ -332,8 +336,12 @@ export function onRunsAnswer(botId: string, listener: (live: LiveRuns) => void) 
 }
 
 const known = new Map<string, Profile>()
+/** When each bot's last accepted answer was asked for, so an older answer never overwrites a newer. */
+const askedLatest = new Map<string, number>()
 
 function applyRunsAnswer(botId: string, body: unknown, askedAt: number) {
+  if (askedAt < (askedLatest.get(botId) ?? 0)) return
+  askedLatest.set(botId, askedAt)
   const next = parseLiveRuns(body)
   const changed = !sameLiveRuns(answers.get(botId), next)
   if (changed) answers.set(botId, next)
@@ -343,26 +351,80 @@ function applyRunsAnswer(botId: string, body: unknown, askedAt: number) {
   for (const listener of answerListeners.get(botId) ?? []) listener(answer)
 }
 
-async function readBotRuns(botId: string, background = false) {
+/** Frame-driven reads share one request per bot: overlapping frames ask again once, not in parallel. */
+const runsReads = new Map<string, { running: Promise<"done" | "skipped">; again: boolean }>()
+
+function readBotRuns(botId: string, background = false): Promise<"done" | "skipped"> {
   const bot = known.get(botId)
-  if (!bot || !watchers.has(botId)) return
-  // When this read is asked for: a stamp placed before it is covered by what it answers.
-  const askedAt = Date.now()
-  try {
-    const body = await pluginCall(bot, "/runs/live", {
-      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-      ...(background ? { background: true } : {}),
-    })
-    if (!watchers.has(botId)) return
-    applyRunsAnswer(botId, body, askedAt)
-  } catch {
-    // An older plugin or an unreachable host: the last answer stands until one comes.
+  if (!bot || !watchers.has(botId)) return Promise.resolve("done")
+  if (document.visibilityState === "hidden") return Promise.resolve("done")
+  const heldRead = runsReads.get(botId)
+  if (heldRead) {
+    heldRead.again = true
+    return heldRead.running
   }
+  const state = { running: Promise.resolve<"done" | "skipped">("done"), again: false }
+  state.running = (async () => {
+    // When this read is asked for: a stamp placed before it is covered by what it answers.
+    const askedAt = Date.now()
+    let outcome: "done" | "skipped" = "done"
+    try {
+      const body = await pluginCall(bot, "/runs/live", {
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        ...(background ? { background: true } : {}),
+      })
+      if (!watchers.has(botId)) return outcome
+      applyRunsAnswer(botId, body, askedAt)
+    } catch (error) {
+      if (error instanceof BudgetSkipped) outcome = "skipped"
+      // An older plugin or an unreachable host: the last answer stands until one comes.
+    } finally {
+      if (runsReads.get(botId) === state) runsReads.delete(botId)
+      if (state.again && watchers.has(botId)) {
+        state.again = false
+        void readBotRuns(botId, background)
+      }
+    }
+    return outcome
+  })()
+  runsReads.set(botId, state)
+  return state.running
 }
 
 async function readOriginPerBot(origin: OriginWatch, background: boolean) {
   const ids = [...origin.bots].filter((id) => watchers.has(id) && known.has(id))
-  await Promise.all(ids.map((id) => readBotRuns(id, background)))
+  if (!ids.length) return
+  // Rotate through the bots in two background slots at a time, so every bot is read across ticks
+  // without exceeding the budget, and a skipped bot goes first on the next tick.
+  let next = origin.cursor % ids.length
+  let skipped = false
+  let left = ids.length
+  const take = () => {
+    if (skipped || left <= 0) return undefined
+    for (let step = 0; step < ids.length; step++) {
+      const at = (next + step) % ids.length
+      const id = ids[at]
+      if (!watchers.has(id) || !known.has(id)) continue
+      next = (at + 1) % ids.length
+      left -= 1
+      return id
+    }
+    return undefined
+  }
+  const worker = async () => {
+    for (;;) {
+      const id = take()
+      if (id === undefined) return
+      const outcome = await readBotRuns(id, background)
+      if (outcome === "skipped") {
+        skipped = true
+        origin.cursor = ids.indexOf(id)
+        return
+      }
+      origin.cursor = next
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(BACKGROUND_LIMIT, ids.length) }, worker))
 }
 
 async function readOriginBatch(origin: OriginWatch, defaultBot: Profile) {
@@ -479,7 +541,7 @@ function attachBot(bot: Profile): OriginWatch {
   const host = hostOriginUrl(bot.baseUrl)
   let origin = origins.get(host)
   if (!origin) {
-    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false }
+    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false, cursor: 0 }
     origins.set(host, origin)
   }
   if (origin.bots.has(bot.id)) return origin
@@ -487,7 +549,7 @@ function attachBot(bot: Profile): OriginWatch {
   origin.frames.set(
     bot.id,
     onHostFrame(bot.id, (frame) => {
-      if (frame.kind !== "runs" && frame.kind !== "session") return
+      if (!frameWakes(frame, ["runs", "session"])) return
       void readBotRuns(bot.id)
     }),
   )
@@ -595,6 +657,7 @@ function useRuns(bots: Profile[], merge: boolean): Map<string, LiveRuns> {
           if (watchers.has(id)) return
           known.delete(id)
           answers.delete(id)
+          askedLatest.delete(id)
           for (const k of snapshots.keys())
             if (snapshots.get(k)?.ids.includes(id)) snapshots.delete(k)
         }, RUNS_MS)

@@ -739,8 +739,9 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 const heldByHost: ListCache<HostShelfItem, HostShelfItem> = new Map()
 
 /**
- * The host's shelf, read while Shelf shows: once a minute, and every few seconds while something is
- * being read. The open item is read on its own for its outline and where it was used.
+ * The host's shelf, read while Shelf shows: on change frames while the host stream is open and
+ * otherwise once a minute, and every few seconds while something is being read. The open item is
+ * read on its own for its outline and where it was used.
  */
 function useShelf(
   profile: Profile | undefined,
@@ -756,7 +757,7 @@ function useShelf(
     onScreen,
     open,
     profile,
-    kinds: ["session", "shelf"],
+    kinds: ["session"],
     readOne: readShelfItem,
     busy: (held) => (held?.items ?? []).some((x) => x.state === "reading"),
     step: async (host, _held, stop) => {

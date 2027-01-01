@@ -1,6 +1,7 @@
 /**
  * A bot's routines still to run today: its host's cron jobs (`GET /api/jobs`) whose next run falls
- * before midnight, read once a minute while Threads or the profile shows.
+ * before midnight, read on cron frames and otherwise once a minute while Threads or the profile
+ * shows, or at `SAFETY_MS` while the host stream is open.
  */
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
@@ -8,7 +9,9 @@ import type { LaterRow } from "@/components/threads-data"
 import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS, ROUTINES_MS, SAFETY_MS } from "@/lib/freshness"
 import { hostOriginUrl, profileSlugOf, serverRoot } from "@/lib/host-url"
+import { BudgetSkipped, BACKGROUND_LIMIT } from "@/lib/host-budget"
 import {
+  frameWakes,
   hostWorkState,
   onHostFrame,
   subscribeHostStream,
@@ -81,6 +84,7 @@ interface JobOrigin {
   pending: boolean
   frames: Map<string, () => void>
   busy: boolean
+  cursor: number
 }
 
 /** A host's `/info` answers in a moment; if it doesn't, per-bot polling starts rather than waiting. */
@@ -95,11 +99,15 @@ const dueJobBot = (bot: Profile, now = Date.now()) => {
   return !kept || now - kept.at >= ROUTINES_MS / 2
 }
 
-async function readBotJobs(botId: string, options: { background?: boolean; force?: boolean } = {}) {
+async function readBotJobs(
+  botId: string,
+  options: { background?: boolean; force?: boolean } = {},
+): Promise<"done" | "skipped"> {
   const bot = jobKnown.get(botId)
-  if (!bot || !jobWatchers.has(botId) || !bot.baseUrl) return
+  if (!bot || !jobWatchers.has(botId) || !bot.baseUrl) return "done"
+  if (document.visibilityState === "hidden") return "done"
   const owner = jobsOwner(bot)
-  if (!options.force && !dueJobBot(bot)) return
+  if (!options.force && !dueJobBot(bot)) return "done"
   try {
     const response = await ask(
       `${serverRoot(bot.baseUrl)}/api/jobs?include_disabled=true`,
@@ -109,18 +117,50 @@ async function readBotJobs(botId: string, options: { background?: boolean; force
       },
       options.background ? { background: true } : undefined,
     )
-    if (!response.ok) return
+    if (!response.ok) return "done"
     const body = (await response.json()) as { jobs?: unknown }
-    if (!jobWatchers.has(botId)) return
+    if (!jobWatchers.has(botId)) return "done"
     shareJobs(owner, Array.isArray(body.jobs) ? body.jobs : [])
-  } catch {
+    return "done"
+  } catch (error) {
+    if (error instanceof BudgetSkipped) return "skipped"
     // This bot's last answer stands while its host is away.
+    return "done"
   }
 }
 
 async function readOriginJobsPerBot(origin: JobOrigin) {
   const ids = [...origin.bots].filter((id) => jobWatchers.has(id) && jobKnown.has(id))
-  await Promise.all(ids.map((id) => readBotJobs(id, { background: true })))
+  if (!ids.length) return
+  let next = origin.cursor % ids.length
+  let skipped = false
+  let left = ids.length
+  const take = () => {
+    if (skipped || left <= 0) return undefined
+    for (let step = 0; step < ids.length; step++) {
+      const at = (next + step) % ids.length
+      const id = ids[at]
+      if (!jobWatchers.has(id) || !jobKnown.has(id)) continue
+      next = (at + 1) % ids.length
+      left -= 1
+      return id
+    }
+    return undefined
+  }
+  const worker = async () => {
+    for (;;) {
+      const id = take()
+      if (id === undefined) return
+      const outcome = await readBotJobs(id, { background: true })
+      if (outcome === "skipped") {
+        skipped = true
+        origin.cursor = ids.indexOf(id)
+        return
+      }
+      origin.cursor = next
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(BACKGROUND_LIMIT, ids.length) }, worker))
 }
 
 async function readOriginJobsBatch(origin: JobOrigin, defaultBot: Profile) {
@@ -242,7 +282,7 @@ function attachJobBot(bot: Profile): JobOrigin {
   const host = hostOriginUrl(bot.baseUrl)
   let origin = jobOrigins.get(host)
   if (!origin) {
-    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false }
+    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false, cursor: 0 }
     jobOrigins.set(host, origin)
   }
   if (origin.bots.has(bot.id)) return origin
@@ -250,7 +290,7 @@ function attachJobBot(bot: Profile): JobOrigin {
   origin.frames.set(
     bot.id,
     onHostFrame(bot.id, (frame) => {
-      if (frame.kind !== "cron") return
+      if (!frameWakes(frame, ["cron"])) return
       void readBotJobs(bot.id, { force: true })
     }),
   )
@@ -273,9 +313,10 @@ function detachJobBot(botId: string) {
 }
 
 /**
- * The bot's cron jobs as its host last answered (`GET /api/jobs`, paused ones too), read once a
- * minute while the page that asks is on screen: undefined until the first answer. A read Routines
- * made in that minute stands in for this one.
+ * The bot's cron jobs as its host last answered (`GET /api/jobs`, paused ones too), read on cron
+ * frames and otherwise once a minute while the page that asks is on screen, or at `SAFETY_MS` while
+ * the host stream is open: undefined until the first answer. A read Routines made in that minute
+ * stands in for this one.
  */
 export function useHostJobs(bot: Profile | undefined): unknown[] | undefined {
   const one = useMemo(() => (bot ? [bot] : NO_BOTS), [bot])
