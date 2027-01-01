@@ -310,9 +310,11 @@ def _post_hermes_completion(
     )
     if status >= 400:
         detail = raw.decode("utf-8", errors="replace").strip()[:300]
-        raise external_agents.ExternalAgentError(
+        err = external_agents.ExternalAgentError(
             f"Target Hermes bot answered HTTP {status}: {detail or 'request failed'}", 502
         )
+        err.upstream_status = status  # type: ignore[attr-defined]
+        raise err
     try:
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as err:
@@ -373,6 +375,38 @@ def _external_home_for(home: Path, normalized_id: str) -> Optional[Path]:
     return None
 
 
+def _read_peer_key(home: Path, peer_id: str) -> str:
+    """A peer's key from the profile's `.env`, falling back to the host root's."""
+    try:
+        lookup = credentials.env_lookup()
+        with profile_scope(home):
+            key = peers.read_key(lookup, peer_id).strip()
+        if not key:
+            root = _host_root(home)
+            if root is not None:
+                with profile_scope(root):
+                    key = peers.read_key(lookup, peer_id).strip()
+        return key
+    except ImportError:
+        return ""
+
+
+def _read_profile_key(home: Path, peer_id: str, profile: str) -> str:
+    """A stored peer-profile key from the profile's `.env`, falling back to the host root's."""
+    try:
+        lookup = credentials.env_lookup()
+        with profile_scope(home):
+            key = peers.read_profile_key(lookup, peer_id, profile)
+        if not key:
+            root = _host_root(home)
+            if root is not None:
+                with profile_scope(root):
+                    key = peers.read_profile_key(lookup, peer_id, profile)
+        return key
+    except ImportError:
+        return ""
+
+
 def ask_any(
     home: Path,
     agent_id: str,
@@ -412,6 +446,10 @@ def ask_any(
     kind = ""
     resolved_id = agent_id
     label = agent_id
+    peer_match: Optional[_PeerTarget] = None
+    peer_root: Optional[str] = None
+    peer_key = ""
+    profile_from_store = False
 
     local_match = _find_local_bot(home, agent_id)
     if local_match is not None:
@@ -423,21 +461,21 @@ def ask_any(
     else:
         peer_match = _find_peer(home, agent_id)
         if peer_match is not None:
-            base_url = external_agents.validate_url(peer_match.url)
+            peer_root = external_agents.validate_url(peer_match.url)
+            base_url = peer_root
             if peer_match.sub_profile:
-                base_url = f"{base_url.rstrip('/')}/p/{urllib.parse.quote(peer_match.sub_profile, safe='')}"
-            key = ""
-            try:
-                lookup = credentials.env_lookup()
-                with profile_scope(home):
-                    key = peers.read_key(lookup, peer_match.peer_id).strip()
-                if not key:
-                    root = _host_root(home)
-                    if root is not None:
-                        with profile_scope(root):
-                            key = peers.read_key(lookup, peer_match.peer_id).strip()
-            except ImportError:
-                key = ""
+                base_url = f"{peer_root.rstrip('/')}/p/{urllib.parse.quote(peer_match.sub_profile, safe='')}"
+            peer_key = _read_peer_key(home, peer_match.peer_id)
+            profile_key = ""
+            if peer_match.sub_profile:
+                profile_key = _read_profile_key(home, peer_match.peer_id, peer_match.sub_profile)
+                profile_from_store = bool(profile_key)
+                if not profile_key and peer_key:
+                    fresh = peers.fetch_profiles(peer_root, peer_key, http_post)
+                    profile_key = peers.profile_key_from(fresh, peer_match.sub_profile)
+                    if profile_key:
+                        peers.write_profile_key(home, peer_match.peer_id, peer_match.sub_profile, profile_key)
+            key = profile_key or peer_key
             auth = f"Bearer {key}" if key else None
             kind = "peer"
             resolved_id = (
@@ -453,15 +491,33 @@ def ask_any(
             404,
         )
 
-    reply = _post_hermes_completion(
-        base_url,
-        auth,
-        message=cleaned_message,
-        context=context,
-        caller_profile=profile,
-        hop_count=hop_count,
-        http_post=http_post,
-    )
+    post_kwargs: Dict[str, Any] = {
+        "message": cleaned_message,
+        "context": context,
+        "caller_profile": profile,
+        "hop_count": hop_count,
+        "http_post": http_post,
+    }
+    try:
+        reply = _post_hermes_completion(base_url, auth, **post_kwargs)
+    except external_agents.ExternalAgentError as err:
+        if not (
+            kind == "peer"
+            and profile_from_store
+            and getattr(err, "upstream_status", None) == 401
+            and peer_root
+            and peer_key
+            and peer_match is not None
+            and peer_match.sub_profile
+        ):
+            raise
+        rotated = peers.profile_key_from(
+            peers.fetch_profiles(peer_root, peer_key, http_post), peer_match.sub_profile
+        )
+        if not rotated:
+            raise
+        peers.write_profile_key(home, peer_match.peer_id, peer_match.sub_profile, rotated)
+        reply = _post_hermes_completion(base_url, f"Bearer {rotated}", **post_kwargs)
     return {"agent": resolved_id, "name": label, "kind": kind, "reply": reply}
 
 

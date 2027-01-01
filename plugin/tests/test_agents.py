@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Tuple
 from unittest.mock import patch
 
-from plugin import agents, external_agents, mcp_bridge
+from plugin import agents, external_agents, host_env, mcp_bridge
 from plugin.store import db_path, get_setting
 
 
@@ -348,6 +348,90 @@ class AgentRosterTest(unittest.TestCase):
                     http_post=peer_post,
                 )
             self.assertEqual(err_429.exception.status, 429)
+
+
+    def test_the_peer_handoff_reads_the_profile_own_key(self) -> None:
+        peer_key = "peer-key-test"
+        own_key = "own-key-test"
+        rotated_key = "rotated-key-test"
+        cfg = {
+            "bot_peers": {
+                "host-b": {"url": "https://peer-b.example.com:8642", "name": "Host B", "profiles": ["lobster"]},
+                "host-c": {"url": "https://peer-c.example.com:8642", "name": "Host C", "profiles": ["crab"]},
+            }
+        }
+        keys = {"lobster": own_key, "crab": "crab-own-key-test"}
+        calls: List[Tuple[str, Dict[str, str], Any]] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, _timeout: float) -> Tuple[int, bytes]:
+            calls.append((url, dict(headers), body))
+            if url.endswith("/api/plugins/gots/profiles"):
+                host = "host-b" if "peer-b.example.com" in url else "host-c"
+                expected_peer_key = peer_key if host == "host-b" else "peer-c-key-test"
+                if headers.get("Authorization") != f"Bearer {expected_peer_key}":
+                    return 401, b'{"error": "unauthorized"}'
+                if host == "host-c":
+                    return 403, b'{"error": "forbidden"}'
+                rows = [{"name": name, "api_key": key} for name, key in keys.items() if name == "lobster"]
+                return 200, json.dumps({"profiles": rows}).encode("utf-8")
+            if "peer-c.example.com" in url:
+                if headers.get("Authorization") != "Bearer peer-c-key-test":
+                    return 401, b'{"error": "unauthorized"}'
+                return 200, json.dumps({"choices": [{"message": {"content": "From crab"}}]}).encode("utf-8")
+            if headers.get("Authorization") != f"Bearer {keys['lobster']}":
+                return 401, b'{"error": "unauthorized"}'
+            return 200, json.dumps({"choices": [{"message": {"content": "From lobster"}}]}).encode("utf-8")
+
+        stored = {"HERMES_PEER_HOST_B_KEY": peer_key, "HERMES_PEER_HOST_C_KEY": "peer-c-key-test"}
+
+        def read_env(key: str) -> str:
+            return host_env.read_env(self.root).get(key) or stored.get(key, "")
+
+        with (
+            patch("plugin.config_keys.load", return_value=cfg),
+            patch("plugin.credentials.env_lookup", return_value=read_env),
+        ):
+            # First handoff fetches the peer's profiles route and sends the profile's own key.
+            first = agents.ask_any(self.root, "host-b/lobster", "Hello", http_post=fake_post)
+            self.assertEqual(first["reply"], "From lobster")
+            profile_gets = [c for c in calls if c[0].endswith("/api/plugins/gots/profiles")]
+            self.assertEqual(len(profile_gets), 1)
+            self.assertEqual(profile_gets[0][1].get("Authorization"), f"Bearer {peer_key}")
+            self.assertEqual(profile_gets[0][0], "https://peer-b.example.com:8642/api/plugins/gots/profiles")
+            completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+            self.assertEqual(len(completions), 1)
+            self.assertEqual(completions[0][0], "https://peer-b.example.com:8642/p/lobster/v1/chat/completions")
+            self.assertEqual(completions[0][1].get("Authorization"), f"Bearer {own_key}")
+            self.assertIn(own_key, host_env.read_env(self.root).values(), "profile key stored in .env")
+
+            # Second handoff reuses the stored key and does not read the profiles route again.
+            calls.clear()
+            second = agents.ask_any(self.root, "host-b/lobster", "Again", http_post=fake_post)
+            self.assertEqual(second["reply"], "From lobster")
+            self.assertEqual([c for c in calls if c[0].endswith("/api/plugins/gots/profiles")], [])
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][1].get("Authorization"), f"Bearer {own_key}")
+
+            # A rotated profile key: the stored one gets 401, one refresh, one retry returns 200.
+            keys["lobster"] = rotated_key
+            calls.clear()
+            rotated = agents.ask_any(self.root, "host-b/lobster", "Rotated", http_post=fake_post)
+            self.assertEqual(rotated["reply"], "From lobster")
+            profile_gets = [c for c in calls if c[0].endswith("/api/plugins/gots/profiles")]
+            self.assertEqual(len(profile_gets), 1)
+            completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+            self.assertEqual([c[1].get("Authorization") for c in completions], [f"Bearer {own_key}", f"Bearer {rotated_key}"])
+            self.assertIn(rotated_key, host_env.read_env(self.root).values())
+
+            # A refused profiles route falls back to the peer's own single key.
+            calls.clear()
+            fallback = agents.ask_any(self.root, "host-c/crab", "Fallback", http_post=fake_post)
+            self.assertEqual(fallback["reply"], "From crab")
+            profile_gets = [c for c in calls if c[0].endswith("/api/plugins/gots/profiles")]
+            self.assertEqual(len(profile_gets), 1)
+            completions = [c for c in calls if c[0].endswith("/v1/chat/completions")]
+            self.assertEqual(len(completions), 1)
+            self.assertEqual(completions[0][1].get("Authorization"), "Bearer peer-c-key-test")
 
 
 class McpBridgeTest(unittest.TestCase):

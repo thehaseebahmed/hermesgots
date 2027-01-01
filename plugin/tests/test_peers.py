@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 from unittest.mock import patch
 
-from plugin import peers
+from plugin import host_env, peers
 
 
 class HostPeersTest(unittest.TestCase):
@@ -100,6 +100,31 @@ class HostPeersTest(unittest.TestCase):
         )
         self.assertEqual(failed, {})
         self.assertEqual(writes, [], "a key already under the old collapsed name is not rewritten")
+
+    def test_profile_keys_live_in_gots_env_and_read_the_peer_route(self) -> None:
+        own_key = "profile-own-key"
+        peer_key = "peer-route-key"
+        var = peers.profile_env_key("mac-mini", "reviewer")
+        self.assertTrue(var.startswith("GOTS_"))
+        self.assertNotIn(var, {peers.env_key("mac-mini"), peers.legacy_env_key("mac-mini")})
+        peers.write_profile_key(self.home, "mac-mini", "reviewer", own_key)
+        self.assertEqual(
+            peers.read_profile_key(lambda key: host_env.read_env(self.home).get(key, ""), "mac-mini", "reviewer"),
+            own_key,
+        )
+        calls: List[tuple] = []
+
+        def fake_post(url: str, headers: Dict[str, str], body: Any, _timeout: float) -> tuple:
+            calls.append((url, headers, body))
+            if headers.get("Authorization") != f"Bearer {peer_key}":
+                return 401, b"{}"
+            return 200, b'{"profiles": [{"name": "Reviewer", "api_key": "own-key"}]}'
+
+        rows = peers.fetch_profiles("https://mini.ts.net:8642/", peer_key, http_post=fake_post)
+        self.assertEqual(calls[0][0], "https://mini.ts.net:8642/api/plugins/gots/profiles")
+        self.assertIsNone(calls[0][2])
+        self.assertEqual(peers.profile_key_from(rows, "reviewer"), "own-key")
+        self.assertIsNone(peers.fetch_profiles("https://mini.ts.net:8642", peer_key, http_post=lambda *_a: (403, b"")))
 
     def test_upsert_rejects_env_key_collision_on_hermes_name(self) -> None:
         store: Dict[str, Any] = {"bot_peers": {"a-b": {"url": "https://a.ts.net:8642"}}}

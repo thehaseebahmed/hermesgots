@@ -261,11 +261,12 @@ def remove_agent(path: Path, agent_id: str) -> bool:
     return bool(update_setting(path, SETTING, _mutate))
 
 
-HttpPost = Callable[[str, Dict[str, str], bytes, float], Tuple[int, bytes]]
+HttpPost = Callable[[str, Dict[str, str], Optional[bytes], float], Tuple[int, bytes]]
 
 
-def _default_http_post(url: str, headers: Dict[str, str], body: bytes, timeout: float) -> Tuple[int, bytes]:
-    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+def _default_http_post(url: str, headers: Dict[str, str], body: Optional[bytes], timeout: float) -> Tuple[int, bytes]:
+    method = "POST" if body is not None else "GET"
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return int(resp.status), resp.read(MAX_REPLY_BYTES)

@@ -7,6 +7,7 @@ returning plaintext keys over HTTP.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from pathlib import Path
@@ -51,6 +52,74 @@ def read_key(read_env: Callable[[str], Any], name: str) -> str:
         value = read_env(var)
         if value:
             return str(value)
+    return ""
+
+
+def _env_token(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", text.strip()).upper().strip("_")
+
+
+def profile_env_key(peer_id: str, profile: str) -> str:
+    """The Gots-owned `.env` variable holding one peer profile's own API key."""
+    peer = env_key(peer_id)
+    if peer.startswith("HERMES_PEER_") and peer.endswith("_KEY"):
+        peer = peer[len("HERMES_PEER_") : -len("_KEY")]
+    return f"GOTS_PEER_PROFILE_{_env_token(peer)}_{_env_token(profile)}_KEY"
+
+
+def read_profile_key(read_env: Callable[[str], Any], peer_id: str, profile: str) -> str:
+    """A stored peer-profile key through ``read_env``, or empty when none is stored."""
+    value = read_env(profile_env_key(peer_id, profile))
+    return str(value).strip() if value else ""
+
+
+def write_profile_key(home: Path, peer_id: str, profile: str, value: str) -> None:
+    """Store a peer-profile key in ``home``'s `.env` (secrets never live in ``gots.db``)."""
+    link.set_env(home, profile_env_key(peer_id, profile), value)
+
+
+def fetch_profiles(
+    base_url: str,
+    key: str,
+    http_post: Optional[external_agents.HttpPost] = None,
+) -> Optional[List[Dict[str, Any]]]:
+    """The peer host's served profiles from its Gots ``GET /profiles`` route, or None.
+
+    Refused, unreachable or malformed answers return None so callers keep the peer-key fallback.
+    Never logs a key.
+    """
+    if not key:
+        return None
+    url = f"{base_url.rstrip('/')}/api/plugins/gots/profiles"
+    headers = {"Accept": "application/json", "Authorization": f"Bearer {key}"}
+    poster = http_post or external_agents._default_http_post
+    try:
+        status, raw = poster(url, headers, None, external_agents.DEFAULT_TIMEOUT_S)
+    except Exception:
+        logger.debug("gots: couldn't read peer profiles from %s", base_url, exc_info=True)
+        return None
+    if status < 200 or status >= 300:
+        logger.debug("gots: peer profiles route at %s answered %s", base_url, status)
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    rows = data.get("profiles") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return None
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def profile_key_from(rows: Optional[List[Dict[str, Any]]], profile: str) -> str:
+    """The key of the profile named ``profile`` (case-insensitive) in a ``fetch_profiles`` list."""
+    needle = profile.strip().lower()
+    if not needle:
+        return ""
+    for row in rows or []:
+        name = str(row.get("name") or "").strip().lower()
+        if name == needle:
+            return str(row.get("api_key") or "").strip()
     return ""
 
 
