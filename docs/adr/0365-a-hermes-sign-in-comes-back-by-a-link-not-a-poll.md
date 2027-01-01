@@ -43,11 +43,11 @@ Amended after the first release: a sign-in took too many steps, and nobody shoul
   **Open Gots**, which goes to the same address.
 - **The typed address stands where the Webapp's host name vouches for it.** The app sends it as
   `host`, and the grant answers it when its host name is the one the browser reached the Webapp by, or
-  when it is the saved address. Otherwise it answers the saved address and the app asks. The
-  Webapp and the API server differ by their ports, so another server on the same machine has a name
-  that is vouched for too. Only the saved address, the API server's own port and the scheme's usual
-  port go without a press. Any other, which may be a container's mapped port or another server, is
-  shown on the page, which waits for **Link**.
+  when it is the saved address. Otherwise it answers the saved address and the app asks. Ports are
+  not compared, since the Webapp and the API server differ by theirs, so another server on the same
+  machine is vouched for too, and would be given the key by a person who typed its address. The page
+  asks nothing about it: it could only repeat the address they just typed, and a typed API key goes to
+  whatever address it is typed beside as well.
 - **A host nobody linked by hand is set up by its first sign-in.** The running API server allows the
   Gots origins beside its owner's, and the first traded code saves the vouched address, turns the Gots
   platform on and arms the served profiles. It is done at the trade, not the grant: a page another

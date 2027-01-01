@@ -367,24 +367,6 @@ class TypedAddressTest(unittest.TestCase):
         ):
             self.assertEqual(self.grant(typed, webapp), typed, typed)
 
-    def test_only_a_port_this_host_knows_goes_without_a_press(self) -> None:
-        """Another server on the machine has the same host name, and would be given the key."""
-        known = lambda typed: signin.knows_address(self.home, typed)
-        name = WEBAPP_NAME
-        self.assertTrue(known(None), "an older app names no address")
-        for typed in (TYPED, f"https://{name}", f"http://{name}", f"https://{name}:443"):
-            self.assertTrue(known(typed), typed)
-        for typed in (f"http://{name}:9999", f"https://{name}:80", f"http://{name}:443"):
-            self.assertFalse(known(typed), typed)
-
-        gateway_config(self, {"port": 9321})
-        self.assertTrue(known(f"http://{name}:9321"))
-        self.assertFalse(known(TYPED), "the port moved")
-
-        link.save_state(self.home, {"url": f"https://{name}:8443"})
-        self.assertTrue(known(f"https://{name}:8443"))
-        self.assertFalse(known(f"https://{name}:8444"))
-
     def test_another_host_name_is_not_vouched_for(self) -> None:
         for typed in (
             "https://evil.example", "https://box.tail.ts.net.evil.example", "https://box",
