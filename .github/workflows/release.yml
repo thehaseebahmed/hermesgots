@@ -59,6 +59,30 @@ jobs:
           # The decision runs on Node, pinned as CI pins it, rather than the runner's default.
           node-version: 22
 
+      # The scores the picker shows are a committed file, so a release fetches them fresh before
+      # the tag: the weekly job keeps main current between releases, and this makes the release
+      # itself carry the day's BenchLM surface. A fork without the key keeps the committed
+      # payload; a run that has the key but cannot read BenchLM fails rather than ship scores
+      # that look fresh and are not.
+      - name: Refresh the shipped rankings
+        env:
+          BENCHLM_DATA_KEY: ${{ secrets.BENCHLM_DATA_KEY }}
+        run: |
+          if [ -z "${BENCHLM_DATA_KEY}" ]; then
+            echo "::warning::BENCHLM_DATA_KEY is unset: the release ships the committed BenchLM payload"
+            exit 0
+          fi
+          node --experimental-strip-types app/scripts/build-rankings.mjs
+          if git diff --quiet -- app/src/lib/rankings-data.ts; then
+            echo "BenchLM's surface is the one already committed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/lib/rankings-data.ts
+          git commit -m "chore(rankings): refresh the BenchLM payload"
+          git push origin HEAD:main
+
       - name: The release's checks
         id: decide
         run: |
