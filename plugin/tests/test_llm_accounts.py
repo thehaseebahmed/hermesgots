@@ -327,6 +327,20 @@ class DisconnectTest(unittest.TestCase):
 class RouteTest(unittest.TestCase):
     def setUp(self) -> None:
         temp_hermes_home(self)
+        # Where Hermes is installed, its real api_server module runs aiohttp's middleware
+        # decorators against this suite's aiohttp stand-in when the routes mirror for profiles;
+        # CI installs no Hermes, so the import fails cleanly there. Plant that same absence here,
+        # so the case behaves the same whether the host running the suite has Hermes or not.
+        host_gateway = mock.patch.dict(
+            sys.modules,
+            {
+                "gateway": None,
+                "gateway.platforms": None,
+                "gateway.platforms.api_server": None,
+            },
+        )
+        host_gateway.start()
+        self.addCleanup(host_gateway.stop)
         self.app = wire(self, RouteAdapter())
 
     def call(
