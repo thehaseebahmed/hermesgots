@@ -53,6 +53,7 @@ import {
 } from "@/screens/host-reads"
 
 const PROJECT_KEY = "lineup-project"
+const FILTER_KEY = "lineup-code-project-filter"
 
 /** One project as Lineup's picker has it: two bots on one host share it, so it names both. */
 interface LineupProject {
@@ -183,7 +184,7 @@ export function useLineupCode(
       steps: stepsOf(todos[session]),
     }
   })
-  const [chip, setChip] = useState("all")
+  const [chip, setChip] = useState(() => readLocal(FILTER_KEY) ?? "all")
   const chips = [...new Set(cards.map((c) => c.project))].sort()
   const chosen = chips.includes(chip) ? chip : "all"
   const board = codeBoardOf(
@@ -388,6 +389,7 @@ export function useLineupCode(
             value={chosen}
             onChange={(next) => {
               setChip(next)
+              writeLocal(FILTER_KEY, next)
               setDoneShown(DONE_FIRST)
             }}
             items={[{ key: "all", name: "All" }, ...chips.map((name) => ({ key: name, name }))]}
