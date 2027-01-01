@@ -281,10 +281,10 @@ test("Sign in shows the host code and opens the portal", async () => {
         1,
         "Waiting for approval stands once, as the sheet's subtitle",
       )
-      assert.match(
-        find("[data-account-url]")?.textContent ?? "",
-        /Click here to go to the Nous Portal webpage to sign in/,
-        "the button says where it goes and what for",
+      assert.equal(
+        find("[data-account-url]")?.textContent?.trim(),
+        "Click here to open Nous Portal login page",
+        "the link says where it goes in the reader's words",
       )
       assert.ok(
         find('[role="dialog"][aria-label="Nous Portal"] button[aria-label="Copy code"]'),
