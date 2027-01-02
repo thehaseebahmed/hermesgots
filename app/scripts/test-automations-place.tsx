@@ -137,7 +137,8 @@ function fakeHost({
     if (path === "/info") return json({ features })
     if (path === "/api/jobs") return json({ jobs: [] })
     if (path === "/cron/runs") return json({ jobs: {} })
-    if (!path.startsWith("/automations")) return new Promise(() => undefined)
+    if (!path.startsWith("/automations"))
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     if (key !== mainKey)
       return json(
         { error: { message: "Only the main profile.", code: "not_default_profile" } },
