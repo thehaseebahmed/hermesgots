@@ -10,7 +10,7 @@ calls a tool, asks a bot, runs JavaScript, or decides where the run goes next.
 [ADR 0110](0110-afk-works-one-prompt-run-and-the-workflow-machine-is-removed.md) took a workflow engine
 out of this plugin. That one drove coding tasks through stages beside AFK, which did the same job with
 one prompt, and copied its workflow onto every task. This one replaces nothing: until now no part of
-Gots could call a tool without a bot's turn around it. AFK stays as it is.
+Gots could call a tool without a bot's turn around it. AFK is gone ([ADR 0362](0362-afk-is-removed.md)); this does not bring it back.
 
 ## Decision
 
