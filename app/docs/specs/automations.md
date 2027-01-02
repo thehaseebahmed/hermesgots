@@ -1,8 +1,9 @@
 # Automations
 
-An automation is a routine with more than one step. Something starts it, and then a bot, a script or you does each step. With them you set up your own software factory, or anything else: there is no built-in method, no stage names and no board that comes with it.
+An automation is a routine with more than one step. Something starts it, and then each step runs a tool, asks a bot, runs code, or chooses the way. With them you set up your own software factory, or anything else: there is no built-in method, no stage names and no board that comes with it.
 
-- **Screen:** `AutomationsScreen` in `src/components/automations-screen.tsx`, with the list in `automation-list.tsx`, the map in `automation-canvas.tsx`, the forms in `automation-parts.tsx`, the marks in `automation-marks.tsx` and the sample data in `automation-data.ts`
+- **Screen:** `AutomationView` in `src/components/automation-view.tsx` draws one automation from what it is given; `AutomationsScreen` in `automations-screen.tsx` feeds it the sample data. The list in `automation-list.tsx`, the map in `automation-canvas.tsx`, the forms in `automation-parts.tsx` and `automation-inputs.tsx`, the tool picker in `automation-tools.tsx`, the marks in `automation-marks.tsx` and the sample data in `automation-data.ts`. The wire shapes and the rules are in `src/lib/automation-plan.ts`
+- **Live:** the Automations section on the Routines home (`src/screens/automations-home.tsx`) and one automation at `routines/automation/<id>`, its run at `.../run/<run>` (`src/screens/automations-place.tsx`). Both draw the same parts, from `useAutomationParts`. New automation makes one on the host at once, with a Manual trigger and no steps
 - **Stories:** `Redesign/Screens/Automations` in `src/components/redesign-screen-automations.stories.tsx`
 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
@@ -17,92 +18,142 @@ Each moment is one Screens story. A line reads: the story's name in bold, the sc
 shows. `scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
 unlike its line here fails the tests.
 
-- **Nothing made yet** · `start` · Needs plugin work · phone
-  The box asks for one in plain words. Under it are three that work, each drawn as its row of steps, and Start with nothing.
-- **Nothing made yet** · `start` · Needs plugin work · tablet
+- **Nothing made yet** · `start` · New in the app · phone
+  A name for it, and Start with nothing.
+- **Nothing made yet** · `start` · New in the app · tablet
   The same page, wider.
-- **Nothing made yet** · `start` · Needs plugin work · desktop
+- **Nothing made yet** · `start` · New in the app · desktop
   The same page, wider.
-- **Started with nothing** · `blank` · Needs plugin work · phone
-  Only what starts it, and a + for the first step. Try it and the switch wait until there is one.
-- **Started with nothing** · `blank` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **The steps** · `list` · Needs plugin work · phone
-  The main line from top to bottom. A step’s other ways out stand under it, a line each. The + on the line puts a step there, and on a phone the round button at the foot opens the map.
-- **The steps** · `list` · Needs plugin work · tablet
-  The same moment on a tablet, with the map beside it.
-- **The steps** · `list` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **A side path, opened** · `way` · Needs plugin work · phone
-  A way out with steps of its own opens where it stands, takes new steps like the main line, and says where it joins the line again.
-- **Adding a step** · `add` · Needs plugin work · phone
-  Four kinds, and where it goes. The new step opens at once.
-- **Setting up a step** · `step` · Needs plugin work · phone
-  What it does, and the ways it can end. Each way picks its next step from the phone’s own picker. Picking an earlier step makes it a way back, with a number of times. On a wider screen the settings take the list’s place, with the step ringed on the map.
-- **Setting up a step** · `step` · Needs plugin work · tablet
-  The same moment on a tablet, with the map beside it.
-- **Setting up a step** · `step` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **A step that isn’t finished** · `unfinished` · Needs plugin work · phone
-  The step says what it needs, the header counts it, and Try it waits.
-- **A step that isn’t finished** · `unfinished` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **What starts it** · `when` · Needs plugin work · phone
-  A schedule with the routine form’s own choices, a service that calls its web address, another automation, or you.
-- **The map, a tap away** · `map` · Needs plugin work · phone
+- **Started with nothing** · `blank` · Works today · phone
+  Only the Manual trigger, and a + for the first step. Try it and the switch wait until there is one.
+- **Started with nothing** · `blank` · Works today · desktop
+  The same moment on a desktop.
+- **The steps** · `list` · Works today · phone
+  The main line from top to bottom. An If’s other side and a loop’s body stand under their step, a line each. The + on the line puts a step there, and on a phone the round button at the foot opens the map.
+- **The steps** · `list` · Works today · tablet
+  The same moment on a tablet.
+- **The steps** · `list` · Works today · desktop
+  The same moment on a desktop.
+- **A loop, opened** · `way` · Works today · phone
+  The steps a loop goes round, under its step, ending with the way back to it.
+- **A loop, opened** · `way` · Works today · desktop
+  The same moment on a desktop.
+- **Adding a step** · `add` · Works today · phone
+  Six kinds, and where it goes.
+- **Adding a step** · `add` · Works today · desktop
+  The same moment on a desktop.
+- **Picking a tool** · `tools` · Works today · phone
+  Every switched-on tool, searchable, grouped by bot and then by MCP server or Built-in. A server not read yet or that failed says so, with Load tools.
+- **Picking a tool** · `tools` · Works today · desktop
+  The same moment on a desktop.
+- **Setting up a tool** · `step` · Works today · phone
+  The tool, a field for each of its arguments with the required ones marked, where each value comes from, and where the step goes next.
+- **Setting up a tool** · `step` · Works today · tablet
+  The same moment on a tablet.
+- **Setting up a tool** · `step` · Works today · desktop
+  The same moment on a desktop.
+- **An input from an earlier step** · `input` · Works today · phone
+  A fixed value, an earlier step’s result with a field of it, or inside For each, the current item.
+- **An input from an earlier step** · `input` · Works today · desktop
+  The same moment on a desktop.
+- **Asking a bot** · `ask` · Works today · phone
+  Which bot, what to ask, and what to add to it by name.
+- **Asking a bot** · `ask` · Works today · desktop
+  The same moment on a desktop.
+- **Running code** · `code` · Works today · phone
+  JavaScript with its named inputs.
+- **Running code** · `code` · Works today · desktop
+  The same moment on a desktop.
+- **A host that can’t run code** · `nocode` · Works today · phone
+  The editor is off and the step says why.
+- **A host that can’t run code** · `nocode` · Works today · desktop
+  The same moment on a desktop.
+- **An If** · `if` · Works today · phone
+  One test, and where Yes and No go.
+- **An If** · `if` · Works today · desktop
+  The same moment on a desktop.
+- **For each item** · `each` · Works today · phone
+  The list it goes through, 100 at most.
+- **For each item** · `each` · Works today · desktop
+  The same moment on a desktop.
+- **Repeat until** · `repeat` · Works today · phone
+  One test, checked after each round, and how many rounds at most.
+- **Repeat until** · `repeat` · Works today · desktop
+  The same moment on a desktop.
+- **A step that isn’t finished** · `unfinished` · Works today · phone
+  The step names what it needs, the header counts it, and Try it waits.
+- **A step that isn’t finished** · `unfinished` · Works today · desktop
+  The same moment on a desktop.
+- **What starts it** · `when` · Works today · phone
+  Manual trigger, or a Timer with the routine form’s own choices.
+- **What starts it** · `when` · Works today · desktop
+  The same moment on a desktop.
+- **Turning it on** · `allow` · Works today · phone
+  What it allows, bot by bot: servers, built-in tools and questions, with nobody asked.
+- **Turning it on** · `allow` · Works today · desktop
+  The same moment on a desktop.
+- **The map, a tap away** · `map` · Works today · phone
   The whole automation at once. A tap on a step opens its settings.
-- **A run** · `going` · Needs plugin work · phone
-  The header names what set it off. Done steps say what they came to, the one at work says what it is on, and the rest step back. Only the ways a run took are drawn.
-- **A run** · `going` · Needs plugin work · tablet
-  The same moment on a tablet, with the map beside it.
-- **A run** · `going` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **A run waits on you** · `waits` · Needs plugin work · phone
-  The question and a place to answer it, where the step stands.
-- **A run waits on you** · `waits` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **A run that stopped** · `failed` · Needs plugin work · phone
-  The way back ran out of times. The script’s own words, Talk to Coder, and Try again.
-- **A run that stopped** · `failed` · Needs plugin work · tablet
-  The same moment on a tablet, with the map beside it.
-- **A run that stopped** · `failed` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **A run that finished** · `done` · Needs plugin work · phone
-  Every step with what it came to.
-- **A run that finished** · `done` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **What a step said** · `said` · Needs plugin work · phone
-  All of it, how long it took, the bot’s chat for that step, and Change this step.
-- **What a step said** · `said` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **Its runs** · `runs` · Needs plugin work · phone
+- **A run** · `going` · Works today · phone
+  The header names what set it off. Done steps show what they returned, a loop says which round or how many items, and the rest step back.
+- **A run** · `going` · Works today · tablet
+  The same moment on a tablet.
+- **A run** · `going` · Works today · desktop
+  The same moment on a desktop.
+- **A run that failed** · `failed` · Works today · phone
+  The failed step keeps its error. No later step ran. Try again starts a new run.
+- **A run that failed** · `failed` · Works today · tablet
+  The same moment on a tablet.
+- **A run that failed** · `failed` · Works today · desktop
+  The same moment on a desktop.
+- **A run that finished** · `done` · Works today · phone
+  Every step with what it returned.
+- **A run that finished** · `done` · Works today · desktop
+  The same moment on a desktop.
+- **What a step returned** · `said` · Works today · phone
+  All of it as text, how long it took, and Change this step. It says so where the host cut it short.
+- **What a step returned** · `said` · Works today · desktop
+  The same moment on a desktop.
+- **A step in a loop** · `loop` · Works today · phone
+  One result for each item or round, in the order they ran.
+- **A step in a loop** · `loop` · Works today · desktop
+  The same moment on a desktop.
+- **Its runs** · `runs` · Works today · phone
   From the options: newest first, with what set each off and how it stands. A tap opens one.
-- **Its runs** · `runs` · Needs plugin work · desktop
-  The same moment on a desktop, with the map beside it.
-- **Delete** · `delete` · Needs plugin work · phone
+- **Its runs** · `runs` · Works today · desktop
+  The same moment on a desktop.
+- **Changed on two devices** · `both` · Works today · phone
+  A save the host refused, since another device changed it first. One of the two copies stays. Closed, it keeps the edit on screen and asks again at the next save.
+- **Changed on two devices** · `both` · Works today · desktop
+  The same moment on a desktop.
+- **Delete** · `delete` · Works today · phone
   Asked once. Its runs go with it.
 
 ## Rules
 
 - **It can’t run half made.** A step says what it still needs in its own row, the header counts them, and until none are left Try it and the switch stay off.
+- **Workflows is a Labs flag.** Settings › Developer › Labs › Workflows is off by default on every device. While it is off the Automations section, its Lineup rows and the builder’s address are hidden; turning it on shows them live. The screen still says Automation.
+- **Turning it on is the permission.** It says what the automation may do, for which bots, with nobody asked, before it turns on. Try it on one that is off asks the same first.
 - **Nothing gets lost.** A step no way out leads to stands at the foot of the list, under “Nothing leads here yet”.
-- **A run is read where it was made.** The same list, with what each step said. Back leaves the run for the steps, and Change this step opens that step’s settings.
-- **A change never touches a step already done.** It holds from the next time that step’s turn comes.
-- **One host.** An automation runs where its bots live, so Who lists only that host’s bots.
-- **It never merges.** The last step tells you the pull request is ready. You merge on GitHub.
-- **What comes from outside is material.** An issue’s text reaches a bot as something to read, never as its instructions.
-- **Unattended steps ask nobody.** A command that needs your OK is refused in one, as in a routine. A step that needs you is a question step.
-- **The map lays itself out.** The main line runs down, a side path stands beside it, a way back runs up the left edge.
+- **A result is text.** What a step returned is never drawn as HTML or markdown. A long one shows its start, with Show all of it.
+- **Nothing is turned on unseen.** If its steps changed on another device, they are shown first, and the switch stays off.
+- **The end ends the run.** Picked inside a loop, it leaves the loop too: no more items, and nothing after it.
+- **A run is read where it was made.** The same list, drawing the automation as it ran, with what each step returned. Back leaves the run for the steps, and Change this step opens that step’s settings.
+- **A step reads only what has surely run.** It offers the results every way to it has made, and inside For each the current item. A finished For each gives the list of what its steps returned, a finished Repeat until what its last step did. An If gives nothing.
+- **A way out never closes a circle.** Only a loop’s body goes back, and only to its loop.
+- **A server not read yet, or that failed, has Load tools.** It connects that server once and says it is loading.
+- **Unattended steps ask nobody.** A tool that needs your OK fails its step.
+- **The map lays itself out.** The main line runs down, a branch or a loop’s body stands beside it, a way back runs up beside it.
 - **Bots are coins, the rest are tiles,** so what thinks and what doesn’t never look alike.
 - **Only a running line moves.** It stands still under reduced motion.
 - The map is React Flow (`@xyflow/react`, MIT), from the makers of the library n8n’s editor uses. Its small credit stays on the map: the licence doesn’t require it, but its makers ask anyone who removes it to subscribe.
 
-## Four words
+## Words
 
-- **When:** what starts it. A schedule, a service that calls its web address, another automation, or you.
-- **Step:** a bot with something to do, a script, a question for you, or something sent on.
-- **Way out:** how a step can end, in words you choose, and the step each goes to. This is all the branching there is. No step holds a condition: the step that did the work says how it went.
-- **Way back:** a way out to an earlier step, with a number of times. When they run out, the run stops and shows you why.
+- **When:** what starts it. Manual trigger, or a Timer.
+- **Step:** a tool, a question to a bot, a piece of code, an If, For each or Repeat until.
+- **Way out:** where a step goes next. Only If, For each and Repeat until have two.
+- **Input:** a fixed value, an earlier step’s result, or the current item of For each.
 
 ## Why a list on a phone
 
@@ -113,37 +164,29 @@ unlike its line here fails the tests.
 
 ## What works today
 
-Checked in the plugin (0.180.1) and in Hermes on 29 December 2026.
+Built in the plugin (0.183.0, `plugin/automations.py`) and tried on Hermes main on 30 December 2026.
+[ADR 0360](../../../docs/adr/0360-an-automation-runs-in-the-plugin-on-the-main-profile.md) holds the decisions.
 
 | | Today |
 | --- | --- |
-| One bot step on a schedule | Works today. It is a routine. |
-| Try it, pause it, its past runs | Works today for a routine. |
-| A run’s answer in a bot’s chat | Works today for a routine. |
-| A service calls its web address | Hermes can start a routine from a webhook. The plugin has no route to set one up, and the host has to be reachable from outside. |
-| A script as a step | Hermes runs scripts on a schedule. The plugin has no route for it. |
-| One step after another | Hermes’s own task board starts a task when the ones before it are done and hands their results on. The plugin isn’t connected to it. |
-| A question for you | Hermes’s board can hold a task until a person answers. The plugin isn’t connected to it. |
-| Ways out, and ways back | Nobody does this yet. The plugin has to read how a step ended and start the next one. |
-| Set one up in plain words | Needs a tool in the plugin that a bot can call. |
+| Manual trigger and Timer | Works. The host keeps the time, so the app can be closed. |
+| A tool of any bot on the host | Works, for MCP servers that are switched on and for built-in tools. |
+| Ask a bot | Works. Each answer is a model’s turn. |
+| Run code | Works where Hermes ships QuickJS: not on Intel Macs, and not before Python 3.14. |
+| If, For each, Repeat until | Works. A For each takes up to 100 items, a Repeat until up to 50 rounds. |
+| Steps on another host | Not built. It needs a peer to allow this host first. |
+| A question for you, a call to its web address, setting one up in plain words | Not built. |
 
-So every moment here is Needs plugin work, though each draws only what Hermes or a small plugin change can do.
-
-### What the plugin has to grow
-
-1. **Keep automations:** their steps and ways out, with routes to read and write them.
-2. **Run them on Hermes’s board:** a step becomes a task there when its turn comes, given to its bot, with what the last step said.
-3. **Follow the ways out:** hear a task end, read which way it ended, count the times round, start the next.
-4. **Set up what starts them:** a schedule as routines have it, and a webhook with its filter.
-5. **Tell the app:** its runs, each step’s state and words, and an answer from you back to a waiting step.
-
-One thing is untried: whether the plugin’s own tools, such as opening a pull request, reach a bot the board started. That needs a small trial on a real host before any of this is built.
+Automations belong to the host’s main profile, and only its key opens them.
+In the app they show only while Settings › Developer › Labs › Workflows is on.
 
 ## How it differs from the editor that was removed
 
 ADR 0110 took out a workflow library, its editor and its stage engine. It names what went wrong, and this holds to it.
 
 - **Nobody had to use it.** Here a routine is an automation with one step. You meet the builder when you add a second one.
-- **It was a second machine.** Here the steps run on Hermes’s own board. The plugin only decides which comes next.
-- **Every bug report had to speak its words.** There are four: when, step, way out, way back.
-- **It copied the workflow onto each task.** Nothing is copied: a step is read when its turn comes, so a change holds from the next step on.
+- **It was a second machine beside AFK.** Here a step is a tool call, a question to a bot or a piece of code, and nothing has stages.
+- **Every bug report had to speak its words.** There are four: when, step, way out, input.
+- **It copied the workflow onto each task.** A run keeps the automation as it ran, only to show what happened.
+
+AFK is gone ([ADR 0362](../../../docs/adr/0362-afk-is-removed.md)); this does not bring it back.

@@ -10,7 +10,7 @@
  *
  * Import-free but for the address rules, so the unit tier pins both writers without a phone.
  */
-import { hostOriginUrl, isDefaultProfile, multiplexedProfile } from "./host-url.ts"
+import { defaultProfileOf, hostOriginUrl, isDefaultProfile } from "./host-url.ts"
 
 /** What this rule needs of a bot: its address, its key and the profile it is. */
 export interface LogBot {
@@ -61,17 +61,8 @@ export function localTakeLogBot(
 ): LogBot | undefined {
   const host = logHost(bots, server)
   if (!host) return undefined
-  const defaults = bots
-    .filter((bot) => reachable(bot) && hostOriginUrl(bot.baseUrl) === host)
-    .filter((bot) => isDefaultProfile(bot))
-    .sort(
-      (a, b) =>
-        Number(Boolean(multiplexedProfile(a.baseUrl))) -
-          Number(Boolean(multiplexedProfile(b.baseUrl))) ||
-        a.createdAt - b.createdAt ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    )
-  return defaults[0]
+  const defaults = bots.filter((bot) => reachable(bot) && hostOriginUrl(bot.baseUrl) === host)
+  return defaultProfileOf(defaults.filter((bot) => isDefaultProfile(bot)))
 }
 
 /**

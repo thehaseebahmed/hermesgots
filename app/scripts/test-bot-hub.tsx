@@ -71,7 +71,7 @@ const profile = (id: string, name: string, createdAt: number): Profile => ({
 })
 
 // Hosts that never answer, so a test doesn't wait on the network.
-globalThis.fetch = () => new Promise(() => undefined)
+globalThis.fetch = () => new Response(JSON.stringify({ error: "not found" }), { status: 404 })
 
 test("switches bots from Roster on a phone", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
@@ -350,7 +350,7 @@ test("New bot makes a bot on one of your linked hosts", async () => {
       }
       if (method === "DELETE") return new Response(null, { status: 204 })
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(newBotHub(), async () => {
@@ -695,7 +695,7 @@ test("a canvas card opens with forward motion", async () => {
           builds: [],
         }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const root = document.documentElement
   const vt = installViewTransitions()
@@ -1158,7 +1158,7 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
     if (url.includes("/api/plugins/gots/projects"))
       return hostJson({ projects: [{ id: "gots", name: "Gots", path: "/gots" }] })
     if (url.includes("/api/plugins/gots/runs/live")) return hostJson({ sessions: {}, waiting: {} })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await db.profiles.bulkPut([{ ...profile("p1", "Hermes", 1), hermesProfile: "hermes" }])
   await db.conversations.bulkPut([
@@ -1291,7 +1291,7 @@ test("the Threads page leaves the sidebar's day whole, before and after a thread
     if (url.endsWith("/api/plugins/gots/info"))
       return new Response(JSON.stringify({ features: ["cron_runs"] }))
     if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [job] }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = () =>
@@ -1439,7 +1439,7 @@ test("a place home keeps its shared heading when its shortcut moves into More", 
       return json({ meetings: [], unavailable: "" })
     if (url.includes("/api/plugins/gots/research"))
       return json({ missions: [], unavailable: "" })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   // A host of its own, so a read another test cached for p1's address is never reused here.
   await db.profiles.bulkPut([
@@ -1600,7 +1600,7 @@ test("a Gots CLI bot's profile draws User and Memory, its two CLAUDE.md files, a
           ],
         }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -1651,7 +1651,7 @@ test("a tap on the face opens its profile: files and models as the host offers, 
       )
     if (url.endsWith("/api/plugins/gots/fallbacks"))
       return new Response(JSON.stringify({ fallbacks: [] }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -1918,7 +1918,7 @@ test("a profile holds its fallback row until the chain is read, and keeps a bot 
     if (url.endsWith("/api/plugins/gots/info"))
       return new Response(JSON.stringify({ features: ["fallbacks"] }))
     // The chain never comes: the row must not offer a choice made over nothing.
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -1956,7 +1956,7 @@ test("Advanced settings is a page of its own, opened from the profile and steppi
       return new Response(JSON.stringify({ features: ["general_page", "push_ntfy"] }))
     if (url.includes("/api/plugins/gots/push/ntfy"))
       return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -2010,7 +2010,7 @@ test("a deep-linked Advanced settings page still steps back through a page it op
       return new Response(JSON.stringify({ features: ["push_ntfy"] }))
     if (url.includes("/api/plugins/gots/push/ntfy"))
       return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile/advanced"]}>
@@ -2052,7 +2052,7 @@ test("a page opened from Advanced settings names Advanced as its back target on 
       return new Response(JSON.stringify({ features: ["push_ntfy"] }))
     if (url.includes("/api/plugins/gots/push/ntfy"))
       return new Response(JSON.stringify({ configured: false, topic: null, token_set: false }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = () =>
@@ -2150,7 +2150,7 @@ test("the bot connection editor writes the address and key", async () => {
     const url = String(input)
     if (url.endsWith("/api/plugins/gots/info"))
       return json({ features: ["push_ntfy"] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const untilTrue = async (check: () => boolean | Promise<boolean>, words: string) => {
     for (let tries = 0; tries < 200; tries += 1) {
@@ -2308,7 +2308,7 @@ test("Advanced settings opens a host's settings page from its schema, and a swit
       }
       return new Response(JSON.stringify(general(true)))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -2367,7 +2367,7 @@ test("Skills lists a bot's skills by category, switches one, and opens its SKILL
       return new Response(
         JSON.stringify({ data: { ...skills[1], content: "# Web search\nUse it." } }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -2449,7 +2449,7 @@ test("Tools lists its MCP servers, switches its own, and adds one from the Catal
       ]
       return answer({ servers })
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile/tools"]}>
@@ -2542,7 +2542,7 @@ test("Providers shows the keys it holds on the profile, and its page replaces an
       wrote.push(init?.method)
       return new Response(JSON.stringify(llm(null)))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -2635,7 +2635,7 @@ test("Host STT on the profile is the host's own stt.enabled", async () => {
       }
       return new Response(JSON.stringify(stt(true)))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -2676,7 +2676,7 @@ test("ntfy opens from Advanced settings, says the token is set without showing i
       }
       return new Response(JSON.stringify(held))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -2750,7 +2750,7 @@ test("Browser asks before handing the bot your Chrome, then shows WebBridge's ro
       }
       return new Response(JSON.stringify(held))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
@@ -2807,6 +2807,7 @@ test("a tab of your Chrome is taken over full screen, typed in, handed back, and
     const route = pathname.split("/api/plugins/gots")[1]
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
     if (route === "/info") return json({ features: ["browse"] })
+    if (route === "/chats") return json({ chats: {} })
     if (init?.method === "POST") wrote.push([route, JSON.parse(String(init.body))])
     if (route === "/browse") return json({ mode: "alongside", status: "ready", tabs: tab ? [tab] : [] })
     if (route === "/browse/frame")
@@ -2826,7 +2827,7 @@ test("a tab of your Chrome is taken over full screen, typed in, handed back, and
       tab = undefined
       return json({})
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   const button = (words: string) =>
@@ -2928,7 +2929,7 @@ test("browse is the way into your Chrome, and one that isn't set up opens a chat
       }
       return new Response(JSON.stringify(bridge))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   const press = async (selector: string, words: string) =>
@@ -2975,7 +2976,7 @@ test("the Devices tab says what is missing, with one Ask button, over any past v
     if (route === "/info") return json({ features: ["browse", "browser", "browser_sessions"] })
     if (route === "/browse") return json({ mode: "alongside", status: "not_installed", tabs: [] })
     if (route === "/browser/sessions") return json({ sessions })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   const screen = () => (
@@ -3019,7 +3020,7 @@ test("the Devices tab draws one Pair a phone button after two re-renders", async
     if (route === "/phone") return json({ status: "not_paired", pairing: null, failed: null })
     if (route === "/browse") return json({ mode: "alongside", status: "not_installed", tabs: [] })
     if (route === "/browser/sessions") return json({ sessions: [] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   let redraw = () => undefined
   function Screen() {
@@ -3091,7 +3092,7 @@ test("the Devices tab leads with Browser and Chrome, and opens the browser setti
         failed: null,
       })
     if (route === "/browser/sessions") return json({ sessions: [] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   try {
@@ -3138,7 +3139,7 @@ test("the old profile/browser address opens the Devices tab", async () => {
       return json({ features: ["browse", "browser", "browser_sessions"] })
     if (route === "/browse") return json({ mode: "alongside", status: "ready", tabs: [] })
     if (route === "/browser/sessions") return json({ sessions: [] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -3171,7 +3172,7 @@ test("the Devices tab still draws the built-in Browser when the host offers no W
     const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
     if (route === "/info") return json({ features: ["browser", "browser_sessions"] })
     if (route === "/browser/sessions") return json({ sessions: [] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -3228,7 +3229,7 @@ test("the Devices tab shows the browser joining through WebBridge and the phone'
         failed: null,
       })
     if (route === "/browser/sessions") return json({ sessions: [] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   try {
@@ -3276,7 +3277,7 @@ test("the Devices tab says when browse stopped and the phone isn't answering", a
     if (route === "/browse") return json({ mode: "alongside", status: "stopped", tabs: [] })
     if (route === "/phone") return json({ status: "unreachable", pairing: null, failed: null })
     if (route === "/browser/sessions") return json({ sessions: [] })
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   try {
@@ -3329,7 +3330,7 @@ test("with Developer's switch on a bot may reach your Chrome through WebBridge, 
       }
       return new Response(JSON.stringify(bridge))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const main = () => find("main")?.textContent ?? ""
   const press = async (selector: string, words: string) =>
@@ -3413,7 +3414,7 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
           providers: [{ slug: "acme", name: "Acme", models: ["main-model", "small-model"] }],
         }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -3613,7 +3614,7 @@ test("the profile lists speech-to-text keys under Providers, and its page writes
       speechMask = "gsk-...9b1c"
       return new Response(JSON.stringify({ object: "gots.stt", stt: stt() }))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -3692,7 +3693,7 @@ test("an upcoming routine on the profile opens its routine page", async () => {
     if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [job] }))
     if (url.includes("/api/plugins/gots/cron/runs"))
       return new Response(JSON.stringify({ jobs: { brief: [] } }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
   <MemoryRouter initialEntries={["/bot/p1/profile/upcoming"]}>
@@ -3750,7 +3751,7 @@ test("Browser settings show a skeleton while loading, then open from the cache n
       await gate
       return new Response(JSON.stringify(record))
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const screen = () => (
     <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
@@ -3774,9 +3775,9 @@ test("Browser settings show a skeleton while loading, then open from the cache n
         return new Response(JSON.stringify({ features: ["webbridge"] }))
       if (url.endsWith("/api/plugins/gots/webbridge")) {
         reads += 1
-        return new Promise(() => undefined)
+        return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
       }
-      return new Promise(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }) as typeof fetch
     await mount(screen(), async () => {
       await settle()
@@ -3802,7 +3803,7 @@ test("a host with speech keys but no model-provider feature still opens Provider
       return new Response(JSON.stringify({ features: ["stt_keys"] }))
     if (url.endsWith("/api/plugins/gots/llm-providers")) {
       llmCalls += 1
-      return new Promise(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }
     if (url.endsWith("/api/plugins/gots/speech"))
       return new Response(
@@ -3817,7 +3818,7 @@ test("a host with speech keys but no model-provider feature still opens Provider
           },
         }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/profile"]}>
@@ -3873,7 +3874,7 @@ test("an expired browser answer never hides a failed read", async () => {
     if (url.endsWith("/api/plugins/gots/info"))
       return new Response(JSON.stringify({ features: ["webbridge"] }))
     if (url.endsWith("/api/plugins/gots/webbridge")) throw new TypeError("Failed to fetch")
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(
@@ -3913,7 +3914,7 @@ async function openSettingsAppearance() {
 
 test("Android back runs the page transition its header Back runs", async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = () => new Promise(() => undefined)
+  globalThis.fetch = () => new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   window.history.replaceState(null, "", "/bot/p1/chat")
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const root = document.documentElement
@@ -3976,7 +3977,7 @@ test("Android back runs the page transition its header Back runs", async () => {
 
 test("browser Back and Forward animate their page transitions", async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = () => new Promise(() => undefined)
+  globalThis.fetch = () => new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   window.history.replaceState(null, "", "/bot/p1/chat")
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const root = document.documentElement
@@ -4055,7 +4056,7 @@ test("browser Back and Forward animate their page transitions", async () => {
 
 test("a browser Back keeps the old page until its transition takes the old snapshot", async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = () => new Promise(() => undefined)
+  globalThis.fetch = () => new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   window.history.replaceState(null, "", "/bot/p1/chat")
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const root = document.documentElement
@@ -4120,7 +4121,7 @@ test("a browser Back keeps the old page until its transition takes the old snaps
 
 test("Android back morphs the profile like the header Back button", async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = () => new Promise(() => undefined)
+  globalThis.fetch = () => new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   window.history.replaceState(null, "", "/bot/p1/chat")
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   const root = document.documentElement

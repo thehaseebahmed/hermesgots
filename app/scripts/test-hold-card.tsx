@@ -124,8 +124,7 @@ test("AI Dictation off: the Bot row stands where Model and Cleanup were", async 
       problem={problem}
       localTranscription={localTranscription}
       botName="Hermes"
-      modelName="Apple Speech"
-      smartCleanup
+      modelName="Cohere Transcribe 2 Nano"
       onToggle={() => {}}
       onAllow={() => {}}
       onPickKey={() => {}}
@@ -137,7 +136,7 @@ test("AI Dictation off: the Bot row stands where Model and Cleanup were", async 
     />
   )
   await mount(card(true), async () => {
-    assert.ok(find('[aria-label="Model, Apple Speech. Change model"]'))
+    assert.ok(find('[aria-label="Model, Cohere Transcribe 2 Nano. Change model"]'))
     assert.ok(find('[aria-label^="Cleanup, "]'))
     assert.equal(find('[aria-label^="Transcription Bot, "]'), null)
     await click(find('[role="switch"][aria-label="On this device"]'))

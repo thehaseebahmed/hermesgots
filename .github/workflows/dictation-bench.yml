@@ -14,15 +14,6 @@ on:
     # Nightly. A night whose main is the commit the last green bench already passed is skipped.
     - cron: "40 2 * * *"
   pull_request:
-    paths:
-      # The plugin is what is measured; the bench is the instrument; the phone's
-      # own cut rule is where the bench's `device` policy is copied from, so a change to it has to run
-      # the comparison. The bench's own directory, not `bench/` whole: the canvas bench
-      # beside it (bench/canvas/, no gate reads it) is a different instrument over a different host.
-      - "plugin/**"
-      - "bench/dictation/**"
-      - "app/android/app/src/main/java/dev/hermesgots/BubbleRecorder.kt"
-      - ".github/workflows/dictation-bench.yml"
   workflow_dispatch:
 
 concurrency:
@@ -34,8 +25,40 @@ permissions:
   actions: read
 
 jobs:
+  # Pull requests always start the workflow so the required check is reported; the diff decides
+  # whether the bench runs (ADR 0030).
+  changes:
+    name: Dictation bench changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^plugin/
+            ^bench/dictation/
+            ^app/android/app/src/main/java/dev/hermesgots/BubbleRecorder\.kt$
+            ^\.github/workflows/dictation-bench\.yml$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   bench:
     name: Dictation bench
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

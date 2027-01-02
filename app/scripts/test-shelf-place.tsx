@@ -160,7 +160,7 @@ function host(features: string[], wrote: Wrote) {
       )
     if (path === "/shelf/x1") return new Response(JSON.stringify({ item: FAILED }))
     if (path === "/shelf/w1") return new Response(JSON.stringify({ item: { ...WORDS, parts: [] } }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

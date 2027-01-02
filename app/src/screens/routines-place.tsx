@@ -55,7 +55,9 @@ import { ChatDriver } from "@/chat-next/driver"
 import type { Row } from "@/chat-next/fold"
 import { readOnlySnapshot } from "@/chat-next/read-only"
 import { Skeleton } from "@/components/skeleton"
-import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, ROUTINES_MS, SAFETY_MS } from "@/lib/freshness"
+import type { Profile } from "@/lib/db"
+import { NO_PROFILES, ROUTINE_KINDS, useHostChanges } from "@/lib/host-stream"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
 import { updateTarget, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -90,6 +92,7 @@ import {
   type Planned,
 } from "@/lib/routine-plan"
 import { jobsOwner, shareJobs } from "@/lib/routines-today"
+import { AutomationsSection, useHostAutomations, type HostAutomations } from "./automations-home"
 import { useRoutinesBar, type RoutineBatch } from "./routines-selection"
 import {
   ROUTINE_FEATURES as F,
@@ -119,6 +122,8 @@ export interface RoutinesPlaceOptions extends PlaceStartOptions {
   onOpenRun: (id: string) => void
   /** Opens a routine's page, or the home with none. */
   onOpen: (id: string | undefined) => void
+  /** Opens one of the host's automations. */
+  onOpenAutomation: (id: string) => void
   /** Opens one of the bot's chats. */
   onThread: (chatId: string) => void
   /** Opens a new chat with its box already filled in. */
@@ -149,6 +154,8 @@ export interface RoutinesBoard {
   later: Part[]
   paused: Part[]
   over: ReactNode
+  /** The host's automations, where this bot shows them. */
+  automations: HostAutomations
   /** What the bot's routines answer to Lineup's selection. */
   batch: RoutineBatch
   /** Asks for a routine; `failed` puts the words back where the host never took them. */
@@ -207,12 +214,14 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const info = usePluginInfo(onScreen ? host : undefined)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const now = useMinute()
+  const automations = useHostAutomations(bot.id, onScreen && !open && !openRun)
 
   const [asking, setAsking] = useState<Asking[]>([])
   const [started, setStarted] = useState<Record<string, number>>({})
   const [activity, setActivity] = useState<{ run: string; work: ActivityWork }>()
   const read = useRoutines(
     host,
+    profile,
     jobsOwner({ id: bot.id, baseUrl: baseUrl ?? "" }),
     onScreen,
     has(F.runs),
@@ -649,6 +658,13 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       <RoutineList name="Paused" dot="bg-muted-foreground/50" rows={plan.paused}>
         {pausedRow}
       </RoutineList>
+      {automations.host && automations.list && (
+        <AutomationsSection
+          host={automations.host}
+          list={automations.list}
+          onOpen={options.onOpenAutomation}
+        />
+      )}
       {noPlugin && routines && routines.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Update {updateTarget(info)} on {bot.host} to see each routine’s runs.
@@ -976,6 +992,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       later: plan.later.map(planned),
       paused: plan.paused.map((r) => part(r, 0, pausedRow(r))),
       over,
+      automations,
       batch,
       ask: (words, failed) => void ask(words, failed),
       form: () => setSheet("new"),
@@ -1013,11 +1030,13 @@ const hasStarted = (started: Record<string, number>, now: number) =>
   Object.values(started).some((at) => now - at < STARTED_MS)
 
 /**
- * The bot's routines and their runs, read while Routines shows: once a minute, and every few seconds
- * while one runs or is being set up. The last answer stands while the host is away.
+ * The bot's routines and their runs, read while Routines shows: on cron and runs frames while the
+ * host stream is open and otherwise every minute, and every few seconds while one runs or is being
+ * set up. The last answer stands while the host is away.
  */
 function useRoutines(
   host: HostConnection | undefined,
+  profile: Profile | undefined,
   owner: string,
   onScreen: boolean,
   withRuns: boolean,
@@ -1031,6 +1050,11 @@ function useRoutines(
     failed?: boolean
   }>()
   const [round, setRound] = useState(0)
+  const streaming = useHostChanges(
+    onScreen && profile ? [profile] : NO_PROFILES,
+    ROUTINE_KINDS,
+    () => setRound((n) => n + 1),
+  )
   const mine = held?.key === key ? held : undefined
   const running = (mine?.routines ?? []).some((r) => r.state === "running")
   const fast = hurried || running
@@ -1067,14 +1091,18 @@ function useRoutines(
           }
         })
       }
-      if (!gone && online) timer = window.setTimeout(() => void read(), fast ? BUSY_MS : ROUTINES_MS)
+      if (!gone && online)
+        timer = window.setTimeout(
+          () => void read(),
+          streaming ? SAFETY_MS : fast ? BUSY_MS : ROUTINES_MS,
+        )
     }
     void read()
     return () => {
       gone = true
       window.clearTimeout(timer)
     }
-  }, [host, key, owner, onScreen, withRuns, fast, round, online, back])
+  }, [host, key, owner, onScreen, withRuns, fast, round, online, back, streaming])
   return {
     routines: mine?.routines,
     runs: mine?.runs ?? NO_RUNS,

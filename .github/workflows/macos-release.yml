@@ -102,16 +102,6 @@ jobs:
         working-directory: app
         run: pnpm desktop:cli
 
-      # LiteRT's prebuilt dylibs, which the bundle's `macOS.frameworks` copies in (macos.yml does the same).
-      - name: Fetch the LiteRT runtime
-        working-directory: app
-        run: pnpm desktop:litert
-
-      # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
-      - name: Build Apple Speech's helper
-        working-directory: app
-        run: pnpm desktop:speech
-
       # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
       # grants across updates; an ad hoc signature changes each build and macOS forgets them.
       - name: The signing certificate

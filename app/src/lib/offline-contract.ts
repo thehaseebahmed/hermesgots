@@ -224,6 +224,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5).",
   },
   {
+    item: "src/lib/host-stream.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "The change stream is the host's own; while hidden or offline it closes and the existing polls keep reading each screen's rows as before.",
+  },
+  {
     item: "src/lib/hermes-sign-in.ts",
     kind: "host-read",
     contract: "online-only",
@@ -267,6 +273,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
   },
   {
     item: "src/lib/plugin-info.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5).",
+  },
+  {
+    item: "src/lib/plugin-info-core.ts",
     kind: "host-read",
     contract: "cached",
     note: "What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5).",
@@ -372,6 +384,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "cached",
     note: "The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5).",
+  },
+  {
+    item: "src/lib/automations-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "An automation and its runs are the host's: with it away the Routines home shows no list, an open builder keeps the unsaved draft on screen, and nothing is saved, turned on or run.",
   },
   {
     item: "src/lib/speed-test-host.ts",

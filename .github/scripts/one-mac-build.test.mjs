@@ -29,7 +29,7 @@ describe("the Mac app has one build", () => {
   it("keeps one builder job in macos.yml", () => {
     assert.deepEqual(
       jobs(read("macos.yml")).map((job) => job.id),
-      ["dmg", "latest"],
+      ["changes", "dmg", "latest"],
     )
   })
 

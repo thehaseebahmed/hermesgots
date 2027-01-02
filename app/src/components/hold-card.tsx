@@ -57,8 +57,6 @@ export interface HoldCardProps {
   botName?: string
   modelName?: string
   cleanupName?: string
-  /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
-  smartCleanup?: boolean
   preparingAI?: boolean
   busy?: boolean
   onToggle: (on: boolean) => void
@@ -128,7 +126,6 @@ export function HoldCard({
   botName = "Not selected",
   modelName = "Not selected",
   cleanupName = "Normal",
-  smartCleanup = false,
   preparingAI = false,
   busy = false,
   onToggle,
@@ -210,7 +207,7 @@ export function HoldCard({
               onClick={() => onPickBot?.()}
             />
           )}
-          {(local || preparingAI) && !problem && smartCleanup && (
+          {(local || preparingAI) && !problem && (
             <Row
               title="Cleanup"
               sub="How your recordings are cleaned up"

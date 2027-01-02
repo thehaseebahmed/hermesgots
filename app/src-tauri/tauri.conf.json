@@ -34,7 +34,6 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
-    "externalBin": ["binaries/gots-speech"],
     "resources": { "cli/": "cli/" },
     "category": "Productivity",
     "copyright": "Copyright © 2026 Gots Father",
@@ -48,8 +47,7 @@
     "macOS": {
       "minimumSystemVersion": "10.15",
       "hardenedRuntime": false,
-      "infoPlist": "Info.plist",
-      "frameworks": ["lib/libLiteRt.dylib", "lib/libLiteRtMetalAccelerator.dylib"]
+      "infoPlist": "Info.plist"
     }
   }
 }

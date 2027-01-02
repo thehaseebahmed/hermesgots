@@ -474,6 +474,17 @@ export class ChatDriver {
   }
 
   /**
+   * Moves the chat's own clock when a reply lands, as a send does: the Code list and the thread rows
+   * read `updatedAt`, so the row's time follows the turn's end at once instead of waiting for the
+   * list sync (ADR 0371).
+   */
+  private noteReply() {
+    const last = this.snap.turns.at(-1)
+    if (!this.chatId || !last?.done) return
+    touchChat(this.chatId).catch(() => undefined)
+  }
+
+  /**
    * Whether the last turn here was over before the run now going began: a turn started on another
    * device, or a wake after a helper, whose row Hermes has yet to write. Its work would otherwise be
    * taken for the finished turn's and stay hidden behind it. A copy can read as finished while its own
@@ -561,6 +572,11 @@ export class ChatDriver {
     this.joinLive()
   }
 
+  /** Reads the rows the host wrote since the ones held, now, as the host stream's `session` frame asks. */
+  catchUpNow() {
+    void this.catchUp()
+  }
+
   /** Reads the rows the host wrote since the ones held, when nothing this page follows will. */
   private async catchUp() {
     const session = this.session
@@ -574,6 +590,7 @@ export class ChatDriver {
       if (signal.aborted || this.following || this.starting || this.snap.thread.running) return
       this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
       this.set({ todos: todosOf(this.snap.thread.rows) ?? undefined })
+      this.noteReply()
     } catch {
       // The next end the poll reports, or the next open, reads it.
     } finally {
@@ -1761,6 +1778,7 @@ export class ChatDriver {
       if (!signal.aborted) {
         this.apply({ type: "transcript", rows, final: true, more: false, unsure })
         this.set({ todos: todosOf(rows) ?? undefined })
+        this.noteReply()
       }
     } catch {
       if (!signal.aborted) this.apply({ type: "read-failed" })

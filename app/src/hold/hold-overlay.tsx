@@ -2,7 +2,7 @@
  * What the Mac app draws at the bottom of the screen while the dictation key is held, and the take
  * behind it. The shell says when the key went down (`start`), up (`stop`) or into a chord (`cancel`);
  * this records with the same takes the composer uses — with Local Transcription on, a `LocalTake`
- * whose pieces are cut at pauses, heard by the Mac's model (Fluid Speech Pro or Apple Speech) as the
+ * whose pieces are cut at pauses, heard by the Mac's model (Cohere Transcribe 2 Nano) as the
  * person talks and tidied by Smart cleanup once at the end; off, a hosted `Take` that the chosen bot's
  * host hears, as the phone's Bubble does — hands the words to the shell to copy and paste, and logs
  * the take to History.

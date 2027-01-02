@@ -56,7 +56,7 @@ function hosts(live: Record<string, unknown>) {
       const host = url.host.split(".")[0]
       return json(live[host] ?? {})
     }
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

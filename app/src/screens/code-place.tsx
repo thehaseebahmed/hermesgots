@@ -127,7 +127,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
 
-  const list = useProjectList(host, has(F.list), `code:${bot.id}`)
+  const list = useProjectList(host, has(F.list), `code:${bot.id}`, profile)
   const chats = useLiveQuery(
     () => db.conversations.where("profileId").equals(bot.id).toArray(),
     [bot.id],
@@ -153,9 +153,11 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     [runs, notice],
   )
   const now = useMinute()
-  const prRead = useSessionPrs(host, !newSession && has(F.prs), sessions, now)
+  const prRead = useSessionPrs(host, !newSession && has(F.prs), sessions, now, profile)
   const working = sessions.map((c) => c.hermesSessionId).filter((id) => atWork(runs, id))
-  const todos = useWorkingTodos(host ? [{ host, sessions: working }] : [])
+  const todos = useWorkingTodos(
+    host ? [{ host, sessions: working, ...(profile ? { profile } : {}) }] : [],
+  )
 
   const [chip, setChip] = useState("all")
   const [doneShown, setDoneShown] = useState(DONE_FIRST)

@@ -70,7 +70,7 @@ const setupFetch = (
       optionsCalls += 1
       return onOptions(optionsCalls, url)
     }
-    return new Promise<Response>(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 
 let optionsCalls = 0

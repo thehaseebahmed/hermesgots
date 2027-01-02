@@ -39,6 +39,7 @@ type BubbleStart =
   | "off"
   | "setup"
   | "on"
+  | "grant"
   | "resize"
   | "pick"
   | "local"
@@ -46,7 +47,6 @@ type BubbleStart =
   | "missing"
   | "models"
   | "smart"
-  | "nosmart"
   | "changed"
   | "unchanged"
   | "voice"
@@ -62,7 +62,6 @@ type HoldStart =
   | "hold-resize"
   | "hold-resize-compact"
   | "hold-bot"
-  | "hold-apple"
 
 export type DictationStart = BubbleStart | HoldStart
 
@@ -113,52 +112,23 @@ const HOSTS: BubblePickHost[] = [
 ]
 
 const MODELS: LocalModelsState = {
-  recommended: "full",
+  recommended: "nano",
   selected: null,
   models: [
-    { id: "full", phase: "missing" },
-    { id: "lite", phase: "missing" },
-    { id: "peel", phase: "missing" },
+    { id: "nano", phase: "missing" },
     { id: "smart", phase: "missing" },
   ],
   cleanup: "normal",
 }
 
 const READY: LocalModelsState = {
-  recommended: "full",
-  selected: "full",
+  recommended: "nano",
+  selected: "nano",
   models: [
-    { id: "full", phase: "ready" },
-    { id: "lite", phase: "missing" },
-    { id: "peel", phase: "missing" },
+    { id: "nano", phase: "ready" },
     { id: "smart", phase: "ready" },
   ],
   cleanup: "smart",
-}
-
-/** A Mac on macOS 26: Apple Speech beside the downloaded models, chosen. */
-const MAC_APPLE: LocalModelsState = {
-  recommended: "full",
-  selected: "apple",
-  models: [
-    { id: "full", phase: "missing" },
-    { id: "lite", phase: "ready" },
-    { id: "smart", phase: "missing" },
-    { id: "apple", phase: "ready" },
-  ],
-  cleanup: "normal",
-}
-
-const LITE: LocalModelsState = {
-  recommended: "lite",
-  selected: "lite",
-  models: [
-    { id: "full", phase: "missing" },
-    { id: "lite", phase: "ready" },
-    { id: "peel", phase: "missing" },
-    { id: "smart", phase: "missing" },
-  ],
-  cleanup: "normal",
 }
 
 const STATE: Record<
@@ -201,6 +171,20 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
+  grant: {
+    state: {
+      enabled: true,
+      running: true,
+      localTranscription: false,
+      microphone: true,
+      overlay: true,
+      accessibility: false,
       battery: true,
     },
     asking: null,
@@ -289,23 +273,16 @@ const STATE: Record<
     },
     asking: null,
     bot: "Hermes",
-    models: LITE,
+    models: {
+      ...MODELS,
+      selected: "nano",
+      models: [
+        { id: "nano", phase: "ready" },
+        { id: "smart", phase: "missing" },
+      ],
+    },
   },
   smart: {
-    state: {
-      enabled: true,
-      running: true,
-      localTranscription: true,
-      microphone: true,
-      overlay: true,
-      accessibility: true,
-      battery: true,
-    },
-    asking: null,
-    bot: "Hermes",
-    models: READY,
-  },
-  nosmart: {
     state: {
       enabled: true,
       running: true,
@@ -416,7 +393,7 @@ const HISTORY: DictationSheetItem[] = [
     level: "smart",
     cleaned: false,
     provider: "Local",
-    model: "Fluid Speech Pro",
+    model: "Cohere Transcribe 2 Nano",
   }),
   history(
     "h1",
@@ -440,7 +417,7 @@ const HISTORY: DictationSheetItem[] = [
     {
       heard: "Send Maya the invoice for the November work and copy the accountant.",
       provider: "Local",
-      model: "Fluid Speech Pro",
+      model: "Cohere Transcribe 2 Nano",
     },
   ),
   history("h3", "Hermes", "Add oat milk and coffee beans to the shopping list.", DAY + HOUR),
@@ -533,8 +510,8 @@ function HoldBoard({ start }: { start: HoldStart }) {
   })
   const [recordingKey, setRecordingKey] = useState(start === "hold-key")
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
-  const [modelPick, setModelPick] = useState(start === "hold-apple")
-  const [models, setModels] = useState(start === "hold-apple" ? MAC_APPLE : LITE)
+  const [modelPick, setModelPick] = useState(false)
+  const [models, setModels] = useState(READY)
   const [botPick, setBotPick] = useState(false)
   const [bot, setBot] = useState("Hermes")
   const held = start === "hold-dune" || start === "hold-compact"
@@ -549,8 +526,7 @@ function HoldBoard({ start }: { start: HoldStart }) {
             localTranscription={settings.localTranscription}
             botName={bot}
             modelName={localModel(chosenModelId(models) ?? undefined)?.title ?? "Not selected"}
-            cleanupName={cleanupName(models, true)}
-            smartCleanup
+            cleanupName={cleanupName(models)}
             onLocalTranscription={(on) =>
               setSettings((now) => ({ ...now, localTranscription: on }))
             }
@@ -625,7 +601,6 @@ function HoldBoard({ start }: { start: HoldStart }) {
         {modelPick && (
           <LocalModelSheet
             state={models}
-            smartCleanup
             onPick={(id) => {
               if (id === "smart" || !selectableModel(models, id)) return
               setModels({ ...models, selected: id })
@@ -656,9 +631,8 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
   const [asking, setAsking] = useState(seed.asking)
   const [picking, setPicking] = useState(start === "pick")
   const [modelPick, setModelPick] = useState(
-    start === "models" || start === "missing" || start === "smart" || start === "nosmart",
+    start === "models" || start === "missing" || start === "smart",
   )
-  const smartCleanup = start !== "nosmart"
   const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
   const [frame, setFrame] = useState<BubbleFrame>({ size: 1.15, transparency: 0.3 })
@@ -681,8 +655,7 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
             state={state}
             bot={FACES[bot]}
             modelName={localModel(chosenModelId(models) ?? undefined)?.title ?? "Not selected"}
-            cleanupName={cleanupName(models, smartCleanup)}
-            smartCleanup={smartCleanup}
+            cleanupName={cleanupName(models)}
             asking={asking}
             onToggle={(on) => {
               setState((now) => ({ ...now, enabled: on }))
@@ -724,14 +697,13 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
         {modelPick && (
           <LocalModelSheet
             state={models}
-            smartCleanup={smartCleanup}
             onPick={(id) => {
               if (id === "smart" || !selectableModel(models, id)) return
               setModels({ ...models, selected: id })
               setModelPick(false)
             }}
             onCleanup={(mode) => {
-              if (mode === "smart" && (!smartCleanup || !selectableModel(models, "smart"))) return
+              if (mode === "smart" && !selectableModel(models, "smart")) return
               setModels({ ...models, cleanup: mode })
             }}
             onDownload={(id) => setModels(readyModel(models, id))}

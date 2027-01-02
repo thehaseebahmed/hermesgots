@@ -30,26 +30,9 @@ on:
   # its dictation overlay, the bridge to it, and the scripts and dependencies it is built from. Any
   # other app change is built after merge by the push above, so a busy macOS runner pool never holds
   # up a pull request that couldn't have broken the shell; one that should be packaged anyway is run
-  # by hand.
+  # by hand. The workflow always starts on a pull request so the required check is reported, and the
+  # diff decides whether the build runs (ADR 0030).
   pull_request:
-    paths:
-      - "app/src-tauri/**"
-      - "app/hold.html"
-      - "app/src/hold/**"
-      - "app/src/lib/desktop*.ts"
-      - "app/scripts/fetch-litert.mjs"
-      - "app/scripts/build-apple-speech.mjs"
-      - "app/scripts/mac-updates.mjs"
-      - "app/scripts/mac-signing.sh"
-      - "app/scripts/check-mac-bundle.sh"
-      - "app/scripts/stage-cli.mjs"
-      - "cli/package.json"
-      - "cli/pnpm-lock.yaml"
-      - "app/package.json"
-      - "app/pnpm-lock.yaml"
-      - ".github/workflows/macos.yml"
-      - "app/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
-      - "bench/smart_cleanup/pass_cases.txt"
   # Run by hand on any branch: that branch is packaged, and its dmg kept as an artifact.
   workflow_dispatch:
 
@@ -61,8 +44,49 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: macOS changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^app/src-tauri/
+            ^app/hold\.html$
+            ^app/src/hold/
+            ^app/src/lib/desktop.*\.ts$
+            ^app/scripts/mac-updates\.mjs$
+            ^app/scripts/mac-signing\.sh$
+            ^app/scripts/check-mac-bundle\.sh$
+            ^app/scripts/stage-cli\.mjs$
+            ^cli/package\.json$
+            ^cli/pnpm-lock\.yaml$
+            ^app/package\.json$
+            ^app/pnpm-lock\.yaml$
+            ^\.github/workflows/macos\.yml$
+            ^app/android/app/src/main/res/raw/smart_cleanup_prompt\.txt$
+            ^bench/smart_cleanup/pass_cases\.txt$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   dmg:
     name: Build the dmg
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
     outputs:
@@ -113,16 +137,6 @@ jobs:
         working-directory: app
         run: pnpm desktop:cli
 
-      # LiteRT's prebuilt dylibs, pinned by hash, which the bundle's `macOS.frameworks` copies in.
-      - name: Fetch the LiteRT runtime
-        working-directory: app
-        run: pnpm desktop:litert
-
-      # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
-      - name: Build Apple Speech's helper
-        working-directory: app
-        run: pnpm desktop:speech
-
       # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
       # grants across updates; an ad hoc signature changes each build and macOS forgets them.
       - name: The signing certificate
@@ -156,8 +170,7 @@ jobs:
           fi
           pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
 
-      # The packaged plist, the signature, LiteRT's dylibs and Apple Speech's helper: what no test on
-      # Linux can see.
+      # The packaged plist, the signature and the gots CLI: what no test on Linux can see.
       - name: Check the bundle
         run: app/scripts/check-mac-bundle.sh
 

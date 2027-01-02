@@ -6,39 +6,47 @@
 import { ChevronDownIcon, CornerDownRightIcon, RotateCcwIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { cn } from "@/lib/utils"
-import { AddDot } from "./automation-canvas"
 import {
+  isBack,
+  isLoop,
   lineFrom,
   looseOf,
-  needOf,
+  onwardOf,
   spineOf,
   stepById,
-  whoLine,
+  whenWords,
   type Automation,
   type Path,
   type Run,
   type Step,
-} from "./automation-data"
-import { StepMark, WhenMark } from "./automation-marks"
+} from "@/lib/automation-plan"
+import { cn } from "@/lib/utils"
+import { AddDot } from "./automation-canvas"
+import { StepMark, WhenMark, subOf } from "./automation-marks"
 import { RunNote } from "./automation-parts"
-import type { Act } from "./page-frame"
+import { entriesOf, resultLine, timesWords } from "./automation-runs"
+import type { Bot } from "./bots"
 
 interface Shared {
   automation: Automation
+  bots: Bot[]
   run?: Run
+  /** Each unfinished step's need. */
+  needs: Record<string, string>
   picked?: string
-  /** What a stopped step offers. */
-  acts?: Act[]
   onPick: (id: string) => void
   onAdd: (from: string, path: string | null) => void
-  onAnswer?: (path: Path, words: string) => void
+  /** Starts a new run after one that failed. */
+  onRetry: () => void
   /** The side path that stands open, by its id. */
   open: string
   onOpen: (id: string) => void
 }
 
 const RAIL = "absolute left-[21px] w-0.5 -translate-x-1/2"
+
+const went = (run: Run | undefined, from: Step, path: Path) =>
+  entriesOf(run?.steps, from.id).some((e) => e.went === path.id)
 
 export function AutomationList({
   opened = "",
@@ -49,12 +57,16 @@ export function AutomationList({
   const { automation: a, run, picked, onPick, onAdd } = given
   const spine = spineOf(a)
   const loose = run ? [] : looseOf(a)
+  const clock = a.when.kind === "clock"
   return (
     <div className="flex flex-col px-4 pb-6">
+      {run?.error && !run.steps.some((s) => s.state === "failed") && (
+        <p className="pb-2 text-sm font-medium text-destructive-ink">{run.error}</p>
+      )}
       <Row
         mark={<WhenMark when={a.when} size={42} />}
-        title={a.when.title}
-        sub={a.when.sub}
+        title={whenWords(a.when)}
+        sub={clock ? "Timer" : "When you tap Try it"}
         picked={picked === "when"}
         onClick={() => onPick("when")}
       />
@@ -77,27 +89,27 @@ function Line({ steps, known, ...shared }: Shared & { steps: Step[]; known: stri
   const { automation: a, run, onAdd } = shared
   const on = [...known, ...steps.map((s) => s.id)]
   return steps.map((s, i) => {
-    const way = s.paths.find((p) => !p.times)
-    const was = run?.steps[s.id]
-    const went = was?.is === "done" ? was.went : undefined
+    const way = onwardOf(s)!
+    const taken = went(run, s, way) || (isLoop(s) && entriesOf(run?.steps, way.to ?? "").length > 0)
     // The last step of a side path says where it meets the line it left.
-    const joins = i === steps.length - 1 ? stepById(a, way?.to ?? null) : undefined
+    const joins = i === steps.length - 1 ? stepById(a, way.to) : undefined
+    const back = joins && isBack(a, s.id, joins.id)
     return (
       <div key={s.id} className="flex flex-col">
         <StepRow step={s} {...shared} />
         {s.paths
-          .filter((p) => p !== way && (!run || went === p.id))
+          .filter((p) => p !== way)
           .map((p) => (
-            <Way key={p.id} from={s} path={p} last={!way?.to} known={on} {...shared} />
+            <Way key={p.id} from={s} path={p} last={!way.to} known={on} {...shared} />
           ))}
-        {(way?.to || !run) && (
+        {(way.to || !run) && (
           <Gap
-            name={way?.name}
-            joins={joins && `then ${joins.title}`}
+            name={way.name}
+            joins={joins && `then ${back ? "back to " : ""}${joins.title}`}
             run={run}
-            taken={went !== undefined && went === way?.id}
-            last={!way?.to || Boolean(joins)}
-            onAdd={() => onAdd(s.id, way?.id ?? null)}
+            taken={taken}
+            last={!way.to || Boolean(joins)}
+            onAdd={() => onAdd(s.id, way.id)}
           />
         )}
       </div>
@@ -156,49 +168,41 @@ function Row({
 function StepRow({
   step,
   automation,
+  bots,
   run,
+  needs,
   picked,
-  acts,
   onPick,
-  onAnswer,
+  onRetry,
 }: Shared & { step: Step }) {
-  const was = run?.steps[step.id]
+  const entries = entriesOf(run?.steps, step.id)
+  const last = entries.at(-1)
   return (
     <>
       <Row
-        mark={<StepMark step={step} run={was} size={42} />}
+        mark={<StepMark step={step} bots={bots} state={last?.state} size={42} />}
         title={step.title}
-        sub={(was?.is === "done" && was.said) || whoLine(step)}
-        need={run ? undefined : needOf(step)}
+        sub={(last?.state === "done" && resultLine(last.result)) || subOf(automation, step, bots)}
+        need={run ? undefined : needs[step.id]}
         picked={picked === step.id}
-        faded={Boolean(run) && !was}
+        faded={Boolean(run) && !last}
         onClick={() => onPick(step.id)}
         end={
-          was && (
+          last && (
             <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
-              {was.round && was.is !== "failed" ? `Try ${was.round}` : was.took}
+              {timesWords(step, entries)}
             </span>
           )
         }
       />
-      {was && was.is !== "done" && (
-        <RunNote
-          automation={automation}
-          step={step}
-          run={was}
-          acts={acts}
-          onAnswer={onAnswer}
-          className="mt-1 mb-2 ml-[54px]"
-        />
+      {last && last.state !== "done" && (
+        <RunNote entry={last} onRetry={onRetry} className="mt-1 mb-2 ml-[54px]" />
       )}
     </>
   )
 }
 
-/**
- * One of a step's other ways out, as a line that says where it goes. A way back opens the step's
- * settings, where its times are; any other opens in place, with a line of its own.
- */
+/** One of a step's other ways out, as a line that says where it goes and opens in place. */
 function Way({
   from,
   path,
@@ -212,22 +216,31 @@ function Way({
   last: boolean
   known: string[]
 }) {
-  const { automation: a, run, open, onOpen, onPick, onAdd } = shared
+  const { automation: a, run, needs, open, onOpen, onAdd } = shared
   const to = stepById(a, path.to)
   const id = `${from.id}-${path.id}`
-  const steps = path.times ? [] : lineFrom(a, path.to, known)
-  const shown = !path.times && (Boolean(run) || open === id || open.startsWith(`${id}/`))
-  const where = path.times
-    ? `back to ${to?.title}${run ? "" : `, ${path.times === 1 ? "once" : `${path.times} times`}`}`
-    : steps.map((s) => s.title).join(", ") || (to ? `then ${to.title}` : "then the end")
-  const Icon = path.times ? RotateCcwIcon : CornerDownRightIcon
+  const back = to && isBack(a, from.id, to.id)
+  const steps = lineFrom(a, path.to, known)
+  const ran = went(run, from, path) || steps.some((s) => entriesOf(run?.steps, s.id).length)
+  if (run && !ran) return null
+  // A way with an unfinished step in it stands open, so the step says what it needs.
+  const holdsNeed = (at: string | null, seen: string[]): boolean => {
+    const step = stepById(a, at)
+    if (!step || seen.includes(step.id)) return false
+    return Boolean(needs[step.id]) || step.paths.some((p) => holdsNeed(p.to, [...seen, step.id]))
+  }
+  const shown =
+    Boolean(run) || open === id || open.startsWith(`${id}/`) || holdsNeed(path.to, known)
+  const then = !to ? "then the end" : `then ${back ? "back to " : ""}${to.title}`
+  const where = steps.map((s) => s.title).join(", ") || (to === from ? "no steps yet" : then)
+  const Icon = back ? RotateCcwIcon : CornerDownRightIcon
   return (
     <div className="relative flex flex-col">
       {!last && <span aria-hidden className={cn(RAIL, "inset-y-0 bg-border")} />}
       <button
         type="button"
-        aria-expanded={path.times ? undefined : shown}
-        onClick={() => (path.times ? onPick(from.id) : onOpen(shown ? "" : id))}
+        aria-expanded={shown}
+        onClick={() => onOpen(shown ? "" : id)}
         className="ml-[46px] flex min-h-11 items-center gap-2 rounded-2xl px-2 text-left text-[15px] hover:bg-accent"
       >
         <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -235,7 +248,7 @@ function Way({
           <span className="font-medium">{path.name}</span>
           {!(shown && steps.length > 0) && <span className="text-muted-foreground"> {where}</span>}
         </span>
-        {!path.times && !run && (
+        {!run && (
           <ChevronDownIcon
             aria-hidden
             className={cn("size-4 shrink-0 text-muted-foreground", shown && "rotate-180")}
@@ -247,7 +260,7 @@ function Way({
           {!run && (
             <Gap
               label={path.name}
-              joins={steps.length ? undefined : to ? `then ${to.title}` : "then the end"}
+              joins={steps.length ? undefined : then}
               last={!steps.length}
               first
               onAdd={() => onAdd(from.id, path.id)}

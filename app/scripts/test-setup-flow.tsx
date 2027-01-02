@@ -113,7 +113,7 @@ test("home opens with local bots and no account or vault", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     asked.push(String(input))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await mount(

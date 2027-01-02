@@ -9,6 +9,7 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
+import { hostConnection } from "@/lib/host-stream"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { LegacyLink } from "@/screens/legacy-links"
 import { absent, click, find, installViewTransitions, mount, settle } from "./component-kit"
@@ -102,7 +103,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], away 
     if (path.startsWith("/cron/runs")) return new Response(JSON.stringify(RUNS))
     if (path.startsWith("/api/sessions/") && path.includes("/messages"))
       return new Response(JSON.stringify({ data: [] }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 
@@ -282,7 +283,7 @@ test("a silent run says No response, and Open this run opens a full page rather 
           ],
         }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   try {
     await db.profiles.bulkPut([profile("silent")])
@@ -489,5 +490,93 @@ test("a run opens in the thread view", async () => {
     globalThis.fetch = realFetch
     await db.profiles.clear()
     await db.conversations.clear()
+  }
+})
+
+test("a cron frame wakes the Routines screen's jobs and runs", async () => {
+  const realFetch = globalThis.fetch
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  const encoder = new TextEncoder()
+  const jobReads: string[] = []
+  const runReads: string[] = []
+  let jobs = JOBS
+  try {
+    await db.profiles.bulkPut([profile("routine-stream")])
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      const at = url.pathname.indexOf("/api/plugins/gots")
+      const path = at >= 0 ? url.pathname.slice(at + "/api/plugins/gots".length) : url.pathname
+      if (url.pathname === "/health") return new Response(JSON.stringify({ status: "ok" }))
+      if (path === "/info")
+        return new Response(JSON.stringify({ features: ["host_events", "cron_runs"] }))
+      if (path === "/host/events") {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            streams.push(controller)
+            controller.enqueue(
+              encoder.encode(
+                `event: hello\ndata: ${JSON.stringify({
+                  version: "0.1.0",
+                  profiles: ["default"],
+                  cursors: { default: 1 },
+                  since: "first-token",
+                })}\n\n`,
+              ),
+            )
+          },
+        })
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } })
+      }
+      if (path === "/api/jobs") {
+        jobReads.push(url.pathname + url.search)
+        return new Response(JSON.stringify({ jobs }))
+      }
+      if (path.startsWith("/cron/runs")) {
+        runReads.push(path)
+        return new Response(JSON.stringify({ jobs: {} }))
+      }
+      if (path === "/skills") return new Response(JSON.stringify({ skills: [] }))
+      if (url.pathname.startsWith("/api/sessions/") && url.pathname.includes("/messages"))
+        return new Response(JSON.stringify({ data: [] }))
+      return new Response(JSON.stringify({}), { status: 404 })
+    }) as typeof fetch
+    await on("/bot/p1/routines", async () => {
+      for (let i = 0; i < 100 && hostConnection("https://routine-stream.invalid").state !== "stream"; i += 1)
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+      assert.equal(hostConnection("https://routine-stream.invalid").state, "stream")
+      await settle()
+      const jobsBefore = jobReads.length
+      const runsBefore = runReads.length
+      jobs = [{ ...JOBS[0], name: "Evening brief" }]
+      await act(async () => {
+        streams[0]?.enqueue(
+          encoder.encode(
+            `event: cron\ndata: ${JSON.stringify({ profile: "default", cursor: 2, since: "t2" })}\n\n`,
+          ),
+        )
+      })
+      for (let i = 0; i < 40; i += 1) {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 25)))
+        if (
+          jobReads.length > jobsBefore &&
+          runReads.length > runsBefore &&
+          (find("main")?.textContent ?? "").includes("Evening brief")
+        )
+          break
+      }
+      assert.ok(jobReads.length > jobsBefore, "a cron frame rereads the routines' jobs")
+      assert.ok(runReads.length > runsBefore, "a cron frame rereads the routines' runs")
+      assert.ok((find("main")?.textContent ?? "").includes("Evening brief"), "the screen shows the new jobs")
+    })
+  } finally {
+    for (const controller of streams) {
+      try {
+        controller.close()
+      } catch {
+        // already closed
+      }
+    }
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
   }
 })

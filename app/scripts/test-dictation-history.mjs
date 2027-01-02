@@ -118,8 +118,8 @@ test("what tidied a take names the level alone, never the model that heard it", 
     "the model that heard the take is the transcriber's, named under Transcribed",
   )
   assert.equal(
-    tidiedLine({ level: "smart", provider: "Local", model: "Fluid Speech Pro" }),
-    "Smart",
+    tidiedLine({ level: "smart", provider: "Local", model: "Cohere Transcribe 2 Nano" }),
+    "Muesli Cleanup 0.8B",
     "the phone's transcription model did not do the cleaning",
   )
   assert.equal(
@@ -131,7 +131,7 @@ test("what tidied a take names the level alone, never the model that heard it", 
 
 test("who heard a take names the host/model, or just the model for Local", () => {
   assert.equal(transcriberOf({}), null)
-  assert.equal(transcriberOf({ provider: "Local", model: "Fluid Speech Pro" }), "Fluid Speech Pro")
+  assert.equal(transcriberOf({ provider: "Local", model: "Cohere Transcribe 2 Nano" }), "Cohere Transcribe 2 Nano")
   assert.equal(transcriberOf({ provider: "Local" }), "Local")
   assert.equal(
     transcriberOf({ provider: "groq", model: "whisper-large-v3" }),

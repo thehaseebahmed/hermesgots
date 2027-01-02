@@ -48,7 +48,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from . import outbox, sessions, speed_probe
+from . import host_runs, outbox, sessions, speed_probe
 from .store import home_of
 
 logger = logging.getLogger(__name__)
@@ -79,7 +79,6 @@ ROUND_WEIGHTS = (
 CONCURRENCY_SHARE = 15
 
 ACTIVE = ("queued", "running", "checking")
-TERMINAL_RUN = ("completed", "failed", "cancelled", "interrupted")
 
 INSTRUCTIONS = (
     "You are being timed on a small coding job. Work only in the current folder, use only the "
@@ -633,20 +632,12 @@ async def _probe_all(path: Path, test_id: str, held: Dict[str, Any]) -> None:
         await asyncio.to_thread(_change, path, test_id, keep)
 
 
-def _status(adapter: Any, run_id: str) -> Optional[Dict[str, Any]]:
-    statuses = getattr(adapter, "_run_statuses", None)
-    if not isinstance(statuses, dict):
-        return None
-    status = statuses.get(run_id)
-    return status if isinstance(status, dict) else None
-
-
 async def _wait(adapter: Any, path: Path, test_id: str, run_id: str, began: float) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """Follows a run in process until it ends: its last status, or why it was cut short."""
     while True:
-        status = _status(adapter, run_id)
+        status = host_runs.status(adapter, run_id)
         state = status.get("status") if status else None
-        if state in TERMINAL_RUN:
+        if state in host_runs.TERMINAL:
             return status, None
         why = None
         if _stopped(path, test_id):
@@ -658,13 +649,6 @@ async def _wait(adapter: Any, path: Path, test_id: str, run_id: str, began: floa
         if why:
             return status, why
         await asyncio.sleep(POLL_S)
-
-
-async def _stop_run(adapter: Any, profile: Optional[str], run_id: str, authorization: Optional[str]) -> None:
-    try:
-        await outbox.post(adapter, profile, f"/v1/runs/{run_id}/stop", {}, authorization=authorization)
-    except Exception:
-        logger.debug("gots: couldn't stop speed-test run %s", run_id, exc_info=True)
 
 
 def check(workspace: Path) -> Tuple[bool, str]:
@@ -708,25 +692,6 @@ def _cost(home: Path, session_id: str) -> Optional[float]:
         if _num(value) is not None:
             return float(value)
     return None
-
-
-async def _forget_session(adapter: Any, profile: Optional[str], session_id: str, authorization: Optional[str]) -> None:
-    """Deletes the session through Hermes's own ``DELETE /api/sessions/{id}``, best effort: the
-    route scopes the profile, refuses a session mid-turn and drops its routing, so a test leaves no
-    chats behind without this module knowing how Hermes keeps them."""
-    import aiohttp
-
-    if not authorization:
-        return
-    try:
-        timeout = aiohttp.ClientTimeout(total=outbox.POST_TIMEOUT_SECONDS)
-        async with aiohttp.ClientSession(timeout=timeout) as client:
-            url = f"{outbox.loopback(adapter, profile)}/api/sessions/{session_id}"
-            async with client.delete(url, headers={"Authorization": authorization}) as resp:
-                if resp.status >= 300:
-                    logger.debug("gots: Hermes kept speed-test session %s (%s)", session_id, resp.status)
-    except Exception:
-        logger.debug("gots: couldn't delete speed-test session %s", session_id, exc_info=True)
 
 
 async def _session(
@@ -781,7 +746,7 @@ async def _session(
             "reply": str(status.get("output") or "")[:600],
         }
         if why:
-            await _stop_run(adapter, profile, run_id, authorization)
+            await host_runs.stop(adapter, profile, run_id, authorization)
             result = {**times, "state": "stopped" if why == "stopped" else "error"}
             if why != "stopped":
                 result["error"] = why
@@ -804,4 +769,4 @@ async def _session(
         except Refused:
             pass
         await asyncio.to_thread(shutil.rmtree, workspace, True)
-        await _forget_session(adapter, profile, session_id, authorization)
+        await host_runs.forget_session(adapter, profile, session_id, authorization)

@@ -21,7 +21,6 @@ import {
 import { faceOf } from "../src/lib/face.ts"
 import { countWords, dictationBody, readHostDictation } from "../src/lib/dictation-take.ts"
 import {
-  LITE_UNDER_BYTES,
   SMART_MODEL_ID,
   SPEECH_MODELS,
   chosenCleanup,
@@ -35,21 +34,22 @@ import {
   smartReady,
 } from "../src/lib/local-model.ts"
 
-test("older phones recommend the Lite model and newer ones the Full model", () => {
-  assert.equal(recommendedModelId(4 * 1024 ** 3), "lite")
-  assert.equal(recommendedModelId(LITE_UNDER_BYTES - 1), "lite")
-  assert.equal(recommendedModelId(LITE_UNDER_BYTES), "full")
-  assert.equal(recommendedModelId(12 * 1024 ** 3), "full")
-  assert.equal(localModel("lite")?.title, "Fluid Speech Pro Lite")
+test("every phone is recommended the one speech model: Cohere Transcribe 2 Nano", () => {
+  assert.equal(recommendedModelId(4 * 1024 ** 3), "nano")
+  assert.equal(recommendedModelId(12 * 1024 ** 3), "nano")
+  assert.equal(localModel("nano")?.title, "Cohere Transcribe 2 Nano")
   assert.equal(localModel("nope"), undefined)
-  assert.equal(localModel("full")?.sizeLabel, "1.2 GB")
-  assert.equal(localModel("lite")?.sizeLabel, "0.7 GB")
+  assert.equal(localModel("nano")?.sizeLabel, "0.5 GB")
+  assert.equal(localModel("lite"), undefined)
+  assert.equal(localModel("full"), undefined)
+  assert.equal(localModel("peel"), undefined)
+  assert.equal(localModel("apple"), undefined)
 })
 
 test("each model carries its files, checksums and summed size", () => {
   for (const model of SPEECH_MODELS) {
-    assert.equal(model.files.length, 4, `${model.id} has mel, encoder, decoder and tokenizer`)
-    assert.equal(new Set(model.files.map((file) => file.name)).size, 4)
+    assert.equal(model.files.length, 2, `${model.id} has its decoder and audio projector`)
+    assert.equal(new Set(model.files.map((file) => file.name)).size, 2)
     for (const file of model.files) {
       assert.match(file.sha256, /^[0-9a-f]{64}$/)
       assert.ok(file.bytes > 0)
@@ -62,7 +62,7 @@ test("each model carries its files, checksums and summed size", () => {
   const smart = localModel(SMART_MODEL_ID)
   assert.ok(smart)
   assert.equal(smart.kind, "cleanup")
-  assert.equal(smart.title, "Smart")
+  assert.equal(smart.title, "Muesli Cleanup 0.8B")
   assert.equal(smart.sizeLabel, "0.5 GB")
   assert.equal(smart.files.length, 1)
   assert.equal(smart.files[0].name, "qwen35-0.8b-muesli-v12-Q4_K_M.gguf")
@@ -77,21 +77,18 @@ test("each model carries its files, checksums and summed size", () => {
     pickerDetail(smart),
     "0.5 GB · Cleans up filler words and punctuation.",
   )
-  const lite = localModel("lite")
-  const full = localModel("full")
-  assert.ok(lite && full)
-  assert.equal(pickerDetail(full), "1.2 GB · Slower, more accurate transcription")
-  assert.equal(pickerDetail(lite), "0.7 GB · Faster, good for everyday use")
+  const nano = localModel("nano")
+  assert.ok(nano)
+  assert.equal(pickerDetail(nano), "0.5 GB · 14 languages, verbatim or clean")
 })
 
 test("Smart cleanup is chosen only when its model is downloaded", () => {
   const missing = {
-    recommended: "full",
-    selected: "full",
+    recommended: "nano",
+    selected: "nano",
     cleanup: "smart",
     models: [
-      { id: "full", phase: "ready" },
-      { id: "lite", phase: "missing" },
+      { id: "nano", phase: "ready" },
       { id: "smart", phase: "missing" },
     ],
   }
@@ -106,44 +103,34 @@ test("Smart cleanup is chosen only when its model is downloaded", () => {
   }
   assert.equal(smartReady(ready), true)
   assert.equal(chosenCleanup(ready), "smart")
-  assert.equal(cleanupName(ready), "Smart")
+  assert.equal(cleanupName(ready), "Muesli Cleanup 0.8B")
   assert.equal(chosenCleanup({ ...ready, cleanup: "normal" }), "normal")
-  assert.equal(
-    chosenCleanup(ready, false),
-    "normal",
-    "Smart Cleanup off disables the chosen Smart mode",
-  )
-  assert.equal(cleanupName(ready, false), "Normal", "Smart Cleanup off reads Normal")
-  assert.equal(chosenCleanup(ready, true), "smart", "Smart Cleanup on keeps the chosen Smart mode")
 })
 
 test("only a downloaded model is shown as chosen and can be chosen", () => {
   const missing = {
-    recommended: "full",
+    recommended: "nano",
     selected: null,
     cleanup: "normal",
     models: [
-      { id: "full", phase: "missing" },
-      { id: "lite", phase: "missing" },
+      { id: "nano", phase: "missing" },
       { id: "smart", phase: "missing" },
     ],
   }
   assert.equal(chosenModelId(missing), null)
-  assert.equal(selectableModel(missing, "full"), false)
+  assert.equal(selectableModel(missing, "nano"), false)
   const ready = {
-    recommended: "lite",
-    selected: "lite",
+    recommended: "nano",
+    selected: "nano",
     cleanup: "normal",
     models: [
-      { id: "full", phase: "missing" },
-      { id: "lite", phase: "ready" },
+      { id: "nano", phase: "ready" },
       { id: "smart", phase: "missing" },
     ],
   }
-  assert.equal(chosenModelId(ready), "lite")
-  assert.equal(selectableModel(ready, "lite"), true)
-  assert.equal(selectableModel(ready, "full"), false)
-  assert.equal(chosenModelId({ ...ready, selected: "full" }), null)
+  assert.equal(chosenModelId(ready), "nano")
+  assert.equal(selectableModel(ready, "nano"), true)
+  assert.equal(chosenModelId({ ...ready, selected: "smart" }), null)
 })
 
 test("the four grants are listed in the design's order, each Allowed or Not yet", () => {
@@ -395,11 +382,11 @@ test("a host's dictation row reads forgivingly", () => {
     heard: "hi there",
     level: "smart",
     provider: "Local",
-    model: "Fluid Speech Pro",
+    model: "Cohere Transcribe 2 Nano",
   })
   assert.equal(tidy?.level, "smart", "the Smart cleanup level reads through")
   assert.equal(tidy?.provider, "Local")
-  assert.equal(tidy?.model, "Fluid Speech Pro")
+  assert.equal(tidy?.model, "Cohere Transcribe 2 Nano")
   assert.equal(readHostDictation({ id: "d3", text: "x", level: "bogus" })?.level, undefined)
 })
 

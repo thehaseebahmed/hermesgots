@@ -4,10 +4,6 @@ name: Plugin install scan
 # install even with --force, and a caution one asks for confirmation. This runs the same scanner.
 on:
   pull_request:
-    paths:
-      - "plugin/**"
-      - ".github/scripts/scan-plugin.py"
-      - ".github/workflows/plugin-scan.yml"
   push:
     branches: [main]
     paths:
@@ -22,8 +18,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests always start the workflow so the required checks are reported; the diff decides
+  # whether the scan runs (ADR 0030).
+  changes:
+    name: Plugin scan changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^plugin/
+            ^\.github/scripts/scan-plugin\.py$
+            ^\.github/workflows/plugin-scan\.yml$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   scan:
     name: Scan (Hermes ${{ matrix.hermes }})
+    needs: changes
+    # The matrix must expand even when the diff has nothing to scan, so every required matrix check
+    # is posted (branch protection matches each leg by name) — the steps are what skip.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -32,8 +61,10 @@ jobs:
         hermes: [release, main]
     steps:
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run == 'true'
       - name: Pick the Hermes ref
         id: ref
+        if: needs.changes.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -45,6 +76,7 @@ jobs:
           echo "Scanning with NousResearch/hermes-agent@$ref"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run == 'true'
         with:
           repository: NousResearch/hermes-agent
           ref: ${{ steps.ref.outputs.ref }}
@@ -55,12 +87,15 @@ jobs:
           # A list of directories drifts the moment Hermes main grows an import (it has twice), and
           # each drift failed the scan with a `ModuleNotFoundError` before any rule ran.
       - uses: actions/setup-python@v5
+        if: needs.changes.outputs.run == 'true'
         with:
           python-version: "3.13"
       - name: Install what the scanner's import chain reaches
         # The scanner forwards into `hermes_cli`, whose import chain reaches `hermes_yaml` and so
         # `ruamel.yaml`. Hermes ships that in its own environment; a bare runner has it only if it is
         # named here, and without it the scan dies before any rule runs.
+        if: needs.changes.outputs.run == 'true'
         run: python3 -m pip install --quiet "ruamel.yaml"
       - name: Scan the plugin
+        if: needs.changes.outputs.run == 'true'
         run: python3 .github/scripts/scan-plugin.py .hermes plugin

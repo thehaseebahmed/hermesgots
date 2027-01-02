@@ -30,7 +30,6 @@ import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-b
 import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
 import { tell } from "@/lib/tell"
 import { useLocalModels } from "@/lib/use-local-models"
-import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { useAllProfiles } from "@/lib/shared-records"
 
 import { NativeAIDictationGuide } from "@/components/native-ai-guide-lazy"
@@ -77,7 +76,6 @@ export function HoldSettingsCard({
         : undefined,
     allowed: permissions ? permissions.accessibility && permissions.inputMonitoring : undefined,
   })
-  const smartOn = useSmartCleanupShown() === true
   const [pickingBot, setPickingBot] = useState(false)
   const profiles = useAllProfiles()
   // The phone's Bubble bot: one pick per device, which the Mac's held key reads too.
@@ -247,8 +245,7 @@ export function HoldSettingsCard({
         localTranscription={local}
         botName={heardBy?.name}
         modelName={modelName}
-        cleanupName={cleanupRowValue(models.state, smartOn, models.pending)}
-        smartCleanup={smartOn}
+        cleanupName={cleanupRowValue(models.state, models.pending)}
         preparingAI={ai.preparing}
         busy={busy}
         onToggle={(on) => void toggle(on)}
@@ -303,7 +300,6 @@ export function HoldSettingsCard({
           setStage={ai.setStage}
           models={models}
           modelBridge={modelBridge}
-          smartCleanup={smartOn}
           enabled={deviceEnabled}
           onClose={ai.close}
           active={local}
@@ -317,7 +313,6 @@ export function HoldSettingsCard({
             key={models.pickerId}
             state={models.state}
             pending={models.pending}
-            smartCleanup={smartOn}
             busy={models.busy}
             onPick={(id) => void pickSpeech(() => models.choose(id))}
             onCleanup={(mode) => void models.chooseCleanup(mode)}

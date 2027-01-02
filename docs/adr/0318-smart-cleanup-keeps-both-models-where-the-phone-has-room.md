@@ -81,3 +81,5 @@ to.
   over the core API.
 - **Naming each engine where Smart shows.** Rejected by the owner: Smart keeps its name, and the
   choice is a developer switch.
+
+**Superseded on this point by [ADR 0369](0369-dictation-runs-nano-and-muesli-on-llama-cpp.md)**: dictation now ships only Cohere Transcribe 2 Nano and Muesli Cleanup, both on llama.cpp, with no developer switch, engine picker, Dictation test or Peel runtime.

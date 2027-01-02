@@ -1,7 +1,7 @@
-/** Settings › Developer, on its own: its Dictation (with a phone's Smart model and Dictation test rows), Composer, External agents and Browser groups with their switches off and on. */
+/** Settings › Developer, on its own: Labs (Workflows), Composer, External agents, Browser and Models groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { DeveloperSettings, SmartEngineSheet } from "./developer-settings"
+import { DeveloperSettings } from "./developer-settings"
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 
@@ -20,7 +20,7 @@ export const Off: Story = {
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <DeveloperSettings
         settings={{ developer: true }}
-        onSmartCleanup={noop}
+        onWorkflows={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
@@ -36,55 +36,17 @@ export const On: Story = {
       <DeveloperSettings
         settings={{
           developer: true,
-          smartCleanup: true,
+          workflows: true,
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
         }}
-        onSmartCleanup={noop}
-        smartEngines
-        onSmartEngine={noop}
-        onDictationTest={noop}
+        onWorkflows={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
         onSpeedTest={noop}
       />
-    </HubScope>
-  ),
-}
-
-export const ComposerOnly: Story = {
-  render: () => (
-    <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
-      <DeveloperSettings
-        settings={{ developer: true, composerModelPicker: true }}
-        onSmartCleanup={noop}
-        onComposerModelPicker={noop}
-        onOpenaiAnthropicAgents={noop}
-        onKimiWebBridge={noop}
-        onSpeedTest={noop}
-      />
-    </HubScope>
-  ),
-}
-
-/** The Smart model row pressed: the sheet over the page, with the engine behind Smart checked. */
-export const SmartModel: Story = {
-  render: () => (
-    <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
-      <DeveloperSettings
-        settings={{ developer: true, smartCleanup: true, smartEngine: "muesli" }}
-        onSmartCleanup={noop}
-        smartEngines
-        onSmartEngine={noop}
-        onDictationTest={noop}
-        onComposerModelPicker={noop}
-        onOpenaiAnthropicAgents={noop}
-        onKimiWebBridge={noop}
-        onSpeedTest={noop}
-      />
-      <SmartEngineSheet chosen="muesli" onPick={noop} onClose={noop} />
     </HubScope>
   ),
 }
@@ -96,15 +58,12 @@ export const Wide: Story = {
       <DeveloperSettings
         settings={{
           developer: true,
-          smartCleanup: true,
+          workflows: true,
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
         }}
-        onSmartCleanup={noop}
-        smartEngines
-        onSmartEngine={noop}
-        onDictationTest={noop}
+        onWorkflows={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}

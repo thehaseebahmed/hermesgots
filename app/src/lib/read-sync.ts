@@ -7,7 +7,7 @@
  * against: this device's local mark and the host's status merged, never moving backwards.
  */
 import { db, type Profile } from "@/lib/db"
-import { READ_BATCH_MS } from "@/lib/freshness"
+import { READ_BATCH_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { hasFeature, pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 /** The moments an answer really names: `{ id: at }`, both valid, so a bad payload writes nothing. */
@@ -134,6 +134,41 @@ async function carry(id: string, at: number, profileId: string): Promise<void> {
   } catch {
     // Finding the host is best effort; the local read stands.
   }
+}
+
+/** Frame-driven reads share one request per bot: overlapping frames ask again once, not in parallel. */
+const reading = new Map<string, { running: Promise<void>; again: boolean }>()
+
+/**
+ * Reads every status this bot's host holds, for the stream's `reads` frame: another device's read
+ * clears this device's dot without a chat-list pass. A host that didn't answer keeps what it had.
+ */
+export function readReads(bot: Profile): Promise<void> {
+  if (bot.disabled || !bot.apiKey) return Promise.resolve()
+  const held = reading.get(bot.id)
+  if (held) {
+    held.again = true
+    return held.running
+  }
+  const state = { running: Promise.resolve(), again: false }
+  state.running = (async () => {
+    try {
+      const answer = await pluginCall<{ reads?: unknown }>(hostOf(bot), "/reads", {
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      })
+      await adoptReads(bot, parseReads(answer?.reads))
+    } catch {
+      // The host is away: the next chat-list pass or reads frame tries again.
+    } finally {
+      if (reading.get(bot.id) === state) reading.delete(bot.id)
+      if (state.again) {
+        state.again = false
+        void readReads(bot)
+      }
+    }
+  })()
+  reading.set(bot.id, state)
+  return state.running
 }
 
 /**

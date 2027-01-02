@@ -136,6 +136,7 @@ import {
   type WidgetBot,
 } from "@/lib/canvas-widget-native"
 import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import type { Profile } from "@/lib/db"
 
 /** How long after a change is sent the list is read at a build's pace, before the host names it. */
 const HURRY_MS = 30_000
@@ -240,7 +241,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const now = useMinute()
   /** Until when the list is read at a build's pace, since a change was just sent. */
   const [hurryUntil, setHurryUntil] = useState(0)
-  const read = useCanvases(host, onScreen && offered, open, hurryUntil, {
+  const read = useCanvases(profile, host, onScreen && offered, open, hurryUntil, {
     id: bot.id,
     name: bot.name,
     baseUrl: baseUrl ?? "",
@@ -1415,6 +1416,7 @@ async function readOpened(
  * also brings the board's tiles and the launcher up to date.
  */
 function useCanvases(
+  profile: Profile | undefined,
   host: HostConnection | undefined,
   onScreen: boolean,
   open: string | undefined,
@@ -1425,6 +1427,8 @@ function useCanvases(
   const { held, set, reread } = useHostList<HostCanvas, Opened>(host, heldByHost, {
     onScreen,
     open,
+    profile,
+    kinds: ["canvas", "canvas_docs"],
     // A change just sent is read at a build's pace before the host has opened its build, so the
     // build shows as soon as it starts rather than at the next minute's read.
     busy: (h) => Date.now() < hurryUntil || (h?.items ?? []).some((c) => isWorking(c.build)),

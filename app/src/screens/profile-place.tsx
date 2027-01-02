@@ -285,35 +285,32 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
 
-  const files = useHostRead(
-    host,
-    has("profile_files"),
-    (h, signal) => readProfileFiles(h, signal),
-    `files:${bot.id}`,
-    { kind: "profile-files", item: bot.id },
-  )
+  const files = useHostRead(host, {
+    offered: has("profile_files"),
+    read: (h, signal) => readProfileFiles(h, signal),
+    key: `files:${bot.id}`,
+    cache: { kind: "profile-files", item: bot.id },
+  })
   const [savedFiles, setSavedFiles] = useState<{ key: string; files: ProfileFile[] }>()
   const shownFiles = savedFiles?.key === bot.id ? savedFiles.files : files.value
   const models = useModelMenu(host, has("host_model"))
-  const fallbacks = useHostRead(
-    host,
-    has("fallbacks"),
-    (h, signal) => readFallbacks(h, signal),
-    `fallbacks:${bot.id}`,
-    { kind: "fallbacks", item: bot.id },
-  )
+  const fallbacks = useHostRead(host, {
+    offered: has("fallbacks"),
+    read: (h, signal) => readFallbacks(h, signal),
+    key: `fallbacks:${bot.id}`,
+    cache: { kind: "fallbacks", item: bot.id },
+  })
   const [chain, setChain] = useState<{ key: string; picks: ModelChoice[] }>()
   const shownChain = chain?.key === bot.id ? chain.picks : fallbacks.value
   // The Delegation page leads with the model its subagents run on, which the host keeps apart from
   // the page's own keys; picking one needs the host's model menu, so both routes must be there.
   const subagentOffered = settings === "delegation" && has("delegation_model") && has("host_model")
-  const delegation = useHostRead(
-    host,
-    subagentOffered,
-    (h, signal) => readDelegation(h, signal),
-    `delegation:${bot.id}`,
-    { kind: "delegation", item: bot.id },
-  )
+  const delegation = useHostRead(host, {
+    offered: subagentOffered,
+    read: (h, signal) => readDelegation(h, signal),
+    key: `delegation:${bot.id}`,
+    cache: { kind: "delegation", item: bot.id },
+  })
   const [subagent, setSubagent] = useState<{ key: string; pick?: ModelChoice }>()
   const shownSubagent =
     subagent?.key === bot.id ? { pick: subagent.pick, custom: false } : delegation.value

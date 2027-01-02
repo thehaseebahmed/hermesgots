@@ -13,6 +13,7 @@ import { act } from "react"
 import { db, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import { answerKey } from "@/lib/host-answers"
+import { watchHostStream } from "@/lib/host-stream"
 import { readSyncServer, writeSyncServer } from "@/lib/link-host"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
 import { mediaKey } from "@/lib/media-key"
@@ -1076,6 +1077,78 @@ test("the host address editor writes every row", async () => {
   } finally {
     restore()
     await clearHostTest()
+  }
+})
+
+test("the host page names its connection", async () => {
+  const host = "https://connection-host.example.test:8642"
+  const bot = makeBot(host)
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  const encoder = new TextEncoder()
+  const restore = stubFetch(async (url) => {
+    const path = new URL(url).pathname
+    if (path === "/api/plugins/gots/info") return json({ features: ["host_events"] })
+    if (path === "/api/plugins/gots/host/events") {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streams.push(controller)
+          controller.enqueue(
+            encoder.encode(
+              `event: hello\ndata: ${JSON.stringify({
+                profiles: ["default"],
+                cursors: { default: 1 },
+                since: "first-token",
+              })}\n\n`,
+            ),
+          )
+        },
+      })
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      })
+    }
+    return json({}, 404)
+  })
+  const release = watchHostStream([bot])
+  try {
+    await mount(
+      <HostDetailPlace host={{ url: host, bots: [bot] }} onBack={() => undefined} />,
+      async () => {
+        await until(
+          () => document.body.textContent?.includes("Stream (Stream open)") === true,
+          "the Connection row names the open stream",
+        )
+        const gots = [...document.querySelectorAll("section")].find(
+          (section) => section.querySelector("h3")?.textContent === "Gots",
+        )
+        assert.ok(gots?.textContent?.includes("Connection"), "the Gots card has a Connection row")
+        assert.ok(
+          gots?.textContent?.includes("Stream (Stream open)"),
+          "the Connection row says Stream with Stream open",
+        )
+        await act(async () => {
+          window.dispatchEvent(new Event("offline"))
+        })
+        await until(
+          () => document.body.textContent?.includes("Polling (Device is offline)") === true,
+          "the Connection row names why it polls",
+        )
+      },
+    )
+  } finally {
+    await act(async () => {
+      window.dispatchEvent(new Event("online"))
+    })
+    release()
+    restore()
+    for (const controller of streams) {
+      try {
+        controller.close()
+      } catch {
+        // Already closed by the aborted reader.
+      }
+    }
   }
 })
 

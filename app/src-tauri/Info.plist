@@ -20,11 +20,6 @@
   <!-- Hold to dictate records from the microphone in the overlay's web view. -->
   <key>NSMicrophoneUsageDescription</key>
   <string>Gots listens while you hold the dictation key, and turns what you say into text.</string>
-  <!-- Apple Speech (the `gots-speech` helper) hears a take with macOS's own model. Its docs ask for
-       no speech-recognition grant for SpeechAnalyzer, but the system kills an app that reaches a
-       guarded API with no usage string, so the string is here in case it does. -->
-  <key>NSSpeechRecognitionUsageDescription</key>
-  <string>Gots turns what you say into text with macOS’s own speech model, on this Mac.</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>
   <key>NSHumanReadableCopyright</key>

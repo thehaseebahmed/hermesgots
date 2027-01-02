@@ -28,10 +28,6 @@ on:
       # tests.yml is deliberately not here — the same reason deploy.yml gives: changing a test
       # workflow doesn't change the site that ships, and its own push trigger already runs it.
   pull_request:
-    paths:
-      - "website/**"
-      - "docs/wiki/**"
-      - ".github/workflows/deploy-website.yml"
 
 # One deploy at a time per kind of run, by ref or PR: a newer run supersedes an older one, which is
 # what keeps an alias current. A cancelled run leaves the previous alias deploy live.
@@ -43,11 +39,42 @@ permissions:
   contents: read
 
 jobs:
+  # Pull requests always start the workflow so the required check is reported; the diff decides
+  # whether the website gate and its preview deploy run (ADR 0030).
+  changes:
+    name: Website deploy changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^website/
+            ^docs/wiki/
+            ^\.github/workflows/deploy-website\.yml$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   tests:
     # The website gate — the same diff-gated website build job a pull request runs — gates the
     # deploy, narrowed to the website area so this run never carries the app's gates. The suffix
     # keeps this call in a concurrency group of its own, clear of the run tests.yml starts itself.
     name: Tests
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     uses: ./.github/workflows/tests.yml
     with:
       concurrency_suffix: -deploy-website
@@ -161,3 +188,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  # The one required check this workflow reports: a stable, non-matrix job that is reported on
+  # every pull request whatever the diff, and fails if any of the jobs above failed. A job that
+  # was not needed reports skipped, which counts as success; a failed changes job fails this gate.
+  gate:
+    name: Deploy Website checks
+    if: always()
+    needs: [changes, tests, deploy, preview]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed or was not needed
+        env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.tests.result }} ${{ needs.deploy.result }} ${{ needs.preview.result }}
+        run: |
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "::error::a job needed by this gate ended $result"; exit 1 ;;
+            esac
+          done

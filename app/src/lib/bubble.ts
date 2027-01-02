@@ -24,12 +24,8 @@ import {
 import { bubbleFrameOf, type BubbleFrame } from "@/lib/bubble-frame"
 import type { BubbleState } from "@/lib/bubble-setup"
 import { db, type Profile } from "@/lib/db"
-import { getBubbleProfile, getSettings, pinBubbleProfile } from "@/lib/device-settings"
-import { smartCleanupShown } from "@/lib/developer-settings"
-import { setDesktopSmartCleanup } from "@/lib/desktop-dictation"
+import { getBubbleProfile, pinBubbleProfile } from "@/lib/device-settings"
 import { localTakeLogBot, type LogBot } from "@/lib/dictation-log"
-import { smartEngine } from "@/lib/local-model"
-import { setDeviceSmartEngine } from "@/lib/local-model-bridge"
 import { postDictation } from "@/lib/dictations-host"
 import type { KeptTake } from "@/lib/dictation-take"
 import { readSyncServer, subscribeSyncServer } from "@/lib/link-host"
@@ -48,7 +44,6 @@ interface BubblePlugin {
   disable(): Promise<void>
   state(): Promise<Partial<BubbleState>>
   setLocalTranscription(options: { on: boolean }): Promise<void>
-  setSmartCleanup(options: { on: boolean }): Promise<void>
   frame(): Promise<Partial<BubbleFrame>>
   setFrame(options: BubbleFrame): Promise<void>
   takeaways(): Promise<{ kept?: KeptTake[] }>
@@ -169,16 +164,6 @@ export async function bubbleFrame(): Promise<BubbleFrame | undefined> {
 export async function setBubbleFrame(frame: BubbleFrame) {
   if (!bubbleAvailable()) return
   await Bubble.setFrame(frame)
-}
-
-/** Mirrors Developer's Smart Cleanup switch so Bubble takes honour it with Gots closed. */
-export async function setBubbleSmartCleanup(on: boolean) {
-  // The Mac's key reads the switch from its own side too, with no page open.
-  void setDesktopSmartCleanup(on)
-  if (!bubbleAvailable()) return
-  await Bubble.setSmartCleanup({ on }).catch((error: unknown) =>
-    console.debug("[gots] setting smart cleanup", error),
-  )
 }
 
 /** The microphone, a runtime grant the phone asks in place and a service cannot start without. */
@@ -339,15 +324,6 @@ export function useBubbleMirror() {
   useEffect(() => {
     if (activeId) void pinBubbleProfile(activeId)
   }, [activeId])
-  const smartCleanup = useLiveQuery(async () => smartCleanupShown(await getSettings()), [])
-  useEffect(() => {
-    if (smartCleanup === undefined) return
-    void setBubbleSmartCleanup(smartCleanup)
-  }, [smartCleanup])
-  const engine = useLiveQuery(async () => smartEngine((await getSettings())?.smartEngine).id, [])
-  useEffect(() => {
-    if (engine) void setDeviceSmartEngine(engine)
-  }, [engine])
   const bots = useAllProfiles()
   const server = useSyncExternalStore(subscribeSyncServer, readSyncServer)
   // The block is written for the bot it dictates with and for the log a local take's row goes to, which
