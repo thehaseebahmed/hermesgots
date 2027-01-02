@@ -1086,48 +1086,58 @@ def set_pinned(home: Path, session_id: str, pinned: bool) -> Optional[str]:
 
 
 class ListState(NamedTuple):
-    """Hermes's archive and pin flags for every session the store holds, read in one pass."""
+    """Hermes's archive and pin flags and activity clock for every session the store holds."""
 
     archived: Dict[str, bool]
     pinned: Dict[str, bool]
+    """When each session was last active, in ms; empty where the store holds no such column."""
+    activity: Dict[str, int]
 
 
 # The columns one pass can use, in the order it asks for them: every session's id, the archive and
-# the pin Hermes holds for it. A store from before either answers the ones it has rather than
-# failing the read.
-_LIST_COLUMNS = ("id", "archived", "pinned")
+# the pin Hermes holds for it, and its last activity. A store from before a column answers the ones
+# it has rather than failing the read.
+_LIST_COLUMNS = ("id", "archived", "pinned", "last_activity_at")
 
 
 def list_state(home: Path) -> ListState:
-    """Hermes's archive and pin flags, read together in one pass over this store.
+    """Hermes's archive and pin flags and activity clock, read together in one pass over this store.
 
-    One read for one list answer, and both readings ride it: an archive made on the Dashboard hides
-    the row in Gots and an unarchive there brings it back (ADR 0159), and a pin made there stands the
-    row in Gots's pinned group (ADR 0204). Empty where this Hermes has no store, no ``sessions``
-    table or no ``archived`` column — a host that can't say keeps every row as the device holds it.
+    One read for one list answer, and every reading rides it: an archive made on the Dashboard hides
+    the row in Gots and an unarchive there brings it back (ADR 0159), a pin made there stands the
+    row in Gots's pinned group (ADR 0204), and ``last_activity_at`` dates the row at the session's
+    newest activity instead of its last send (ADR 0370). Empty where this Hermes has no store, no
+    ``sessions`` table or no ``archived`` column — a host that can't say keeps every row as the
+    device holds it.
 
     Read-only, and never writes anything: a store another writer holds answers nothing.
     """
     conn = _open_state(home)
     if conn is None:
-        return ListState({}, {})
+        return ListState({}, {}, {})
     try:
         with closing(conn):
             columns = _columns(conn)
             if "id" not in columns:
-                return ListState({}, {})
+                return ListState({}, {}, {})
             asked = [name for name in _LIST_COLUMNS if name in columns]
             rows = conn.execute(f"SELECT {', '.join(asked)} FROM sessions").fetchall()
     except sqlite3.Error:
         logger.debug("gots: couldn't read %s's list state", home / "state.db", exc_info=True)
-        return ListState({}, {})
+        return ListState({}, {}, {})
     archived = (
         {row["id"]: bool(row["archived"]) for row in rows} if "archived" in columns else {}
     )
     pinned = (
         {row["id"]: bool(row["pinned"]) for row in rows} if "pinned" in columns else {}
     )
-    return ListState(archived, pinned)
+    activity: Dict[str, int] = {}
+    if "last_activity_at" in columns:
+        for row in rows:
+            at = row["last_activity_at"]
+            if isinstance(at, (int, float)) and at > 0:
+                activity[row["id"]] = int(round(at * 1000))
+    return ListState(archived, pinned, activity)
 
 
 def is_chat(home: Path, session_id: str) -> bool:

@@ -188,6 +188,45 @@ def carrying_pin(records: Dict[str, Dict[str, Any]], flags: Dict[str, bool]) -> 
     return carried
 
 
+def carrying_activity(
+    records: Dict[str, Dict[str, Any]], activity: Dict[str, int]
+) -> Dict[str, Dict[str, Any]]:
+    """Every chat record dated at its Hermes session's newest activity, where that is later.
+
+    A record's ``updatedAt`` is the clock the app reads a row's age against, and the app writes it
+    only when it makes the chat or sends a message. A session whose bot keeps working goes on
+    writing messages and moving Hermes's ``last_activity_at`` while the row stays dated at the send,
+    so the Code list's time stopped behind the newest message (ADR 0370). The list answer lays the
+    session's activity over the record, moving the record's change clock with it so every device
+    takes the new time, as the archive and pin projections do (ADR 0159, ADR 0204).
+
+    A record whose own ``updatedAt`` is already later keeps it: a device clock ahead of the host is
+    not pulled back. A record with no ``updatedAt`` takes the activity. A room's mark record and a
+    record whose session the store doesn't name keep what they hold.
+    """
+    if not activity:
+        return records
+    carried: Dict[str, Dict[str, Any]] = {}
+    for chat_id, record in records.items():
+        value = (record or {}).get("value")
+        session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
+        at = activity.get(session_id) if isinstance(session_id, str) else None
+        if (
+            not isinstance(value, dict)
+            or carries_room_marks(value)
+            or not isinstance(at, int)
+            or at <= 0
+        ):
+            carried[chat_id] = record
+            continue
+        held = value.get("updatedAt")
+        if isinstance(held, (int, float)) and held >= at:
+            carried[chat_id] = record
+            continue
+        carried[chat_id] = {**record, "at": _ahead(record), "value": {**value, "updatedAt": at}}
+    return carried
+
+
 # The flag a record carries when it is the bot's Main, and the title such a record is minted with:
 # Hermes's own word for the profile's canonical chat, which the app draws its own "Main" over. It is
 # the host's constant (`BOT_CHAT_TITLE`, in ``bots/roster_probe.py`` on Hermes main and

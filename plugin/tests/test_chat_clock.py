@@ -19,7 +19,7 @@ from typing import Any, Dict
 from unittest import mock
 
 import plugin
-from plugin import chats, rooms
+from plugin import chats, rooms, sessions
 from plugin.store import db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
@@ -132,6 +132,46 @@ class TheListAnswer(unittest.TestCase):
             "the list clock follows the session's last activity, not the send",
         )
         self.assertGreater(listed["at"], 5, "the change clock moves so every device takes it")
+
+    def test_a_record_ahead_of_its_session_keeps_its_clock(self) -> None:
+        store(self.home, activity=(T0 - 60_000) / 1000)
+        self.record()
+        listed = self.listed()
+        self.assertEqual(listed["value"]["updatedAt"], T0, "a device clock ahead is not pulled back")
+        self.assertEqual(listed["at"], 5, "nothing changed, so the change clock stays put")
+
+    def test_a_record_already_dated_at_the_activity_keeps_its_clock(self) -> None:
+        store(self.home)
+        self.record(updatedAt=ACTIVITY)
+        self.assertEqual(self.listed()["at"], 5, "no clock moves for a record already there")
+
+    def test_a_store_without_the_activity_column_leaves_the_record_as_it_was(self) -> None:
+        store(self.home, column=False)
+        self.assertEqual(sessions.list_state(self.home).activity, {})
+        self.record()
+        listed = self.listed()
+        self.assertEqual(listed["value"]["updatedAt"], T0)
+        self.assertEqual(listed["at"], 5)
+
+    def test_a_session_the_store_does_not_name_leaves_the_record_as_it_was(self) -> None:
+        store(self.home, session_id="gots-other")
+        self.record()
+        listed = self.listed()
+        self.assertEqual(listed["value"]["updatedAt"], T0)
+        self.assertEqual(listed["at"], 5)
+
+    def test_a_room_mark_record_and_a_deletion_keep_what_they_hold(self) -> None:
+        mark = {"at": 5, "value": {"roomMarks": True, "hermesSessionId": "gots-code-1"}}
+        gone = {"at": 9, "deleted": True}
+        carried = chats.carrying_activity(
+            {"mark": mark, "gone": gone}, {"gots-code-1": ACTIVITY}
+        )
+        self.assertEqual(carried, {"mark": mark, "gone": gone})
+
+    def test_the_activity_reads_once_with_the_flags(self) -> None:
+        store(self.home)
+        state = sessions.list_state(self.home)
+        self.assertEqual(state.activity, {"gots-code-1": ACTIVITY})
 
 
 if __name__ == "__main__":
