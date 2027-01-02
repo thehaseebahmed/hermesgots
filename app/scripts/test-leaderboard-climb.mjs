@@ -9,6 +9,7 @@ import {
   YOU,
   arc,
   heightLines,
+  tokenCeiling,
   plotsOf,
   stepPile,
 } from "../src/lib/leaderboard-climb.ts"
@@ -105,4 +106,14 @@ test("however hard a private thing is thrown, the line gives and sends it back",
   }
   assert.ok(hits > 0)
   for (const chip of chips) assert.ok(chip.y >= 0, "it comes to rest under the line")
+})
+
+test("the board ceiling rounds the largest visible total up in 5,000-token steps", () => {
+  const ceiling = (...parts) =>
+    tokenCeiling({ models: [], people: parts.map((parts, i) => ({ login: String(i), parts })) })
+  assert.equal(ceiling(), 5_000)
+  assert.equal(ceiling([0]), 5_000)
+  assert.equal(ceiling([18_200], [12_000, 6_700]), 20_000)
+  assert.equal(ceiling([20_001], [15_000, 10_000]), 25_000)
+  assert.equal(ceiling([9_200_001]), 9_205_000)
 })

@@ -2,7 +2,7 @@
 import { CrosshairIcon, HourglassIcon, Layers3Icon, ListIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 
-import { totalOf, type ClimbPeriod } from "@/lib/leaderboard-climb"
+import { tokenCeiling, totalOf, type ClimbPeriod } from "@/lib/leaderboard-climb"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { ClimbStage } from "./climb-stage"
@@ -19,8 +19,6 @@ const PERIODS = [
 ] as const
 const VIEWER = "marlowe"
 const PEERS = new Set(["tidepool", "kestrel", "lumen"])
-// Keep the scale fixed while the reader changes periods. The fixtures' peak is under 100M.
-const CEILING = 100_000_000
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
 const exact = new Intl.NumberFormat("en")
 const modelColor = (index: number) => (index < 5 ? `var(--chart-${index + 1})` : "var(--input)")
@@ -41,6 +39,7 @@ export function CommunityBoardPreview({ start = "community" }: { start?: Communi
     }),
     [pending, period, solo],
   )
+  const ceiling = tokenCeiling(board)
   const person = board.people.find((p) => p.login === picked) ?? board.people[0]
   const isYou = person.login === VIEWER
   const rank = board.people.indexOf(person) + 1
@@ -85,7 +84,14 @@ export function CommunityBoardPreview({ start = "community" }: { start?: Communi
             className="min-w-0 overflow-hidden rounded-[24px] border border-border bg-(--band-board)"
           >
             <div className="flex items-center justify-between gap-2 px-4 pt-3 sm:px-5">
-              <h2 className="text-sm font-semibold">Token totals</h2>
+              <div>
+                <h2 className="text-sm font-semibold">Token totals</h2>
+                {view === "towers" && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Scale: 0–{exact.format(ceiling)}
+                  </p>
+                )}
+              </div>
               <div
                 role="group"
                 aria-label="Chart view"
@@ -120,7 +126,7 @@ export function CommunityBoardPreview({ start = "community" }: { start?: Communi
               >
                 <ClimbStage
                   board={board}
-                  ceiling={CEILING}
+                  ceiling={ceiling}
                   viewer={VIEWER}
                   bot={BOTS[0]}
                   shot="walk"

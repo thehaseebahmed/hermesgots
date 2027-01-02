@@ -1831,11 +1831,15 @@ test("Community leaderboard: periods and list share selection without inventing 
     assert.ok(!says("Rank 1"))
     const details = () => document.querySelector('[aria-label="Model breakdown"]')?.textContent
     const before = details()
+    const chart = () => document.querySelector('[aria-label="Token chart"]')?.textContent
+    const priorScale = chart()?.match(/Scale: 0–[\d,]+/)?.[0]
+    assert.ok(priorScale)
     const weekly = BOARD.week.people.find(({ login }) => login === "marlowe")!
     const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
     assert.ok(before?.includes(compact.format(weekly.parts.reduce((sum, n) => sum + n, 0))))
     await click(button("30 days"))
     assert.notEqual(details(), before)
+    assert.notEqual(chart()?.match(/Scale: 0–[\d,]+/)?.[0], priorScale)
     await click(button("List"))
     assert.equal(document.querySelectorAll('ol[aria-label="Token totals"] li').length, 1)
   })

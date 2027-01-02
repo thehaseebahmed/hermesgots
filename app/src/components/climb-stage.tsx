@@ -50,7 +50,7 @@ const tokens = new Intl.NumberFormat("en", { notation: "compact", maximumFractio
 
 interface StageProps {
   board: ClimbBoard
-  /** Fixed token ceiling for the board without the invitation staircase. */
+  /** Token ceiling for the selected period without the invitation staircase. */
   ceiling?: number
   viewer?: string
   angle?: number
@@ -498,17 +498,17 @@ export function ClimbStage(props: StageProps) {
       <div ref={world} data-raised={raised || undefined} className="climb-world">
         <div className="climb-ground" />
         {ceiling &&
-          [0, 1, 2, 3, 4].map((tick) => (
+          [{ tokens: 0, h: 0 }, ...heightLines(ceiling)].map((tick) => (
             <div
-              key={tick}
+              key={tick.tokens}
               className="climb-line climb-axis"
               style={{
                 left: -Math.max(215, (board.people.length * BOARD_PITCH) / 2 + 45),
                 width: Math.max(430, board.people.length * BOARD_PITCH + 90),
-                transform: `translate3d(0, ${-(TALLEST * tick) / 4}px, -62px)`,
+                transform: `translate3d(0, ${-tick.h}px, -62px)`,
               }}
             >
-              <span>{tokens.format((ceiling * tick) / 4)}</span>
+              <span>{tokens.format(tick.tokens)}</span>
             </div>
           ))}
         {!ceiling &&
