@@ -1,8 +1,9 @@
 import { ChevronUpIcon, CircleCheckIcon, CircleIcon, PauseIcon } from "lucide-react"
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import type { Todo } from "@/lib/chat-records"
+import { EXIT_MS, reducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { StepRing, WorkSpinner } from "./work-marks"
 
@@ -14,6 +15,19 @@ export function ComposerSteps({
   live?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  // The rows stay mounted through the fold so the list closes over its leave time instead of its
+  // contents vanishing in one frame.
+  const [wasOpen, setWasOpen] = useState(open)
+  const [folding, setFolding] = useState(false)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    setFolding(wasOpen && !open)
+  }
+  useEffect(() => {
+    if (!folding) return
+    const timer = window.setTimeout(() => setFolding(false), reducedMotion() ? 0 : EXIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [folding])
   const listId = useId()
   const { done, total } = progressOf(todos)
   if (!total) return null
@@ -45,17 +59,28 @@ export function ComposerSteps({
           )}
         />
       </button>
-      <ul
+      {/* The track folds in the box, and the foot's page padding leaves it out so the chat above
+          stays where it is while the panel opens and closes. */}
+      <div
         id={listId}
-        hidden={!open}
-        className="max-h-[min(14rem,30dvh)] list-none overflow-y-auto overscroll-contain border-t border-border px-4 py-1"
+        data-slot="composer-steps-fold"
+        data-open={open ? "true" : "false"}
+        data-foot-unpadded
+        inert={open ? undefined : true}
+        className="work-fold"
       >
-        {todos.items
-          .filter((item) => item.status !== "cancelled")
-          .map((item) => (
-            <StepRow key={item.id} item={item} live={live} />
-          ))}
-      </ul>
+        <div className="work-fold-inner">
+          {(open || folding) && (
+            <ul className="max-h-[min(14rem,30dvh)] list-none overflow-y-auto overscroll-contain border-t border-border px-4 py-1">
+              {todos.items
+                .filter((item) => item.status !== "cancelled")
+                .map((item) => (
+                  <StepRow key={item.id} item={item} live={live} />
+                ))}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
