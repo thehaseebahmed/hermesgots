@@ -50,12 +50,8 @@ export function ThreadRow(props: ThreadRowProps) {
       }),
   )
   const waiting = t.state === "waiting"
-  const failure = waiting ? t.failure : undefined
-  const line = failure
-    ? codeLine(failure.project, failure.words)
-    : waiting && t.reason
-      ? t.reason
-      : t.line
+  const need = waiting ? t.need : undefined
+  const line = need ? codeLine(need.project, need.words) : waiting && t.reason ? t.reason : t.line
   const label = `${bot && bot.name !== t.title ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""}${onHold ? " Hold to select." : ""}`
   return (
     <button
@@ -106,14 +102,25 @@ export function ThreadRow(props: ThreadRowProps) {
         <span
           className={cn(
             "flex min-w-0 items-center gap-1.5 text-sm",
-            waiting && !failure ? "font-medium text-info" : "text-muted-foreground",
+            waiting && !need ? "font-medium text-info" : "text-muted-foreground",
           )}
         >
-          {failure ? (
+          {need ? (
             <span data-code-line="line" className="flex min-w-0 items-baseline" title={line}>
-              <span className="min-w-0 truncate font-mono text-xs">{failure.project}</span>
+              <span
+                className={cn(
+                  "truncate font-mono text-xs",
+                  need.failed ? "min-w-0" : "max-w-1/2 shrink-0",
+                )}
+              >
+                {need.project}
+              </span>
               <span className="shrink-0 whitespace-pre"> - </span>
-              <span className="shrink-0 text-destructive-ink">{failure.words}</span>
+              <span
+                className={need.failed ? "shrink-0 text-destructive-ink" : "truncate text-info"}
+              >
+                {need.words}
+              </span>
             </span>
           ) : (
             <span className="truncate">{line}</span>
@@ -173,7 +180,7 @@ function Cue({ thread: t }: { thread: Thread }) {
       <span
         className={cn(
           "absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full text-background ring-2 ring-background",
-          t.failure ? "bg-destructive" : "bg-info",
+          t.need?.failed ? "bg-destructive" : "bg-info",
         )}
       >
         <TriangleAlertIcon className="size-3" />

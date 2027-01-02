@@ -47,8 +47,8 @@ export interface Thread {
   state?: ThreadState
   /** The app's own wait text, shown in the line's place while the thread waits on you. */
   reason?: string
-  /** What failed in the project it works in: drawn after the project's name, in red. */
-  failure?: { project: string; words: string }
+  /** Why a coding session needs you, drawn after its project: red where something failed, else blue. */
+  need?: { project: string; words: string; failed: boolean }
   /** When the prompt it waits on runs out, in ms; absent where the host waits without limit. */
   endsAt?: number
   /** The prompt it waited on ran out unanswered: a command was blocked, or the bot chose for itself. */

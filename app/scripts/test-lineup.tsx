@@ -697,9 +697,10 @@ test("Lineup's Code rows merge their two lines under the title", async () => {
     )
     assert.doesNotMatch(row("Ship the row"), /feat\/row/, "the working row drops the worktree")
     await until(
-      () => /Site - feat\/wait/.test(row("Allow the install")),
-      "the waiting row names its worktree",
+      () => /Site - Approve npm install/.test(row("Allow the install")),
+      "the waiting row names what it waits for",
     )
+    assert.doesNotMatch(row("Allow the install"), /feat\/wait/, "the waiting row drops the worktree")
     assert.match(row("Rest the row"), /Site - feat\/rest/)
     assert.match(row("Finish the row"), /Site - feat\/done/)
   })
@@ -1106,7 +1107,19 @@ test("Lineup Code distinguishes failed checks from an approval in Needs you", as
       "only the status uses danger ink",
     )
     assert.match(failed?.getAttribute("aria-label") ?? "", /Site - Checks failed on #42/)
-    assert.ok(needs(/Approval session/)?.querySelector(".bg-info"), "approval keeps its blue cue")
+    const approval = needs(/Approval session/)
+    const asks = approval?.querySelector("[data-code-line]")
+    assert.equal(
+      asks?.textContent,
+      "Site - Approve npm install",
+      "a prompt says what it waits for after its project",
+    )
+    assert.equal(
+      asks?.querySelector(".text-info")?.textContent,
+      "Approve npm install",
+      "only the prompt is blue",
+    )
+    assert.ok(approval?.querySelector(".bg-info"), "approval keeps its blue cue")
   })
 })
 
