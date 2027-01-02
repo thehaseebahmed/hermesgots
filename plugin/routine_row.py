@@ -1,8 +1,11 @@
 """A routine's answer written into a chat as the bot's own message.
 
-This is ADR 0081's shape, back after ADR 0210's notification-only road: the adapter appends the run's
-answer as an **assistant** row carrying ``display_kind: routine_message``, which both chat screens fold
-as a message of the bot's own rather than as the reply above it carrying on (ADR 0276).
+This is ADR 0081's shape, back after ADR 0210's notification-only road: a routine delivered to a
+named chat (``gots:<chat id>``) appends the run's answer as an **assistant** row carrying
+``display_kind: routine_message``, which both chat screens fold as a message of the bot's own rather
+than as the reply above it carrying on (ADR 0276). A routine delivered to the bot's inbox or a ref
+naming no chat stays in ``inbox.py``; starting a chat from an inbox item seeds its new session here,
+so the thread begins with that same row and the bot has the answer in context.
 
 **The chat has to be idle, and Hermes's writer will not tell us.** ``append_message`` appends unfenced:
 its lease guard runs only when the caller names a lease holder or asks to reject an active one, and the
@@ -63,6 +66,29 @@ def key_of(job_id: str, run: str) -> str:
 def leased(home: Path, session_id: str) -> bool:
     """Whether a turn is running in that chat's conversation, as far as its store can say."""
     return sessions.turn_leased(home, session_id)
+
+
+def ensure_session(db: Any, session_id: str) -> None:
+    """Creates the Hermes session for a new Gots chat, or leaves an existing one alone.
+
+    ``POST /v1/runs`` only accepts a session whose source is Hermes's API surface, so the row this
+    creates carries ``api_server``. Hermes's own ``create_session`` upserts, which makes a retried
+    chat start safe; a row another surface owns is refused rather than adopted.
+    """
+    getter = getattr(db, "get_session", None)
+    row = getter(session_id) if callable(getter) else None
+    if row is not None:
+        source = row.get("source") if isinstance(row, dict) else getattr(row, "source", None)
+        if source in (sessions.API_SOURCE, "bot_room"):
+            return
+        if source not in (None, "", "unknown"):
+            raise RuntimeError(f"The session {session_id} belongs to {source!r}.")
+    try:
+        db.create_session(session_id, source=sessions.API_SOURCE)
+    except Exception:
+        row = getter(session_id) if callable(getter) else None
+        if row is None:
+            raise
 
 
 def write(

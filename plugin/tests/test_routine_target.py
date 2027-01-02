@@ -1,4 +1,4 @@
-"""Which chat a routine's answer lands in: the ref it named, or the bot's main chat."""
+"""Which chat a routine's answer lands in: a named chat's session, else None for the inbox."""
 
 import tempfile
 import unittest
@@ -27,31 +27,29 @@ class Target(unittest.TestCase):
             "chat-two": {"at": 2, "value": {"title": "Second", "hermesSessionId": OTHER_SESSION}},
         })
 
-    def test_the_resolver_names_the_main_chat_for_a_bare_gots_ref(self) -> None:
+    def test_a_bare_or_main_ref_names_no_chat(self) -> None:
         self._seed()
-        self.assertEqual(routine_target.session_for("gots", self.path), MAIN_SESSION)
-        self.assertEqual(routine_target.session_for("main", self.path), MAIN_SESSION)
+        self.assertIsNone(routine_target.session_for("gots", self.path))
+        self.assertIsNone(routine_target.session_for("main", self.path))
+        self.assertIsNone(routine_target.session_for("", self.path))
+        self.assertTrue({"", "gots", "main"} <= routine_target.MAIN_REFS)
 
     def test_the_resolver_names_a_chats_session_for_that_chats_id(self) -> None:
         self._seed()
         self.assertEqual(routine_target.session_for("chat-two", self.path), OTHER_SESSION)
 
-    def test_the_resolver_names_the_main_chat_for_an_id_no_chat_holds(self) -> None:
+    def test_an_id_no_chat_holds_names_no_chat_rather_than_main(self) -> None:
         self._seed()
-        self.assertEqual(routine_target.session_for("chat-gone", self.path), MAIN_SESSION)
+        self.assertIsNone(routine_target.session_for("chat-gone", self.path))
 
-    def test_a_chat_that_names_no_session_falls_back_to_the_main_chat(self) -> None:
+    def test_a_chat_that_names_no_session_names_no_chat(self) -> None:
         self._seed()
         chats.merge(self.path, {"chat-empty": {"at": 3, "value": {"title": "Draft"}}})
-        self.assertEqual(routine_target.session_for("chat-empty", self.path), MAIN_SESSION)
+        self.assertIsNone(routine_target.session_for("chat-empty", self.path))
 
-    def test_the_resolver_names_the_own_Main_for_a_bare_gots_ref(self) -> None:
-        own = chats.own_main_id(self.path)
-        self.assertEqual(routine_target.session_for("gots", self.path), own)
-        self.assertEqual(routine_target.session_for("main", self.path), own)
-
-    def test_a_store_with_no_record_yet_still_names_its_own_Main(self) -> None:
-        self.assertEqual(routine_target.session_for("gots", self.path), chats.own_main_id(self.path))
+    def test_a_bare_ref_on_a_store_with_no_record_names_no_chat(self) -> None:
+        self.assertIsNone(routine_target.session_for("gots", self.path))
+        self.assertIsNone(routine_target.session_for("missing", self.path))
 
 
 if __name__ == "__main__":
