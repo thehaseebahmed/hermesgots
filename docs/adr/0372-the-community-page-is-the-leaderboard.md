@@ -12,12 +12,13 @@ else. Few people who would like the board had a reason to find it.
 
 **Settings › Community draws the live board.** It reads the public `GET community?route=board`, the same
 answer the website reads, and opens on the reader. Someone signed in who hasn't joined sees everyone
-else, since the board is public anyway. Joining, leaving and the board name stay on the page, under the
-chart. Nothing changes on the server.
+else, since the board is public anyway. One row over the chart holds the reader's place, and
+its sheet joins, renames or leaves. Joining publishes and leaving deletes, so each asks first rather than
+sitting on a switch. Nothing changes on the server.
 
 **A signed-in reader who isn't a member is asked once,** from the third day they send a message on this
 device. The card stands in the bot's Chat after a finished reply and opens the climb
-(`app/docs/specs/leaderboard-invite.md`). Joining there is the same consent as the switch: what goes public
+(`app/docs/specs/leaderboard-invite.md`). Joining there is the same consent as the page's own: what goes public
 is said beside **Join**, and looking around joins nothing. **Not now** and **Join** each end the
 invitation on that device. The days are kept on the device and sent nowhere.
 

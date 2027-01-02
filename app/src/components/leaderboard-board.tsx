@@ -77,7 +77,6 @@ export function LeaderboardBoard({
   const [period, setPeriod] = useState<ClimbPeriod>("week")
   const [picked, setPicked] = useState<string>()
   const [view, setView] = useState<"towers" | "list">("towers")
-  const [angle, setAngle] = useState(0)
 
   const board = boards[period]
   const { people } = board
@@ -176,7 +175,6 @@ export function LeaderboardBoard({
                   midway
                   onPick={setPicked}
                   onTouch={() => undefined}
-                  angle={alone ? angle : 0}
                 />
               </div>
             ) : (
@@ -218,15 +216,6 @@ export function LeaderboardBoard({
                     ? `Top ${BOARD_ROWS} in this period`
                     : `${people.length} people in this period`}
               </span>
-              {alone && view === "towers" && (
-                <button
-                  type="button"
-                  onClick={() => setAngle((n) => (n === 0 ? -56 : 0))}
-                  className="min-h-11 font-medium whitespace-nowrap text-foreground"
-                >
-                  Rotate tower
-                </button>
-              )}
               {!alone && me && (
                 <button
                   type="button"

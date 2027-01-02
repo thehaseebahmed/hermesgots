@@ -333,8 +333,8 @@ function Words(props: WordsProps) {
     case "arrive":
       return (
         <>
-          {title("Three days in")}
-          {line("Your next step is the community leaderboard.")}
+          {title("There’s a spot for you")}
+          {line("See how your tokens stack up on the community leaderboard.")}
           <div className={foot}>
             <button
               type="button"

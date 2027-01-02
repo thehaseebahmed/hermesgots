@@ -1,6 +1,6 @@
 # The leaderboard invitation, in full
 
-On their third day with Gots, a signed-in reader who isn't on the community leaderboard is asked once to join it.
+From their third day with Gots, a signed-in reader who isn't on the community leaderboard is asked once to join it.
 
 - **Live:** `useLeaderboardInvitation` in `src/screens/use-leaderboard-invitation.tsx`, drawn by the bot's Chat (`chat-place.tsx`); the days are kept by `src/lib/leaderboard-invitation.ts`
 - **Screen:** `LeaderboardInviteScreen` in `src/components/leaderboard-invite-screen.tsx`, over the card in
@@ -22,7 +22,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Day three** · `invite` · New in the app · phone
   The third day they use Gots, once a reply has finished: a card on the box's edge, with the chat and the box still working. Its staircase draws itself. **Take a look** opens the climb; **Not now** puts the card away for good.
 - **Three steps up** · `arrive` · New in the app · phone
-  The card grows to fill a phone, or a stage over the dimmed app from 1024 px. Day 1, Day 2 and Day 3 rise as steps, the bot drops in and hops up them, and the next step is an open outline.
+  The card grows to fill a phone, or a stage over the dimmed app from 1024 px. Three steps rise, marked Ready, Set and Go, the bot drops in and hops up them, and the next step is an open outline.
 - **Climb the board** · `board` · New in the app · phone
   The board rises past the open place in a wave, seen whole, then the bot leaps to its last row. Each tower is a person, as tall as their tokens and coloured by model. Drag, tap a tower, press the arrows or use the arrow keys, and the bot hops there. A period changes the order, and the bot rides its tower to its new place.
 - **What goes public** · `share` · New in the app · phone
@@ -41,6 +41,7 @@ named, tagged or started unlike its line here fails the tests.
 
 ### What it says
 
+- It never says how long the reader has used Gots. The count of days only decides when to ask, and someone asked may have been here for months.
 - The towers are the public board's own first ten rows for today, 7 days and 30 days (`GET community?route=board`). If it can't be read or is empty, the first step goes straight to what is shared.
 - A tower is in proportion to the leader's, never stretched to look closer. The one exception is a least height of 24 px beside the leader's 760, so the smallest can still be seen and tapped. Its floors are the period's five most used models, with every other model as a grey ground floor. The lines behind are round token counts.
 - The reader's tower never shows a guessed rank or count: its four floors are what is shared, not a height. The host's report brings the first one.

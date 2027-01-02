@@ -136,7 +136,23 @@ async function settleAccount() {
   await settle()
 }
 
-const switchOf = () => find('[role="switch"][aria-label="Join the leaderboard"]')
+const exactly = (words: string) =>
+  [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === words)
+/** The page's own row: Join for a visitor, Manage for a member. */
+const joinRow = () => exactly("Join")[0] ?? null
+const placeRow = () => exactly("Manage")[0] ?? null
+
+async function joinBoard() {
+  await click(joinRow())
+  assert.match(
+    find('[role="dialog"]')?.textContent ?? "",
+    /Never shared: messages, prompts, files, repos, projects, session titles or your email\./,
+    "what joining shares is said before it joins",
+  )
+  await click(exactly("Join").at(-1) ?? null)
+  await until(() => Boolean(placeRow()), "the row becomes the member's place")
+  await leave()
+}
 
 async function typeInto(input: Element | null, text: string) {
   assert.ok(input, "the Name field is on screen")
@@ -170,18 +186,16 @@ test("Community joins from Settings and draws the standing rows", async () => {
   await mount(
     <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />,
     async () => {
-      await until(() => Boolean(switchOf()), "the Community page draws its switch")
+      await until(() => Boolean(joinRow()), "the Community page offers Join")
       const openBoard = find('a[aria-label="Open the leaderboard"]')
       assert.ok(openBoard, "the Community header carries a link icon to the leaderboard")
       assert.equal(openBoard?.getAttribute("href"), "https://hermesgots.dev/community")
       assert.equal(openBoard?.getAttribute("target"), "_blank")
-      assert.equal(switchOf()?.getAttribute("aria-checked"), "false", "joining starts off")
-      assert.match(
-        document.body.textContent ?? "",
-        /Never shared: messages, prompts, files, repos, projects, session titles or your email\./,
-      )
-      await click(switchOf())
-      await until(() => switchOf()?.getAttribute("aria-checked") === "true", "the switch turns on")
+      await click(joinRow())
+      assert.ok(!state.calls.some((one) => one.url.includes("route=join")), "asking joins nothing")
+      await click(buttonIncluding("Cancel"))
+      await leave()
+      await joinBoard()
       await until(() => (document.body.textContent ?? "").includes("1.2K"), "the standing draws")
       const text = document.body.textContent ?? ""
       assert.match(text, /Today/)
@@ -189,7 +203,7 @@ test("Community joins from Settings and draws the standing rows", async () => {
       assert.match(text, /30 days/)
       assert.match(text, /3\.4K/)
       assert.match(text, /9\.9K/)
-      assert.match(text, /Shown as @ada/)
+      assert.match(text, /@ada/)
       assert.doesNotMatch(text, /Never shared:/, "sharing notes give way to the standing")
       assert.ok(
         state.calls.some(
@@ -220,7 +234,8 @@ test("a minted board name saves through Settings", async () => {
   await mount(
     <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />,
     async () => {
-      await until(() => Boolean(buttonIncluding("Name on the board")), "the name row draws")
+      await until(() => Boolean(placeRow()), "the reader's place draws")
+      await click(placeRow())
       assert.match(document.body.textContent ?? "", /@gots-abc123/)
       await click(buttonIncluding("Name on the board"))
       await until(
@@ -270,8 +285,8 @@ test("Community stays hidden while signed out", async () => {
     <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />,
     async () => {
       await settle()
-      assert.equal(switchOf(), null, "the Community page draws no switch signed out")
-      assert.doesNotMatch(document.body.textContent ?? "", /Join the leaderboard/)
+      assert.equal(joinRow(), null, "the Community page offers nothing signed out")
+      assert.equal(placeRow(), null)
     },
   )
   assert.equal(
@@ -376,6 +391,8 @@ test("the GitHub name row shows the login GitHub proved", async () => {
   await mount(
     <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />,
     async () => {
+      await until(() => Boolean(placeRow()), "the reader's place draws")
+      await click(placeRow())
       await until(
         () => Boolean(buttonIncluding("Show your GitHub name instead")),
         "the GitHub name row draws",
@@ -448,7 +465,7 @@ test("the Community page opens on you with live towers", async () => {
     await click(buttonIncluding("Back to me"))
     assert.equal(shownName(), "You")
     assert.equal(find('dl[aria-label="Standing"]'), null, "the tower already says the totals")
-    assert.ok(switchOf(), "leaving stays on the page")
+    assert.ok(placeRow(), "the way off the board stays on the page")
   })
 })
 
@@ -460,14 +477,20 @@ test("someone who hasn't joined explores the board, and leaving takes a member o
   await settleAccount()
   await mount(page, async () => {
     await until(() => shownName() === "grace", "everyone else's towers are drawn")
-    assert.match(words(), /Never shared:/)
     assert.equal(buttonIncluding("Back to me"), null)
     state.board = boardWith(["grace", 9_000], ["ada", 200])
-    await click(switchOf())
+    await joinBoard()
     await until(() => shownName() === "You", "joining reads the board again")
     state.board = boardWith(["grace", 9_000])
-    await click(switchOf())
+    await click(placeRow())
+    await click(buttonIncluding("Leave the leaderboard"))
+    await click(buttonIncluding("Cancel"))
+    assert.ok(!state.calls.some((one) => one.url.includes("route=leave")), "Cancel leaves nothing")
+    await click(buttonIncluding("Leave the leaderboard"))
+    await click(exactly("Leave")[0] ?? null)
+    await leave()
     await until(() => shownName() === "grace", "leaving reads it again too")
+    assert.ok(joinRow())
   })
 })
 
@@ -480,7 +503,7 @@ test("a failed board says so and offers Retry", async () => {
     await until(() => words().includes("Couldn’t read the leaderboard."), "the failure is said")
     assert.equal(document.querySelectorAll("[data-login]").length, 0, "no one is made up")
     assert.match(words(), /1\.2K/, "the reader's own totals stay")
-    assert.ok(switchOf())
+    assert.ok(placeRow())
     state.board = boardWith(["ada", 1_200])
     await click(buttonIncluding("Retry"))
     await until(() => shownName() === "You", "Retry reads it")
@@ -531,6 +554,6 @@ test("an empty board says no one has a count", async () => {
   await settleAccount()
   await mount(page, async () => {
     await until(() => /No one has a count in the last 7 days yet/.test(words()), "it is said")
-    assert.ok(switchOf())
+    assert.ok(joinRow())
   })
 })

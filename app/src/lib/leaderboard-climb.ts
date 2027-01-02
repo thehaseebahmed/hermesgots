@@ -174,6 +174,8 @@ export class Climb {
     stretch: spring(1, 420, 17),
     hop: undefined as Hop | undefined,
   }
+  /** How far round a lone tower has been turned, in degrees. The scale behind it stays put. */
+  facing = spring(0, 110, 17)
   private onLand?: (key: string, turns: number) => void
   private left = 0
 
@@ -236,6 +238,12 @@ export class Climb {
     this.bot.y = above
   }
 
+  /** Turns a lone tower to `to` degrees, from `from` when it isn't already on its way. */
+  face(to: number, from = this.facing.at) {
+    this.facing.at = from
+    this.facing.to = to
+  }
+
   /** Puts the camera where it is going, `nearer` than that by so much to draw back from. */
   open(nearer = 0) {
     for (const s of Object.values(this.cam)) snap(s)
@@ -251,6 +259,7 @@ export class Climb {
       snap(tower.dip)
     }
     for (const s of Object.values(this.cam)) snap(s)
+    snap(this.facing)
     snap(this.bot.stretch)
     this.bot.hop = undefined
     this.bot.spin = 0
@@ -274,6 +283,7 @@ export class Climb {
       pull(tower.dip, dt)
     }
     for (const s of Object.values(this.cam)) pull(s, dt)
+    pull(this.facing, dt)
     const { bot } = this
     pull(bot.stretch, dt)
     const under = this.top(bot.on)
@@ -303,7 +313,7 @@ export class Climb {
   }
 
   private still() {
-    if (this.bot.hop || !resting(this.bot.stretch, 0.002)) return false
+    if (this.bot.hop || !resting(this.bot.stretch, 0.002) || !resting(this.facing)) return false
     for (const s of Object.values(this.cam)) if (!resting(s)) return false
     for (const t of this.towers.values())
       if (t.wait > 0 || !resting(t.x) || !resting(t.h) || !resting(t.dip)) return false

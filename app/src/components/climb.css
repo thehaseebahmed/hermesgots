@@ -177,6 +177,11 @@
   --shade: rgb(0 0 0 / 26%);
   transform: rotateY(-90deg) translateZ(46px);
 }
+/* Seen only when a lone tower is turned round. */
+.climb-rear {
+  --shade: rgb(0 0 0 / 20%);
+  transform: rotateY(180deg) translateZ(46px);
+}
 .climb-right {
   --shade: rgb(0 0 0 / 14%);
   transform: rotateY(90deg) translateZ(46px);

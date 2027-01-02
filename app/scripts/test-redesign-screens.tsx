@@ -1947,3 +1947,30 @@ test("Community leaderboard: a long board draws seven towers and lists everyone"
     assert.ok(says("Rank 50 of 50"))
   })
 })
+
+test("Community leaderboard: a lone tower turns with a sideways scroll, and not an upright one", async () => {
+  await mount(at("phone", <CommunityBoardPreview start="solo" />), async () => {
+    const turned = () =>
+      Number(
+        /rotateY\((-?[\d.]+)/.exec(
+          document.querySelector<HTMLElement>("[data-login]")?.style.transform ?? "",
+        )?.[1],
+      )
+    const scroll = async (deltaX: number, deltaY: number) => {
+      const event = Object.assign(new Event("wheel", { bubbles: true, cancelable: true }), {
+        deltaX,
+        deltaY,
+      })
+      await act(async () => {
+        document.querySelector(".climb-view")!.dispatchEvent(event)
+        await new Promise((done) => setTimeout(done, 1500))
+      })
+      return event.defaultPrevented
+    }
+    assert.equal(button("Rotate tower"), null)
+    assert.equal(await scroll(0, 80), false, "the page keeps its own scroll")
+    const before = turned()
+    assert.equal(await scroll(100, 4), true)
+    assert.ok(Math.abs(turned() - before) > 30, `it turned from ${before} to ${turned()}`)
+  })
+})

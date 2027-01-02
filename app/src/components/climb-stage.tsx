@@ -39,6 +39,8 @@ import "./climb.css"
 
 /** What goes public, a floor each: the reader's tower is built of these and nothing else. */
 const FLOORS = ["Name", "Tokens", "Models", "Modes"]
+/** The three steps up to the reader's place, which say nothing about how long they have been here. */
+const STEPS = ["Ready", "Set", "Go"]
 /** The open place is as tall as the floors that will fill it. */
 const OPEN = FLOORS.length * FLOOR
 
@@ -46,6 +48,10 @@ const OPEN = FLOORS.length * FLOOR
 export type Shot = "arrive" | "overview" | "walk" | "share" | "joined"
 
 const DRAG_FROM = 6
+/** Degrees a lone tower turns for each pixel dragged or scrolled sideways. */
+const TURN = 0.6
+/** How far round a lone tower starts, so it opens with a turn that shows it can be turned. */
+const OPENING = -75
 /** The strip at each side that belongs to the phone's own Back gesture. */
 const EDGE = 24
 
@@ -56,7 +62,6 @@ interface StageProps {
   /** The top of the token scale. Given, the board stands alone, without the invitation's staircase. */
   ceiling?: number
   viewer?: string
-  angle?: number
   bot: Bot
   shot: Shot
   /** The tower the bot is on: a day, the reader's place, or someone's name. */
@@ -163,7 +168,6 @@ export function ClimbStage(props: StageProps) {
     board,
     ceiling,
     viewer,
-    angle = 0,
     bot,
     shot,
     on,
@@ -184,6 +188,7 @@ export function ClimbStage(props: StageProps) {
   const sparks = useRef<HTMLCanvasElement>(null)
   const towers = useRef(new Map<string, HTMLElement>())
   const [climb] = useState(() => new Climb())
+  const lone = Boolean(ceiling) && board.people.length === 1
   const loop = useRef({ frame: 0, last: 0, bits: [] as Bit[] })
   const sway = useRef({ turn: 0, tip: 0, lookX: 0, lookY: 0 })
   const aim = useRef<Camera>(undefined)
@@ -201,7 +206,7 @@ export function ClimbStage(props: StageProps) {
       const tower = climb.towers.get(key)
       if (!tower) continue
       const h = Math.max(0, tower.h.at - tower.dip.at)
-      el.style.transform = `translate3d(${tower.x.at}px, 0, 0)`
+      el.style.transform = `translate3d(${tower.x.at}px, 0, 0) rotateY(${climb.facing.at}deg)`
       el.style.visibility = tower.h.at < 1 ? "hidden" : ""
       el.style.setProperty("--h", `${-h}px`)
       el.style.setProperty("--tall", `${h / TALLEST}`)
@@ -342,6 +347,26 @@ export function ClimbStage(props: StageProps) {
     wake()
   }, [climb, board, ceiling, raised, midway, wake])
 
+  useLayoutEffect(() => {
+    // Back to its front by the short way, however many times it went round.
+    climb.face(0, lone && !reducedMotion() ? OPENING : climb.facing.at % 360)
+    wake()
+  }, [climb, lone, wake])
+
+  // React listens for a wheel passively, and a sideways one left alone is the browser's Back.
+  useEffect(() => {
+    const el = view.current
+    if (!el || !lone) return
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
+      event.preventDefault()
+      climb.face(climb.facing.to - event.deltaX * TURN)
+      wake()
+    }
+    el.addEventListener("wheel", onWheel, { passive: false })
+    return () => el.removeEventListener("wheel", onWheel)
+  }, [climb, lone, wake])
+
   const named = useRef(midway && Boolean(name))
   useLayoutEffect(() => {
     const won = Boolean(name) && !named.current
@@ -356,7 +381,6 @@ export function ClimbStage(props: StageProps) {
     // Before a page has a layout, as in a test, a phone's own size stands in.
     const size = { width: clientWidth || 390, height: clientHeight || 844 }
     aim.current = cameraFor(shot, climb, on, board.people.length, size, wide, beside, ceiling)
-    aim.current.turn += angle
     look()
     if (first.current) {
       // It opens close on the first step and draws back as the staircase builds.
@@ -365,7 +389,7 @@ export function ClimbStage(props: StageProps) {
     }
     first.current = false
     wake()
-  }, [climb, shot, on, board, wide, beside, ceiling, angle, midway, look, draw, wake])
+  }, [climb, shot, on, board, wide, beside, ceiling, midway, look, draw, wake])
 
   // Each floor that slides in nudges the tower and the bot on it.
   useEffect(() => {
@@ -397,7 +421,6 @@ export function ClimbStage(props: StageProps) {
         now.beside,
         now.ceiling,
       )
-      aim.current.turn += now.angle ?? 0
       look()
       wake()
     })
@@ -405,9 +428,15 @@ export function ClimbStage(props: StageProps) {
     return () => watch.disconnect()
   }, [climb, look, wake])
 
-  const drag = useRef<{ x: number; y: number; from: number; camera: number; moved: boolean }>(
-    undefined,
-  )
+  const drag = useRef<{
+    x: number
+    y: number
+    from: number
+    facing: number
+    moved: boolean
+    /** Where it last was and how fast it goes, in pixels a second, for a throw. */
+    last: { x: number; t: number; v: number }
+  }>(undefined)
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
@@ -420,8 +449,9 @@ export function ClimbStage(props: StageProps) {
       x: event.clientX,
       y: event.clientY,
       from,
-      camera: climb.cam.x.to,
+      facing: climb.facing.to,
       moved: false,
+      last: { x: event.clientX, t: performance.now(), v: 0 },
     }
   }
 
@@ -448,7 +478,12 @@ export function ClimbStage(props: StageProps) {
         event.currentTarget.dataset.dragging = ""
       }
       sway.current.tip = Math.max(-14, Math.min(9, -dy * 0.06))
-      if (shot === "walk" && held.from >= 0 && board.people.length > 1) {
+      if (lone) {
+        const now = performance.now()
+        const v = ((event.clientX - held.last.x) / Math.max(4, now - held.last.t)) * 1000
+        held.last = { x: event.clientX, t: now, v: held.last.v * 0.5 + v * 0.5 }
+        climb.face(held.facing + dx * TURN)
+      } else if (shot === "walk" && held.from >= 0 && board.people.length > 1) {
         const last = board.people.length - 1
         // Dragging the world left walks right, up the board.
         const to = Math.max(0, Math.min(last, Math.round(held.from + dx / (PITCH * 0.72))))
@@ -470,6 +505,9 @@ export function ClimbStage(props: StageProps) {
     if (!held) return
     sway.current.turn = 0
     sway.current.tip = 0
+    // Let go while moving, it carries on a little; stopped first, it stays where it was put.
+    if (lone && held.moved && !reducedMotion() && performance.now() - held.last.t < 90)
+      climb.face(climb.facing.to + Math.max(-180, Math.min(180, held.last.v * 0.12)))
     look()
     wake()
     if (held.moved || event.type === "pointercancel") return
@@ -537,8 +575,7 @@ export function ClimbStage(props: StageProps) {
               ))}
             </div>
           ))}
-        {!ceiling &&
-          DAYS.map((key, i) => <Day key={key} keep={keep(key)} label={`Day ${i + 1}`} />)}
+        {!ceiling && DAYS.map((key, i) => <Day key={key} keep={keep(key)} label={STEPS[i]} />)}
         {!ceiling && (
           <div ref={keep(YOU)} className="climb-solid">
             <div data-filled={filled || undefined} className="climb-solid climb-open">
@@ -667,6 +704,7 @@ function Tower({
         style={{ ...style, transform: "scaleY(var(--tall))" } as CSSProperties}
       >
         <Walls />
+        <div className="climb-wall climb-rear" />
       </div>
       <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
         <div className="climb-roof" />

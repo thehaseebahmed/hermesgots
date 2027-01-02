@@ -1,10 +1,10 @@
 /**
- * Settings › Community: the live leaderboard, then the reader's own place on it: the switch that joins
- * and leaves, what joining shares, and the name the board shows. Community is offered only while an
- * account is signed in, and signing in joins nothing (ADR 0295).
+ * Settings › Community: the reader's own place over the live leaderboard. One row opens a sheet, which
+ * says what joining shares before it joins, or holds a member's name and the way off the board.
+ * Community is offered only while an account is signed in, and signing in joins nothing (ADR 0295).
  */
 import { ExternalLinkIcon, PenLineIcon, TrophyIcon } from "lucide-react"
-import { lazy, Suspense, useContext, useState } from "react"
+import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Banner } from "@/components/banner"
 import type { Bot } from "@/components/bots"
@@ -25,6 +25,7 @@ import {
   type Me,
 } from "@/lib/community"
 import { defaultFace } from "@/lib/face"
+import { cn } from "@/lib/utils"
 
 // The towers and their engine load with the page that draws them.
 const LeaderboardBoard = lazy(() =>
@@ -68,6 +69,19 @@ function wordsOf(error: unknown, fallback: string): string {
   const words = error instanceof Error ? error.message.trim() : ""
   return words || fallback
 }
+
+/** What the sheet is for: the reader's place, its name, or the question before joining or leaving. */
+type Sheet = "join" | "place" | "name" | "leave"
+
+const TITLES: Record<Sheet, string> = {
+  join: "Join the leaderboard?",
+  place: "Your place",
+  name: "Name on the board",
+  leave: "Leave the leaderboard?",
+}
+
+const PILL =
+  "h-11 rounded-full px-5 font-medium whitespace-nowrap disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 
 function SharingNotes() {
   return (
@@ -129,10 +143,11 @@ export function CommunityPage({
   const bot = useContext(HubBotContext) ?? GUIDE
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
-  const [githubRefusal, setGithubRefusal] = useState<string>()
-  const [renameRefusal, setRenameRefusal] = useState<string>()
-  const [editing, setEditing] = useState(false)
+  const [sheet, setSheet] = useState<Sheet>()
   const [draft, setDraft] = useState("")
+  const heading = useRef<HTMLHeadingElement>(null)
+  // The button that changed the sheet's page went with the page before.
+  useEffect(() => heading.current?.focus(), [sheet])
 
   if (me === undefined) return <BoardSkeleton />
 
@@ -146,12 +161,19 @@ export function CommunityPage({
   // the name already shown.
   const github = joined && me.github && me.github !== me.login ? me.github : undefined
 
-  const change = async (join: boolean) => {
+  const open = (next?: Sheet) => {
+    if (busy) return
+    setRefusal(undefined)
+    setSheet(next)
+  }
+  /** Asks the site for a change, and keeps the sheet up with the site's words when it refuses. */
+  const ask = async (change: () => Promise<Me>) => {
     if (busy) return
     setBusy(true)
     setRefusal(undefined)
     try {
-      onMe(join ? await actions.join() : await actions.leave())
+      onMe(await change())
+      setSheet(undefined)
     } catch (error) {
       setRefusal(wordsOf(error, "Couldn't change that"))
     } finally {
@@ -159,39 +181,33 @@ export function CommunityPage({
     }
   }
 
-  const showGithub = async () => {
-    if (!github || busy) return
-    setBusy(true)
-    setGithubRefusal(undefined)
-    try {
-      onMe(await actions.rename(github))
-    } catch (error) {
-      setGithubRefusal(wordsOf(error, "Couldn't change that"))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const saveName = async () => {
-    if (!joined || busy || !draft.trim()) return
-    setBusy(true)
-    setRenameRefusal(undefined)
-    try {
-      onMe(await actions.rename(draft.trim()))
-      setEditing(false)
-    } catch (error) {
-      setRenameRefusal(wordsOf(error, "Couldn't change that"))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const closeName = () => {
-    if (!busy) setEditing(false)
-  }
-
   return (
     <>
+      {me === null ? (
+        <Banner tone="error">Couldn't read your community status.</Banner>
+      ) : (
+        <section
+          aria-label="Your place"
+          className="flex items-center gap-3 rounded-[20px] py-2.5 pr-2.5 pl-4 ring-1 ring-border"
+        >
+          <TrophyIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+          <p className={cn("min-w-0 flex-1 text-[15px] font-medium", joined && "truncate")}>
+            {joined ? `@${me.login}` : "You’re not on the leaderboard"}
+          </p>
+          <button
+            type="button"
+            onClick={() => open(joined ? "place" : "join")}
+            className={cn(
+              PILL,
+              joined
+                ? "ring-1 ring-border ring-inset hover:bg-accent"
+                : "bg-primary text-primary-foreground",
+            )}
+          >
+            {joined ? "Manage" : "Join"}
+          </button>
+        </section>
+      )}
       {boards === undefined ? (
         <BoardSkeleton />
       ) : boards === null ? (
@@ -215,120 +231,169 @@ export function CommunityPage({
           <LeaderboardBoard boards={boards} standing={joined ? me : undefined} bot={bot} />
         </Suspense>
       )}
-      <div className="mx-auto flex w-full max-w-[600px] flex-col gap-4">
-        {me === null && <Banner tone="error">Couldn't read your community status.</Banner>}
-        <SettingsSection title="">
-          <SettingsRow
-            icon={TrophyIcon}
-            title="Join the leaderboard"
-            sub={joined && !renameable ? `Shown as @${me.login}` : undefined}
-            checked={joined}
-            disabled={busy || me === null}
-            onCheckedChange={(checked) => void change(checked)}
-          />
-          {refusal && (
-            <p role="alert" className="px-4 pb-3 text-sm text-destructive-ink">
-              {refusal}
-            </p>
-          )}
-          {joined && renameable && (
-            <SettingsRow
-              icon={PenLineIcon}
-              title="Name on the board"
-              value={`@${me.login}`}
-              onClick={() => {
-                setDraft(me.login)
-                setRenameRefusal(undefined)
-                setEditing(true)
-              }}
-            />
-          )}
-          {github && (
-            <SettingsRow
-              icon={ExternalLinkIcon}
-              title="Show your GitHub name instead"
-              value={`@${github}`}
-              sub="The name, picture and link GitHub has for you"
-              disabled={busy}
-              onClick={() => void showGithub()}
-            />
-          )}
-          {github && githubRefusal && (
-            <p role="alert" className="px-4 pb-3 text-sm text-destructive-ink">
-              {githubRefusal}
-            </p>
-          )}
-        </SettingsSection>
-        {!joined ? (
-          <SharingNotes />
-        ) : !towered ? (
-          <dl
-            aria-label="Standing"
-            className="grid grid-cols-3 gap-px overflow-hidden rounded-[20px] bg-border ring-1 ring-border"
-          >
-            {(
-              [
-                ["Today", me.totals.today],
-                ["7 days", me.totals.week],
-                ["30 days", me.totals.month],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label} className="flex flex-col gap-1 bg-card px-5 py-4">
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="text-xl font-medium tabular-nums">{format.format(value)}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-      </div>
+      {joined && !towered && (
+        <dl
+          aria-label="Standing"
+          className="grid grid-cols-3 gap-px overflow-hidden rounded-[20px] bg-border ring-1 ring-border"
+        >
+          {(
+            [
+              ["Today", me.totals.today],
+              ["7 days", me.totals.week],
+              ["30 days", me.totals.month],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label} className="flex flex-col gap-1 bg-card px-5 py-4">
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="text-xl font-medium tabular-nums">{format.format(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <Presence>
-        {joined && renameable && editing && (
-          <BottomSheet label="Name on the board" onClose={closeName}>
-            <h2 className="px-1 pb-1 text-center text-base font-semibold">Name on the board</h2>
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void saveName()
-              }}
+        {sheet && (
+          <BottomSheet label={TITLES[sheet]} onClose={() => open()} initialFocus={heading}>
+            <h2
+              ref={heading}
+              tabIndex={-1}
+              className="px-1 pb-1 text-center text-base font-semibold outline-none"
             >
-              <Input
-                aria-label="Name"
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                className="h-11"
-              />
-              {renameRefusal && (
-                <p role="alert" className="px-1 text-sm text-destructive-ink">
-                  {renameRefusal}
+              {TITLES[sheet]}
+            </h2>
+            {sheet === "join" && (
+              <>
+                <SharingNotes />
+                <Foot refusal={refusal}>
+                  <Cancel busy={busy} onClick={() => open()} />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void ask(actions.join)}
+                    className={cn(PILL, "bg-primary text-primary-foreground")}
+                  >
+                    Join
+                  </button>
+                </Foot>
+              </>
+            )}
+            {sheet === "place" && joined && (
+              <>
+                {!renameable && (
+                  <p className="px-1 pb-1 text-center text-[15px] text-muted-foreground">
+                    Shown as @{me.login}, your GitHub name
+                  </p>
+                )}
+                {(renameable || github) && (
+                  <SettingsSection title="">
+                    {renameable && (
+                      <SettingsRow
+                        icon={PenLineIcon}
+                        title="Name on the board"
+                        value={`@${me.login}`}
+                        onClick={() => {
+                          setDraft(me.login)
+                          open("name")
+                        }}
+                      />
+                    )}
+                    {github && (
+                      <SettingsRow
+                        icon={ExternalLinkIcon}
+                        title="Show your GitHub name instead"
+                        value={`@${github}`}
+                        sub="The name, picture and link GitHub has for you"
+                        disabled={busy}
+                        onClick={() => void ask(() => actions.rename(github))}
+                      />
+                    )}
+                  </SettingsSection>
+                )}
+                <Foot refusal={refusal}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => open("leave")}
+                    className={cn(
+                      PILL,
+                      "flex-1 text-destructive-ink ring-1 ring-border ring-inset",
+                    )}
+                  >
+                    Leave the leaderboard
+                  </button>
+                </Foot>
+              </>
+            )}
+            {sheet === "leave" && (
+              <>
+                <p className="px-1 text-center text-[15px] text-pretty text-muted-foreground">
+                  Your name, tower and counts come off the public board. You can join again any
+                  time.
                 </p>
-              )}
-              <div className="flex items-center gap-2">
-                <span className="flex-1" />
-                <button
-                  type="button"
-                  onClick={closeName}
-                  disabled={busy}
-                  className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy || !draft.trim()}
-                  className="h-11 rounded-full bg-primary px-5 font-medium whitespace-nowrap text-primary-foreground disabled:opacity-50"
-                >
-                  Save
-                </button>
-              </div>
-            </form>
+                <Foot refusal={refusal}>
+                  <Cancel busy={busy} onClick={() => open("place")} />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void ask(actions.leave)}
+                    className={cn(PILL, "bg-destructive text-background")}
+                  >
+                    Leave
+                  </button>
+                </Foot>
+              </>
+            )}
+            {sheet === "name" && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (draft.trim()) void ask(() => actions.rename(draft.trim()))
+                }}
+              >
+                <Input
+                  aria-label="Name"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  className="h-11"
+                />
+                <Foot refusal={refusal}>
+                  <Cancel busy={busy} onClick={() => open("place")} />
+                  <button
+                    type="submit"
+                    disabled={busy || !draft.trim()}
+                    className={cn(PILL, "bg-primary text-primary-foreground")}
+                  >
+                    Save
+                  </button>
+                </Foot>
+              </form>
+            )}
           </BottomSheet>
         )}
       </Presence>
     </>
   )
 }
+
+/** A sheet's buttons, under the site's own words when it turned the last press down. */
+function Foot({ refusal, children }: { refusal?: string; children: ReactNode }) {
+  return (
+    <>
+      {refusal && (
+        <p role="alert" className="px-1 pt-2 text-sm text-destructive-ink">
+          {refusal}
+        </p>
+      )}
+      <div className="flex items-center justify-end gap-2 pt-3">{children}</div>
+    </>
+  )
+}
+
+const Cancel = ({ busy, onClick }: { busy: boolean; onClick: () => void }) => (
+  <button type="button" onClick={onClick} disabled={busy} className={cn(PILL, "hover:bg-accent")}>
+    Cancel
+  </button>
+)

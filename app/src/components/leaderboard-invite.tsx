@@ -33,8 +33,10 @@ export function LeaderboardInvite({
       <div className="flex items-center gap-4">
         <Staircase bot={bot} />
         <div className="min-w-0">
-          <h2 className="text-[17px] leading-snug font-semibold">Three days in</h2>
-          <p className="text-sm text-pretty">Your next step is the community leaderboard.</p>
+          <h2 className="text-[17px] leading-snug font-semibold">There’s a spot for you</h2>
+          <p className="text-sm text-pretty">
+            See how your tokens stack up on the community leaderboard.
+          </p>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
