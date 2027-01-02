@@ -3241,6 +3241,7 @@ test("a run the host cannot stream keeps the chat working, as the sidebar says",
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Merge GitHub stacks",
+    pinned: true,
     projectId: "proj",
     createdAt: T - 3_600_000,
     updatedAt: T - 1_000,
@@ -3315,11 +3316,8 @@ test("a run the host cannot stream keeps the chat working, as the sidebar says",
         await settle()
         await settle()
         await poll(live)
-        const section = (name: string) =>
-          find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
-        assert.match(
-          section("Working"),
-          /Merge GitHub stacks/,
+        assert.ok(
+          find('aside[aria-label="Sidebar"] section[aria-label="Pinned"] [aria-label="Working"]'),
           "the sidebar says the session works",
         )
         assert.equal(streams, 1, "the chat asked for the run's stream")
@@ -3912,17 +3910,17 @@ test("a new thread opened with a send on its way draws its header at once, even 
 })
 
 /**
- * A message sent here counts the session working at once: the sidebar row moves from Idle to
- * Working before the host's live-runs answer names the run, and returns to Idle when the run ends.
+ * A message sent here counts the session working at once: its pinned row in the sidebar
+ * wears Working before the host's live-runs answer names the run, and drops it when the run ends.
  */
 test("sending a message moves its sidebar row to Working at once", async () => {
-  await saveSettings({ todayUnfolded: true })
   const T = Date.now()
   const chat: Conversation = {
     id: "c1",
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Nightly build",
+    pinned: true,
     createdAt: T - 60_000,
     updatedAt: T - 1_000,
     changedAt: T - 1_000,
@@ -3956,33 +3954,19 @@ test("sending a message moves its sidebar row to Working at once", async () => {
         await settle()
         await settle()
         await settle()
-        const section = (name: string) =>
-          find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
-        assert.match(
-          section("Idle and done"),
-          /Nightly build/,
-          "the seeded thread starts under Idle",
-        )
-        assert.doesNotMatch(section("Working"), /Nightly build/)
+        const pinned = () => find('aside[aria-label="Sidebar"] section[aria-label="Pinned"]')
+        const working = () => Boolean(pinned()?.querySelector('[aria-label="Working"]'))
+        assert.match(pinned()?.textContent ?? "", /Nightly build/)
+        assert.equal(working(), false, "the seeded thread starts at rest")
 
         await type("Run the build")
         await submit()
         assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
-        assert.match(
-          section("Working"),
-          /Nightly build/,
-          "the row moves to Working at once, before a live-runs poll names the run",
-        )
-        assert.doesNotMatch(section("Idle and done"), /Nightly build/)
+        assert.ok(working(), "the row wears Working before a live-runs poll names the run")
 
         await fake.event({ event: "run.completed", seq: 0 })
         await fake.end()
-        assert.match(
-          section("Idle and done"),
-          /Nightly build/,
-          "the row goes back to Idle when the run ends",
-        )
-        assert.doesNotMatch(section("Working"), /Nightly build/)
+        assert.equal(working(), false, "the row rests again when the run ends")
       },
     )
   } finally {
@@ -3998,7 +3982,6 @@ test("sending a message moves its sidebar row to Working at once", async () => {
  * next answer covers the session.
  */
 test("a started thread keeps its Working mark after the reader goes back", async () => {
-  await saveSettings({ todayUnfolded: true })
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c-main",
@@ -4035,45 +4018,31 @@ test("a started thread keeps its Working mark after the reader goes back", async
       async () => {
         await settle()
         await settle()
-        const section = (name: string) =>
-          find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
+        const pinned = () => find('aside[aria-label="Sidebar"] section[aria-label="Pinned"]')
+        const working = () => Boolean(pinned()?.querySelector('[aria-label="Working"]'))
         const back = find('button[aria-label^="Back to"]')
         assert.ok(back, "the new thread draws its Back button")
         await click(back)
         await settle()
         await act(async () => fake.releaseRun())
         await settle()
-        await until(
-          () =>
-            section("Working").includes("New chat") ||
-            section("Idle and done").includes("New chat"),
-        )
-        assert.match(
-          section("Working"),
-          /New chat/,
-          `the started thread is Working in the list at once — idle: ${section("Idle and done")}`,
-        )
-        assert.doesNotMatch(section("Idle and done"), /New chat/)
+        // The sidebar lists a resting or working thread only while it is pinned.
+        await act(async () => {
+          await db.conversations
+            .filter((one) => one.title === "New chat")
+            .modify({ pinned: true, pinnedAt: Date.now() })
+        })
+        await until(() => /New chat/.test(pinned()?.textContent ?? ""))
+        assert.ok(working(), "the started thread is Working in the list at once")
         // Opening the started thread while its run is still going keeps its Working mark.
-        await click(find('aside[aria-label="Sidebar"] section[aria-label="Working"] button'))
+        await click(pinned()?.querySelector("button") ?? null)
         await settle()
         await settle()
-        assert.match(
-          section("Working"),
-          /New chat/,
-          "opening the started thread keeps its Working mark in the list",
-        )
-        assert.doesNotMatch(section("Idle and done"), /New chat/)
+        assert.ok(working(), "opening the started thread keeps its Working mark in the list")
         await until(() => find("[data-thread-head]") !== null)
         await act(async () => refreshRuns(profile))
         await settle()
-        await until(() => section("Idle and done").includes("New chat"))
-        assert.match(
-          section("Idle and done"),
-          /New chat/,
-          "the host's answer takes the row back to Idle",
-        )
-        assert.doesNotMatch(section("Working"), /New chat/)
+        await until(() => !working(), "the host's answer takes the mark off")
       },
     )
   } finally {

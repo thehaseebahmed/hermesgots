@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-The desktop sidebar and tablet rail show the same Places shortcuts and More as the phone dock. The desktop sidebar and phone drawer also show the bot card, Pinned and Today, and a foot for New, Usage and Settings. The Places Bar order and pin count follow each bot across linked devices.
+The desktop sidebar and tablet rail show the same Places shortcuts and More as the phone dock. The desktop sidebar and phone drawer also show the bot card, Pinned and Inbox, and a foot for New, Usage and Settings. The Places Bar order and pin count follow each bot across linked devices.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. Four shortcuts and More stay in the dock under the box.
 - **The menu** · `open` · New in the app · phone
-  The bot card with Search beside it, Pinned and Today with this bot’s threads, then New on the left and Usage and Settings on the right. Destinations stay in the dock.
+  The bot card with Search beside it, then the threads you pinned and the inbox: what waits on you, and what routines answered. Under them, New on the left and Usage and Settings on the right. Destinations stay in the dock.
 - **More and Less** · `push` · New in the app · phone
   On a phone, More raises the whole page to reveal the remaining places in matching five-column dock rows, with visible labels. The rail shows an up chevron when open; desktop text changes from More to Less. On both, further places reveal above the toggle.
 - **Edit the places** · `edit` · New in the app · phone
@@ -36,7 +36,7 @@ unlike its line here fails the tests.
 ### On a desktop
 
 - **The sidebar** · `full` · New in the app · desktop
-  Docked at 320 px, as today. The pinned places show what each is doing, and Today lists this bot’s threads by what you do next. Today’s finished threads and what was resolved or archived today fold into one row at its foot.
+  Docked at 320 px, as today. The pinned places show what each is doing. Under them stand the threads you pinned, then the inbox.
 
 ### More and offline
 
@@ -50,14 +50,14 @@ unlike its line here fails the tests.
 ### Switching bots
 
 - **Other bots need you** · `others` · New in the app · desktop
-  A blue count on the card says how many other bots wait on you. Today’s Waiting for input section already gathers them.
+  A blue count on the card says how many other bots wait on you. Roster gathers them.
 - **Roster from the card** · `roster` · New in the app · desktop
   Clicking the card opens Roster: who needs you, then recent bots with today’s Alt+1 to Alt+3.
 
 ### On a tablet
 
 - **The rail** · `rail` · New in the app · tablet
-  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places, Search, the plus, Usage and Settings stacked at its foot.
+  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places, Search, the plus, Usage and Settings stacked at its foot. Inbox under the face counts what waits and what is unread, and opens Pinned and the inbox beside the rail.
 
 ### Later
 
@@ -82,13 +82,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Top to bottom
 
 - The bot card. Click or tap it for Roster, which opens straight to who needs you and recent bots.
-- Two to four pinned shortcuts and More are ordered per bot; existing arrangements default to four. The phone Menu button still counts this bot’s waits and unread finished runs together.
+- Two to four pinned shortcuts and More are ordered per bot; existing arrangements default to four. The phone Menu button counts this bot’s waits, unread finished runs and unread answers together.
 
-- Pinned, then a Today heading over the groups of what you do next: Needs you, Working and Later stay open. Idle (today’s finished threads) and Done (what was resolved or archived today, the recent five with Show more) fold into one row, `4 idle · 2 done`, which wears the blue dot while one of its idle threads is unread. Open or folded is kept on the device. There is no `All threads` row: the Threads tile opens that page.
-- **One signal, one home (ADR 0320).** What waits on the reader is a row in Today, so on a desktop, where Today stands under the places, a place’s line drops the waits Today lists and keeps what it can’t say: `2 working`, `4 unread`, `1 failing`, and a room or a bot’s main chat that waits. The tablet rail and the phone dock stand without Today and keep every wait.
-- **Needs you** runs soonest first. A question or an approval with a limit shows what is left at its end, `4m left`, `1h left`; with no limit, or a plugin too old to say, it shows nothing.
-- **A prompt that ran out stays in Needs you until its thread is opened.** An approval reads `Timed out` with **Ask again**, which sends the bot a new message, since Hermes can’t reopen the old one. A question reads `Went ahead without you` and offers nothing: the bot chose for itself and carried on.
-- **Done** is a check at the end of an idle row on hover or focus, and a swipe to the right on touch, since a swipe to the left closes the phone’s menu. It resolves a session and archives a chat, and **Undo** stands for five seconds. A row that waits or works has no Done.
+- Pinned, then Inbox (ADR 0372). Pinned holds the threads you pinned, each with its live state, and is left out while nothing is pinned. Nothing else at rest or at work is listed: the places’ lines count it and their pages hold it.
+- **The inbox** lists what you haven’t dealt with: threads that wait on you, then what routines answered, newest first. Empty, it says _Nothing new_. A pinned thread that waits is drawn once, under Pinned.
+- **A wait** runs soonest first. A question or an approval with a limit shows what is left at its end, `4m left`, `1h left`; with no limit, or a plugin too old to say, it shows nothing.
+- **A prompt that ran out stays in the inbox until its thread is opened.** An approval reads `Timed out` with **Ask again**, which sends the bot a new message, since Hermes can’t reopen the old one. A question reads `Went ahead without you` and offers nothing: the bot chose for itself and carried on.
+- **An answer** is read by opening it, on every device. Its row stays highlighted while it is on screen and goes when you move on. A check at its end, on hover or focus, marks it read in place, and a double check in the heading marks them all. Read answers stay in their routine’s runs.
+- **One signal, one home (ADR 0320).** On a desktop, where the inbox stands under the places, a place’s line drops the waits the inbox lists and keeps what it can’t say: `4 unread`, `1 failing`, and a room or a bot’s main chat that waits. The tablet rail and the phone dock keep every wait.
 - The footer keeps New on the left, then Usage ([usage.md](usage.md)) and Settings on the right. Search is a ghost button beside Edit places, and beside the bot card in the phone menu. The phone drawer shows threads and account actions rather than duplicating destinations.
 
 ### What’s already in the app
@@ -103,7 +104,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The ten destinations share two to four pinned shortcuts and More.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
-- Today’s Waiting for input becomes the blue count and the Needs you group.
+- Today’s Waiting for input becomes the blue count and the top of the inbox.
 - Search beside Edit places is new: it opens the search page.
 - Rooms get a row; today they only show in the Home tree.
 
@@ -122,7 +123,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Navigation uses the shipping Places components and requires no new plugin endpoints.
 - The time left and the prompts that ran out come from `ends_at` and `ran_out` in the plugin’s `runs/live` (0.169). Ran-out marks are kept in the gateway’s memory for a day, so a restart forgets them.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
-- No new plugin route is needed for anything shown here.
+- Routines’ answers come from the plugin’s `inbox` routes (`routine_inbox`). With an older plugin they still land in the main chat, and the inbox holds only waits.
 
 ### Places navigation
 

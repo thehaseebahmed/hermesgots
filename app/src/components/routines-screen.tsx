@@ -10,6 +10,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react"
 import { failWords } from "@/lib/routine-plan"
 import type { Row } from "@/chat-next/fold"
 import { readOnlySnapshot } from "@/chat-next/read-only"
+import { routineWhen } from "@/lib/routine-message"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -29,7 +30,7 @@ import { Skeleton } from "./skeleton"
 import { RECENT } from "./lineup-seed"
 import { Toast } from "./hub"
 import { FormSheet, RoutinePage, type FormValues } from "./routine-pages"
-import { RunReadOnlyNote, RunThreadBody } from "./run-thread"
+import { AnswerBody, AnswerThreadLink, RunReadOnlyNote, RunThreadBody } from "./run-thread"
 import { FailCard, NextHero, RoutineRow } from "./routine-parts"
 import { OptionsMenu } from "./options-menu"
 import { BarButton, SelectionBar, SelectionScope, useSelection } from "./selection"
@@ -68,6 +69,8 @@ export type RoutinesStart =
   | "running"
   | "run"
   | "runreading"
+  | "answer"
+  | "answered"
   | "edit"
   | "new"
   | "delete"
@@ -84,11 +87,13 @@ const OPEN: Partial<Record<RoutinesStart, string>> = {
   running: "papers",
   run: "fares",
   runreading: "fares",
+  answer: "fares",
+  answered: "fares",
   edit: "fares",
   delete: "fares",
 }
 
-type Sheet = "" | "run" | "edit" | "new" | "delete" | "menu"
+type Sheet = "" | "run" | "answer" | "edit" | "new" | "delete" | "menu"
 
 type Form = FormValues
 
@@ -209,11 +214,17 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const [sheet, setSheet] = useState<Sheet>(
     runLoading
       ? "run"
+      : start === "answer" || start === "answered"
+        ? "answer"
       : start === "run" || start === "edit" || start === "new" || start === "delete"
         ? start
         : "",
   )
   const [runIdx, setRunIdx] = useState(23)
+  const [reply, setReply] = useState("")
+  const [answeredAt] = useState(() => Date.now() - 25 * 60_000)
+  const [sending, setSending] = useState("")
+  const [answered, setAnswered] = useState(start === "answered")
   const [ran, setRan] = useState<string[]>([])
   /** How many of each routine's next runs you said to skip. */
   const [skipped, setSkipped] = useState<Record<string, number>>({})
@@ -240,7 +251,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const runNow = (r: Routine) => {
     setRan([...ran, r.id])
     setState(r.id, r.state === "paused" ? "paused" : "ok", { streak: 0 })
-    say(`“${r.name}” ran. Its answer is in ${botName(r)}’s chats.`)
+    say(`“${r.name}” ran. Its answer is in your inbox.`)
   }
   const pause = (r: Routine) => {
     setState(r.id, "paused")
@@ -613,7 +624,25 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           : { line: "All fine", tone: "green" },
       }}
       foot={
-        sheet === "run" && r ? (
+        sheet === "answer" && r && answered ? (
+          <AnswerThreadLink onOpen={() => say("Opens the thread")} />
+        ) : sheet === "answer" && r ? (
+          <AskBox
+            className={phone ? "px-4 pt-0 pb-0" : "p-0"}
+            label={`Reply to ${botName(r)}`}
+            value={reply}
+            onChange={setReply}
+            onSend={() => {
+              if (!reply.trim() || sending) return
+              setSending(reply.trim())
+              setReply("")
+              window.setTimeout(() => {
+                setSending("")
+                setAnswered(true)
+              }, 1200)
+            }}
+          />
+        ) : sheet === "run" && r ? (
           <RunReadOnlyNote botName={botName(r)} />
         ) : r ? undefined : sel.selecting ? (
           <SelectionBar count={sel.picked.length} onDone={sel.clear}>
@@ -650,7 +679,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       }
       over={over}
     >
-      {r && sheet === "run"
+      {r && (sheet === "run" || sheet === "answer")
         ? (() => {
             const rs = runs(r)
             const run = rs[Math.max(0, Math.min(runIdx, rs.length - 1))]
@@ -665,20 +694,32 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                     bot={bot}
                     phone={phone}
                     title={r.name}
-                    line={line}
-                    backTo="Routines"
+                    line={sheet === "answer" ? routineWhen(answeredAt, Date.now()) : line}
+                    backTo={sheet === "answer" ? "Main chat" : "Routines"}
                     onBack={() => setSheet("")}
                   />
                 </div>
                 <div className={cn(phone ? "px-4 py-4" : "px-7 py-5")}>
-                  <RunThreadBody
-                    bot={bot}
-                    snap={runSnap}
-                    prompt={r.prompt}
-                    loading={runLoading}
-                    failed={Boolean(run && !run.ok)}
-                    error={r.error}
-                  />
+                  {sheet === "answer" ? (
+                    <AnswerBody
+                      bot={bot}
+                      name={r.name}
+                      jobId={r.id}
+                      text={r.said}
+                      at={answeredAt}
+                      sending={sending || undefined}
+                      onShowRun={() => setSheet("run")}
+                    />
+                  ) : (
+                    <RunThreadBody
+                      bot={bot}
+                      snap={runSnap}
+                      prompt={r.prompt}
+                      loading={runLoading}
+                      failed={Boolean(run && !run.ok)}
+                      error={r.error}
+                    />
+                  )}
                 </div>
               </div>
             )

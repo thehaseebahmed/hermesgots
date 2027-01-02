@@ -58,8 +58,6 @@ export interface DeviceSettings {
   placeOrderMigrationGroup?: string
   /** Whether More is expanded on this device’s tablet rail or desktop sidebar. */
   widePlacesMoreOpen?: boolean
-  /** Whether Today's idle and done threads are unfolded in this device's sidebar. */
-  todayUnfolded?: boolean
 }
 
 /** The Bubble's own bot: this phone's pick while it is here and on, else the first bot that can hear. */

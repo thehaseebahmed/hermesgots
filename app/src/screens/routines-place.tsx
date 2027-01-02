@@ -21,6 +21,7 @@ import {
   PlayIcon,
   Trash2Icon,
 } from "lucide-react"
+import { useLiveQuery } from "dexie-react-hooks"
 import {
   useEffect,
   useEffectEvent,
@@ -39,7 +40,12 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
 import { FormSheet, RoutinePage, type FormValues, type Landing } from "@/components/routine-pages"
-import { RunReadOnlyNote, RunThreadBody } from "@/components/run-thread"
+import {
+  AnswerBody,
+  AnswerThreadLink,
+  RunReadOnlyNote,
+  RunThreadBody,
+} from "@/components/run-thread"
 import { OptionsMenu } from "@/components/options-menu"
 import {
   SelectionScope,
@@ -56,7 +62,7 @@ import type { Row } from "@/chat-next/fold"
 import { readOnlySnapshot } from "@/chat-next/read-only"
 import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS, ROUTINES_MS, SAFETY_MS } from "@/lib/freshness"
-import type { Profile } from "@/lib/db"
+import { db, type Profile } from "@/lib/db"
 import { NO_PROFILES, ROUTINE_KINDS, useHostChanges } from "@/lib/host-stream"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
@@ -91,6 +97,8 @@ import {
   type Kind,
   type Planned,
 } from "@/lib/routine-plan"
+import { readInbox, startFromInbox, useInboxItem } from "@/lib/routine-inbox"
+import { routineWhen } from "@/lib/routine-message"
 import { jobsOwner, shareJobs } from "@/lib/routines-today"
 import { AutomationsSection, useHostAutomations, type HostAutomations } from "./automations-home"
 import { useRoutinesBar, type RoutineBatch } from "./routines-selection"
@@ -124,8 +132,8 @@ export interface RoutinesPlaceOptions extends PlaceStartOptions {
   onOpen: (id: string | undefined) => void
   /** Opens one of the host's automations. */
   onOpenAutomation: (id: string) => void
-  /** Opens one of the bot's chats. */
-  onThread: (chatId: string) => void
+  /** Opens one of the bot's chats, `replace` in the current page's place. */
+  onThread: (chatId: string, replace?: boolean) => void
   /** Opens a new chat with its box already filled in. */
   onAsk: (words: string) => void
   onBack: () => void
@@ -423,7 +431,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     runsOf(r).filter((x) => x.status === "ok" || x.status === "failed")
   const landingOf = (r: HostRoutine): Landing => {
     const to = deliverOf(r.deliver)
-    return to === "keep" ? { to: "other", name: r.deliver } : { to }
+    return to === "keep" ? { to: "other", name: targetName(r.deliver) } : { to }
   }
   const words = (r: HostRoutine) => wordsOf(r)
   // `undefined` while it's still being read; empty when the run said nothing or couldn't be read.
@@ -513,7 +521,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                 at
                   ? words === undefined
                     ? "…"
-                    : words || `Its answer is in ${bot.name}’s chats.`
+                    : words || "Couldn’t read what it said."
                   : `Its first run is ${dayLow(next!, now)} at ${clockOf(next!)}.`
               }
               runs={done.map((run) => (run.status === "ok" ? "ok" : "fail"))}
@@ -697,7 +705,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             ) : good?.session && goodWords === undefined ? (
               <span className="text-muted-foreground">Reading what it said…</span>
             ) : (
-              `Its answer is in ${bot.name}’s chats.`
+              "Couldn’t read what it said."
             )
           ) : (
             <p className="line-clamp-6 whitespace-pre-wrap">
@@ -789,8 +797,19 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const runLoading = Boolean(
     runFor?.session && !runTranscript.failed && runTranscript.rows === undefined,
   )
-  const runHead =
-    runFor && runRoutine ? (
+  const answer = useAnswer(profile, onScreen ? openRun : undefined, onThread)
+  const answered = answer.item && !answer.showsRun ? answer.item : undefined
+  const runHead = answered ? (
+      <ThreadBar
+        bot={bot}
+        phone={phone}
+        title={answered.name}
+        line={routineWhen(answered.at, now)}
+        backTo={backTo ?? "Routines"}
+        onBack={onBack}
+        onProfile={onProfile}
+      />
+    ) : runFor && runRoutine ? (
       <ThreadBar
         bot={bot}
         phone={phone}
@@ -804,8 +823,19 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       />
     ) : undefined
 
-  const runPage =
-    runFor && runRoutine ? (
+  const runPage = answered ? (
+      <AnswerBody
+        key={answered.id}
+        bot={bot}
+        name={answered.name}
+        jobId={answered.jobId}
+        text={answered.text}
+        at={answered.at}
+        host={host}
+        sending={answer.sending}
+        onShowRun={answer.showRun}
+      />
+    ) : openRun && answer.item === undefined ? null : runFor && runRoutine ? (
       <RunThreadBody
         key={runFor.id}
         bot={bot}
@@ -852,7 +882,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           made={lineup && sheetFor === "new" ? bot.name : undefined}
           initial={sheetFor === "edit" && current ? formOf(current) : newForm()}
           skills={skills}
-          keepName={current && landingOf(current).to === "other" ? current.deliver : undefined}
+          keepName={current && landingOf(current).to === "other" ? targetName(current.deliver) : undefined}
           field={PRESET_FIELD}
           start={PRESET_DEFAULT}
           words={(f: FormValues) => formWords(f)}
@@ -945,7 +975,17 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const writer = usePlaceWriter({ enabled: Boolean(onScreen && !current && !openRun && host && !lineup), scope: bot.id, title: "Routines", bot, route: placeRoute(options) })
   const dock = picking.bar ? (
     picking.bar
-  ) : openRun && runFor && runRoutine ? (
+  ) : answer.item && answer.chat ? (
+      <AnswerThreadLink onOpen={() => onThread(answer.chat!)} />
+    ) : answer.item ? (
+      <AskBox
+        className={phone ? "px-4 pt-0 pb-0" : "p-0"}
+        label={`Reply to ${bot.name}`}
+        value={answer.text}
+        onChange={answer.setText}
+        onSend={() => void answer.start()}
+      />
+    ) : openRun && answer.item === null && runFor && runRoutine ? (
       <RunReadOnlyNote botName={bot.name} />
     ) : !current && !openRun && host ? (
       <AskBox
@@ -1008,6 +1048,64 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     wide: "scroll" as const,
   }
 }
+
+/**
+ * The answer behind the run on screen, where the inbox holds one: read by opening it, and the box
+ * under it, whose first message starts a thread that already holds the answer.
+ */
+function useAnswer(
+  profile: Profile | undefined,
+  run: string | undefined,
+  onThread: (chatId: string, replace?: boolean) => void,
+) {
+  const item = useInboxItem(profile, run)
+  const [held, setHeld] = useState({ run, text: "", sending: "", showsRun: false })
+  const mine = held.run === run ? held : { run, text: "", sending: "", showsRun: false }
+  const set = (more: Partial<typeof held>) => setHeld({ ...mine, ...more })
+  // A thread started from it and deleted since leaves the box to start another.
+  const chat = useLiveQuery(
+    async () => (item?.chatId ? (await db.conversations.get(item.chatId))?.id : undefined),
+    [item?.chatId],
+  )
+  const unread = item && item.readAt === undefined ? item.id : undefined
+  const read = useEffectEvent((id: string) => profile && void readInbox(profile, [id]))
+  useEffect(() => {
+    if (unread) read(unread)
+  }, [unread])
+  // The run on screen now, so a thread made for an answer the reader left opens over nothing.
+  const here = useRef(run)
+  useEffect(() => {
+    here.current = run
+    return () => {
+      here.current = undefined
+    }
+  }, [run])
+
+  const start = async () => {
+    const words = mine.text.trim()
+    if (!profile || !item || !words || mine.sending) return
+    setHeld({ run, text: "", sending: words, showsRun: false })
+    const made = await startFromInbox(profile, item, words)
+    if (here.current !== run) return
+    if (made) return onThread(made, true)
+    setHeld({ run, text: words, sending: "", showsRun: false })
+    tell(`Couldn’t reach ${profile.name}. Try again.`, "failure")
+  }
+  return {
+    item,
+    chat,
+    text: mine.text,
+    setText: (text: string) => set({ text }),
+    sending: mine.sending || undefined,
+    showsRun: mine.showsRun,
+    showRun: () => set({ showsRun: true }),
+    start,
+  }
+}
+
+/** A target the form can't name, as the reader knows it: a chat's id says nothing to them. */
+const targetName = (deliver: string) =>
+  deliver.startsWith("gots:") ? "One of its chats" : deliver
 
 /** A run picked from the list or the strip: the list counts the finished runs, oldest first. */
 function pickRun(done: HostRun[], i: number) {

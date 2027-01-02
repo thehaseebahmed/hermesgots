@@ -28,16 +28,15 @@ import { FloatingFoot, FootFade, useHeight } from "./floating-foot"
 import { FloatingHeader } from "./floating-header"
 import { HidingDock } from "./hiding-dock"
 import { HubScope } from "./hub-scope"
-import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
+import { AWAY, PLACE_LINES, SIDE_GROUPS, type PlaceLine } from "./menu-data"
 import { type PlaceId } from "./places"
-import type { LaterRow, Thread } from "./threads-data"
 import { Responsive, useDevice } from "./responsive"
 import { createSideHost, SideHostContext, useSideHost, type SideHost } from "./side-host"
 import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
 import { GotsHead, RAIL_NAME } from "./mark"
 import { BotCard, PlaceList, Rail, SidebarFrame, ThreadGroups } from "./sidebar"
-import { SidebarThreads } from "./sidebar-threads"
+import { SidebarThreads, type SidebarThreadsProps } from "./sidebar-threads"
 import type { UsageEntry } from "./usage-parts"
 
 /** What the hub draws on every device. */
@@ -86,7 +85,7 @@ interface FrameProps {
   noThreads?: boolean
   noProfile?: boolean
   /** A real bot's threads, for the sidebar's Today and All; the mock's lists without them. */
-  threads?: SideThreads
+  threads?: SidebarThreadsProps
   /** The sidebar's foot: a new side thread, a new code session, and Settings. */
   onNewThread?: () => void
   onNewCode?: () => void
@@ -121,14 +120,6 @@ interface PhoneProps {
   bare?: boolean
   /** Hides the row of places, for a screen one step off the hub. */
   noRow?: boolean
-}
-
-export interface SideThreads {
-  rows: Thread[]
-  later?: LaterRow[]
-  current?: string
-  onOpen: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
 }
 
 type HubProps = FrameProps & PhoneProps
@@ -432,6 +423,7 @@ function WideSide({
       onNewCode={onNewCode}
       onSettings={onSettings}
       onSearch={onSearch}
+      threads={noThreads ? undefined : threads}
     />
   ) : (
     <SidebarFrame
@@ -453,10 +445,11 @@ function WideSide({
       />
       {!noThreads &&
         (threads ? (
-          <SidebarThreads {...threads} />
+          // Keyed by whose it is, so another bot's answers don't play their way out of this list.
+          <SidebarThreads key={lineup ? "lineup" : bot.id} {...threads} />
         ) : (
           // A bot that is away has only its last day to show.
-          <ThreadGroups groups={bot.presence === "offline" ? AWAY : TODAY} />
+          <ThreadGroups groups={bot.presence === "offline" ? AWAY : SIDE_GROUPS} />
         ))}
     </SidebarFrame>
   )

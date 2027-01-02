@@ -1,6 +1,6 @@
 /**
- * The sidebar the chat-first app draws: Pinned and Today with idle and done folded into
- * one row, waits with their time left, no All threads row, a foot with New on the left and Usage
+ * The sidebar the chat-first app draws: Pinned, then an inbox of waits with their time left and
+ * routines' answers until they are read, no All threads row, a foot with New on the left and Usage
  * and Settings on the right, Search beside Edit places, and the Threads page that the tile opens.
  */
 import assert from "node:assert/strict"
@@ -12,10 +12,10 @@ import { BOTS } from "@/components/bots"
 import { DeviceProvider } from "@/components/responsive"
 import { NewChatButton, PlaceList, Rail, SidebarFoot } from "@/components/sidebar"
 import { BotCard } from "@/components/sidebar"
-import { SidebarThreads, ThreadSideList } from "@/components/sidebar-threads"
+import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadsScreen } from "@/components/threads-screen"
-import type { Thread } from "@/components/threads-data"
-import { click, find, mount, settle } from "./component-kit"
+import type { AnswerRow, Thread } from "@/components/threads-data"
+import { click, find, mount, settle, until } from "./component-kit"
 
 const thread = (id: string, over: Partial<Thread> = {}): Thread => ({
   id,
@@ -31,43 +31,52 @@ const rows: Thread[] = [
   thread("pinned one", { pinned: true }),
   thread("waiting one", { state: "waiting", reason: "2 questions to answer" }),
   thread("working one", { state: "working" }),
-  thread("idle one"),
-  ...Array.from({ length: 6 }, (_, i) => thread(`done ${i + 1}`, { archived: true, closedDay: 0 })),
+  thread("idle one", { unread: true }),
+  thread("archived one", { archived: true, closedDay: 0, state: "waiting" }),
 ]
+const answer = (id: string, at: number): AnswerRow => ({
+  id,
+  name: id,
+  line: `${id} said`,
+  at,
+  when: "7:00",
+})
 
 const names = () =>
   [...document.querySelectorAll("section[aria-label]")].map((one) => one.getAttribute("aria-label"))
-const button = (words: string) =>
-  [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === words) ?? null
+const inbox = () =>
+  [...document.querySelectorAll('section[aria-label="Inbox"] button:not([aria-label])')]
+    .filter((one) => !one.closest("[inert]"))
+    .map((one) => one.textContent)
 
-/** The list with its fold in the test's hands, as the device setting holds it in the app. */
-function Folding(props: Omit<Parameters<typeof ThreadSideList>[0], "unfolded" | "onFold">) {
-  const [open, setOpen] = useState(false)
-  return <ThreadSideList {...props} unfolded={open} onFold={setOpen} />
-}
-
-test("idle and done fold into one row, and Done's sixth row waits behind Show more", async () => {
-  await mount(<Folding rows={rows} onOpen={() => undefined} />, async () => {
-    assert.deepEqual(names(), ["Pinned", "Needs you", "Working", "Idle and done"])
-    const fold = () => find('section[aria-label="Idle and done"]')?.textContent ?? ""
-    assert.equal(fold(), "1 idle · 6 done", "folded, it says only what it holds")
-    await click(button("1 idle · 6 done"))
-    assert.match(fold(), /idle one/)
-    assert.match(fold(), /done 5/)
-    assert.doesNotMatch(fold(), /done 6/, "the sixth closed row waits behind Show more")
-    await click(button("Show more"))
-    assert.match(fold(), /done 6/, "Show more reveals the rest")
-  })
+test("the sidebar lists what is pinned, then only what wants the reader", async () => {
+  await mount(
+    <SidebarThreads
+      rows={rows}
+      answers={[answer("brief", 2), answer("fares", 1)]}
+      onOpen={() => undefined}
+    />,
+    async () => {
+      assert.deepEqual(names(), ["Pinned", "Inbox"])
+      assert.deepEqual(
+        inbox(),
+        ["waiting one2 questions to answer", "brief7:00brief said", "fares7:00fares said"],
+        "waits first, then answers newest first",
+      )
+      assert.doesNotMatch(document.body.textContent ?? "", /working one|idle one|archived one/)
+    },
+  )
 })
 
-test("the fold wears the news dot only while it hides an unread thread", async () => {
-  const dot = 'button[aria-expanded] [aria-label="Unread"]'
+test("a pinned thread that waits is drawn once, where it is pinned", async () => {
   await mount(
-    <Folding rows={[thread("news", { unread: true })]} onOpen={() => undefined} />,
+    <SidebarThreads
+      rows={[thread("both", { pinned: true, state: "waiting", reason: "Q" })]}
+      onOpen={() => undefined}
+    />,
     async () => {
-      assert.ok(find(dot))
-      await click(button("1 idle"))
-      assert.equal(find(dot), null, "open, the row's own dot says it")
+      assert.match(find('section[aria-label="Pinned"]')?.textContent ?? "", /bothQ/)
+      assert.deepEqual(inbox(), [])
     },
   )
 })
@@ -77,7 +86,7 @@ test("a wait says its time left, the soonest first, and one without a limit says
     thread(id, { state: "waiting", reason: "Q", ...over })
   const now = Date.now()
   await mount(
-    <Folding
+    <SidebarThreads
       rows={[
         waits("ran out", { ranOut: "question" }),
         waits("no limit", {}),
@@ -87,11 +96,7 @@ test("a wait says its time left, the soonest first, and one without a limit says
       onOpen={() => undefined}
     />,
     async () => {
-      const lines = [...document.querySelectorAll('section[aria-label="Needs you"] button')]
-      assert.deepEqual(
-        lines.map((one) => one.textContent),
-        ["minutesQ4m left", "hoursQ1h left", "no limitQ", "ran outQ"],
-      )
+      assert.deepEqual(inbox(), ["minutesQ4m left", "hoursQ1h left", "no limitQ", "ran outQ"])
     },
   )
 })
@@ -99,7 +104,7 @@ test("a wait says its time left, the soonest first, and one without a limit says
 test("only a command that timed out offers Ask again, and it doesn't open the thread", async () => {
   const did: string[] = []
   await mount(
-    <Folding
+    <SidebarThreads
       rows={[
         thread("blocked", { state: "waiting", reason: "Timed out", ranOut: "approval" }),
         thread("chosen", {
@@ -119,30 +124,82 @@ test("only a command that timed out offers Ask again, and it doesn't open the th
   )
 })
 
-for (const device of ["desktop", "phone"] as const)
-  test(`an idle row is marked done in place on ${device}, with an Undo; a waiting one is not`, async () => {
-    const did: string[] = []
-    await mount(
-      <DeviceProvider device={device}>
-        <Folding
-          rows={rows}
-          onOpen={(t) => did.push(`open ${t.id}`)}
-          onDone={(t) => {
-            did.push(`done ${t.id}`)
-            return () => did.push(`undo ${t.id}`)
-          }}
-        />
-      </DeviceProvider>,
-      async () => {
-        await click(button("1 idle · 6 done"))
-        assert.equal(document.querySelectorAll('[aria-label^="Mark "]').length, 1)
-        await click(find('[aria-label="Mark idle one done"]'))
-        await click(button("Undo"))
-        assert.deepEqual(did, ["done idle one", "undo idle one"])
-        assert.equal(button("Undo"), null, "the offer goes once taken")
-      },
-    )
-  })
+/** The inbox in the test's hands, as the host's answer holds it in the app. */
+function Reading({ did }: { did: string[] }) {
+  const [answers, setAnswers] = useState([answer("brief", 2), answer("fares", 1)])
+  return (
+    <SidebarThreads
+      rows={[]}
+      answers={answers}
+      onOpen={() => undefined}
+      onAnswer={(a) => did.push(`open ${a.id}`)}
+      onRead={(read) => {
+        did.push(`read ${read.map((a) => a.id)}`)
+        setAnswers((all) => all.filter((a) => !read.includes(a)))
+      }}
+    />
+  )
+}
+
+test("an answer is marked read in place without opening it, and the emptied inbox says so", async () => {
+  const did: string[] = []
+  await mount(
+    <DeviceProvider device="desktop">
+      <Reading did={did} />
+    </DeviceProvider>,
+    async () => {
+      await click(find('button[aria-label="Mark brief read"]'))
+      assert.deepEqual(did, ["read brief"])
+      assert.deepEqual(inbox(), ["fares7:00fares said"])
+      assert.equal(find('button[aria-label="Mark all read"]'), null, "one left needs no Mark all")
+      await click(find('button[aria-label="Mark fares read"]'))
+      await until(() => /Nothing new/.test(document.body.textContent ?? ""), "the last one leaves")
+    },
+  )
+})
+
+test("a phone opens an answer to read it, and marks them all at once", async () => {
+  const did: string[] = []
+  await mount(
+    <DeviceProvider device="phone">
+      <Reading did={did} />
+    </DeviceProvider>,
+    async () => {
+      assert.equal(find('button[aria-label="Mark brief read"]'), null, "no check without a hover")
+      await click(
+        [...document.querySelectorAll("button")].find((b) =>
+          /brief said/.test(b.textContent ?? ""),
+        ) ?? null,
+      )
+      await click(find('button[aria-label="Mark all read"]'))
+      assert.deepEqual(did, ["open brief", "read brief,fares"])
+    },
+  )
+})
+
+test("the rail's Inbox counts what the list holds and opens it beside the rail", async () => {
+  const did: string[] = []
+  await mount(
+    <DeviceProvider device="tablet">
+      <Rail
+        bot={BOTS[0]}
+        threads={{ rows, answers: [answer("brief", 1)], onOpen: (t) => did.push(t.id) }}
+      />
+    </DeviceProvider>,
+    async () => {
+      await click(find('button[aria-label="Inbox, 2 new"]'))
+      const panel = find('[role="dialog"][aria-label="Pinned and inbox"]')
+      assert.match(panel?.textContent ?? "", /pinned one.*waiting one.*brief/)
+      await click(
+        [...(panel?.querySelectorAll("button") ?? [])].find((b) =>
+          /waiting one/.test(b.textContent ?? ""),
+        ) ?? null,
+      )
+      assert.deepEqual(did, ["waiting one"])
+      assert.equal(find('[role="dialog"]'), null, "opening a row closes the panel")
+    },
+  )
+})
 
 test("Search sits beside Edit places in the sidebar header", async () => {
   const did: string[] = []
@@ -229,16 +286,8 @@ test("the foot is one row: New, then Usage and Settings", async () => {
       const start = find('button[aria-label="New thread or code session"]')
       assert.match(start?.textContent ?? "", /New/, "New carries its word")
       assert.ok(start?.querySelector("svg"), "and its plus")
-      assert.equal(
-        start?.className.includes("flex-1"),
-        true,
-        "and fills the row's left side",
-      )
-      assert.equal(
-        find('button[aria-label="Search"]'),
-        null,
-        "no search in the foot",
-      )
+      assert.equal(start?.className.includes("flex-1"), true, "and fills the row's left side")
+      assert.equal(find('button[aria-label="Search"]'), null, "no search in the foot")
       assert.equal(find('button[aria-label="Open the sidebar"]'), null, "nothing opens or folds")
       assert.equal(
         find('button[aria-label="Collapse the sidebar"]'),
@@ -321,7 +370,7 @@ for (const device of ["phone", "tablet", "desktop"] as const) {
 }
 
 test("the search row is gone from the top of the sidebar", async () => {
-  await mount(<ThreadSideList rows={[thread("one")]} onOpen={() => undefined} />, async () => {
+  await mount(<SidebarThreads rows={[thread("one")]} onOpen={() => undefined} />, async () => {
     assert.equal(find('input[aria-label*="Search"]'), null, "no field in the sidebar")
   })
 })
@@ -355,10 +404,9 @@ test("Threads is a page of its own: a Back bar, a search button, no places row",
   )
 })
 
-test("an empty sidebar still names the day", async () => {
-  await mount(<ThreadSideList rows={[]} onOpen={() => undefined} />, async () => {
-    const heads = [...document.querySelectorAll("h3")].map((one) => one.textContent)
-    assert.deepEqual(heads, ["Today"], "Today stands over the empty list")
-    assert.match(document.body.textContent ?? "", /Nothing here yet/, "and says it is empty")
+test("an empty sidebar keeps its inbox and says nothing is new", async () => {
+  await mount(<SidebarThreads rows={[]} onOpen={() => undefined} />, async () => {
+    assert.deepEqual(names(), ["Inbox"])
+    assert.match(document.body.textContent ?? "", /Nothing new/)
   })
 })

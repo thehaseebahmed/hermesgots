@@ -1,12 +1,11 @@
 /**
- * The Code board says a session's wait and its resting/done state in the Sidebar's words: the same
- * shared wait sentence, and the Idle and Done band names the Sidebar's groups use.
+ * The Code board says a session's wait in the sidebar inbox's words, the same shared wait sentence,
+ * and names its resting and closed bands Idle and Done.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { saveSettings } from "@/lib/device-settings"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { reasonText, type WaitingReason } from "@/lib/wait-text"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -81,8 +80,7 @@ async function onCode(body: () => Promise<void>) {
 }
 
 
-test("the Code board and the sidebar name resting and closed sessions alike", async () => {
-  await saveSettings({ todayUnfolded: true })
+test("the Code board names its resting and closed bands Idle and Done", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host({})
   await db.conversations.clear()
@@ -96,15 +94,10 @@ test("the Code board and the sidebar name resting and closed sessions alike", as
       await until(
         () =>
           Boolean(find('main section[aria-label="Needs you"], main section')) &&
-          Boolean(find('aside[aria-label="Sidebar"]')?.textContent?.includes("Dark mode")) &&
           Boolean(find("main")?.textContent?.includes("Dark mode")),
-        "the Code board and the sidebar draw the resting session",
+        "the Code board draws the resting session",
       )
       await settle()
-      assert.ok(
-        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Idle and done"]')?.textContent?.includes("Dark mode")),
-        "the sidebar lists a resting session among idle and done",
-      )
       assert.ok(
         Boolean(find('main section[aria-label="Idle"]')?.textContent?.includes("Dark mode")),
         `the Code board names the resting band Idle, not ${JSON.stringify(find("main")?.textContent?.slice(0, 250))}`,
@@ -116,10 +109,6 @@ test("the Code board and the sidebar name resting and closed sessions alike", as
         await click(toggle)
         await settle()
       }
-      assert.ok(
-        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Idle and done"]')?.textContent?.includes("Fix the sync test")),
-        "the sidebar lists a closed session there too",
-      )
       assert.ok(
         Boolean(find('main section[aria-label="Done"]')?.textContent?.includes("Fix the sync test")),
         `the Code board names the closed band Done, not ${JSON.stringify(find("main")?.textContent?.slice(0, 250))}`,

@@ -51,6 +51,10 @@ export function routineNoteOf(content: string): RoutineNote | undefined {
   return { ...(name ? { name } : {}), ...(jobId ? { jobId } : {}), text }
 }
 
+/** A routine's words in Hermes's framing, so a log names the routine above them without asking a host. */
+export const wrapRoutineNote = ({ name, jobId, text }: Required<RoutineNote>) =>
+  `Cronjob Response: ${name}\n(job_id: ${jobId})\n---\n\n${text}`
+
 /**
  * A routine row's note: a marked `routine_message` row (ADR 0081) or a user row Hermes wrote with
  * its cron wrapper. A plain user or assistant row is no routine note.

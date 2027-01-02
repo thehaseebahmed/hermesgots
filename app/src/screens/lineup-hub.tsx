@@ -31,7 +31,7 @@ import { SearchGhost, SidebarFoot } from "@/components/sidebar"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
 import type { ThreadsSend } from "@/components/thread-start"
-import { isClosed, type LaterRow, type Thread } from "@/components/threads-data"
+import { isClosed, type Thread } from "@/components/threads-data"
 import { useThreadsList } from "@/components/threads-screen"
 import { StartBack } from "@/components/thread-bar"
 import { useBotsActivity } from "@/lib/bot-activity"
@@ -49,7 +49,8 @@ import { openSearch } from "@/lib/search-open"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { subpageSegment } from "@/lib/profile-subpages"
 import { tell } from "@/lib/tell"
-import { todayActions } from "@/lib/today-actions"
+import { askAgain } from "@/lib/ask-again"
+import { useSideInbox } from "@/lib/use-side-inbox"
 import {
   archiveThreads,
   markRead,
@@ -218,10 +219,10 @@ function LineupFor({
     void markRead(t.id)
     openIn(owner.id, `${t.kind === "room" ? "rooms" : "threads"}/${encodeURIComponent(t.id)}`)
   }
-  const openLater = (r: LaterRow) => {
-    const bot = work.laterBot.get(r.id)
-    if (bot) openIn(bot, `routines/${encodeURIComponent(r.id.slice(bot.length + 1))}`)
-  }
+  const inbox = useSideInbox(profiles, {
+    faces: bots,
+    onOpen: (bot, run) => openIn(bot, `routines/run/${encodeURIComponent(run)}`),
+  })
   /** What a first message starts with, handed to the bot's own new thread: the start's coin flies
    * into the header the bot's page creates, so the dialog closes inside that same transition. */
   const start = (bot: Bot, words: string, extra: object = {}) =>
@@ -238,6 +239,7 @@ function LineupFor({
   // A bot's row can stand for one of its chats, which Threads lists too: the badge counts it once.
   const botRows = work.mains.filter((one) => !work.rows.some((row) => row.id === one.id))
   const count =
+    inbox.unread +
     waits(work.rows) +
     waits(botRows) +
     [...work.rows, ...botRows].filter((r) => r.unread && r.state !== "waiting" && !isClosed(r))
@@ -316,13 +318,17 @@ function LineupFor({
   const newThread = () => go("threads", { focus: true })
   const newCode = () => go("code", { focus: true })
   const side = {
-    rows: page === "threads" ? work.rows.filter((r) => r.kind !== "chat") : work.rows,
-    later: work.later,
+    rows: work.rows,
+    answers: inbox.answers,
     onOpen: openRow,
-    onLater: openLater,
-    ...todayActions(work.ownerOf),
+    onAnswer: inbox.onAnswer,
+    onRead: inbox.onRead,
+    onAskAgain: (t: Thread) => {
+      const owner = work.ownerOf(t.id)
+      if (owner) void askAgain(owner, t)
+    },
   }
-  // Only the full sidebar has Today under its places: the rail and the phone's dock say the waits.
+  // Only the full sidebar has the inbox under its places: the rail and the phone's dock say the waits.
   const lines = useMemo(
     () => lineupLines(work.rows, work.mains, work.jobs, device === "desktop"),
     [work, device],

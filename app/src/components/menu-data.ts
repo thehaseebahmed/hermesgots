@@ -1,6 +1,13 @@
 /** Sample sidebar statuses and thread groups; the app supplies its real host values. */
-import { CodeXmlIcon, HistoryIcon, LayersIcon, type LucideIcon } from "lucide-react"
+import {
+  CodeXmlIcon,
+  HistoryIcon,
+  LayersIcon,
+  MessageCircleIcon,
+  type LucideIcon,
+} from "lucide-react"
 import type { HubPlaceId } from "@/lib/place-order"
+import type { SidebarThreadsProps } from "./sidebar-threads"
 
 export type LineTone = "muted" | "info" | "hub" | "danger" | "green"
 
@@ -63,163 +70,103 @@ export interface SideRow {
   icon: LucideIcon
   tone?: LineTone
   working?: boolean
-  done?: boolean
+  /** When a routine's answer came, which marks the row as one. */
+  when?: string
   /** The bot doing it, for a super agent's list. */
   bot?: string
 }
 
 export interface SideGroup {
   name: string
-  note?: string
-  urgent?: boolean
   rows: SideRow[]
 }
 
-export const TODAY: SideGroup[] = [
+/** What the sidebar lists under the places: the pinned threads, then the inbox. */
+export const SIDE_GROUPS: SideGroup[] = [
   {
-    name: "Needs you",
-    urgent: true,
+    name: "Pinned",
     rows: [
-      {
-        title: "Heat pump quotes",
-        line: "Which installer visits first?",
-        icon: LayersIcon,
-        tone: "info",
-        bot: "hermes",
-      },
-    ],
-  },
-  {
-    name: "Working",
-    note: "2",
-    rows: [
-      {
-        title: "Fix the router’s DNS",
-        line: "Step 3 of 5",
-        icon: LayersIcon,
-        working: true,
-        bot: "scout",
-      },
       {
         title: "Smoother drawer in Gots",
-        line: "Code · checks running",
+        line: "Checks running",
         icon: CodeXmlIcon,
         working: true,
         bot: "courier",
       },
-    ],
-  },
-  {
-    name: "Idle",
-    note: "1",
-    rows: [
       {
-        title: "Morning brief",
-        line: "Sent to Chat at 7:00",
-        icon: HistoryIcon,
-        done: true,
+        title: "Holiday packing list",
+        line: "Added chargers and the kids’ passports.",
+        icon: MessageCircleIcon,
         bot: "hermes",
       },
     ],
   },
   {
-    name: "Later",
-    note: "20:00",
-    rows: [
-      {
-        title: "Bin reminder",
-        line: "Paper and plastic this week",
-        icon: HistoryIcon,
-        bot: "hermes",
-      },
-    ],
-  },
-  {
-    name: "Done",
-    note: "6",
-    rows: [
-      {
-        title: "Tidy the changelog",
-        line: "Resolved today at 13:50",
-        icon: CodeXmlIcon,
-        done: true,
-        bot: "hermes",
-      },
-      {
-        title: "Gym membership",
-        line: "Archived today at 13:40",
-        icon: HistoryIcon,
-        done: true,
-        bot: "hermes",
-      },
-      {
-        title: "Renew the domain",
-        line: "Resolved today at 13:10",
-        icon: CodeXmlIcon,
-        done: true,
-        bot: "hermes",
-      },
-      {
-        title: "Kitchen tap drip",
-        line: "Archived today at 12:40",
-        icon: HistoryIcon,
-        done: true,
-        bot: "hermes",
-      },
-      {
-        title: "Clear the downloads folder",
-        line: "Archived today at 11:55",
-        icon: HistoryIcon,
-        done: true,
-        bot: "hermes",
-      },
-      {
-        title: "Old invoice",
-        line: "Archived today at 10:20",
-        icon: HistoryIcon,
-        done: true,
-        bot: "hermes",
-      },
-    ],
-  },
-]
-
-export const ALL: SideGroup[] = [
-  {
-    name: "Needs you",
-    note: "1",
-    urgent: true,
+    name: "Inbox",
     rows: [
       {
         title: "Heat pump quotes",
         line: "Which installer visits first?",
         icon: LayersIcon,
         tone: "info",
+        bot: "hermes",
       },
-    ],
-  },
-  {
-    name: "This week",
-    note: "9",
-    rows: [
-      { title: "Fix the router’s DNS", line: "Working", icon: LayersIcon, working: true },
-      { title: "Holiday photo album", line: "Done yesterday", icon: LayersIcon, done: true },
-      { title: "New lights in the hall", line: "Done Monday", icon: LayersIcon, done: true },
-    ],
-  },
-  {
-    name: "Earlier",
-    note: "13",
-    rows: [
-      { title: "Cheaper energy contract", line: "Done in November", icon: LayersIcon, done: true },
+      {
+        title: "Morning brief",
+        line: "3 pull requests wait on your review.",
+        icon: HistoryIcon,
+        when: "7:05",
+        bot: "hermes",
+      },
+      {
+        title: "Lisbon fares",
+        line: "Returns start at €86 on Tuesday.",
+        icon: HistoryIcon,
+        when: "7:00",
+        bot: "scout",
+      },
     ],
   },
 ]
 
+/** The same list as the rail's Inbox opens it. */
+export const SIDE_THREADS: SidebarThreadsProps = {
+  rows: SIDE_GROUPS.flatMap((g) =>
+    g.rows
+      .filter((r) => !r.when)
+      .map((r) => ({
+        id: r.title,
+        kind: r.working ? ("session" as const) : ("chat" as const),
+        title: r.title,
+        line: r.line,
+        reason: r.line,
+        when: "",
+        day: 0,
+        pinned: g.name === "Pinned",
+        state: r.working ? ("working" as const) : r.tone ? ("waiting" as const) : undefined,
+      })),
+  ),
+  answers: SIDE_GROUPS.flatMap((g) => g.rows)
+    .filter((r) => r.when)
+    .map((r, i) => ({ id: r.title, name: r.title, line: r.line, at: -i, when: r.when! })),
+  onOpen: () => undefined,
+}
+
+/** The same while the bot is away: its work is paused, and what it said still reads. */
 export const AWAY: SideGroup[] = [
   {
-    name: "Needs you",
-    urgent: true,
+    name: "Pinned",
+    rows: [
+      { title: "Smoother drawer in Gots", line: "Paused", icon: CodeXmlIcon },
+      {
+        title: "Holiday packing list",
+        line: "Added chargers and the kids’ passports.",
+        icon: MessageCircleIcon,
+      },
+    ],
+  },
+  {
+    name: "Inbox",
     rows: [
       {
         title: "Heat pump quotes",
@@ -227,25 +174,13 @@ export const AWAY: SideGroup[] = [
         icon: LayersIcon,
         tone: "info",
       },
-    ],
-  },
-  {
-    name: "Paused",
-    note: "Hermes is offline",
-    rows: [
       {
-        title: "Fix the router’s DNS",
-        line: "Picks up when Hermes is back",
-        icon: LayersIcon,
-        done: true,
+        title: "Morning brief",
+        line: "3 pull requests wait on your review.",
+        icon: HistoryIcon,
+        when: "7:05",
       },
-      { title: "Smoother drawer in Gots", line: "Code · paused", icon: CodeXmlIcon, done: true },
     ],
-  },
-  {
-    name: "Later",
-    note: "20:00",
-    rows: [{ title: "Bin reminder", line: "Runs if Hermes is back by then", icon: HistoryIcon }],
   },
 ]
 

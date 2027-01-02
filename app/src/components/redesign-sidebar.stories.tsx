@@ -3,7 +3,7 @@ import { useState } from "react"
 
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
-import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { AWAY_LINES, PLACE_LINES, SIDE_GROUPS } from "./menu-data"
 import type { PlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
 import { BotCard, PlaceList, SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
@@ -93,5 +93,5 @@ function PlacesDemo() {
 
 /** Today's groups as the sidebar draws them, under Pinned. */
 export const Threads: Story = {
-  render: () => <ThreadGroups groups={TODAY} />,
+  render: () => <ThreadGroups groups={SIDE_GROUPS} />,
 }

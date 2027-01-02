@@ -18,7 +18,7 @@ import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
 import { FloatingFoot, useHeight } from "./floating-foot"
 import { HubScope } from "./hub-scope"
-import { PLACE_LINES, type PlaceLine } from "./menu-data"
+import { PLACE_LINES, type PlaceLine, SIDE_THREADS } from "./menu-data"
 import type { PlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
 import { GotsHead, RAIL_NAME } from "./mark"
@@ -112,6 +112,7 @@ export function PageFrame({
           <Rail
             bot={bot}
             {...chrome.list}
+            threads={SIDE_THREADS}
             onSearch={openSearch}
             face={superAgent ? RAIL_NAME : undefined}
             usage={usage}
