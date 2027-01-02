@@ -36,12 +36,11 @@ const button = (text: string) =>
 const toggle = () => find('[role="switch"][data-setup-anchor="ai-dictation-toggle"]')
 function nativeModel(ready = false, failFirst = false, failReads = false) {
   let state: LocalModelsState = {
-    recommended: "lite",
-    selected: ready ? "lite" : null,
+    recommended: "nano",
+    selected: ready ? "nano" : null,
     cleanup: "normal",
     models: [
-      { id: "full", phase: "missing" },
-      { id: "lite", phase: ready ? "ready" : "missing" },
+      { id: "nano", phase: ready ? "ready" : "missing" },
       { id: "smart", phase: "missing" },
     ],
   }
@@ -287,14 +286,14 @@ test("Android AI Dictation coach uses the real Model row and switch, then record
     await until(() => !!button("Model, Not selected. Change model"), "real model row")
     assert.equal(toggle()?.getAttribute("aria-checked"), "false")
     await click(button("Model, Not selected. Change model"))
-    await until(() => !!button("Download Fluid Speech Pro Lite"), "real model picker")
+    await until(() => !!button("Download Cohere Transcribe 2 Nano"), "real model picker")
     assert.equal(find('input[type="password"]'), null)
-    await click(button("Download Fluid Speech Pro Lite"))
+    await click(button("Download Cohere Transcribe 2 Nano"))
     await until(
       () => document.body.textContent?.includes("Turn on AI Dictation") === true,
       "downloaded model selected",
     )
-    assert.deepEqual(models.calls.slice(0, 2), ["download:lite", "select:lite"])
+    assert.deepEqual(models.calls.slice(0, 2), ["download:nano", "select:nano"])
     assert.equal(phone.calls.length, 0, "downloading does not enable")
     await click(toggle())
     await until(() => !!button("Try it"), "practice offered, not started")
@@ -347,18 +346,18 @@ test("Mac coach uses the actual model picker and keeps the device off until the 
     assert.deepEqual(writes(), [], "merely offering help makes no settings write")
     await click(button("Guide me"))
     await click(button("Model, Not selected. Change model"))
-    await until(() => !!button("Download Fluid Speech Pro Lite"), "real model picker is visible")
+    await until(() => !!button("Download Cohere Transcribe 2 Nano"), "real model picker is visible")
     assert.deepEqual(writes(), [], "opening the model picker is read-only")
     const picker = find('[role="dialog"][aria-label="Model"]')
     assert.ok(picker)
     await act(async () =>
       picker.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
     )
-    await until(() => !button("Download Fluid Speech Pro Lite"), "picker dismissed")
+    await until(() => !button("Download Cohere Transcribe 2 Nano"), "picker dismissed")
     assert.deepEqual(writes(), [], "dismissing the model picker preserves legacy settings")
     await click(button("Model, Not selected. Change model"))
-    await until(() => !!button("Download Fluid Speech Pro Lite"), "reopened existing model picker")
-    await click(button("Download Fluid Speech Pro Lite"))
+    await until(() => !!button("Download Cohere Transcribe 2 Nano"), "reopened existing model picker")
+    await click(button("Download Cohere Transcribe 2 Nano"))
     await until(
       () => document.body.textContent?.includes("Turn on AI Dictation") === true,
       "ready model",
@@ -384,12 +383,12 @@ test("Declining native coaching leaves ordinary settings available and never ena
     assert.equal(await readAIDictationSetup(), true)
     assert.deepEqual(phone.calls, [])
     await click(toggle())
-    await until(() => !!button("Download Fluid Speech Pro Lite"), "ordinary model picker")
+    await until(() => !!button("Download Cohere Transcribe 2 Nano"), "ordinary model picker")
     assert.equal(button("Guide me"), null)
-    await click(button("Download Fluid Speech Pro Lite"))
+    await click(button("Download Cohere Transcribe 2 Nano"))
     await until(
       () =>
-        models.calls.includes("select:lite") && !find('[data-setup-anchor="ai-dictation-model"]'),
+        models.calls.includes("select:nano") && !find('[data-setup-anchor="ai-dictation-model"]'),
       "model selected and manual picker settled",
     )
     assert.equal(
@@ -414,16 +413,16 @@ test("A failed download never enables AI Dictation and coaching follows the real
     await until(() => !!button("Guide me"), "guide offered")
     await click(button("Guide me"))
     await click(button("Model, Not selected. Change model"))
-    await until(() => !!button("Download Fluid Speech Pro Lite"), "actual picker")
-    await click(button("Download Fluid Speech Pro Lite"))
+    await until(() => !!button("Download Cohere Transcribe 2 Nano"), "actual picker")
+    await click(button("Download Cohere Transcribe 2 Nano"))
     await until(
       () => document.body.textContent?.includes("Try the download again") === true,
       "failed guide",
     )
     assert.deepEqual(phone.calls, [])
     await click(button("Model, Not selected. Change model"))
-    await until(() => !!button("Download Fluid Speech Pro Lite"), "retry in actual picker")
-    await click(button("Download Fluid Speech Pro Lite"))
+    await until(() => !!button("Download Cohere Transcribe 2 Nano"), "retry in actual picker")
+    await click(button("Download Cohere Transcribe 2 Nano"))
     await until(
       () => document.body.textContent?.includes("Turn on AI Dictation") === true,
       "retry ready",
@@ -730,7 +729,7 @@ for (const platform of ["Android", "Mac"] as const) {
     }
     const open = async () => {
       await click(toggle())
-      await until(() => !!button("Download Fluid Speech Pro Lite"), "actual model picker")
+      await until(() => !!button("Download Cohere Transcribe 2 Nano"), "actual model picker")
       preparing()
     }
     const closeEscape = async () => {
@@ -814,13 +813,13 @@ for (const platform of ["Android", "Mac"] as const) {
           ? {
               ...state,
               models: state.models.map((model) =>
-                model.id === "lite" ? { id: model.id, phase: "downloading", progress: 10 } : model,
+                model.id === "nano" ? { id: model.id, phase: "downloading", progress: 10 } : model,
               ),
             }
           : state
       }
       try {
-        await click(button("Download Fluid Speech Pro Lite"))
+        await click(button("Download Cohere Transcribe 2 Nano"))
         await until(
           () => downloading && !picker(),
           "choosing a model closes its picker while download is pending",
@@ -832,7 +831,7 @@ for (const platform of ["Android", "Mac"] as const) {
       } finally {
         release()
       }
-      await until(() => models.calls.includes("select:lite"), "late download picks model once")
+      await until(() => models.calls.includes("select:nano"), "late download picks model once")
       for (let retry = 0; retry < 100 && (await getSettings()).pendingModel; retry++) {
         await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
       }
@@ -845,13 +844,13 @@ for (const platform of ["Android", "Mac"] as const) {
         platform === "Mac" ? [{ ...originalMacSettings, localTranscription: false }] : [],
         "implicit-off preference is pinned only by explicit selection without changing other fields",
       )
-      assert.deepEqual(models.calls, ["download:lite", "select:lite"])
+      assert.deepEqual(models.calls, ["download:nano", "select:nano"])
       await click(toggle())
       await until(
         () => toggle()?.getAttribute("aria-checked") === "true",
         "explicit retry activates the downloaded model",
       )
-      assert.ok(button("Model, Fluid Speech Pro Lite. Change model"))
+      assert.ok(button("Model, Cohere Transcribe 2 Nano. Change model"))
       assert.equal(button("Try it"), null, "manual path never launches practice")
       assert.deepEqual(phone.calls, platform === "Android" ? [true] : [])
       assert.deepEqual(
@@ -885,7 +884,7 @@ for (const lateOutcome of ["resolve", "reject"] as const) {
         ? {
             ...state,
             models: state.models.map((model) =>
-              model.id === "lite" ? { id: model.id, phase: "downloading", progress: 10 } : model,
+              model.id === "nano" ? { id: model.id, phase: "downloading", progress: 10 } : model,
             ),
           }
         : state
@@ -912,8 +911,8 @@ for (const lateOutcome of ["resolve", "reject"] as const) {
         async () => {
           await until(() => !!toggle(), "native settings")
           await click(toggle())
-          await until(() => !!button("Download Fluid Speech Pro Lite"), "manual picker")
-          await click(button("Download Fluid Speech Pro Lite"))
+          await until(() => !!button("Download Cohere Transcribe 2 Nano"), "manual picker")
+          await click(button("Download Cohere Transcribe 2 Nano"))
           const row = () => find('[data-setup-anchor="ai-dictation-model"]')
           await until(
             () => downloading && !!row() && !find('[role="dialog"][aria-label="Model"]'),
@@ -921,12 +920,12 @@ for (const lateOutcome of ["resolve", "reject"] as const) {
           )
           await click(row())
           await until(
-            () => !!button("Stop downloading Fluid Speech Pro Lite"),
+            () => !!button("Stop downloading Cohere Transcribe 2 Nano"),
             "stop affordance is available during native download",
           )
-          await click(button("Stop downloading Fluid Speech Pro Lite"))
+          await click(button("Stop downloading Cohere Transcribe 2 Nano"))
           await until(
-            () => models.calls.includes("remove:lite"),
+            () => models.calls.includes("remove:nano"),
             "Stop actually reaches native removal while download promise is pending",
           )
           await until(() => !downloading, "download canceled")
@@ -945,7 +944,7 @@ for (const lateOutcome of ["resolve", "reject"] as const) {
           assert.equal((await getSettings()).pendingModel, undefined)
           assert.ok(find('button[aria-label^="Transcription Bot,"]'))
           assert.equal(toggle()?.getAttribute("aria-checked"), "false")
-          assert.deepEqual(models.calls, ["download:lite", "remove:lite"], "no late native select")
+          assert.deepEqual(models.calls, ["download:nano", "remove:nano"], "no late native select")
           assert.deepEqual(
             mac.writes,
             [{ ...originalSettings, localTranscription: false }],
@@ -965,7 +964,7 @@ test("A saved pending model choice cannot accidentally enable the previous ready
   const phone = nativeBubble({ enabled: true, running: true })
   const requests = withoutHost()
   await rememberAIDictationSetup()
-  await saveSettings({ pendingModel: "full" })
+  await saveSettings({ pendingModel: "nano" })
   const originalState = models.bridge.state
   models.bridge.state = async () => {
     const state = await originalState()
@@ -973,7 +972,7 @@ test("A saved pending model choice cannot accidentally enable the previous ready
       ? {
           ...state,
           models: state.models.map((model) =>
-            model.id === "full" ? { id: model.id, phase: "downloading", progress: 10 } : model,
+            model.id === "nano" ? { id: model.id, phase: "downloading", progress: 10 } : model,
           ),
         }
       : state
@@ -1012,10 +1011,10 @@ for (const platform of ["Android", "Mac"] as const) {
     await mount(page, async () => {
       await until(() => !!toggle(), "native settings")
       await click(toggle())
-      await until(() => !!button("Download Fluid Speech Pro Lite"), "manual picker")
-      await click(button("Download Fluid Speech Pro Lite"))
+      await until(() => !!button("Download Cohere Transcribe 2 Nano"), "manual picker")
+      await click(button("Download Cohere Transcribe 2 Nano"))
       await until(
-        () => models.calls.includes("download:lite") && !modelRow(),
+        () => models.calls.includes("download:nano") && !modelRow(),
         "failure releases the temporary model row",
       )
       assert.ok(find('button[aria-label^="Transcription Bot,"]'))
@@ -1023,16 +1022,16 @@ for (const platform of ["Android", "Mac"] as const) {
       assert.deepEqual(phone.calls, [])
       await click(toggle())
       await until(
-        () => !!button("Download Fluid Speech Pro Lite"),
+        () => !!button("Download Cohere Transcribe 2 Nano"),
         "the actual toggle retries the manual picker",
       )
-      await click(button("Download Fluid Speech Pro Lite"))
+      await click(button("Download Cohere Transcribe 2 Nano"))
       await until(
-        () => models.calls.includes("select:lite") && !modelRow(),
+        () => models.calls.includes("select:nano") && !modelRow(),
         "successful retry restores ordinary settings",
       )
       assert.equal(toggle()?.getAttribute("aria-checked"), "false")
-      assert.deepEqual(models.calls, ["download:lite", "download:lite", "select:lite"])
+      assert.deepEqual(models.calls, ["download:nano", "download:nano", "select:nano"])
       assert.deepEqual(phone.calls, [])
       assert.deepEqual(
         mac.writes.map((next) => next.localTranscription),

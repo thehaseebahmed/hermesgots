@@ -321,6 +321,60 @@ test("turning off keeps each grant Allowed, and the card has no History row", as
   })
 })
 
+test("a missing grant on an enabled Bubble shows the grants instead of the Bot row", async () => {
+  const fake = fakeBridge({
+    enabled: true,
+    running: true,
+    localTranscription: false,
+    microphone: true,
+    overlay: true,
+    accessibility: false,
+    battery: true,
+  })
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(() => Boolean(switchOf()), "the card draws")
+    const words = document.body.textContent ?? ""
+    assert.match(words, /Android needs 4 permissions/)
+    const rows = [...document.querySelectorAll(".min-h-12")].map((row) => row.textContent?.trim())
+    assert.deepEqual(rows, [
+      "MicrophoneAllowed",
+      "Float over appsAllowed",
+      "Type into appsNot yet",
+      "Keep runningAllowed",
+    ])
+    assert.equal(
+      words.includes("Hears your recordings"),
+      false,
+      "the Transcription Bot row stays hidden while a grant is missing",
+    )
+  })
+})
+
+test("returning to the app re-reads the grants", async () => {
+  const fake = fakeBridge({
+    enabled: true,
+    running: true,
+    localTranscription: false,
+    microphone: true,
+    overlay: true,
+    accessibility: true,
+    battery: true,
+  })
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(
+      () => Boolean(document.body.textContent?.includes("Hears your recordings")),
+      "the on card draws",
+    )
+    fake.state.accessibility = false
+    await act(async () => fake.returning())
+    await settle()
+    assert.match(document.body.textContent ?? "", /Android needs 4 permissions/)
+    assert.equal(document.body.textContent?.includes("Hears your recordings"), false)
+  })
+})
+
 test("the bot sheet groups by host, shows each bot's speech line, and picks this phone's bot", async () => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
@@ -589,7 +643,7 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
             text: "Add milk to the list.",
             heard: "Add milk to the list.",
             provider: "Local",
-            model: "Fluid Speech Pro",
+            model: "Cohere Transcribe 2 Nano",
             words: 5,
             ms: 2100,
             at,
@@ -610,15 +664,14 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
     assert.ok(sheet, "the entry sheet opens")
     const words = sheet?.textContent ?? ""
     assert.ok(
-      words.includes("Hermes · 5 words · 2.1s spoken · Fluid Speech Pro"),
+      words.includes("Hermes · 5 words · 2.1s spoken · Cohere Transcribe 2 Nano"),
       "the Transcribed subtext names the model that heard the local take",
     )
     assert.equal(words.includes("Cleaned up"), false, "a local take draws no cleanup block")
   })
 })
 
-test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is off", async () => {
-  await saveSettings({ developer: true, smartCleanup: false })
+test("a cleaned dictation still shows its cleanup", async () => {
   const at = Date.now() - 3_600_000
   globalThis.fetch = (async () =>
     new Response(
@@ -631,7 +684,7 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
             level: "smart",
             cleaned: true,
             provider: "Local",
-            model: "Fluid Speech Pro",
+            model: "Cohere Transcribe 2 Nano",
             words: 2,
             ms: 3600,
             at,
@@ -652,15 +705,14 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
     assert.ok(sheet, "the entry sheet opens")
     const words = sheet?.textContent ?? ""
     assert.ok(words.includes("Transcribed"), "the Transcribed block still draws")
-    assert.ok(words.includes("Hermes · 2 words · 3.6s spoken · Fluid Speech Pro"))
+    assert.ok(words.includes("Hermes · 2 words · 3.6s spoken · Cohere Transcribe 2 Nano"))
     assert.ok(words.includes("Cleaned up"), "the Cleaned up block still draws")
-    assert.ok(words.includes("Smart"), "the Smart level still names itself")
+    assert.ok(words.includes("Muesli Cleanup 0.8B"), "the cleanup level names its model")
     assert.match(words, /- milk\n- eggs/, "the cleaned words still show")
   })
 })
 
 test("a take its cleanup left alone still says which cleanup ran", async () => {
-  await saveSettings({ developer: true, smartCleanup: true })
   const at = Date.now() - 2_400_000
   const said = "Remind me to call the dentist on Thursday morning."
   globalThis.fetch = (async () =>
@@ -674,7 +726,7 @@ test("a take its cleanup left alone still says which cleanup ran", async () => {
             level: "smart",
             cleaned: false,
             provider: "Local",
-            model: "Fluid Speech Pro",
+            model: "Cohere Transcribe 2 Nano",
             words: 9,
             ms: 4200,
             at,
@@ -696,7 +748,7 @@ test("a take its cleanup left alone still says which cleanup ran", async () => {
     const words = sheet?.textContent ?? ""
     assert.ok(words.includes("Cleaned up"), "cleanup that ran and changed nothing still says so")
     assert.ok(
-      words.includes("Smart · nothing to change"),
+      words.includes("Muesli Cleanup 0.8B · nothing to change"),
       "the line names the cleanup and says the words did not move",
     )
     assert.equal(

@@ -10,8 +10,6 @@
 import { bubbleState, bubbleAvailable } from "@/lib/bubble"
 import { isDesktop } from "@/lib/desktop"
 import { holdLocal, liveHoldBridge } from "@/lib/desktop-dictation"
-import { getSettings } from "@/lib/device-settings"
-import { smartCleanupShown } from "@/lib/developer-settings"
 import { chosenCleanup, chosenModelId, localModel } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 
@@ -237,11 +235,8 @@ export class LocalTake {
     let smart = false
     let model: string | undefined
     try {
-      const settings = await getSettings()
       const state = await this.bridge.state()
-      // Smart cleanup runs only when the Smart switch is shown, its mode is chosen and the model
-      // is ready: the same rule the phone's plugin applies before it loads that model.
-      smart = chosenCleanup(state, smartCleanupShown(settings)) === "smart"
+      smart = chosenCleanup(state) === "smart"
       model = localModel(chosenModelId(state) ?? undefined)?.title
     } catch {
       // A settings or model read that fails leaves the words as heard rather than losing the take.

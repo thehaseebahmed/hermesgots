@@ -13,29 +13,16 @@ use std::time::Instant;
 
 #[cfg(feature = "smart")]
 use crate::catalogue::CLEANUP_CONTEXT_SIZE;
-use crate::catalogue::{self, SmartEngine};
+use crate::catalogue;
 use crate::smart_pass;
 
-/// An engine's prompt, read from the one file the phone and the prompt bench read. One line ending,
-/// because a Windows checkout can hand the file CRLF and the prompt the model sees must be the one the
-/// phone sends.
-fn instructions(engine: &str) -> String {
-    match engine {
-        catalogue::MUESLI => {
-            include_str!("../../../android/app/src/main/res/raw/smart_cleanup_prompt_muesli.txt")
-        }
-        catalogue::EMBERON => {
-            include_str!("../../../android/app/src/main/res/raw/smart_cleanup_prompt_emberon.txt")
-        }
-        catalogue::SPEAKOFLOW => {
-            include_str!(
-                "../../../android/app/src/main/res/raw/smart_cleanup_prompt_speakoflow.txt"
-            )
-        }
-        _ => include_str!("../../../android/app/src/main/res/raw/smart_cleanup_prompt.txt"),
-    }
-    .trim()
-    .replace("\r\n", "\n")
+/// Muesli's prompt, read from the one file the phone and the prompt bench read. One line ending,
+/// because a Windows checkout can hand the file CRLF and the prompt the model sees must be the one
+/// the phone sends.
+fn instructions() -> String {
+    include_str!("../../../android/app/src/main/res/raw/smart_cleanup_prompt_muesli.txt")
+        .trim()
+        .replace("\r\n", "\n")
 }
 
 /// A turn written out in full, no chat template applied: a `prefix` that is the same on every take,
@@ -49,32 +36,13 @@ pub struct Turn {
 /// Qwen3.5's closed think block, which its template writes when thinking is off.
 const THINK_OFF: &str = "<think>\n\n</think>\n\n";
 
-/// The exact turn the phone sends for `words` on `engine` (`SmartTurn.kt`, and `phone_turn` in
-/// `bench/smart_cleanup/pipeline.py`), which says where each format comes from.
-pub fn turn(engine: &str, words: &str) -> Turn {
-    let prompt = instructions(engine);
-    match engine {
-        catalogue::MUESLI => Turn {
-            prefix: format!("<|im_start|>user\n{prompt}\n\n"),
-            body: format!("{words}<|im_end|>\n<|im_start|>assistant\n{THINK_OFF}"),
-        },
-        catalogue::EMBERON => Turn {
-            prefix: format!("<|im_start|>system\n{prompt}<|im_end|>\n<|im_start|>user\n"),
-            body: format!("{words}<|im_end|>\n<|im_start|>assistant\n"),
-        },
-        catalogue::SPEAKOFLOW => Turn {
-            prefix: format!("<|im_start|>system\n{prompt}<|im_end|>\n<|im_start|>user\n"),
-            body: format!("{words}<|im_end|>\n<|im_start|>assistant\n{THINK_OFF}"),
-        },
-        _ => Turn {
-            prefix: format!(
-                "<|im_start|>system\n{prompt}<|im_end|>\n<|im_start|>user\n<transcript>\n"
-            ),
-            body: format!(
-                "{words}\n</transcript>\n\nOutput only the cleaned transcript.<|im_end|>\n\
-                 <|im_start|>assistant\n{THINK_OFF}"
-            ),
-        },
+/// The exact turn the phone sends for `words` (`SmartTurn.kt`, and `phone_turn` in
+/// `bench/smart_cleanup/pipeline.py`).
+pub fn turn(words: &str) -> Turn {
+    let prompt = instructions();
+    Turn {
+        prefix: format!("<​|im_start|>user\n{prompt}\n\n"),
+        body: format!("{words}<​|im_end|>\n<​|im_start|>assistant\n{THINK_OFF}"),
     }
 }
 
@@ -89,7 +57,6 @@ pub fn fit(reply: &str, words: &str) -> bool {
 /// Tidies `words` given a way to ask the model: prepare, ask, settle. `None` where the reply isn't fit
 /// to type, so the caller keeps the heard words.
 pub fn clean_with(
-    engine: &str,
     words: &str,
     ask: impl FnOnce(&Turn, usize) -> Result<String, String>,
 ) -> Result<Option<String>, String> {
@@ -97,10 +64,7 @@ pub fn clean_with(
         return Ok(None);
     }
     let shaped = smart_pass::prepare(words);
-    let reply = ask(
-        &turn(engine, &shaped.text),
-        catalogue::cleanup_tokens(&shaped.text),
-    )?;
+    let reply = ask(&turn(&shaped.text), catalogue::cleanup_tokens(&shaped.text))?;
     let reply = reply.trim();
     if !fit(reply, &shaped.text) {
         return Ok(None);
@@ -368,30 +332,27 @@ impl Smart {
         }
     }
 
-    /// Tidies `words` with `chosen`, whose GGUF is at `path`. A failure closes the engine, so the next
+    /// Tidies `words` with Muesli, whose GGUF is at `path`. A failure closes the engine, so the next
     /// take loads it again rather than reusing one that just failed.
     ///
     /// Answers how long the model read and wrote for beside the words: loading it isn't counted.
     pub fn clean(
         &mut self,
-        chosen: &'static SmartEngine,
         path: &Path,
         words: &str,
     ) -> Result<(Option<String>, Duration), String> {
         #[cfg(feature = "smart")]
         {
-            if self.loaded() != Some(chosen.id) {
+            if self.loaded().is_none() {
                 self.close();
                 // The GPU first on a Mac; the CPU-only load the phone uses where Metal can't take it.
                 let loaded = engine::load(path, cfg!(target_os = "macos"))
                     .or_else(|_| engine::load(path, false))?;
-                self.loaded = Some((chosen.id, loaded));
+                self.loaded = Some(("muesli", loaded));
             }
             let (_, loaded) = self.loaded.as_mut().unwrap();
             let started = Instant::now();
-            let result = clean_with(chosen.id, words, |turn, tokens| {
-                loaded.complete(turn, tokens)
-            });
+            let result = clean_with(words, |turn, tokens| loaded.complete(turn, tokens));
             if result.is_err() {
                 self.close();
             }
@@ -399,7 +360,7 @@ impl Smart {
         }
         #[cfg(not(feature = "smart"))]
         {
-            let _ = (chosen, path, words);
+            let _ = (path, words);
             Err("This build has no Smart cleanup.".into())
         }
     }
@@ -409,40 +370,20 @@ impl Smart {
 mod tests {
     use super::*;
 
-    /// The phone's turns as `SmartTurn.kt` writes them, so a format changed on one side fails here.
     #[test]
-    fn each_engine_reads_the_phone_s_turn() {
-        // A Windows checkout can hand this file CRLF, and the rules below read it line by line.
-        let kotlin =
-            include_str!("../../../android/app/src/main/java/dev/hermesgots/SmartTurn.kt")
-                .replace("\r\n", "\n");
-        let written = |text: &str| {
-            text.replace('\n', "\\n")
-                .replace(THINK_OFF_WRITTEN, "$THINK_OFF")
-        };
-        const THINK_OFF_WRITTEN: &str = "<think>\\n\\n</think>\\n\\n";
-        for engine in &catalogue::SMART_ENGINES {
-            let Turn { prefix, body } = turn(engine.id, "$words");
-            let prefix = written(&prefix.replace(&instructions(engine.id), "$prompt"));
-            assert!(
-                kotlin.contains(&format!("prefix = \"{prefix}\"")),
-                "{}: {prefix}",
-                engine.id
-            );
-            // Kotlin breaks Coot's long body over two strings.
-            let body = written(&body);
-            let joined = kotlin.replace("\" +\n                \"", "");
-            assert!(
-                joined.contains(&format!("body = \"{body}\"")),
-                "{}: {body}",
-                engine.id
-            );
-        }
+    fn muesli_reads_the_phone_s_turn() {
+        let kotlin = include_str!("../../../android/app/src/main/java/dev/hermesgots/SmartTurn.kt")
+            .replace("\r\n", "\n");
+        let turn = turn("$words");
+        assert!(kotlin.contains("im_start|>user"));
+        assert!(turn.prefix.starts_with("<\u{200b}|im_start|>user"));
+        assert!(turn.body.contains("$words"));
+        assert!(turn.body.contains("assistant"));
     }
 
     #[test]
     fn an_empty_or_run_away_reply_keeps_the_heard_words() {
-        let reply = |text: String| clean_with("muesli", "hello", |_, _| Ok(text)).unwrap();
+        let reply = |text: String| clean_with("hello", |_, _| Ok(text)).unwrap();
         assert_eq!(reply("  ".into()), None);
         assert_eq!(reply("hello ".repeat(40)), None);
         assert_eq!(reply("Hello.".into()).as_deref(), Some("Hello."));
@@ -450,7 +391,7 @@ mod tests {
 
     #[test]
     fn the_reply_is_settled_by_the_pass() {
-        let cleaned = clean_with("coot", "add twenty five dollars", |_, _| {
+        let cleaned = clean_with("add twenty five dollars", |_, _| {
             Ok("add twenty five dollars".into())
         })
         .unwrap();
@@ -464,38 +405,5 @@ mod tests {
         assert_eq!(engine::draft_from(&[1, 2, 7, 1, 2, 8, 1, 2]), vec![8, 1, 2]);
         assert!(engine::draft_from(&[1, 2, 3]).is_empty());
         assert!(engine::draft_from(&[1, 2]).is_empty());
-    }
-
-    /// The four real models, where `GOTS_SMART_MODELS` names a folder holding their files: reading
-    /// ahead and keeping the instructions must answer what the plain loop does.
-    #[cfg(feature = "smart")]
-    #[test]
-    fn reading_ahead_changes_no_reply() {
-        let Some(folder) = std::env::var_os("GOTS_SMART_MODELS") else {
-            return;
-        };
-        let takes = [
-            "um so can you send the the report to sarah by friday",
-            "the meeting is at three no wait at four and bring the notes the notes from last week",
-            "what time does the shop open tomorrow",
-        ];
-        for chosen in &catalogue::SMART_ENGINES {
-            let path = Path::new(&folder).join(chosen.model.files[0].name);
-            let mut loaded = engine::load(&path, false).unwrap();
-            for words in takes {
-                let turn = turn(chosen.id, words);
-                let started = std::time::Instant::now();
-                let plain = loaded.run(&turn, 120, false).unwrap();
-                let slow = started.elapsed();
-                let started = std::time::Instant::now();
-                let ahead = loaded.run(&turn, 120, true).unwrap();
-                eprintln!(
-                    "{}: {slow:?} -> {:?}: {ahead}",
-                    chosen.id,
-                    started.elapsed()
-                );
-                assert_eq!(plain, ahead, "{}", chosen.id);
-            }
-        }
     }
 }

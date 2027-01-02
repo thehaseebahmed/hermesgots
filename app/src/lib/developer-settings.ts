@@ -15,13 +15,6 @@ export function developerShown(settings: { developer?: boolean } | null | undefi
   return settings?.developer === true
 }
 
-/** Whether Smart cleanup is shown and runs: Developer settings and its own switch both on. */
-export function smartCleanupShown(
-  settings: { developer?: boolean; smartCleanup?: boolean } | null | undefined,
-): boolean {
-  return developerShown(settings) && settings?.smartCleanup === true
-}
-
 /** Whether the composer's model selector is drawn: Developer settings and its own switch both on. */
 export function composerModelPickerShown(
   settings: { developer?: boolean; composerModelPicker?: boolean } | null | undefined,

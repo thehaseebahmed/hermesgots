@@ -4,7 +4,7 @@ Settings › Dictation's AI Dictation section, as the Dictation board draws it. 
 whole feature: the bot's coin and switch, and the two places a take can be heard — the mark the bot
 floats over the keyboard in any app, and the phone's own voice input, Gots Voice Typing, the
 voice-only keyboard the reader picks in the phone's keyboard list (ADR 0352). The section also shows the four Android permissions the mark needs while it is
-off, one setup step at a time while it is being turned on, and the Transcription Bot row once it runs. Below the
+off or a grant is missing, one setup step at a time while it is being turned on, and the Transcription Bot row once it runs. Below the
 card is History, every bot's dictations under Today, Yesterday and the day they were said on, 25 at
 a time as the reader scrolls.
 Every frame says what the app does today and what is new.
@@ -29,34 +29,32 @@ unlike its line here fails the tests.
   One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
   The ready coin, the Bubble row on, the On this device switch, the Transcription Bot row (“Hears your recordings”) and, under the card, the line that it works with Gots closed.
+- **Permission missing** · `grant` · New in the app
+  The Bubble row on with the four grants below it: Type into apps Not yet; the On this device row and the Transcription Bot row stay hidden until every permission is Allowed again.
 - **Bubble, Resize** · `resize` · New in the app
   The card on with Resize pressed under its rows: in place, the Bubble at rest as it floats over other apps, its dark disc and the bot's coin, at the size it has on the phone (115%) over a wallpaper of dunes that shows through the disc (30%), a rounded bracket round each corner to drag, then the Transparency slider; the button above reads Done.
 - **Transcription Bot** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **On this device** · `local` · New in the app
-  On this device switched on, with the Model row (Fluid Speech Pro and its chevron) and the Cleanup row (Smart and its chevron) over the line, under the card, that it works with Gots closed; the Transcription Bot row is removed.
+  On this device switched on, with the Model row (Cohere Transcribe 2 Nano and its chevron) and the Cleanup row (Smart and its chevron) over the line, under the card, that it works with Gots closed; the Transcription Bot row is removed.
 - **Not selected** · `empty` · New in the app
   On this device on before any model is downloaded: the Model row reads “Not selected”, the Cleanup row reads Normal, the sheet is closed, and the Transcription Bot row stays removed.
 - **Model, nothing downloaded** · `missing` · New in the app
-  The Model sheet with no transcription model downloaded: Fluid Speech Pro over “1.2 GB · Slower, more accurate transcription”, Fluid Speech Pro Lite over “0.7 GB · Faster, good for everyday use” and the experimental Peel Listen 1 over “71 MB · Experimental: quick, English only”, each row starting its own download, and no model ticked or selectable; under Cleanup, Normal is chosen and Smart offers its Download.
+  The Model sheet with no transcription model downloaded: Cohere Transcribe 2 Nano over “0.5 GB · 14 languages, verbatim or clean”, its row starting its download, and no model ticked or selectable; under Cleanup, Normal is chosen and Smart offers its Download.
 - **Model** · `models` · New in the app
-  The Model sheet with Fluid Speech Pro Lite chosen and showing its delete icon, Fluid Speech Pro and the experimental Peel Listen 1 over their static lines, each line starting with its size and no Recommended or phone wording; under Cleanup, Normal is chosen and Smart says it cleans up filler words and punctuation.
+  The Model sheet with Cohere Transcribe 2 Nano chosen and showing its delete icon, its line starting with its size and no Recommended or phone wording; under Cleanup, Normal is chosen and Smart says it cleans up filler words and punctuation.
 - **Smart cleanup** · `smart` · New in the app
-  The Model sheet with the Smart cleanup model downloaded and chosen: Smart wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Smart.
-- **Smart cleanup off** · `nosmart` · New in the app
-  Developer › Dictation › Smart Cleanup is off: On this device on with the Model row and the Model sheet open, no Cleanup row on the card and no Cleanup section or Smart row on the sheet.
+  The Model sheet with the Muesli Cleanup 0.8B model downloaded and chosen: Muesli Cleanup 0.8B wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Muesli Cleanup 0.8B.
 - **Cleaned up** · `changed` · Works today
   A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium” between them.
 - **Voice input** · `voice` · New in the app
   The warning above the card while the phone’s keyboard is not Gots Voice Typing: “Set Gots Voice Typing as your keyboard to dictate in any app.” with its Set up button.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
-  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
+  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Muesli Cleanup 0.8B · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then On this device on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen, with Resize under them; under the card, centred, the line that it works with the window closed, then History.
+  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then On this device on, Model (Cohere Transcribe 2 Nano), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen, with Resize under them; under the card, centred, the line that it works with the window closed, then History.
 - **Hold to dictate, a bot hears it** · `hold-bot` · New in the app · desktop
   On this device off: the Model and Cleanup rows give way to the Transcription Bot (“Hears your recordings”, Hermes), whose row opens the phone's Transcription Bot sheet; Key and the Overlay pictures follow as before.
-- **Hold to dictate, Apple Speech** · `hold-apple` · New in the app · desktop
-  The Model sheet on a Mac with macOS 26: Fluid Speech Pro and Fluid Speech Pro Lite, then Apple Speech (“On this Mac · Built into macOS”) wearing the tick and no delete icon; the card's Model row reads Apple Speech.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
   The card on before macOS allows it: “Paste where you type” and “Hear the key in other apps”, each with Allow, a gap under the Overlay pictures.
 - **Hold to dictate, restart to hear the key** · `hold-restart` · New in the app · desktop
@@ -78,8 +76,10 @@ unlike its line here fails the tests.
   “AI Dictation” over “Talk into any app, from the mark or your keyboard’s mic.”, and no switch at its
   end: the Bubble's switch is the card's first row. While On this device is on the disc holds a
   neutral Lucide waveform instead of the coin.
-- Off lists the 4 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or Not yet
-  pill. Grants stay Allowed after the Bubble is turned off.
+- The card lists the 4 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or
+  Not yet pill, while the Bubble is off and whenever a grant is missing. While a grant is missing
+  the Transcription Bot row is not drawn, even with the Bubble on. Grants stay Allowed after the
+  Bubble is turned off. The card re-reads the phone's grants when Gots returns to the front.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open), battery exemption (Allow). Not now leaves the Bubble off.
 - The Transcription Bot hears both inputs: the Bubble's take and a take from the phone's keyboard mic
@@ -93,7 +93,8 @@ unlike its line here fails the tests.
   mark at rest is built again at the new size, and a take that is running keeps the size it started
   at until it ends.
 - The card's first row is Bubble — “Floats over your keyboard” — and its switch turns the mark on and
-  off, in both states. The grant walk, the four permissions' list and Resize all follow that switch.
+  off, in both states. The grant walk follows that switch; the four permissions' list shows while it
+  is off or a grant is missing; Resize follows the switch.
 - Voice input is a warning and never a row: while the phone’s answer is not Gots Voice Typing — nothing
   picked, or another keyboard — a warning banner stands above the card, outside it, reading “Set Gots
   Voice Typing as your keyboard to dictate in any app.” with a Set up button that opens the phone’s
@@ -120,74 +121,47 @@ unlike its line here fails the tests.
   the bottom or use the notification.”
 - When the Bubble is on and On this device is on, a Model section replaces the Transcription Bot row above
   the end of the card: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
-  and a chevron on the right; below it, while Developer settings' Smart Cleanup switch is on, a
-  Cleanup row: Title “Cleanup”, Subtext “How your recordings are cleaned up”, the choice (“Normal”
-  or “Smart”) and a chevron; off, no Cleanup row is drawn and the stored choice stays. Tapping
-  either row opens the Model sheet. The picker has no explanatory line, and each transcription
-  row's line starts with its size and ends in one static line, the same on every phone: Pro says
-  “Slower, more accurate transcription”, Lite says “Faster, good for everyday use”, and the
-  experimental Peel Listen 1 says “Experimental: quick, English only”; no row says Recommended or
-  names older or newer phones, and Peel is never the model the phone recommends. While the Smart
-  Cleanup switch is on, under a “Cleanup” heading the sheet lists Normal (“Transcribe your
-  recordings as spoken”) and Smart
-  (“0.5 GB · Cleans up filler words and punctuation.”); off, the heading and both rows are not
-  drawn, no take runs Smart, and the stored choice is kept. Pressing a missing model's row (a ghost
-  download icon closes it) chooses it and starts its download at once: a transcription model
-  closes the sheet as a pick does, Smart leaves it open. Until the download lands the row wears the
-  chosen tint, its percent and a Stop button (a filled square), which stops the download and drops
-  its partial files; the card's Model or Cleanup row reads the model's name and percent, as
-  “Fluid Speech Pro · 42%” or “Smart · 42%”, and takes keep using what was chosen before. When it
-  lands, the device chooses it. Only one model downloads at a time, so the other missing rows wait.
-  A ready model shows an icon-only delete button (never a Downloaded text), and the chosen model or
-  cleanup choice wears a tick. No transcription model is chosen without a press: the Model row reads
-  “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
-  to Normal. On a phone and a Mac alike the Smart model is Muesli Cleanup 0.8B's Q4_K_M GGUF (0.5 GB,
-  `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf`) unless Developer › Dictation › Smart model picks
-  Coot Scribe 0.8B (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) (ADR 0318, ADR 0342, ADR 0341); Smart keeps its name and its row either
-  way, and its size follows the model behind it. It runs on the phone through llama.cpp as a separate
-  cleanup step from the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
-  off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
-  on returns every surface as it was. Downloads continue in the background with an ongoing
-  notification showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro
-  (Full, 1.2 GB) is recommended from 8 GB of RAM; Fluid Speech Pro Lite (0.7 GB) under 8 GB. Only the
-  20 s encoder and mel files are downloaded for each set; audio over 20 s is cut into consecutive
-  20 s windows and the texts joined. The experimental Peel Listen 1 (71 MB) is a third row a reader
-  downloads and chooses like the others: three ONNX graphs run through ONNX Runtime on the phone
-  (`BananaPeelLabs/peel-listen-1`, its `71mb` folder, at the commit the catalogue pins), English
-  only, and its words land as the model heard them — capitals and full stops folded on, numbers
-  still spelled out — so Smart cleanup is what writes “53” (ADR 0349). In the composer a local take
-  also ends a piece at a short pause, so each heard phrase streams into the Dune panel while the
-  reader is still talking.
-  Normal types Fluid Speech Pro's words as heard. Smart sends the finished words into the cleanup
-  model in the turn that model was trained on (`SmartTurn`): Coot Scribe's own prompt from
-  `res/raw/smart_cleanup_prompt.txt` and the model card's `<transcript>…</transcript>` user wrapper,
-  Muesli's one user turn, or the system message Emberon and SpeakoFlow Mini read, CPU-only, greedy and thinking off. The fixed
-  instructions are read once per load, and prompt lookup decoding proposes tokens from the take
-  itself, keeping only those greedy decoding would pick. A deterministic pass,
-  `SmartPass`, sits around the model and writes the shapes it cannot (ADR 0287): a list the speaker
-  names becomes one `- ` item a line (or `1. ` for one the speaker counts, "Number one"), a correction
-  said between two items replaces the one before it, and a counted run said as words lands as digits.
-  A bare comma list in ordinary speech stays a sentence. The pass acts only on what is plainly a
-  command and leaves the rest to the model (ADR 0342): "the notice period" and "a trailing comma" keep
-  their words, "no wait" replaces a sentence only when it is started over, and never what came before
-  that sentence. The same Smart step runs on the composer's
-  local takes and on the Bubble's, once over the joined words. It falls back to the words as heard
-  when the model is missing, fails or answers nothing; the bundled llama.cpp runtime ships for
-  arm64-v8a, so another ABI takes that fallback.
-  The other on-device model stays loaded across a load only while the phone has room for both, by
-  its own free-memory reading with a margin; otherwise it is released first, and both are released
-  when the system asks for memory (ADR 0318, superseding ADR 0284's one-at-a-time rule).
-  Before release, `python3 -m bench.smart_cleanup --engine <coot|muesli|emberon|speakoflow>` runs the same
-  prompt, turn, pass and model over the fixtures and `--eval` suite in `bench/smart_cleanup/`, through
-  the phone's own turn built for the host, and `--no-pass` runs the model alone.
+  and a chevron on the right; below it a Cleanup row: Title “Cleanup”, Subtext “How your recordings
+  are cleaned up”, the choice (“Normal” or “Muesli Cleanup 0.8B”) and a chevron. Tapping either row opens the Model
+  sheet. The picker has no explanatory line, and the one transcription row is Cohere Transcribe 2 Nano
+  (“0.5 GB · 14 languages, verbatim or clean”); no row says Recommended or names older or newer phones.
+  Under a “Cleanup” heading the sheet lists Normal (“Transcribe your recordings as spoken”) and Smart
+  (“0.5 GB · Cleans up filler words and punctuation.”). Pressing a missing model's row (a ghost
+  download icon closes it) chooses it and starts its download at once: a transcription model closes the
+  sheet as a pick does, Smart leaves it open. Until the download lands the row wears the chosen tint,
+  its percent and a Stop button; the card's Model or Cleanup row reads the model's name and percent.
+  When it lands, the device chooses it. Only one model downloads at a time. A ready model shows an
+  icon-only delete button, and the chosen model or cleanup choice wears a tick. No transcription model
+  is chosen without a press: the Model row reads “Not selected” until one is. Normal is the default
+  cleanup, and deleting Smart returns the choice to Normal. Muesli Cleanup 0.8B is the Q4_K_M GGUF
+  (0.5 GB, `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf`) on every device, run through llama.cpp as a
+  separate cleanup step. Downloads continue in the background with an ongoing notification showing
+  progress and Cancel, and resume after a dropped connection. Nano's decoder and audio projector
+  (0.5 GB together) are its only files; the model reads the take through llama.cpp's mtmd audio runtime.
+  In the composer a local take also ends a piece at a short pause, so each heard phrase streams into the
+  Dune panel while the reader is still talking.
+  Normal types Nano's words as heard. Smart sends the finished words into Muesli in its one user turn
+  (`SmartTurn`), CPU-only, greedy and thinking off. The fixed instructions are read once per load, and
+  prompt lookup decoding proposes tokens from the take itself, keeping only those greedy decoding would
+  pick. A deterministic pass, `SmartPass`, sits around the model and writes the shapes it cannot
+  (ADR 0287): a list the speaker names becomes one `- ` item a line (or `1. ` for one the speaker counts,
+  "Number one"), a correction said between two items replaces the one before it, and a counted run said
+  as words lands as digits. A bare comma list in ordinary speech stays a sentence. The pass acts only on
+  what is plainly a command and leaves the rest to the model (ADR 0342). The same Smart step runs on the
+  composer's local takes and on the Bubble's, once over the joined words. It falls back to the words as
+  heard when the model is missing, fails or answers nothing. The other on-device model stays loaded
+  across a load only while the phone has room for both; otherwise it is released first, and both are
+  released when the system asks for memory (ADR 0369).
+  Before release, `python3 -m bench.smart_cleanup` runs the same prompt, turn, pass and Muesli model over
+  the fixtures and `--eval` suite in `bench/smart_cleanup/`, through the phone's own turn built for the
+  host, and `--no-pass` runs the model alone.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom
-  scrolls into view. The Smart Cleanup switch never hides or changes a row already logged: one
-  cleaned up still draws its Cleaned up block and its Smart level.
+  scrolls into view.
 - A row opens its sheet: the time as its title; **Transcribed** as a title with
   “<bot> · <N> words · <duration> spoken · <provider>/<model>” as its subtext (a local take reads
-  just its model, “Fluid Speech Pro”), then the words as heard; **Cleaned up** as a
+  just its model, “Cohere Transcribe 2 Nano”), then the words as heard; **Cleaned up** as a
   title with the level that ran — “Medium”, “Smart”, and never the model that heard the take, which
   is named under Transcribed — as its subtext, then the words that landed when they differ; or, where
   the cleanup ran and left the words as they were heard, that subtext alone, ending “· nothing to
@@ -269,17 +243,9 @@ over the same History (ADR 0310).
   a window that size times the zoom; the window is lifted so its card stands 12 pt above the Dock.
   The ⌘V that pastes comes from a source of its own with ⌘ pressed and let go around V, so no ⌘
   stays down after it.
-- The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
-  accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
-  Apple Silicon Mac on macOS 14 or later can load them. Both models stay loaded only while the Mac
-  has room for both, and both are released when macOS asks for memory, as on the phone (ADR 0341).
-- On macOS 26, where the Speech framework says the Mac can run it and knows the Mac's language, the
-  Model sheet also lists Apple Speech (SpeechTranscriber, ADR 0313) after the two Fluid Speech Pro
-  sets, as “On this Mac · Built into macOS”. Its download arrow asks macOS for the language's model,
-  which macOS keeps and shares with other apps, so a chosen Apple Speech has no delete icon, and
-  while macOS downloads it the row shows its percent with no Stop, since that download cannot be
-  stopped from Gots. It hears
-  the same pieces Fluid Speech Pro does, and Smart cleanup tidies its words the same way.
+- The models run on the Mac through llama.cpp: Cohere Transcribe 2 Nano through the mtmd audio
+  runtime and Muesli Cleanup as a GGUF, CPU-only. Both stay loaded only while the Mac has room for
+  both, and both are released when macOS asks for memory, as on the phone (ADR 0369).
 - It works while Gots is open, even with its window closed: closing the window hides it while Hold
   to dictate is on, and the Dock icon brings it back.
 - The composer's mic in the Mac app follows AI Dictation too: the Mac's model where it is on,
@@ -316,7 +282,7 @@ over the same History (ADR 0310).
 - The grey disc with a wave becomes the bot's coin; with AI Dictation on it stays a neutral
   waveform, the pill drops the coin and the local wait is the app's working orb.
 - The composer's mic follows the AI Dictation switch: on with a ready model, the phone's
-  model transcribes the take, and the chosen Cleanup (Normal or Smart) tidies it; off, the host does.
+  model transcribes the take, and the chosen Cleanup (Normal or Muesli Cleanup 0.8B) tidies it; off, the host does.
   A take that finishes in the composer is a row in History either way: its words as heard, what
   tidied them, and, where the cleanup ran and changed nothing, a Cleaned up line saying so.
 - A clock in the pill, a smile when words land, and a one-time tip.

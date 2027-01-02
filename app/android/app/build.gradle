@@ -70,16 +70,9 @@ dependencies {
     // the app and not only of the plugin that registers the token.
     implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     implementation "androidx.work:work-runtime-ktx:$androidxWorkVersion"
-    // On-device transcription: LiteRT runtime, its GPU accelerator and the Qualcomm NPU runtime.
-    implementation "com.google.ai.edge.litert:litert:2.4.1"
-    implementation "com.google.ai.edge.litert:litert-gpu:2.4.1"
-    implementation "com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.4.1"
-    // The experimental Peel Listen 1, whose three zipformer graphs are ONNX rather than TFLite
-    // (ADR 0292). Its Java API is the same one the JVM bench runs.
-    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.22.0"
-    // Smart cleanup: llama.cpp built into this app (`src/main/jniLibs/arm64-v8a`, pinned to llama.cpp
-    // 000778bff) because the published AAR (`dev.ffmpegkit-maintained:llama-android`) pins a July
-    // build that refuses Coot Scribe's GGUF — see ADR 0285. Rebuild with scripts/build-llama-android.sh.
+    // On-device dictation: Cohere Transcribe 2 Nano (speech) and Muesli Cleanup (Smart) both run on
+    // the llama.cpp built into this app (`src/main/jniLibs/arm64-v8a`, pinned to llama.cpp 000778bff
+    // and its mtmd audio runtime). Rebuild with scripts/build-llama-android.sh.
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:$orgJsonVersion"

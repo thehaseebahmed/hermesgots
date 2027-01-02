@@ -284,7 +284,7 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
           tell.error(
             words ||
               (mode === "smart"
-                ? "Download Smart first."
+                ? "Download Muesli Cleanup 0.8B first."
                 : "Couldn’t change how your words are cleaned up."),
           )
         }

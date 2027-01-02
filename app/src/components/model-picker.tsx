@@ -600,7 +600,7 @@ export function ModelChooser({
                     on ? "bg-muted" : "hover:bg-muted",
                   )}
                 >
-                  <span className="flex-1 whitespace-nowrap">{one.label}</span>
+                  <span className="flex-1 whitespace-nowrap">{one.short}</span>
                   <span className="text-xs whitespace-nowrap text-muted-foreground">
                     {one.words[dir]}
                   </span>
