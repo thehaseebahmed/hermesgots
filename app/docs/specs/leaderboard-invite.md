@@ -35,7 +35,7 @@ named, tagged or started unlike its line here fails the tests.
 ### When it shows
 
 - A day counts when the reader sends a message on it, by the device's own clock. The three days need not be in a row, and they never leave the device.
-- Only a signed-in reader the site says isn't a member is asked. Signed out, nothing is read or shown.
+- Only a signed-in reader the site says isn't a member is asked. Signed out, nothing is read or shown, and signing out or changing bot closes an open climb.
 - It stands in the bot's Chat after a finished reply. It never shows while the bot works, over an approval or a question, during a voice take, beside a usage note, or while the host is away.
 - **Not now** and **Join** each end it for good on this device, and so does being a member already. Closing the climb decides nothing, so the card stays. Settings › Community keeps the way in.
 

@@ -10,6 +10,7 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { setAccount } from "@/lib/account-state"
+import { forgetCommunity } from "@/lib/community"
 import { countDay, invitationDue } from "@/lib/leaderboard-invitation"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
@@ -187,7 +188,8 @@ function host({
         },
       })
     if (url.includes("/api/model/options")) {
-      if (hangModelOptions) return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
+      if (hangModelOptions)
+        return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
       return modelOptions
         ? json({
             model: "deepseek-v3.2",
@@ -829,7 +831,8 @@ test("the Steps above the composer fold open and shut without moving the chat", 
         return null
       })()
       assert.ok(steps, "steps row drawn")
-      const fold = () => document.getElementById(steps.getAttribute("aria-controls")!) as HTMLElement
+      const fold = () =>
+        document.getElementById(steps.getAttribute("aria-controls")!) as HTMLElement
       assert.equal(fold()?.dataset.slot, "composer-steps-fold", "the list folds inside a track")
       assert.match(fold().className, /work-fold/, "the fold is the app's animated fold")
       assert.equal(fold().getAttribute("data-open"), "false")
@@ -860,8 +863,7 @@ test("the Steps above the composer fold open and shut without moving the chat", 
         },
       })
       main.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect
-      logBox.getBoundingClientRect = () =>
-        ({ top: 4000 - top, bottom: 4000 - top }) as DOMRect
+      logBox.getBoundingClientRect = () => ({ top: 4000 - top, bottom: 4000 - top }) as DOMRect
       const foot = find(".m-foot") as HTMLElement
       const footBase = 140
       Object.defineProperty(foot, "offsetHeight", {
@@ -932,7 +934,8 @@ test("reduced motion removes the folded composer Steps rows at once", async () =
       />,
       async () => {
         const steps = find('button[aria-label="1 of 1 step done"]') as HTMLButtonElement
-        const fold = () => document.getElementById(steps.getAttribute("aria-controls")!) as HTMLElement
+        const fold = () =>
+          document.getElementById(steps.getAttribute("aria-controls")!) as HTMLElement
         await click(steps)
         assert.match(fold().textContent ?? "", /Pack/)
         await click(steps)
@@ -2822,7 +2825,10 @@ test("the host tidies a live take and the corner reads Tidying", async () => {
       await audio.feed()
       assert.ok(voiceBar()?.textContent?.includes("heating"), "the streamed words are on screen")
       await click(inBar("Send"))
-      await until(() => fake.seen.some((line) => /\/live\/finish$/.test(line)), "the host tidies the take")
+      await until(
+        () => fake.seen.some((line) => /\/live\/finish$/.test(line)),
+        "the host tidies the take",
+      )
       const box = find('[data-slot="local-dictation"]')
       const stage = box?.querySelector('[data-status="stage"]')
       assert.equal(stage?.getAttribute("data-on"), "1")
@@ -2830,7 +2836,10 @@ test("the host tidies a live take and the corner reads Tidying", async () => {
       assert.match(box?.textContent ?? "", /heating/, "the streamed words stay")
       await act(async () => fake.releaseFinish())
       await settle()
-      await until(() => fake.seen.some((line) => line === "POST /v1/runs"), "the words went as a message")
+      await until(
+        () => fake.seen.some((line) => line === "POST /v1/runs"),
+        "the words went as a message",
+      )
       assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
     })
   } finally {
@@ -4332,7 +4341,9 @@ test("the first message travels with the coin", async () => {
   const names = /([^{}]*)\{\s*view-transition-name:\s*sent-words;/.exec(css)?.[1]
   const selector = names?.replace(/\/\*[\s\S]*?\*\//g, "").trim()
   const named = () =>
-    selector ? [...document.querySelectorAll<HTMLElement>(selector)].map((one) => one.dataset.slot) : []
+    selector
+      ? [...document.querySelectorAll<HTMLElement>(selector)].map((one) => one.dataset.slot)
+      : []
   const doc = document as Document & { startViewTransition?: unknown }
   const snapshots: (string | undefined)[][] = []
   doc.startViewTransition = (update: () => void | Promise<void>) => {
@@ -4353,7 +4364,11 @@ test("the first message travels with the coin", async () => {
         "the box is the message's start and its bubble the end, one of each",
       )
       assert.match(log(), /Is the backup done\?/)
-      assert.deepEqual(watch.lifts, [], "the page change carries it, so the row doesn't lift as well")
+      assert.deepEqual(
+        watch.lifts,
+        [],
+        "the page change carries it, so the row doesn't lift as well",
+      )
     })
   } finally {
     watch.restore()
@@ -4365,7 +4380,7 @@ test("the first message travels with the coin", async () => {
 })
 
 /** The site's community routes over the fake host, and a signed-in account. */
-function community(join: () => Response) {
+function community(join: () => Response | Promise<Response>) {
   const real = globalThis.fetch
   const asked: string[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -4474,12 +4489,39 @@ test("a refused join says why and can be tried again", async () => {
     await press("Take your place")
     await press("Join")
     await until(
-      () => find('[role="dialog"] [role="alert"]')?.textContent?.includes("GitHub didn't answer") === true,
+      () =>
+        find('[role="dialog"] [role="alert"]')?.textContent?.includes("GitHub didn't answer") ===
+        true,
       "the site's own words stand under Join",
     )
     assert.equal(invitationDue(), true, "a refusal decides nothing")
     await press("Join")
     await until(() => /You’re in/.test(document.body.textContent ?? ""), "the second try lands")
+  })
+})
+
+test("signing out closes the climb, and a join still on its way never reopens it", async () => {
+  await invited(async (fake) => {
+    let answer: (response: Response) => void = () => undefined
+    community(() => new Promise<Response>((resolve) => (answer = resolve)))
+    await signedIn()
+    await talkOnce(fake)
+    await until(() => inviteCard() !== null, "the card stands")
+    const press = async (words: string) =>
+      click([...document.querySelectorAll("button")].find((b) => b.textContent === words) ?? null)
+    await press("Take a look")
+    await until(() => find('[role="dialog"]') !== null, "the climb opens")
+    await press("Take your place")
+    await press("Join")
+    forgetCommunity()
+    await act(async () => setAccount({ status: "signed-out", providers: ["github"] }))
+    await leave()
+    assert.equal(find('[role="dialog"]'), null, "signed out, nothing is shown")
+    answer(Response.json({ joined: true, login: "ada", totals: { today: 0, week: 0, month: 0 } }))
+    await settle()
+    await leave()
+    assert.equal(find('[role="dialog"]'), null)
+    assert.equal(inviteCard(), null)
   })
 })
 

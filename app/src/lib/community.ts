@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
-import type { ClimbBoard, ClimbPeriod } from "@/lib/leaderboard-climb"
+import { totalOf, type ClimbBoard, type ClimbPeriod } from "@/lib/leaderboard-climb"
 import { readLocal, writeLocal } from "@/lib/local"
 
 /** The community leaderboard (`netlify/lib/community.ts`): joining, leaving and your own standing. */
@@ -44,15 +44,21 @@ function remember(me: Me) {
   writeLocal(CACHE_KEY, JSON.stringify(me))
 }
 
+/** Counts sign-outs, so an answer asked for before one is never kept after it. */
+let signOuts = 0
+
 /** Forgets the last standing, so the next account on this device never opens on this one's. */
 export function forgetCommunity() {
+  signOuts += 1
   writeLocal(CACHE_KEY, null)
 }
 
 async function send(method: string, route: string, body?: unknown) {
+  const asked = signOuts
   const response = await callFunction(method, url(route), body)
   if (!response.ok) throw await failure(response)
   const me = (await response.json()) as Me
+  if (asked !== signOuts) throw new Error("You signed out before this finished")
   remember(me)
   return me
 }
@@ -92,6 +98,7 @@ export function useCommunity(enabled = true) {
     )
     return () => {
       live = false
+      setRead(false)
     }
   }, [enabled])
   return { me, read, setMe }
@@ -189,7 +196,10 @@ export function absenceOf(
   { login, totals }: Pick<Standing, "login" | "totals">,
 ): Absence | undefined {
   if (rowOf(boards[period], login)) return undefined
-  if (totals[period] > 0) return boards[period].people.length >= BOARD_ROWS ? "below" : "soon"
+  if (totals[period] > 0) {
+    const last = boards[period].people[BOARD_ROWS - 1]
+    return last && totals[period] <= totalOf(last.parts) ? "below" : "soon"
+  }
   const ever = Object.values(totals).some((n) => n > 0)
   return ever || Object.values(boards).some((board) => rowOf(board, login)) ? "nothing" : "pending"
 }

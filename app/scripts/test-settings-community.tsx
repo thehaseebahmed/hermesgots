@@ -71,8 +71,7 @@ function server(me: Me): Server {
     }
     state.calls.push({ url, method, body })
     const route = new URL(url, "http://localhost").searchParams.get("route") ?? ""
-    if (url.includes("/.netlify/identity/settings"))
-      return json({ external: { github: true } })
+    if (url.includes("/.netlify/identity/settings")) return json({ external: { github: true } })
     if (url.includes("/.netlify/identity/user"))
       return json({
         id: "u1",
@@ -137,8 +136,7 @@ async function settleAccount() {
   await settle()
 }
 
-const switchOf = () =>
-  find('[role="switch"][aria-label="Join the leaderboard"]')
+const switchOf = () => find('[role="switch"][aria-label="Join the leaderboard"]')
 
 async function typeInto(input: Element | null, text: string) {
   assert.ok(input, "the Name field is on screen")
@@ -161,7 +159,10 @@ test("Community joins from Settings and draws the standing rows", async () => {
 
   const opened: string[] = []
   await mount(<SettingsList onOpen={(id) => opened.push(id)} />, async () => {
-    await until(() => Boolean(buttonIncluding("Community")), "Settings lists Community while signed in")
+    await until(
+      () => Boolean(buttonIncluding("Community")),
+      "Settings lists Community while signed in",
+    )
     await click(buttonIncluding("Community"))
     assert.deepEqual(opened, ["community"])
   })
@@ -180,10 +181,7 @@ test("Community joins from Settings and draws the standing rows", async () => {
         /Never shared: messages, prompts, files, repos, projects, session titles or your email\./,
       )
       await click(switchOf())
-      await until(
-        () => switchOf()?.getAttribute("aria-checked") === "true",
-        "the switch turns on",
-      )
+      await until(() => switchOf()?.getAttribute("aria-checked") === "true", "the switch turns on")
       await until(() => (document.body.textContent ?? "").includes("1.2K"), "the standing draws")
       const text = document.body.textContent ?? ""
       assert.match(text, /Today/)
@@ -195,7 +193,10 @@ test("Community joins from Settings and draws the standing rows", async () => {
       assert.doesNotMatch(text, /Never shared:/, "sharing notes give way to the standing")
       assert.ok(
         state.calls.some(
-          (one) => one.method === "POST" && one.url.includes("/community") && one.url.includes("route=join"),
+          (one) =>
+            one.method === "POST" &&
+            one.url.includes("/community") &&
+            one.url.includes("route=join"),
         ),
         "joining asks the board",
       )
@@ -222,7 +223,10 @@ test("a minted board name saves through Settings", async () => {
       await until(() => Boolean(buttonIncluding("Name on the board")), "the name row draws")
       assert.match(document.body.textContent ?? "", /@gots-abc123/)
       await click(buttonIncluding("Name on the board"))
-      await until(() => Boolean(document.querySelector('input[aria-label="Name"]')), "the name form opens")
+      await until(
+        () => Boolean(document.querySelector('input[aria-label="Name"]')),
+        "the name form opens",
+      )
       state.refuseName = true
       await typeInto(document.querySelector('input[aria-label="Name"]'), "ada")
       await click(buttonIncluding("Save"))
@@ -295,11 +299,17 @@ test("This device comes first and Account with Community second", async () => {
   await settleAccount()
 
   await mount(<SettingsList onOpen={() => undefined} />, async () => {
-    await until(() => Boolean(buttonIncluding("Community")), "Settings lists Community while signed in")
+    await until(
+      () => Boolean(buttonIncluding("Community")),
+      "Settings lists Community while signed in",
+    )
     const { groups, titles, buttons } = groupTitles()
     assert.deepEqual(titles, ["This device", "Account"])
     const signedInText = document.body.textContent ?? ""
-    assert.doesNotMatch(signedInText, /Native Push Notifications|Community Leaderboard|Frequently Asked Questions/)
+    assert.doesNotMatch(
+      signedInText,
+      /Native Push Notifications|Community Leaderboard|Frequently Asked Questions/,
+    )
     const account = buttons(groups[1]).map((one) => one.textContent ?? "")
     assert.equal(account.length, 2, "Account and Community are the account group")
     assert.match(account[0], /^Account/)
@@ -319,7 +329,10 @@ test("signed out Settings shows the Sign in card, never a separate Account row",
   await settleAccount()
 
   await mount(<SettingsList onOpen={() => undefined} />, async () => {
-    await until(() => Boolean(buttonIncluding("Sign in with GitHub")), "Settings offers sign-in inline")
+    await until(
+      () => Boolean(buttonIncluding("Sign in with GitHub")),
+      "Settings offers sign-in inline",
+    )
     const { groups, titles, buttons } = groupTitles()
     assert.deepEqual(titles, ["This device", "Sign in", "Frequently Asked Questions"])
     const signIn = buttons(groups[1]).map((one) => one.textContent ?? "")
@@ -327,7 +340,11 @@ test("signed out Settings shows the Sign in card, never a separate Account row",
     const card = groups[1].textContent ?? ""
     assert.match(card, /Native Push Notifications/)
     assert.match(card, /Community Leaderboard/)
-    assert.doesNotMatch(card, /Android push while|Opt in to share/, "the two extras carry no subtitles")
+    assert.doesNotMatch(
+      card,
+      /Android push while|Opt in to share/,
+      "the two extras carry no subtitles",
+    )
     const leaderboard = groups[1].querySelector(
       'a[href="https://hermesgots.dev/community"][aria-label="Open the community leaderboard"]',
     )
@@ -403,9 +420,7 @@ const boardWith = (...people: [login: string, tokens: number][]) => {
   }
 }
 
-const page = (
-  <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />
-)
+const page = <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />
 const shownName = () => find('[aria-label="Model breakdown"] h2')?.textContent
 const words = () => document.body.textContent ?? ""
 const ada = (today: number): Me => ({
@@ -422,7 +437,10 @@ test("the Community page opens on you with live towers", async () => {
   state.board = boardWith(["grace", 9_000], ["ada", 2_000])
   await settleAccount()
   await mount(page, async () => {
-    await until(() => shownName() === "You", "the board opens on the reader, whatever their name's case")
+    await until(
+      () => shownName() === "You",
+      "the board opens on the reader, whatever their name's case",
+    )
     assert.equal(document.querySelectorAll("[data-login]").length, 2)
     assert.match(words(), /Rank 2 of 2/)
     await click(buttonIncluding("grace"))
@@ -476,10 +494,14 @@ test("a member with no tower is told why, and never drawn as a zero", async () =
     [ada(10), boardWith(["grace", 9_000]), /Your tower is on its way/],
     [
       ada(10),
-      boardWith(
-        ...Array.from({ length: 50 }, (_, i): [string, number] => [`p${i}`, 9_000 + i]),
-      ),
+      boardWith(...Array.from({ length: 50 }, (_, i): [string, number] => [`p${i}`, 9_000 + i])),
       /You’re below the top 50/,
+    ],
+    [
+      // More than the last of the 50 has: the board is only behind.
+      ada(20_000),
+      boardWith(...Array.from({ length: 50 }, (_, i): [string, number] => [`p${i}`, 9_000 + i])),
+      /Your tower is on its way/,
     ],
     [
       { ...ada(0), totals: { today: 0, week: 0, month: 400 } } as Me,

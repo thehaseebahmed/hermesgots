@@ -4,7 +4,8 @@ import { act, useState } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
 import { BottomSheet } from "@/components/sheets"
-import { boardNeedsSend, useCommunity } from "@/lib/community"
+import { boardNeedsSend, forgetCommunity, useCommunity } from "@/lib/community"
+import { readLocal } from "@/lib/local"
 import { READY_FACES } from "@/lib/face"
 import { click, find, mount, settle } from "./component-kit"
 
@@ -46,6 +47,40 @@ test("with nothing cached the standing starts unread, and nothing is asked until
   }
 })
 
+test("one account's standing never outlives its sign-out", async () => {
+  localStorage.clear()
+  const answers: ((response: Response) => void)[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (() =>
+    new Promise<Response>((resolve) => answers.push(resolve))) as unknown as typeof fetch
+  const standing = () =>
+    Response.json({ joined: true, login: "ada", totals: { today: 7, week: 7, month: 7 } })
+  let seen: ReturnType<typeof useCommunity> | undefined
+  let turn: (on: boolean) => void = () => undefined
+  function Probe() {
+    const [on, setOn] = useState(true)
+    turn = setOn
+    seen = useCommunity(on)
+    return null
+  }
+  try {
+    await mount(<Probe />, async () => {
+      await act(async () => answers[0](standing()))
+      await settle()
+      assert.equal(seen?.read, true)
+      await act(async () => turn(false))
+      await act(async () => turn(true))
+      assert.equal(seen?.read, false, "the next account's answer is waited for")
+      forgetCommunity()
+      await act(async () => answers[1](standing()))
+      await settle()
+      assert.equal(readLocal("community"), null, "a late answer is not kept for the next account")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 test("an open sheet makes the screen behind it inert and gives focus back when it closes", async () => {
   function Screen() {
     const [open, setOpen] = useState(false)
@@ -70,10 +105,7 @@ test("an open sheet makes the screen behind it inert and gives focus back when i
     await act(async () => opener.focus())
     await click(opener)
     assert.equal(find('[role="dialog"]')?.getAttribute("aria-modal"), "true")
-    assert.ok(
-      find("#behind")?.closest("[data-base-ui-inert]"),
-      "the field behind is inert",
-    )
+    assert.ok(find("#behind")?.closest("[data-base-ui-inert]"), "the field behind is inert")
     assert.equal(document.activeElement?.id, "close")
     await click(find("#close"))
     await settle()
