@@ -84,6 +84,7 @@ import { forgetDevice, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
+import { cn } from "@/lib/utils"
 import { normalizeWebAddress } from "@/lib/host-url"
 import { momentWords } from "@/lib/format"
 import { useAllProfiles } from "@/lib/shared-records"
@@ -310,7 +311,13 @@ export function SettingsPage({
       ? undefined
       : section
   return (
-    <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
+    <div
+      className={cn(
+        "mx-auto flex w-full flex-col gap-6 pb-8",
+        // The leaderboard has its towers and their numbers side by side where there is room.
+        current === "community" ? "max-w-[960px]" : "max-w-[600px]",
+      )}
+    >
       <div className="flex min-h-14 items-center gap-2">
         {wide ? (
           <BackButton to={backTo} onClick={onBack} />
