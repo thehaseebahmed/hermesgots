@@ -7,7 +7,7 @@
  * the device's own copy is what a screen offline is for, and a hook that skipped it would draw nothing
  * on the one screen the copy exists for (`host-reads.ts`, ADR 0291).
  */
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react"
 
 import { readTodos } from "@/chat-next/api"
 import type { SessionTodos } from "@/chat-next/todos"
@@ -118,6 +118,42 @@ export function useProjectList(
   }
 }
 
+// Keep the last host answer across navigation, without accumulating every session ever visited.
+const KEPT_PR_SESSIONS = 2_000
+const prKey = (host: string, session: string) => `${host}\n${session}`
+let lastPrs = new Map<string, { prs: PullRequest[]; at: number }>()
+const prListeners = new Set<() => void>()
+const notifyPrs = () => prListeners.forEach((listen) => listen())
+const readLastPrs = () => lastPrs
+function subscribePrs(listen: () => void) {
+  prListeners.add(listen)
+  return () => {
+    prListeners.delete(listen)
+  }
+}
+onDeviceCleared(() => {
+  lastPrs = new Map()
+  notifyPrs()
+})
+
+function rememberPrs(host: string, value: Record<string, PullRequest[]>, at: number) {
+  let next: typeof lastPrs | undefined
+  for (const [session, prs] of Object.entries(value)) {
+    const key = prKey(host, session)
+    if ((lastPrs.get(key)?.at ?? -Infinity) >= at) continue
+    next ??= new Map(lastPrs)
+    next.delete(key)
+    next.set(key, { prs, at })
+  }
+  if (!next) return
+  for (const key of next.keys()) {
+    if (next.size <= KEPT_PR_SESSIONS) break
+    next.delete(key)
+  }
+  lastPrs = next
+  notifyPrs()
+}
+
 export interface SessionPrGroup {
   host: HostConnection
   sessions: Conversation[]
@@ -138,50 +174,46 @@ export function useSessionPrsGroups(groups: SessionPrGroup[], offered: boolean, 
   const signature = groups
     .map((g) => `${g.host.baseUrl}\n${asked(g.sessions).join("\n")}`)
     .join("\n\n")
-  const [held, setHeld] = useState<Record<string, PullRequest[]>>({})
+  const held = useSyncExternalStore(subscribePrs, readLastPrs)
   const [round, setRound] = useState(0)
   // As the project list: the read is answered either way, and only the poll waits for a network.
   const online = useOnline()
   const back = useReconnects()
   const watched = groups.flatMap((g) => (g.profile ? [g.profile] : []))
   const streaming = useHostChanges(watched, PR_KINDS, () => setRound((n) => n + 1))
-  const ask = useEffectEvent((signal: AbortSignal) =>
-    Promise.all(
-      groups.map(async ({ host, sessions }) => {
-        const ids = asked(sessions)
-        if (!ids.length) return {}
-        try {
-          const { value: prs } = await readAnswer(host.baseUrl, "session-prs", ids.join("\n"), () =>
-            readSessionPrs(host, ids, signal),
-          )
-          return prs
-        } catch {
-          return {}
-        }
-      }),
-    ),
-  )
+  const ask = useEffectEvent((untilUnmount: AbortSignal) => {
+    const signal = AbortSignal.any([untilUnmount, AbortSignal.timeout(READ_TIMEOUT_MS)])
+    for (const { host, sessions } of groups) {
+      const ids = asked(sessions)
+      if (!ids.length) continue
+      void readAnswer(host.baseUrl, "session-prs", ids.join("\n"), () =>
+        readSessionPrs(host, ids, signal),
+      ).then(
+        ({ value, at }) => {
+          if (!untilUnmount.aborted) rememberPrs(host.baseUrl, value, at)
+        },
+        () => {},
+      )
+    }
+  })
   useEffect(() => {
     if (!offered || !signature) return
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
-    const read = () =>
-      ask(signal).then(
-        (parts) =>
-          !controller.signal.aborted &&
-          setHeld((was) => ({ ...was, ...Object.assign({}, ...parts) })),
-        () => {},
-      )
-    void read()
+    const read = () => ask(controller.signal)
+    read()
     const timer = online
-      ? setInterval(() => void read(), streaming ? SAFETY_MS : PRS_MS)
+      ? setInterval(read, streaming ? SAFETY_MS : PRS_MS)
       : undefined
     return () => {
       controller.abort()
       if (timer !== undefined) clearInterval(timer)
     }
   }, [offered, signature, round, online, back, streaming])
-  return { held, reread: () => setRound((n) => n + 1) }
+  return {
+    forSession: (host: string | undefined, session: string) =>
+      host ? held.get(prKey(host, session))?.prs : undefined,
+    reread: () => setRound((n) => n + 1),
+  }
 }
 
 export function useSessionPrs(

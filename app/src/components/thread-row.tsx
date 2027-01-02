@@ -100,7 +100,8 @@ export function ThreadRow(props: ThreadRowProps) {
         <span
           className={cn(
             "flex min-w-0 items-center gap-1.5 text-sm",
-            waiting ? "font-medium text-info" : "text-muted-foreground",
+            waiting ? "font-medium" : "text-muted-foreground",
+            waiting && (t.attention === "danger" ? "text-destructive-ink" : "text-info"),
           )}
         >
           <span className="truncate">{line}</span>
@@ -156,7 +157,12 @@ function Cue({ thread: t }: { thread: Thread }) {
     )
   if (t.state === "waiting")
     return (
-      <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-info text-background ring-2 ring-background">
+      <span
+        className={cn(
+          "absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full text-background ring-2 ring-background",
+          t.attention === "danger" ? "bg-destructive" : "bg-info",
+        )}
+      >
         <TriangleAlertIcon className="size-3" />
       </span>
     )

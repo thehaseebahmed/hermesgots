@@ -204,7 +204,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     })
   }, [sessions, hostConnections, hostProfiles])
   const prRead = useSessionPrsGroups(prGroups, has(F.prs), now)
-  const prs = prRead.held
 
   const [filter, setFilter] = useState<"all" | "archived">("all")
   const [allDone, setAllDone] = useState(false)
@@ -262,7 +261,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           running: runs.running.has(id) || helpers > 0 || jobs > 0,
           helpers,
           jobs,
-          prs: prs[id] ?? prsIn(c.prs),
+          prs: prRead.forSession(hostConnections.get(c.profileId)?.baseUrl, id) ?? prsIn(c.prs),
         }
       })
   }

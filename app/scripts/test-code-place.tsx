@@ -1147,6 +1147,53 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
   await db.profiles.clear()
 })
 
+test("Code gives failed checks a red card without changing the blue approval card", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.conversations.clear()
+    await db.profiles.put(profile("code-check-tint"))
+    await db.conversations.bulkPut([
+      session("ask", "Approval session"),
+      session("failed-checks", "Failed checks session", {
+        prs: [
+          {
+            repo: "example/code",
+            number: 42,
+            title: "A PR",
+            state: "open",
+            checks: "failure",
+            url: "https://github.com/example/code/pull/42",
+          },
+        ],
+      }),
+    ])
+    await onCode(async () => {
+      const reason = (words: string) =>
+        [...document.querySelectorAll('section[aria-label="Needs you"] button span')].find(
+          (span) => span.textContent === words,
+        )
+      await until(
+        () => Boolean(reason("Checks failed on #42") && reason("Approve npm install")),
+        "both Needs you cards draw",
+      )
+      const failed = reason("Checks failed on #42")
+      const approval = reason("Approve npm install")
+      assert.ok(
+        failed?.classList.contains("text-destructive-ink"),
+        "the failed check reason is red",
+      )
+      assert.ok(failed.closest('[class*="ring-destructive"]'), "the failed check edge is red")
+      assert.ok(approval?.classList.contains("text-info"), "the approval reason stays blue")
+      assert.ok(approval.closest('[class*="ring-info"]'), "the approval edge stays blue")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 const codeAction = (name: string) =>
   [...document.querySelectorAll('button, [role="menuitem"]')].find(
     (one) => one.textContent?.trim() === name,

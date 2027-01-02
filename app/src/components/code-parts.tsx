@@ -145,6 +145,7 @@ export function NeedCard({
 
 /** The Needs you card itself: why it waits, the session and where it runs, the grey box, its moves. */
 export function NeedView({
+  tone = "info",
   why,
   icon: Icon,
   title,
@@ -157,6 +158,7 @@ export function NeedView({
   onOpen,
   pickKey,
 }: {
+  tone?: "info" | "danger"
   why: string
   icon: LucideIcon
   title: string
@@ -177,7 +179,8 @@ export function NeedView({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-info/40",
+        "flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px]",
+        tone === "danger" ? "ring-destructive/40" : "ring-info/40",
         pickable && pick.picked && PICKED,
       )}
     >
@@ -187,7 +190,12 @@ export function NeedView({
         className="-m-2 flex items-start gap-3 rounded-2xl p-2 text-left"
       >
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-[13px] font-semibold text-info">
+          <span
+            className={cn(
+              "flex items-center gap-1.5 text-[13px] font-semibold",
+              tone === "danger" ? "text-destructive-ink" : "text-info",
+            )}
+          >
             <Icon aria-hidden className="size-4" />
             {why}
           </span>
