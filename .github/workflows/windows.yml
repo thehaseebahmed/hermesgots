@@ -8,10 +8,9 @@ name: Windows
 # unsigned, so Windows shows "unknown publisher" and SmartScreen may hide the Run button behind More
 # info; signing is a certificate this repository does not hold (docs/agents/desktop.md).
 #
-# The app's own scripts decide the platform: `pnpm desktop:build` fetches the LiteRT runtime this
-# system carries, stands the Mac's two scripts aside, and runs `tauri build`, whose config's
-# `beforeBuildCommand` builds the web page in the `native` mode. `tauri.windows.conf.json` names the
-# NSIS target, takes the Mac's sidecar and CLI away, and carries the runtime in `lib/`.
+# The app's own scripts decide the platform: `pnpm desktop:build` stages the CLI and runs
+# `tauri build`, whose config's `beforeBuildCommand` builds the web page in the `native` mode.
+# `tauri.windows.conf.json` names the NSIS target and takes the Mac's sidecar and CLI away.
 on:
   push:
     branches: [main]
@@ -88,10 +87,8 @@ jobs:
         working-directory: app
         run: pnpm install --frozen-lockfile
 
-      # `desktop:build` runs the three scripts and then `tauri build`: the runtime is fetched for this
-      # system, and the Mac's two scripts say what they are and return.
-      # The output is kept, and the error with the lines under it is raised as an annotation, which the
-      # checks page shows to anyone.
+      # `desktop:build` stages the CLI and runs `tauri build`. The output is kept, and the error
+      # with the lines under it is raised as an annotation, which the checks page shows to anyone.
       - name: Fetch the dependencies
         shell: pwsh
         env:
@@ -180,8 +177,6 @@ jobs:
           $info = (Get-Item $setups[0].FullName).VersionInfo
           Write-Output "installer: $($setups[0].Name) ($($setups[0].Length) bytes)"
           Write-Output "product: $($info.ProductName) $($info.ProductVersion)"
-          $runtime = "app/src-tauri/lib/libLiteRt.dll"
-          if (-not (Test-Path $runtime)) { Write-Error "the runtime $runtime was not fetched"; exit 1 }
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7
