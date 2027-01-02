@@ -1,6 +1,6 @@
 # Today is the one home of a wait
 
-**Superseded by [ADR 0372](0372-the-sidebar-is-what-you-pinned-and-an-inbox.md) on where a wait is listed**: the sidebar's inbox took Today's place, and the fold over Idle and Done is gone. The time left, a prompt that ran out and one home for a signal stand.
+**Superseded by [ADR 0373](0373-the-sidebar-is-what-you-pinned-and-an-inbox.md) on where a wait is listed**: the sidebar's inbox took Today's place, and the fold over Idle and Done is gone. The time left, a prompt that ran out and one home for a signal stand.
 
 A waiting thread was said up to four times on one screen: in its place's line, in Today's Needs you,
 on the place's own page and in the menu's count. Today was the useful one, because it names the thread

@@ -1,6 +1,6 @@
 # A routine's answer lands in a chat
 
-**Superseded by [ADR 0372](0372-the-sidebar-is-what-you-pinned-and-an-inbox.md) on the default target**: `gots` and `gots:main` deliver to the reader's inbox, not the main chat. A routine naming a chat still lands in it as below.
+**Superseded by [ADR 0373](0373-the-sidebar-is-what-you-pinned-and-an-inbox.md) on the default target**: `gots` and `gots:main` deliver to the reader's inbox, not the main chat. A routine naming a chat still lands in it as below.
 
 [ADR 0210](0210-a-routines-delivery-is-a-notification.md) made a delivery a push notification and
 wrote nothing anywhere: a run was read in the routines section, by the session Hermes's ledger names.

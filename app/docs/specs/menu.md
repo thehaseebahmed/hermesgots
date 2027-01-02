@@ -84,7 +84,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bot card. Click or tap it for Roster, which opens straight to who needs you and recent bots.
 - Two to four pinned shortcuts and More are ordered per bot; existing arrangements default to four. The phone Menu button counts this bot’s waits, unread finished runs and unread answers together.
 
-- Pinned, then Inbox (ADR 0372). Pinned holds the threads you pinned, each with its live state, and is left out while nothing is pinned. Nothing else at rest or at work is listed: the places’ lines count it and their pages hold it.
+- Pinned, then Inbox (ADR 0373). Pinned holds the threads you pinned, each with its live state, and is left out while nothing is pinned. Nothing else at rest or at work is listed: the places’ lines count it and their pages hold it.
 - **The inbox** lists what you haven’t dealt with: threads that wait on you, then what routines answered, newest first. Empty, it says _Nothing new_. A pinned thread that waits is drawn once, under Pinned.
 - **A wait** runs soonest first. A question or an approval with a limit shows what is left at its end, `4m left`, `1h left`; with no limit, or a plugin too old to say, it shows nothing.
 - **A prompt that ran out stays in the inbox until its thread is opened.** An approval reads `Timed out` with **Ask again**, which sends the bot a new message, since Hermes can’t reopen the old one. A question reads `Went ahead without you` and offers nothing: the bot chose for itself and carried on.
