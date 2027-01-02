@@ -1462,6 +1462,49 @@ const MODES = ["accept_edits", "auto", "plan"]
 // plugin's platform adapter publishes them (ADR 0081's successor).
 const routineDeliveries = []
 
+// Routine answers the plugin keeps in the bot's inbox until read (`plugin/inbox.py`), per profile:
+// a few seeded items so the sidebar and inbox screen have something to draw, and the three routes
+// the app calls.
+const routineInbox = new Map()
+function inboxItems(key = "") {
+  if (!routineInbox.has(key)) {
+    const now = Date.now()
+    routineInbox.set(key, [
+      {
+        id: "inbox-tide-1",
+        job_id: "m0rningwatch",
+        run: "cron_mock_1",
+        name: "Morning watch",
+        text: "The tide turns at 06:40, and the wind is from the west.",
+        at: now - 12 * 60_000,
+        read_at: null,
+        chat_id: null,
+      },
+      {
+        id: "inbox-tide-2",
+        job_id: "m0rningwatch",
+        run: "cron_mock_2",
+        name: "Morning watch",
+        text: "High water is at 18:20.",
+        at: now - 26 * 60 * 60_000,
+        read_at: null,
+        chat_id: null,
+      },
+      {
+        id: "inbox-old-1",
+        job_id: "garden",
+        run: "cron_mock_3",
+        name: "Evening garden",
+        text: "Watered the tomatoes.\n\nRain is due Thursday.",
+        at: now - 3 * 24 * 60 * 60_000,
+        read_at: now - 2 * 24 * 60 * 60_000,
+        chat_id: null,
+      },
+    ])
+  }
+  return routineInbox.get(key)
+}
+
 // The sessions each session delegated to with delegate_task (the plugin reads them from state.db),
 // each a transcript of its own at GET /api/sessions/{id}/messages.
 const delegations = new Map()
@@ -5240,6 +5283,8 @@ http
           "profile_files",
           "sync_host",
           "chats",
+          // Routine answers kept in the bot's inbox until read (`plugin/inbox.py`).
+          "routine_inbox",
           // A chat's pin on Hermes's own session flag, written by `POST chats/{id}/pinned` (ADR
           // 0204): the app asks for it only where this row is advertised.
           "session_pin",
@@ -7370,6 +7415,69 @@ http
         )
         return json(res, 200, { members })
       }
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/inbox") {
+      const key = pluginProfile ?? ""
+      const run = url.searchParams.get("run") || null
+      const items = inboxItems(key)
+        .filter((item) => (run ? item.run === run : item.read_at == null))
+        .sort((one, two) => two.at - one.at)
+      return json(res, 200, { object: "gots.inbox", items: run ? items : items.slice(0, 100) })
+    }
+    if (PLUGIN && !profile && req.method === "POST" && url.pathname === "/api/plugins/gots/inbox/read") {
+      const key = pluginProfile ?? ""
+      const { ids } = await readBody(req)
+      if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string" && id.length > 0)) {
+        return json(res, 400, { error: { message: "ids must be a list of item ids" } })
+      }
+      const now = Date.now()
+      let changed = false
+      for (const item of inboxItems(key)) {
+        if (ids.includes(item.id) && item.read_at == null) {
+          item.read_at = now
+          changed = true
+        }
+      }
+      if (changed) noteEvent("inbox", undefined, key)
+      const left = inboxItems(key)
+        .filter((item) => item.read_at == null)
+        .sort((one, two) => two.at - one.at)
+        .slice(0, 100)
+      return json(res, 200, { object: "gots.inbox", items: left })
+    }
+    const inboxChat = /^\/api\/plugins\/gots\/inbox\/([^/]+)\/chat$/.exec(url.pathname)
+    if (PLUGIN && !profile && req.method === "POST" && inboxChat) {
+      const key = pluginProfile ?? ""
+      const id = decodeURIComponent(inboxChat[1])
+      const { chat_id, session_id } = await readBody(req)
+      if (
+        typeof chat_id !== "string" ||
+        !chat_id.trim() ||
+        typeof session_id !== "string" ||
+        !session_id.trim()
+      ) {
+        return json(res, 400, { error: { message: "Invalid chat_id or session_id" } })
+      }
+      const item = inboxItems(key).find((one) => one.id === id)
+      if (!item) return json(res, 404, { error: { message: "No such inbox item." } })
+      const routine = `${item.job_id}:${item.run}`
+      const rows = transcripts.get(session_id) ?? []
+      if (!rows.some((row) => row.display_metadata?.routine === routine)) {
+        rows.push({
+          id: ++lastRowId,
+          session_id,
+          timestamp: Date.now() / 1000,
+          role: "assistant",
+          content: item.text,
+          display_kind: "routine_message",
+          display_metadata: { job_id: item.job_id, run: item.run, routine },
+        })
+        transcripts.set(session_id, rows)
+      }
+      item.chat_id = chat_id
+      if (item.read_at == null) item.read_at = Date.now()
+      noteEvent("inbox", undefined, key)
+      return json(res, 200, { object: "gots.inbox.chat", chat_id, session_id })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/chats") {
       const key = pluginProfile ?? ""

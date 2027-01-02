@@ -82,6 +82,7 @@ from . import (
     host_env,
     host_model,
     host_sessions,
+    inbox,
     hermes_media,
     library,
     link,
@@ -906,6 +907,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # before it sends anything: a host on an older plugin is sent no read at all,
                     # and keeps its dots to the device that read the item.
                     reads.FEATURE,
+                    # Routine answers delivered to the bot land in an inbox here until read
+                    # (`inbox.py`): `GET inbox`, `POST inbox/read` and `POST inbox/{id}/chat` start a
+                    # chat whose transcript begins with the answer. An app asks before drawing the
+                    # inbox, so a host on an older plugin keeps its routines ordinary deliveries.
+                    inbox.FEATURE,
                     *rooms_features,
                     *general_features,
                     *llm_features,
@@ -2151,6 +2157,59 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except reads.InvalidReads as error:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.reads", "reads": held})
+
+    async def list_inbox(request: "web.Request") -> "web.Response":
+        """Unread routine answers for this bot, newest first, or one run's items read or not."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        run = request.query.get("run") or None
+        held = await asyncio.to_thread(inbox.items, store_path(), run)
+        return web.json_response({"object": "gots.inbox", "items": held})
+
+    async def read_inbox(request: "web.Request") -> "web.Response":
+        """Marks the named inbox items read and answers the unread items left."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(web, "Body must be JSON", 400)
+        if not isinstance(body, dict):
+            return _error(web, "Body must be an object", 400)
+        try:
+            left = await asyncio.to_thread(inbox.mark_read, store_path(), body.get("ids"))
+        except inbox.InvalidInbox as error:
+            return _error(web, str(error), 400)
+        return web.json_response({"object": "gots.inbox", "items": left})
+
+    async def start_inbox_chat(request: "web.Request") -> "web.Response":
+        """Starts a new chat from an inbox item, seeding its session with the answer as its first row."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(web, "Body must be JSON", 400)
+        if not isinstance(body, dict):
+            return _error(web, "Body must be an object", 400)
+        try:
+            answer = await asyncio.to_thread(
+                inbox.start_chat,
+                store_path(),
+                request.match_info["item_id"],
+                body.get("chat_id"),
+                body.get("session_id"),
+            )
+        except inbox.InvalidInbox as error:
+            return _error(web, str(error), 400)
+        except inbox.NotFound as error:
+            return _error(web, str(error), 404)
+        except inbox.StoreUnavailable as error:
+            return _error(web, str(error), 502)
+        return web.json_response({"object": "gots.inbox.chat", **answer})
 
     async def is_main_session(session_id: str) -> bool:
         """Whether this chat's session is the bot's Main: the session ``chats.own_main_id`` names.
@@ -4395,6 +4454,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/pinned", pin_chat)
     app.router.add_get(f"{PREFIX}/reads", list_reads)
     app.router.add_post(f"{PREFIX}/reads", merge_reads)
+    app.router.add_get(f"{PREFIX}/inbox", list_inbox)
+    app.router.add_post(f"{PREFIX}/inbox/read", read_inbox)
+    app.router.add_post(f"{PREFIX}/inbox/{{item_id}}/chat", start_inbox_chat)
     app.router.add_post(f"{PREFIX}/batch", start_batch)
     app.router.add_get(f"{PREFIX}/batch/{{batch_id}}", read_batch)
     app.router.add_post(f"{PREFIX}/rooms", create_room)
