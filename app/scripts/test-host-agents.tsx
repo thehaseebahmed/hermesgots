@@ -218,6 +218,7 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
   const host = "https://full-host.example.test:8642"
   const calls: { method: string; url: string; body?: string }[] = []
   let failPeerToggle = true
+  let peerEnabled = true
 
   const restore = stubFetch(async (url, init) => {
     const method = (init?.method ?? "GET").toUpperCase()
@@ -229,14 +230,23 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
     }
     if (url.endsWith("/peers") && method === "GET") {
       return json({
-        peers: [{ name: "mac-mini", url: "https://mac-mini.ts.net:8642", key_set: true, enabled: true }],
+        peers: [
+          {
+            name: "mac-mini",
+            url: "https://mac-mini.ts.net:8642",
+            key_set: true,
+            enabled: peerEnabled,
+            ...(peerEnabled ? { profiles: ["default", "ops"] } : {}),
+          },
+        ],
       })
     }
     if (url.endsWith("/peers") && method === "POST") {
       if (failPeerToggle) return json({ error: { message: "disk full" } }, 500)
       const parsed = JSON.parse(body ?? "{}") as { name: string; url: string; enabled?: boolean }
+      peerEnabled = parsed.enabled !== false
       return json({
-        peer: { name: parsed.name, url: parsed.url, key_set: true, enabled: parsed.enabled !== false },
+        peer: { name: parsed.name, url: parsed.url, key_set: true, enabled: peerEnabled },
       })
     }
     if (url.endsWith("/external-agents") && method === "GET") {
@@ -286,11 +296,24 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
         "failed toggle rolls back to true",
       )
 
-      // Retry toggle when host accepts -> stays off.
+      // Retry toggle when host accepts -> stays off, and a disabled row drops its Reaches line.
       failPeerToggle = false
       await click(toggle)
       await settle()
       assert.equal(toggle.getAttribute("aria-checked"), "false")
+      assert.ok(
+        !document.body.textContent?.includes("Reaches default, ops"),
+        "a disabled peer row shows no Reaches line",
+      )
+
+      // Toggle back on -> the row reloads and shows the profiles its key reaches again.
+      await click(toggle)
+      await settle()
+      assert.equal(toggle.getAttribute("aria-checked"), "true")
+      assert.ok(
+        document.body.textContent?.includes("Reaches default, ops"),
+        "toggling a peer back on reloads its Reaches line",
+      )
 
       // Open Claude -> Delete -> AskOnce Delete revokes both outbound and inbound.
       const claudeBtn = [...document.querySelectorAll("button")].find((b) =>
@@ -319,6 +342,160 @@ test("a full plugin merges outbound and inbound agents, toggles peers with rollb
       assert.ok(
         calls.some((c) => c.method === "DELETE" && c.url.endsWith("/peers/mcp/tokens/claude")),
         "revoked inbound MCP token",
+      )
+    })
+  } finally {
+    restore()
+  }
+})
+
+test("the peer row lists the profiles its key reaches", async () => {
+  const host = "https://profiles-host.example.test:8642"
+  const restore = stubFetch(async (url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase()
+    if (url.endsWith("/info")) return json({ features: ["hermes_peers"] })
+    if (url.endsWith("/peers") && method === "GET") {
+      return json({
+        peers: [
+          {
+            name: "mac-mini",
+            url: "https://mac-mini.ts.net:8642",
+            key_set: true,
+            enabled: true,
+            profiles: ["default", "finance"],
+          },
+          { name: "bare-peer", url: "https://bare.ts.net:8642", key_set: true, enabled: true },
+          {
+            name: "empty-peer",
+            url: "https://empty.ts.net:8642",
+            key_set: true,
+            enabled: true,
+            profiles: [],
+          },
+        ],
+      })
+    }
+    return json({}, 404)
+  })
+
+  try {
+    await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
+      await settle()
+      await settle()
+      assert.ok(document.body.textContent?.includes("Reaches default, finance"))
+
+      const bare = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("bare-peer"),
+      )
+      assert.ok(bare, "the peer row without a profiles answer is drawn")
+      assert.ok(
+        !bare.textContent?.includes("Reaches"),
+        "a peer row with no profiles field draws no Reaches line",
+      )
+
+      const empty = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("empty-peer"),
+      )
+      assert.ok(empty, "the peer row with an empty profiles answer is drawn")
+      assert.ok(empty.textContent?.includes("Reaches no profiles"))
+    })
+  } finally {
+    restore()
+  }
+})
+
+test("saving a peer refreshes its row and Reachable profiles from the host", async () => {
+  const host = "https://save-peer-host.example.test:8642"
+  let peerList = [
+    {
+      name: "mac-mini",
+      url: "https://mac-mini.ts.net:8642",
+      key_set: true,
+      enabled: true,
+      profiles: ["default", "ops"],
+    },
+  ]
+  let peerListReads = 0
+  const restore = stubFetch(async (url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase()
+    if (url.endsWith("/info")) return json({ features: ["hermes_peers"] })
+    if (url.endsWith("/peers") && method === "GET") {
+      peerListReads += 1
+      return json({ peers: peerList })
+    }
+    if (url.endsWith("/peers") && method === "POST") {
+      const parsed = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
+        name: string
+        url: string
+        key?: string
+        enabled?: boolean
+      }
+      const profiles =
+        parsed.name === "new-peer"
+          ? ["new-profile"]
+          : parsed.url.includes("new")
+            ? ["finance"]
+            : ["default", "ops"]
+      peerList = [
+        ...peerList.filter((peer) => peer.name !== parsed.name),
+        {
+          name: parsed.name,
+          url: parsed.url,
+          key_set: true,
+          enabled: parsed.enabled !== false,
+          profiles,
+        },
+      ]
+      return json({
+        peer: { name: parsed.name, url: parsed.url, key_set: true, enabled: parsed.enabled !== false },
+      })
+    }
+    return json({}, 404)
+  })
+
+  try {
+    await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
+      await until(
+        () => Boolean(document.body.textContent?.includes("Reaches default, ops")),
+        "the peer row loads its profiles",
+      )
+
+      const peerRow = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("mac-mini"),
+      )
+      assert.ok(peerRow, "the peer row is drawn")
+      await click(peerRow)
+      await until(() => Boolean(find("#peer-url")), "the peer editor opens")
+      await typeInto(find("#peer-url"), "https://mac-mini-new.ts.net:8642")
+      await typeInto(find("#peer-key"), "new-key-test")
+      const readsBefore = peerListReads
+      const save = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")
+      await click(save ?? null)
+      await until(
+        () => document.body.textContent?.includes("Reaches finance") === true,
+        "an edited peer's row shows the fresh Reachable profiles",
+      )
+      assert.ok(peerListReads > readsBefore, "saving a peer refreshes the peer list from the host")
+      assert.ok(
+        !document.body.textContent?.includes("Reaches default, ops"),
+        "the old peer's stale Reachable text is gone",
+      )
+
+      const add = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Add Hermes peer"),
+      )
+      assert.ok(add, "Add Hermes peer is drawn")
+      await click(add)
+      await until(() => Boolean(find("#peer-name")), "the new peer editor opens")
+      await typeInto(find("#peer-name"), "new-peer")
+      await typeInto(find("#peer-url"), "https://new-peer.ts.net:8642")
+      const saveNew = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Save",
+      )
+      await click(saveNew ?? null)
+      await until(
+        () => document.body.textContent?.includes("Reaches new-profile") === true,
+        "a new peer draws its fresh Reachable profiles line",
       )
     })
   } finally {

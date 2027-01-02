@@ -46,6 +46,16 @@ export const On: Story = {
   ),
 }
 
+export const Grant: Story = {
+  name: "Permission missing",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="grant" />
+    </Screen>
+  ),
+}
+
 export const Resize: Story = {
   name: "Bubble, Resize",
   tags: ["new-in-the-app"],
@@ -112,16 +122,6 @@ export const Smart: Story = {
   render: () => (
     <Screen>
       <DictationScreen start="smart" />
-    </Screen>
-  ),
-}
-
-export const NoSmart: Story = {
-  name: "Smart cleanup off",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <DictationScreen start="nosmart" />
     </Screen>
   ),
 }
@@ -246,12 +246,3 @@ export const HoldBot: Story = {
   ),
 }
 
-export const HoldApple: Story = {
-  name: "Hold to dictate, Apple Speech",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <DictationScreen start="hold-apple" />
-    </Screen>
-  ),
-}

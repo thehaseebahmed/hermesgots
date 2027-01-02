@@ -10,31 +10,15 @@ import {
   developerShown,
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
-  smartCleanupShown,
   tapUnlock,
 } from "../src/lib/developer-settings.ts"
 
 test("developer settings are off on a fresh device and on while stored on", () => {
-  for (const settings of [undefined, null, {}, { developer: false }, { smartCleanup: true }]) {
+  for (const settings of [undefined, null, {}, { developer: false }, { composerModelPicker: true }]) {
     assert.equal(developerShown(settings), false, "no developer key stays off")
   }
   assert.equal(developerShown({ developer: true }), true)
-  assert.equal(developerShown({ developer: true, smartCleanup: false }), true)
-})
-
-test("Smart Cleanup is off by default and needs both Developer and its own switch", () => {
-  for (const settings of [
-    undefined,
-    null,
-    {},
-    { developer: true },
-    { developer: true, smartCleanup: false },
-    { developer: false, smartCleanup: true },
-    { smartCleanup: true },
-  ]) {
-    assert.equal(smartCleanupShown(settings), false)
-  }
-  assert.equal(smartCleanupShown({ developer: true, smartCleanup: true }), true)
+  assert.equal(developerShown({ developer: true, composerModelPicker: false }), true)
 })
 
 test("the Model selector is off by default and needs both Developer and its own switch", () => {

@@ -152,17 +152,19 @@ test("a menu expands from its edge, a wide card fades", async () => {
 const order = () =>
   [...document.querySelectorAll("button[aria-label]")]
     .map((b) => b.getAttribute("aria-label") ?? "")
-    .filter((l) => l.endsWith("not ranked by BenchLM"))
+    .filter((l) => l.endsWith("not ranked by LLMBenchmark Index"))
     .map((l) => l.split(",")[0])
 
 const sortButton = () => find('button[aria-label^="Sort by"]')
 
+const sortRow = (name: string) =>
+  [...document.querySelectorAll('[role="menuitemradio"]')].find((b) =>
+    b.getAttribute("aria-label")?.startsWith(`${name},`),
+  ) ?? null
+
 const pickSort = async (name: string) => {
   await click(sortButton())
-  const row = [...document.querySelectorAll('[role="menuitemradio"]')].find((b) =>
-    b.getAttribute("aria-label")?.startsWith(`${name},`),
-  )
-  await click(row ?? null)
+  await click(sortRow(name))
 }
 
 test("the model picker's sort turns round when it is picked again, and shows which way", async () => {
@@ -185,14 +187,25 @@ test("the model picker's sort turns round when it is picked again, and shows whi
       await pickSort("Name")
       assert.deepEqual(order(), ["gamma", "beta", "alpha"], "Name again turns it round")
       assert.equal(sortButton()?.getAttribute("aria-label"), "Sort by Name, z to a first")
-      await pickSort("BenchLM score")
+      await click(sortButton())
+      const scoreRow = sortRow("LLMBenchmark Index")
+      assert.equal(
+        scoreRow?.querySelector("span")?.textContent,
+        "Score",
+        "the score row reads as the short name the button uses",
+      )
+      await click(scoreRow)
       assert.equal(
         sortButton()?.getAttribute("aria-label"),
-        "Sort by BenchLM score, highest first",
+        "Sort by LLMBenchmark Index, highest first",
         "another sort starts its own way",
       )
-      await pickSort("BenchLM score")
-      assert.equal(sortButton()?.getAttribute("aria-label"), "Sort by BenchLM score, lowest first")
+      assert.equal(sortButton()?.textContent, "Score", "the sort button keeps its short label")
+      await pickSort("LLMBenchmark Index")
+      assert.equal(
+        sortButton()?.getAttribute("aria-label"),
+        "Sort by LLMBenchmark Index, lowest first",
+      )
     },
   )
 })

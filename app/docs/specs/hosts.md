@@ -81,7 +81,12 @@ line here fails the tests.
 
 - Hermes peers belong to one Hermes host at a time; there is no "Connect all hosts" button.
 - Hermes peers appear as two-column toggle rows: the switch toggles `bot_peers.<name>.enabled` in
-  the host's config in place, and tapping the row opens the full-page edit screen.
+  the host's config in place, and tapping the row opens the full-page edit screen. A peer row names
+  the profiles its key reaches under its address (`Reaches default, finance`), or `Reaches no
+  profiles` when the host reports none; a plugin that answers no `profiles` field draws no line,
+  and a disabled peer's row has no line until it is toggled back on. Saving a peer edit, adding a
+  peer, or toggling one re-reads the list from the host, so its `Reaches` line follows a changed
+  key, URL or on-off state.
 - Sections backed by plugin features (`hermes_peers`, `external_agents`, `mcp_bridge`) stay hidden
   when the host's `/info` does not advertise them.
 

@@ -81,13 +81,12 @@ export function AIDictationSetupPreview({
   const [enabled, setEnabled] = useState(ENABLED.has(start))
   const [picking, setPicking] = useState(start === "picker")
   const [state, setState] = useState<LocalModelsState>({
-    recommended: "lite",
-    selected: READY.has(start) ? "lite" : null,
+    recommended: "nano",
+    selected: READY.has(start) ? "nano" : null,
     cleanup: "normal",
     models: [
-      { id: "full", phase: "missing" },
       {
-        id: "lite",
+        id: "nano",
         phase:
           start === "downloading"
             ? "downloading"
@@ -101,10 +100,10 @@ export function AIDictationSetupPreview({
     ],
   })
   const [pending, setPending] = useState<PendingModels>(
-    start === "downloading" ? { speech: "lite" } : {},
+    start === "downloading" ? { speech: "nano" } : {},
   )
   const pick = (id: LocalModelId) => {
-    if (id !== "full" && id !== "lite" && id !== "apple") return
+    if (id !== "nano") return
     setState((s) => ({
       ...s,
       selected: id,
@@ -141,7 +140,7 @@ export function AIDictationSetupPreview({
   const shared = {
     preparingAI: stage === "model",
     modelName: modelRowValue(state, pending),
-    cleanupName: cleanupRowValue(state, false, pending),
+    cleanupName: cleanupRowValue(state, pending),
     onLocalTranscription: toggle,
     onPickModel: () => setPicking(true),
     onPickCleanup: () => setPicking(true),
@@ -202,7 +201,6 @@ export function AIDictationSetupPreview({
               stage={stage}
               setStage={setStage}
               models={{ state, pending, picking, busy: false }}
-              smartCleanup={false}
               active={enabled}
               needsPermissions={android && Boolean(missing)}
               replay={start === "configured" || start === "review-model" || start === "permission"}

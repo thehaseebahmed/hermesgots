@@ -44,12 +44,14 @@ const SEED_PEERS: HostPeerItem[] = [
     url: "https://mac-mini.ts.net:8642",
     keySet: true,
     enabled: true,
+    profiles: ["default", "reviewer"],
   },
   {
     name: "work-box",
     url: "https://work-box.ts.net:8642",
     keySet: true,
     enabled: false,
+    profiles: [],
   },
 ]
 

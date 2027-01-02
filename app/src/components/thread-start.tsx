@@ -349,9 +349,9 @@ export function useThreadStart({
       setTalkTo({ id: to.id })
       return
     }
-    // Its own repositories may not be the ones the chip showed, so they are seen before they're used.
+    // Its own repositories may not be the ones the chip showed, so the pick only switches the bot and
+    // the chip: they are seen before a second press sends.
     if (codeOn && code?.repos?.sameFor?.(to) === false) {
-      tell(`Now ${to.name}. Check the repositories, then send.`, "info")
       if (take.listening) take.onStopTake()
       return
     }

@@ -268,7 +268,7 @@ export function useCodeSession(
     ) : null
 
   // A thread outside a project has no session's work, but on a wide screen its steps, changes and
-  // sub-agents still sit beside it, once it has any; a phone keeps the to-do pill on the box.
+  // sub-agents still sit beside it, once it has any; a phone shows Steps in the composer.
   if (!on && onScreen && row && !phone && (items.length || changes.length || helpers.length || jobs.length))
     return {
       on: false,

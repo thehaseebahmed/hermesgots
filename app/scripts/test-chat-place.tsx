@@ -18,6 +18,7 @@ import { LIFT_MS } from "@/lib/send-lift"
 import { REDUCED_FADE_MS } from "@/lib/motion"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { ComposerSteps } from "@/components/composer-steps"
 import { click, find, leave, mount, paste, settle, watchLifts } from "./component-kit"
 
 const HOST = "https://h.invalid"
@@ -519,6 +520,7 @@ test("sends a message, streams the reply, and settles on the host's transcript",
       0,
       "the empty chat offers no starter suggestions",
     )
+    assert.equal(find('button[aria-label$="steps done"]'), null, "no Steps in an empty chat")
     await type("Is the backup done?")
     await submit()
     assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
@@ -676,40 +678,275 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
       { id: "2", content: "Move", status: "in_progress" },
     ],
   }
-  const fake = host({
-    rows: [
-      { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
-      {
-        id: 2,
-        role: "assistant",
-        content: "",
-        timestamp: 2,
-        tool_calls: [
-          {
-            id: "c1",
-            type: "function",
-            function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
-          },
-        ],
-      },
-      {
-        id: 3,
-        role: "tool",
-        content: JSON.stringify(todo),
-        tool_call_id: "c1",
-        tool_name: "todo_list",
-        timestamp: 3,
-      },
-      { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
-    ],
-  })
+  const rowsWithTodos = (list: typeof todo) => [
+    { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
+    {
+      id: 2,
+      role: "assistant",
+      content: "",
+      timestamp: 2,
+      tool_calls: [
+        {
+          id: "c1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos: list.todos }) },
+        },
+      ],
+    },
+    {
+      id: 3,
+      role: "tool",
+      content: JSON.stringify(list),
+      tool_call_id: "c1",
+      tool_name: "todo_list",
+      timestamp: 3,
+    },
+    { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
+  ]
+  const fake = host({ rows: rowsWithTodos(todo) })
   await mount(screen, async () => {
     await settle()
-    assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/)
+    const steps = find('button[aria-label="1 of 2 steps done"]')
+    assert.ok(steps, "the phone composer shows the Steps count from the transcript")
+    assert.ok(steps.closest('[data-slot="composer-box"]')?.querySelector("textarea"))
+    assert.match(steps.textContent ?? "", /^Steps\s*1\/2$/, "show the count once, after Steps")
+    assert.equal(steps.getAttribute("aria-expanded"), "false")
+    const fold = () => document.getElementById(steps.getAttribute("aria-controls")!)
+    const rows = () =>
+      [...(fold()?.querySelectorAll("li") ?? [])].map((row) => row.lastElementChild?.textContent)
+    assert.ok(fold(), "the list folds inside a mounted track")
+    assert.equal(fold()?.getAttribute("data-open"), "false", "the tasks start folded")
+    assert.ok(fold()?.hasAttribute("inert"), "the folded list takes no press")
+    assert.deepEqual(rows(), [], "the rows stay out until the Steps row is tapped")
+    await click(steps)
+    assert.equal(steps.getAttribute("aria-expanded"), "true")
+    assert.equal(fold()?.getAttribute("data-open"), "true")
+    assert.equal(fold()?.hasAttribute("inert"), false)
+    assert.deepEqual(
+      rows(),
+      todo.todos.map((item) => item.content),
+    )
+    assert.equal(find('[role="dialog"]'), null, "Steps expands inline, not in the activity sheet")
+    await type("Keep going")
+    await submit()
+    assert.ok(
+      fold()?.querySelector('[role="img"][aria-label="In progress"]'),
+      "the active task has a status that assistive technology can read",
+    )
+    fake.setRows(
+      rowsWithTodos({
+        revision: 3,
+        todos: todo.todos.map((item) => ({ ...item, status: "completed" })),
+      }),
+    )
+    await fake.event({ event: "tool.completed", seq: 0, tool: "todo_list", tool_call_id: "next" })
+    await until(
+      () => steps.getAttribute("aria-label") === "2 of 2 steps done",
+      "the Steps row updates after the host writes the new list",
+      400,
+    )
+    assert.equal(steps.getAttribute("aria-expanded"), "true", "updates keep the list expanded")
+    await click(steps)
+    assert.equal(fold()?.getAttribute("data-open"), "false")
+    assert.ok(fold()?.hasAttribute("inert"), "the closing list takes no press")
+    assert.deepEqual(
+      rows(),
+      todo.todos.map((item) => item.content),
+      "the rows stay while the list folds shut",
+    )
+    await leave()
+    assert.deepEqual(rows(), [], "the rows go once the fold has closed")
+    await fake.event({ event: "run.completed", seq: 1 })
+    await fake.end()
     assert.ok(!fake.seen.some((line) => line.includes("/todos")), "the plugin route is not read")
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the Steps above the composer fold open and shut without moving the chat", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    title: "Backups",
+    hermesSessionId: "s1",
+    main: true,
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 2,
+  })
+  const todos = [
+    { id: "1", content: "Pack", status: "completed" },
+    { id: "2", content: "Move", status: "in_progress" },
+    { id: "3", content: "Unpack", status: "pending" },
+    { id: "4", content: "Rest", status: "pending" },
+  ]
+  const rows = [
+    ...Array.from({ length: 120 }, (_, i) => ({
+      id: i + 1,
+      role: i % 2 ? "assistant" : "user",
+      content: `Line ${i}`,
+      timestamp: i + 1,
+      ...(i % 2 ? { finish_reason: "stop" } : {}),
+    })),
+    {
+      id: 200,
+      role: "assistant",
+      content: "",
+      timestamp: 200,
+      tool_calls: [
+        {
+          id: "tc1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos }) },
+        },
+      ],
+    },
+    {
+      id: 201,
+      role: "tool",
+      content: JSON.stringify({ revision: 1, todos }),
+      tool_call_id: "tc1",
+      tool_name: "todo_list",
+      timestamp: 201,
+    },
+    { id: 202, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 202 },
+  ]
+  host({ rows })
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      const steps = await (async () => {
+        for (let i = 0; i < 100; i += 1) {
+          const found = find('button[aria-label="1 of 4 steps done"]')
+          if (found) return found as HTMLElement
+          await settle()
+        }
+        return null
+      })()
+      assert.ok(steps, "steps row drawn")
+      const fold = () => document.getElementById(steps.getAttribute("aria-controls")!) as HTMLElement
+      assert.equal(fold()?.dataset.slot, "composer-steps-fold", "the list folds inside a track")
+      assert.match(fold().className, /work-fold/, "the fold is the app's animated fold")
+      assert.equal(fold().getAttribute("data-open"), "false")
+      assert.ok(fold().hasAttribute("inert"), "the closed list takes no press")
+      assert.deepEqual([...fold().querySelectorAll("li")], [], "its rows stay out while closed")
+
+      const main = find("main") as HTMLElement
+      const logBox = find('[role="log"]') as HTMLElement
+      let top = 0
+      const padding = () => Number.parseFloat(main.style.paddingBottom) || 0
+      // This DOM has no layout: the composer's foot carries the list's height, and the page's
+      // scrollHeight carries the foot's measured padding.
+      let foldHeight = 0
+      Object.defineProperty(fold(), "offsetHeight", {
+        configurable: true,
+        get: () => foldHeight,
+      })
+      Object.defineProperty(main, "scrollHeight", {
+        configurable: true,
+        get: () => 4000 + padding(),
+      })
+      Object.defineProperty(main, "clientHeight", { configurable: true, get: () => 600 })
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => {
+          top = to
+        },
+      })
+      main.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect
+      logBox.getBoundingClientRect = () =>
+        ({ top: 4000 - top, bottom: 4000 - top }) as DOMRect
+      const foot = find(".m-foot") as HTMLElement
+      const footBase = 140
+      Object.defineProperty(foot, "offsetHeight", {
+        configurable: true,
+        get: () => footBase + foldHeight,
+      })
+      const watchers = (
+        globalThis as unknown as {
+          __resizeObservers: { watching: Element[]; report: () => void }[]
+        }
+      ).__resizeObservers
+      const footWatch = watchers.find((one) => one.watching.includes(foot))
+      const mainWatch = watchers.find((one) => one.watching.includes(main))
+      assert.ok(footWatch && mainWatch, "the foot and the page are watched")
+      const report = async (one: typeof footWatch) => {
+        await act(async () => one!.report())
+        await settle()
+      }
+      await report(footWatch)
+      top = 4000 + padding() - 600
+      await act(async () => {
+        main.dispatchEvent(new Event("scroll"))
+      })
+      await settle()
+      const pinned = top
+      assert.equal(top, 4000 + padding() - 600, "the reader starts at the chat's end")
+      const padded = padding()
+
+      foldHeight = 160
+      await click(steps)
+      assert.match(fold().textContent ?? "", /Pack/)
+      assert.equal(fold().getAttribute("data-open"), "true")
+      assert.equal(fold().hasAttribute("inert"), false)
+      await report(footWatch)
+      assert.equal(padding(), padded, "the expanded list does not pad the page")
+      await report(mainWatch)
+      assert.equal(top, pinned, "opening the Steps leaves the chat where it was")
+
+      await click(steps)
+      assert.equal(fold().getAttribute("data-open"), "false")
+      assert.ok(fold().hasAttribute("inert"), "the closing list takes no press")
+      assert.match(fold().textContent ?? "", /Pack/, "its rows stay while it folds")
+      await report(footWatch)
+      await report(mainWatch)
+      assert.equal(padding(), padded, "the closing list does not pad the page")
+      assert.equal(top, pinned, "closing the Steps leaves the chat where it was")
+      await leave()
+      foldHeight = 0
+      await report(footWatch)
+      assert.equal(top, pinned, "the chat stays put once the fold has closed")
+      assert.deepEqual([...fold().querySelectorAll("li")], [], "the rows go once it has closed")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("reduced motion removes the folded composer Steps rows at once", async () => {
+  const wasReduced = (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+  ;(globalThis as { __reducedMotion?: boolean }).__reducedMotion = true
+  try {
+    await mount(
+      <ComposerSteps
+        todos={{
+          items: [{ id: "1", content: "Pack", status: "completed", depth: 0 }],
+        }}
+      />,
+      async () => {
+        const steps = find('button[aria-label="1 of 1 step done"]') as HTMLButtonElement
+        const fold = () => document.getElementById(steps.getAttribute("aria-controls")!) as HTMLElement
+        await click(steps)
+        assert.match(fold().textContent ?? "", /Pack/)
+        await click(steps)
+        assert.equal(fold().getAttribute("data-open"), "false")
+        assert.deepEqual(
+          [...fold().querySelectorAll("li")],
+          [],
+          "the rows go at once without a fold to wait for",
+        )
+      },
+    )
+  } finally {
+    if (wasReduced === undefined)
+      delete (globalThis as { __reducedMotion?: boolean }).__reducedMotion
+    else (globalThis as { __reducedMotion?: boolean }).__reducedMotion = wasReduced
+  }
 })
 
 test("a side thread's turn carries the todo_list hint, and a queued one does", async () => {
@@ -1338,22 +1575,22 @@ test("the model selector hides the effort meter and carries the thinking levels"
       "the model pill starts with the model's provider mark",
     )
     assert.equal(
-      /BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
+      /LLMBenchmark|BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
       false,
       "and the pill names no score",
     )
-    assert.doesNotMatch(pill()?.textContent ?? "", /BenchLM|50/, "nor shows a score")
+    assert.doesNotMatch(pill()?.textContent ?? "", /LLMBenchmark|BenchLM|50/, "nor shows a score")
     await click(pill())
     const sheet = () => find('[role="dialog"][aria-label="Model"]')
     await until(() => sheet() !== null, "the model chooser sheet opens")
     assert.equal(
-      /BenchLM/.test(sheet()?.textContent ?? ""),
+      /LLMBenchmark|BenchLM/.test(sheet()?.textContent ?? ""),
       false,
       "no model scores in the chooser",
     )
     assert.equal(
       [...sheet()!.querySelectorAll("[aria-label]")].some((one) =>
-        /BenchLM/.test(one.getAttribute("aria-label") ?? ""),
+        /LLMBenchmark|BenchLM/.test(one.getAttribute("aria-label") ?? ""),
       ),
       false,
       "nor in any model row's name",
@@ -2171,9 +2408,9 @@ test("Host STT guide opens the real unsent new-thread composer and records only 
       native.push(command)
       if (command === "dictation_state")
         return {
-          recommended: "lite",
-          selected: "lite",
-          models: [{ id: "lite", phase: "ready" }],
+          recommended: "nano",
+          selected: "nano",
+          models: [{ id: "nano", phase: "ready" }],
           cleanup: "normal",
         }
       if (command === "hold_settings")
@@ -2491,10 +2728,10 @@ test("a local take shows old words in Dune and lands the phone’s words at the 
     invoke: async (command: string) => {
       if (command === "dictation_state")
         return {
-          recommended: "lite",
-          selected: "lite",
+          recommended: "nano",
+          selected: "nano",
           models: [
-            { id: "lite", phase: "ready" },
+            { id: "nano", phase: "ready" },
             { id: "smart", phase: "missing" },
           ],
           cleanup: "normal",
@@ -2749,8 +2986,8 @@ async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
 const longChat = (fake: ReturnType<typeof host>) => pagedChat(fake)
 
 /** Waits until `ok` holds, giving the page's own async reads time to land. */
-async function until(ok: () => boolean, words = "the condition held") {
-  for (let i = 0; i < 100 && !ok(); i += 1) await settle()
+async function until(ok: () => boolean, words = "the condition held", attempts = 100) {
+  for (let i = 0; i < attempts && !ok(); i += 1) await settle()
   assert.ok(ok(), words)
 }
 

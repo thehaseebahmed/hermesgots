@@ -34,6 +34,7 @@ import { StartEmpty } from "./start-empty"
 import { ChatSkeleton } from "./chat-skeleton"
 import { Spinner } from "./ui/spinner"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import { ComposerSteps } from "./composer-steps"
 import { useNow } from "./use-now"
 import { useSendLift } from "./use-send-lift"
 import { ThinkingCard, ThinkingMeter } from "./thinking-meter"
@@ -387,6 +388,9 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         plusAnchor={plusAnchor}
         plusOpen={sheet === "plus"}
         busy={busy}
+        header={
+          device === "phone" && seed.todos ? <ComposerSteps todos={seed.todos} live={busy} /> : undefined
+        }
         edge={edge}
         tools={
           <>

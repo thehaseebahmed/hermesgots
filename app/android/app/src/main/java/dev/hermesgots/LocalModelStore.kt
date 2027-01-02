@@ -81,55 +81,26 @@ object LocalModelStore {
         return true
     }
 
-    /** Whether local takes are tidied by the Smart model right now: flag on, chosen and on disk. */
+    /** Whether local takes are tidied by the Smart model right now: chosen and on disk. */
     fun cleanup(context: Context): String = LocalSttModels.cleanupMode(
-        BubbleConfig.smartCleanup(context),
         BubbleConfig.localCleanup(context),
         isReady(context, LocalSttModels.SMART_ID),
     )
 
-    /** Turns Smart cleanup on or off; choosing Smart needs its flag on and its downloaded model. */
+    /** Turns Smart cleanup on or off; choosing Smart needs its downloaded model. */
     fun setCleanup(context: Context, mode: String): Boolean {
         if (mode != "normal" && mode != "smart") return false
-        if (mode == "smart" && !BubbleConfig.smartCleanup(context)) return false
         if (mode == "smart" && !isReady(context, LocalSttModels.SMART_ID)) return false
         BubbleConfig.setLocalCleanup(context, mode)
         return true
     }
 
-    /** A model's catalogue row on this phone: Smart carries the file of the engine Developer picked. */
-    fun model(context: Context, id: String): LocalSttModels.SttModel? =
-        if (id == LocalSttModels.SMART_ID) {
-            LocalSttModels.smartModel(BubbleConfig.smartEngine(context))
-        } else {
-            LocalSttModels.model(id)
-        }
+    /** A model's catalogue row on this phone. */
+    fun model(context: Context, id: String): LocalSttModels.SttModel? = LocalSttModels.model(id)
 
-    fun dir(context: Context, id: String): File = File(File(context.filesDir, DIR), folder(context, id))
+    fun dir(context: Context, id: String): File = File(File(context.filesDir, DIR), folder(id))
 
-    private fun folder(context: Context, id: String): String = when (id) {
-        LocalSttModels.SMART_ID -> BubbleConfig.smartEngine(context).folder
-        else -> LocalSttModels.engineOf(id)?.folder ?: id
-    }
-
-    /**
-     * Points Smart at another engine. A Smart download in flight is stopped first, since it was
-     * fetching the other engine's file; its part stays behind and resumes if that engine comes back.
-     * The engine left behind is released, since nothing would run it again until it is picked.
-     */
-    fun setSmartEngine(context: Context, id: String) {
-        if (LocalSttModels.smartEngine(id).id == BubbleConfig.smartEngine(context).id) return
-        cancelDownload(context, LocalSttModels.SMART_ID)
-        BubbleConfig.setSmartEngine(context, id)
-        // Off this thread: a take being tidied holds the engine until it is done.
-        thread(name = "gots-smart-switch") {
-            LocalSmartEngine.closeUnless(BubbleConfig.smartEngine(context).id)
-        }
-    }
-
-    /** Where one Smart engine's file lives. */
-    fun smartDir(context: Context, engine: LocalSttModels.SmartEngine): File =
-        File(File(context.filesDir, DIR), engine.folder)
+    private fun folder(id: String): String = if (id == LocalSttModels.SMART_ID) LocalSttModels.SMART_FOLDER else id
 
     /** Whether every file is present at its stated size and the set was fully verified. */
     fun isReady(context: Context, id: String): Boolean {
@@ -142,7 +113,7 @@ object LocalModelStore {
             model.files.all { File(folder, it.name).let { file -> file.isFile && file.length() == it.bytes } }
 
     fun status(context: Context, id: String): LocalSttModels.ModelStatus {
-        val key = folder(context, id)
+        val key = folder(id)
         return when {
             isReady(context, id) -> LocalSttModels.ModelStatus(id, "ready")
             failures[key] != null -> LocalSttModels.ModelStatus(id, "error", error = failures[key])
@@ -159,16 +130,13 @@ object LocalModelStore {
             selected = selected,
             models = LocalSttModels.MODELS.map { status(context, it.id) },
             cleanup = cleanup(context),
-            engines = LocalSttModels.SMART_ENGINES.map { engine ->
-                status(context, LocalSttModels.engineModelId(engine)).copy(id = engine.id)
-            },
         )
     }
 
     /** Deletes a model's files, stopping a download that is still in flight instead of waiting it out. */
     fun remove(context: Context, id: String) {
         if (LocalSttModels.model(id) == null) return
-        val key = folder(context, id)
+        val key = folder(id)
         cancelled.add(key)
         active[key]?.let { runCatching { it.disconnect() } }
         workers[key]?.interrupt()
@@ -180,8 +148,7 @@ object LocalModelStore {
             failures.remove(key)
             File(File(context.filesDir, DIR), key).deleteRecursively()
             if (BubbleConfig.localModel(context) == id) BubbleConfig.clearLocalModel(context)
-            // Only the engine Smart is on takes Smart cleanup with it.
-            if (key == BubbleConfig.smartEngine(context).folder && BubbleConfig.localCleanup(context) == "smart") {
+            if (id == LocalSttModels.SMART_ID && BubbleConfig.localCleanup(context) == "smart") {
                 BubbleConfig.setLocalCleanup(context, "normal")
             }
         }
@@ -193,7 +160,7 @@ object LocalModelStore {
      */
     fun cancelDownload(context: Context, id: String) {
         if (LocalSttModels.model(id) == null) return
-        val key = folder(context, id)
+        val key = folder(id)
         cancelled.add(key)
         active[key]?.let { runCatching { it.disconnect() } }
         workers[key]?.interrupt()
@@ -209,7 +176,7 @@ object LocalModelStore {
     fun download(context: Context, id: String, onProgress: ((Int) -> Unit)? = null) {
         // Read once: Developer can put Smart on another engine while this one is still fetched.
         val model = model(context, id) ?: return
-        val key = folder(context, id)
+        val key = folder(id)
         val folder = File(File(context.filesDir, DIR), key)
         val lock = locks.computeIfAbsent(key) { Any() }
         synchronized(lock) {

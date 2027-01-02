@@ -352,6 +352,8 @@ const mockMcpBridgePeers = new Map([
 const mockHermesPeers = new Map([
   ["mac-mini", { name: "mac-mini", url: "https://mini.ts.net:8642", key_set: true }],
 ])
+// What each peer's key reaches on its host (the plugin's GET /peers `profiles` field).
+const mockHermesPeerProfiles = new Map([["mac-mini", ["default", "reviewer"]]])
 function upsertMockPeer(peer) {
   const name = String(peer.name || "").trim().toLowerCase()
   const saved = {
@@ -5557,7 +5559,9 @@ http
       if (req.method === "GET") {
         return json(res, 200, {
           object: "gots.hermes_peers",
-          peers: [...mockHermesPeers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+          peers: [...mockHermesPeers.values()]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((one) => ({ ...one, profiles: mockHermesPeerProfiles.get(one.name) ?? [] })),
         })
       }
       if (req.method === "POST") {

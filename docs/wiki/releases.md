@@ -22,10 +22,11 @@ First, give the app a new version number, in `app/package.json` and the Mac and 
 
 Then, on GitHub, open **Actions › Release › Run workflow** on `main`. It:
 
-1. checks the version numbers, and that the app doesn't need a newer plugin than the one it ships with;
-2. adds the version as a tag;
-3. writes the release page;
-4. publishes the app, and adds each file to the page as it's built.
+1. refreshes the LLMBenchmark Index scores and saves them on `main` (an incomplete export fails the refresh without replacing the snapshot);
+2. checks the version numbers, and that the app doesn't need a newer plugin than the one it ships with;
+3. adds the version as a tag;
+4. writes the release page;
+5. publishes the app, and adds each file to the page as it's built.
 
 If one of the publishing steps fails, run that one again on the release's tag. For the web app, which Netlify refuses when the team is out of credits:
 

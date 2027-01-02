@@ -56,6 +56,8 @@ export const Steps: Story = {
       <StepRing done={2} total={4} />
       <StepRing done={3} total={6} />
       <StepRing done={5} total={5} />
+      <StepRing done={99} total={99} />
+      <StepRing done={99} total={99} size={44} />
     </div>
   ),
 }

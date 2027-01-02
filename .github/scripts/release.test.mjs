@@ -316,4 +316,44 @@ describe("the workflows a release runs", () => {
     for (const name of ["deploy", "android-release", "macos-release", "windows"])
       assert.match(code("release.yml"), new RegExp(`gh workflow run ${name}\\.yml --ref "\\$TAG"`))
   })
+
+  it("refresh LLMBenchmark's payload before the tag, without a key", () => {
+    const release = code("release.yml")
+    const refresh = release.indexOf("scripts/build-rankings.mjs")
+    assert.ok(refresh > -1, "release.yml refreshes the shipped rankings payload")
+    assert.ok(refresh < release.indexOf("git tag -a"), "the refresh commits before the tag")
+    assert.match(release, /node --experimental-strip-types app\/scripts\/build-rankings\.mjs/)
+    assert.doesNotMatch(release, /BENCHLM_DATA_KEY/, "the public rankings source needs no key")
+    assert.doesNotMatch(release, /BENCHLM/, "release.yml no longer names BenchLM")
+  })
+})
+
+describe("the weekly rankings job", () => {
+  const rankings = workflows().find((workflow) => workflow.name === "rankings-match.yml").code
+
+  it("keeps the weekly schedule and manual dispatch", () => {
+    assert.ok(workflows().some((workflow) => workflow.name === "rankings-match.yml"))
+    assert.equal(workflows().some((workflow) => workflow.name === "benchlm-match.yml"), false)
+    assert.match(rankings, /schedule:/)
+    assert.match(rankings, /cron: "0 3 \* \* 1"/)
+    assert.match(rankings, /workflow_dispatch:/)
+  })
+
+  it("refreshes the rankings without a key and commits what moved", () => {
+    assert.match(rankings, /node --experimental-strip-types scripts\/build-rankings\.mjs/)
+    assert.doesNotMatch(rankings, /BENCHLM_DATA_KEY/, "the public rankings source needs no key")
+    assert.doesNotMatch(rankings, /BENCHLM/, "the weekly job no longer names BenchLM")
+    assert.match(rankings, /git add app\/src\/lib\/rankings-data\.ts/)
+    assert.match(rankings, /git push/)
+  })
+
+  it("runs the coverage check and reports it without gating on unranked models", () => {
+    assert.match(
+      rankings,
+      /scripts\/check-benchlm-matches\.mjs --report "\$RUNNER_TEMP\/rankings-report\.json"/,
+    )
+    assert.match(rankings, /GITHUB_STEP_SUMMARY|core\.summary/)
+    assert.doesNotMatch(rankings, /benchlm-known-gaps/, "the old gap list is gone")
+    assert.doesNotMatch(rankings, /if: steps\.check\.outcome == 'failure'.*\n.*coverage/i)
+  })
 })

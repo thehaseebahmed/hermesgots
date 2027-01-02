@@ -58,9 +58,24 @@ test("the model picker draws a provider's logo instead of its first letter", asy
         "every provider's tile keeps the same neutral grey, never a random colour",
       )
       const scores = [...document.querySelectorAll("p")].find((p) =>
-        p.textContent?.startsWith("Scores: BenchLM overall"),
+        p.textContent?.startsWith("Scores: LLMBenchmark Index"),
       )
-      assert.ok(scores?.classList.contains("text-center"), "the BenchLM score note is centred")
+      assert.ok(
+        scores?.classList.contains("text-center"),
+        "the LLMBenchmark Index score note is centred",
+      )
+      const source = scores?.querySelector("a")
+      assert.equal(
+        source?.getAttribute("href"),
+        "https://llmbenchmark.ai",
+        "the score note names its source",
+      )
+      assert.equal(source?.textContent, "LLMBenchmark Index", "with the index's name as the link")
+      assert.match(
+        scores?.textContent ?? "",
+        /^Scores: LLMBenchmark Index, \d{1,2} [A-Z][a-z]{2} \d{4}$/,
+        "and the date of the shipped snapshot",
+      )
 
       await click(openai)
       assert.equal(
@@ -172,12 +187,12 @@ test("the composer's chooser shows no model scores and its pill wears the provid
       const text = document.body.textContent ?? ""
       assert.doesNotMatch(
         text,
-        /BenchLM|best 53/,
+        /LLMBenchmark|BenchLM|best 53/,
         "no score note, best score or own-row score in the chooser",
       )
       assert.doesNotMatch(
         find('[aria-label^="claude-opus-4-5,"]')?.getAttribute("aria-label") ?? "",
-        /BenchLM/,
+        /LLMBenchmark|BenchLM/,
         "and no score in a model row's name",
       )
     },
@@ -299,7 +314,7 @@ test("the model selector carries the thinking levels when it is given them", asy
   )
 })
 
-test("a list BenchLM doesn't rank carries a detail line instead of a score", async () => {
+test("a list LLMBenchmark Index doesn't rank carries a detail line instead of a score", async () => {
   const picked: unknown[] = []
   const read = speechOf({
     speech: {
@@ -335,7 +350,11 @@ test("a list BenchLM doesn't rank carries a detail line instead of a score", asy
     />,
     async () => {
       const text = document.body.textContent ?? ""
-      assert.doesNotMatch(text, /BenchLM/, "no score and no sort for a list it never ranked")
+      assert.doesNotMatch(
+        text,
+        /LLMBenchmark|BenchLM/,
+        "no score and no sort for a list it never ranked",
+      )
       assert.equal(
         [...document.querySelectorAll('[role="dialog"] button')].some((b) =>
           b.textContent?.includes("Groq"),

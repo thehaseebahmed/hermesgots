@@ -31,6 +31,19 @@ export function FootFade({ className }: { className: string }) {
   )
 }
 
+/**
+ * How tall an element takes up the page's end: its own height less any part marked
+ * `data-foot-unpadded`, such as the composer's folded Steps list, whose opening must not move the
+ * chat above it.
+ */
+function endHeight(el: HTMLElement) {
+  let height = el.offsetHeight
+  for (const part of el.querySelectorAll<HTMLElement>("[data-foot-unpadded]")) {
+    height -= part.offsetHeight
+  }
+  return Math.max(0, height)
+}
+
 /** How tall an element is drawn, kept current as it grows and shrinks. */
 // oxlint-disable-next-line react/only-export-components
 export function useHeight() {
@@ -39,11 +52,11 @@ export function useHeight() {
   // A watcher reports an element's size as soon as it starts watching, and on each change after.
   useLayoutEffect(() => {
     if (!el || typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
+    const watch = new ResizeObserver(() => setHeight(endHeight(el)))
     watch.observe(el)
     // A page change takes its snapshot before a watcher reports, so the page it opens would slide
     // in padded for the old page's box and then jump: it is measured as the change commits.
-    const stop = onPageCommit(() => flushSync(() => setHeight(el.offsetHeight)))
+    const stop = onPageCommit(() => flushSync(() => setHeight(endHeight(el))))
     return () => {
       watch.disconnect()
       stop()

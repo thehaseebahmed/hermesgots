@@ -2,7 +2,7 @@
  * How the picker's flat list orders itself, and which way. Unknown values keep A to Z order after
  * the rest, whichever way the sort runs.
  */
-export type ModelSort = "name" | "price" | "context" | "benchlm"
+export type ModelSort = "name" | "price" | "context" | "score"
 
 /** Which way a sort runs: smallest (or A) first, or largest (or Z) first. */
 export type SortDir = "up" | "down"
@@ -34,9 +34,9 @@ export const MODEL_SORTS: SortItem[] = [
     words: { up: "Smallest", down: "Largest" },
   },
   {
-    key: "benchlm",
-    label: "BenchLM score",
-    short: "BenchLM",
+    key: "score",
+    label: "LLMBenchmark Index",
+    short: "Score",
     dir: "down",
     words: { up: "Lowest", down: "Highest" },
   },

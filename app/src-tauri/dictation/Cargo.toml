@@ -1,21 +1,21 @@
 [package]
 name = "gots-dictation"
 version = "0.1.0"
-description = "Gots' on-device dictation for the Mac app: Fluid Speech Pro through LiteRT and Smart cleanup through llama.cpp"
+description = "Gots' on-device dictation for the Mac app: Cohere Transcribe 2 Nano and Muesli Cleanup through llama.cpp"
 license = "MIT"
 edition = "2024"
 rust-version = "1.92"
 publish = false
 
 [features]
-default = ["smart"]
-# Smart cleanup: the phone's engines through llama.cpp, built from source. Off, a take keeps its heard words.
-smart = ["dep:llama-cpp-2"]
+default = ["smart", "mtmd"]
+# Smart cleanup and Cohere Transcribe 2 Nano both run through llama.cpp, built from source.
+smart = []
 # llama.cpp on the Mac's GPU.
-metal = ["llama-cpp-2?/metal"]
+mtmd = ["llama-cpp-2/mtmd"]
+metal = ["llama-cpp-2/metal"]
 
 [dependencies]
-libloading = "0.8"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -27,4 +27,4 @@ native-tls = "0.2"
 # once one carries llama.cpp's `ssm_beta_alpha` tensor. The repository moved from `utilityai` to
 # `dialai-ca`: the same commit, at the address a fresh clone can reach (a Windows runner had no
 # cached clone of the old one and could not fetch it).
-llama-cpp-2 = { git = "https://github.com/dialai-ca/llama-cpp-rs", rev = "6edb00fcd64aae49e81687e9f1b3e8634a403e38", optional = true, default-features = false }
+llama-cpp-2 = { git = "https://github.com/dialai-ca/llama-cpp-rs", rev = "6edb00fcd64aae49e81687e9f1b3e8634a403e38", default-features = false, features = ["mtmd"] }

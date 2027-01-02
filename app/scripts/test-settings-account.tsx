@@ -12,7 +12,7 @@ import { AccountSettings } from "@/components/account-settings"
 import { SettingsList, SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
-import { refreshAccount, startAccountSession } from "@/lib/account-session"
+import { currentAccount, refreshAccount, startAccountSession } from "@/lib/account-session"
 import { click, find, mount, settle, until } from "./component-kit"
 
 const realFetch = globalThis.fetch
@@ -52,6 +52,26 @@ function clearCookie() {
 
 function signedInCookie(user = USER) {
   document.cookie = `nf_jwt=${encodeURIComponent(token(user))}; path=/`
+}
+
+/** The saved session `@netlify/identity` keeps in localStorage after a browser sign-in. */
+function savedSession(user = USER) {
+  const access = token(user)
+  return JSON.stringify({
+    url: "http://localhost:3000/.netlify/identity",
+    token: {
+      access_token: access,
+      expires_at: Date.now() + 3600_000,
+      expires_in: 3600,
+      refresh_token: "r1",
+      token_type: "bearer",
+    },
+    audience: "",
+    id: "u1",
+    email: user.email,
+    user_metadata: { full_name: user.name, avatar_url: user.picture },
+    app_metadata: { provider: "github" },
+  })
 }
 
 const profile = (id: string, name: string, host: string): Profile => ({
@@ -277,6 +297,33 @@ test("a plain signed-in open mints no host credential", async () => {
     false,
     "an existing session opening the app leaves hosts as they were",
   )
+})
+
+test("a returning browser user stays signed in", async () => {
+  await clearDevice()
+  // A closed browser drops its session cookies but keeps the library's saved session in localStorage.
+  localStorage.setItem("gotrue.user", savedSession())
+  const state = server({})
+  install(state)
+  await settleAccount()
+  assert.equal(currentAccount().status, "signed-in", "the saved browser session still names the user")
+
+  await mount(<SettingsList onOpen={() => undefined} />, async () => {
+    await until(
+      () =>
+        Boolean(
+          [...document.querySelectorAll("button")].find(
+            (one) => one.textContent?.includes("Account") && one.textContent?.includes("ada@example.com"),
+          ),
+        ),
+      "Settings shows the signed-in Account row",
+    )
+    assert.equal(
+      [...document.querySelectorAll("button")].some((one) => one.textContent?.includes("Sign in with GitHub")),
+      false,
+      "a returning browser user does not see the Sign in card again",
+    )
+  })
 })
 
 test("signed out, the Account route falls back to Settings with the Sign in card", async () => {

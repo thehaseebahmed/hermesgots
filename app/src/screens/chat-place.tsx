@@ -29,6 +29,7 @@ import { VoiceProvider } from "@/components/block-actions"
 import { LiveChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
+import { ComposerSteps } from "@/components/composer-steps"
 import { QueuePausedCard } from "@/components/docked-cards"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { NextQuestionCard, PromptDock, type PromptAnswer } from "@/components/prompt-dock"
@@ -971,7 +972,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       />
     ) : null
   const todos =
-    !own && !note && !usageEdge && snap?.todos?.items.length ? (
+    !phone && !own && !note && !usageEdge && snap?.todos?.items.length ? (
       <TodoPill todos={snap.todos} />
     ) : null
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
@@ -1120,6 +1121,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         autoFocus={opens === null && onScreen && !practising}
         files={files}
+        header={
+          steps !== false && phone && !own && snap?.todos?.items.length ? (
+            <ComposerSteps key={openSession} todos={snap.todos} live={working} />
+          ) : undefined
+        }
         edge={
           <>
             {edgeWith(steps)}

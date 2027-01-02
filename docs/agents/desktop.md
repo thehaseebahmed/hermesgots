@@ -10,9 +10,7 @@ how each is built, and what to check when the window opens and reaches nothing.
 ```bash
 cd app
 rustup target add aarch64-apple-darwin x86_64-apple-darwin   # a universal bundle needs both
-pnpm desktop:litert   # LiteRT's dylibs into src-tauri/lib/
-pnpm desktop:speech   # Apple Speech's Swift helper into src-tauri/binaries/
-pnpm desktop:cli      # the gots CLI the bundle carries, into src-tauri/cli/ (desktop:dev and desktop:build run all three first)
+pnpm desktop:cli      # the gots CLI the bundle carries, into src-tauri/cli/ (desktop:dev and desktop:build run it first)
 pnpm desktop:dev      # vite on :5173 in a window, reloading as the page does
 pnpm desktop:build    # Gots.app and Gots.dmg for this Mac's architecture
 pnpm exec tauri build --target universal-apple-darwin        # both, which is what CI ships (after the two above)
@@ -33,13 +31,11 @@ hand on any branch, and keeps the dmg as `gots-macos-dmg`, which is what anyone 
 
 ```powershell
 cd app
-pnpm desktop:litert   # LiteRT's runtime, libLiteRt.dll, into src-tauri/lib/
 pnpm desktop:build    # Gots_<version>_x64-setup.exe
 ```
 
-`desktop:dev` and `desktop:build` run `desktop:litert`, `desktop:speech` and `desktop:cli` first; on
-Windows the last two say what they are and return: Apple Speech is macOS 26's own model, and the CLI is
-the Mac's own host (ADR 0345). The bundle is `src-tauri/target/release/bundle/nsis/`, and the config it is built from is
+`desktop:dev` and `desktop:build` run `desktop:cli` first; on Windows it says what it is and returns:
+the CLI is the Mac's own host (ADR 0345). The bundle is `src-tauri/target/release/bundle/nsis/`, and the config it is built from is
 `src-tauri/tauri.windows.conf.json`, merged over `tauri.conf.json`: the NSIS target, no sidecar, the
 runtime at `lib/`, and no `cli/`. It wants Rust with the MSVC toolchain, and the WebView2 runtime that
 Windows 10 and 11 carry.
@@ -83,20 +79,15 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
 `app/docs/specs/dictation.md` is what it draws. The parts:
 
 - **Dictation on the Mac and on Android is one feature, kept in sync** (ADR 0341). A change to either
-  side's models, Smart engines, prompts, rules, settings or defaults lands on both in the same pull
+  side's models, prompts, rules, settings or defaults lands on both in the same pull
   request, or the pull request says why one side can't have it. What differs is only what the platform
-  forces: the held key and overlay for the Bubble, Apple Speech, Metal. The crate's tests read
+  forces: the held key and overlay for the Bubble, Metal. The crate's tests read
   `LocalSttModels.kt`, `SmartTurn.kt`, the prompt files and `pass_cases.txt`, so a change to those on
   one side alone fails.
 - `app/src-tauri/dictation/` is the engine, a crate of its own: the model catalogue and download
-  store, the LiteRT calls (loaded at run time: `libLiteRt.dylib` out of the Mac's Frameworks,
-  `libLiteRt.dll` out of a Windows bundle's `lib/`), the TDT decoder and tokenizer, Smart cleanup
-  through llama.cpp (feature `smart`; `metal` on Apple Silicon, the CPU on Windows), SmartPass, and the
-  hold state machine. Its tests run anywhere:
-  `cargo test --manifest-path app/src-tauri/dictation/Cargo.toml --no-default-features`.
-  `tests/litert_pipeline.rs` runs the real runtime over stand-in graphs that
-  `scripts/make-stand-in-models.py` writes; it needs `GOTS_LITERT_DIR` (a folder holding the Linux
-  `libLiteRt.so` from the same release) and `GOTS_STAND_IN_MODELS`, and skips without them.
+  store, Cohere Transcribe 2 Nano through llama.cpp's mtmd audio runtime and Muesli Cleanup through
+  llama.cpp (`metal` on Apple Silicon, the CPU on Windows), SmartPass, and the hold state machine. Its tests run anywhere:
+  `cargo test --manifest-path app/src-tauri/dictation/Cargo.toml`.
 - `app/src-tauri/src/mac.rs` is the macOS side: the event tap (active, so it can keep the shortcut from the app in front, when Accessibility is allowed; listen-only where only Input Monitoring is), the clipboard, the
   focused-element check and ⌘V, the permission prompts and the overlay window's level.
   `app/src-tauri/src/dictation.rs` is the commands the page calls and the overlay window.
@@ -113,27 +104,13 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
 - `app/hold.html` and `app/src/hold/` are the overlay page; `app/src/lib/desktop-dictation.ts`
   is the page's side of the commands, and `liveLocalModelBridge` sends the model sheet and the
   composer's local takes to it on a Mac.
-- **Dictation test** (ADR 0343) calls `dictation_test_clean`, `dictation_test_hear` and
-  `dictation_test_done`, the phone's `testClean`, `testHear` and `testDone`. Each names its model, so
-  none touches what the Mac dictates with, and a time never includes loading the model.
-- `llama-cpp-2` is pinned to a git revision: the llama.cpp in its newest release refuses Coot Scribe's
-  GGUF, and that failure only ever showed as takes landing as heard. No gate builds the `smart`
-  feature with real weights, so after moving the pin run the four models by hand, on Linux or a Mac:
-  `GOTS_SMART_MODELS=<folder of the GGUFs> cargo test --release --manifest-path app/src-tauri/dictation/Cargo.toml smart::tests -- --nocapture`.
-- LiteRT's dylibs are not committed: `app/scripts/fetch-litert.mjs` fetches them by hash into
-  `src-tauri/lib/`, the bundle's `macOS.frameworks` copies them into `Contents/Frameworks`, and CI
-  fails a bundle without them. Bump the version with Android's Gradle pin, and both hashes with it.
+- `llama-cpp-2` is pinned to a git revision and built with its `mtmd` feature for Cohere
+  Transcribe 2 Nano. After moving the pin, run the engine tests by hand on Linux or a Mac:
+  `cargo test --release --manifest-path app/src-tauri/dictation/Cargo.toml`.
+
 - Local Transcription off sends a held take to the device's dictation bot's host as a hosted `Take`
   (ADR 0313); the switch is `localTranscription` in `hold.json`, and `holdLocal` reads it for the
   overlay and the composer alike.
-- Apple Speech (ADR 0313) is `app/src-tauri/apple-speech/gots-speech.swift`, a helper process
-  rather than Swift linked into the app. `pnpm desktop:speech` (`scripts/build-apple-speech.mjs`)
-  builds it with Xcode's `swiftc` into `src-tauri/binaries/` under the three names `externalBin` asks
-  for, and the bundle puts it in `Contents/MacOS/gots-speech`, where `dictation.rs` looks.
-  `dictation/src/apple.rs` runs it (`status`, `install`, and one long-lived `serve` reading
-  `{"wav": path}` lines); its tests drive a shell-script stand-in, so they run on Linux. Try it by
-  hand with `Gots.app/Contents/MacOS/gots-speech status`. It needs Xcode 26's SDK to call
-  SpeechAnalyzer; built with an older one, it answers that it can't.
 - When a held key works only inside Gots's own windows: the tap was made without a grant macOS
   counts, which hears only Gots's own events (seen on a real Mac, 2026-12-24). Allow Accessibility (it takes effect at once), or
   restart Gots after allowing Input Monitoring, which macOS reads once a launch.
