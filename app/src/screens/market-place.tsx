@@ -283,7 +283,8 @@ function Market({
       mates[0]
     )
   }
-  const tab = "tab" in at && tabs.includes(at.tab) ? at.tab : "discover"
+  const tab =
+    (at.on === "home" || at.on === "shelf") && tabs.includes(at.tab) ? at.tab : "discover"
   const [query, setQuery] = useState("")
   const typed = query.trim().toLowerCase()
   const asked = useSettled(typed)

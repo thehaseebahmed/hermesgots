@@ -4,7 +4,7 @@
  * its own but the layout, so what is read, added and asked for is the caller's.
  */
 import { CheckIcon, UsersIcon } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { Banner, Retry } from "./banner"
 import type { Bot } from "./bots"
@@ -133,12 +133,6 @@ export function useMarketView(props: MarketViewProps) {
   const askedBot = page.on === "yours" ? page.bot : undefined
   const [kind, setKind] = useState<MarketTab>(askedKind ?? "discover")
   const [who, setWho] = useState<string | undefined>(askedBot)
-  useEffect(() => {
-    if (askedKind) setKind(askedKind)
-  }, [askedKind])
-  useEffect(() => {
-    if (askedBot) setWho(askedBot)
-  }, [askedBot])
   const only = several ? bots.find((bot) => bot.id === who) : undefined
   const [choosing, setChoosing] = useState(false)
   const botButton = useRef<HTMLButtonElement>(null)

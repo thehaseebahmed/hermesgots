@@ -3,9 +3,9 @@
  * files, its models, notifications and delete, then the Upcoming and Devices tabs. Every control
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
- * What it can use opens its Gots pages (Skills, Tools and Providers), and Advanced settings opens
- * its own page listing the Gots ntfy page and the host's own Hermes settings pages; each opens over
- * the profile at its own address. The Devices tab opens the browser's settings page from its Browser
+ * Skills and Tools open the Marketplace's Installed page for this bot. Advanced settings opens its
+ * own page listing the Gots ntfy page and the host's own Hermes settings pages; each opens over the
+ * profile at its own address. The Devices tab opens the browser's settings page from its Browser
  * row, with Back returning there. The Delegation page leads with the model its subagents run on.
  */
 import {
@@ -39,12 +39,10 @@ import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
 import { HostConnectionEditor } from "@/components/host-agents-parts"
 import { HostSettings } from "@/components/host-settings"
-import { McpPage } from "@/components/mcp-page"
 import { NtfyPage } from "@/components/ntfy-page"
 import { WebBrowserPage } from "@/components/web-browser-page"
 import type { HostGuideStep, HostGuideRoute } from "@/components/host-stt-guide"
 import { ProvidersPage } from "@/components/providers-page"
-import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { BrowseTabPage } from "@/components/browse-page"
 import { DevicesTab } from "@/components/devices-page"
@@ -109,8 +107,7 @@ import {
 } from "@/lib/speech-host"
 import { rowOn } from "@/lib/settings-values"
 import { useRead, type Read } from "@/lib/use-read"
-import { MCP_FEATURES } from "@/lib/mcp-host"
-import { SKILL_FEATURES } from "@/lib/skills-host"
+import { MARKET_FEATURES } from "@/lib/market-features"
 import { samePick } from "@/lib/model-pick"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pluginOutdated } from "@/lib/plugin-version"
@@ -189,7 +186,7 @@ export interface ProfilePlaceOptions {
   backTo?: string
   /** Opens one of those pages, or leaves it for the profile. */
   onSettings: (page: ProfileSubpage | undefined) => void
-  /** Opens the Marketplace on one kind's tab. */
+  /** Opens the Marketplace's Installed page for this bot on the kind's tab. */
   onMarket: (tab: "skills" | "mcp") => void
   /** The tab of your Chrome its own page shows. */
   browserTab?: number
@@ -534,13 +531,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
   const openProviders = () => onSettings("providers")
   const returnFromSettings = () => onSettings(undefined)
-  const saveConnection = async ({
-    address,
-    apiKey,
-  }: {
-    address: string
-    apiKey: string
-  }) => {
+  const saveConnection = async ({ address, apiKey }: { address: string; apiKey: string }) => {
     if (!profile || profile.hostId) return
     const baseUrl = address.trim()
     if (!baseUrl || !normalizeWebAddress(baseUrl)) {
@@ -658,24 +649,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         title={subpageTitle(page)}
         onBack={returnFromSettings}
       >
-        {page === "skills" ? (
-          <SkillsPage
-            key={bot.id}
-            name={name}
-            host={host!}
-            has={has}
-            onMarket={() => options.onMarket("skills")}
-          />
-        ) : page === "tools" ? (
-          <McpPage
-            key={bot.id}
-            botId={bot.id}
-            name={name}
-            host={host!}
-            has={has}
-            onMarket={() => options.onMarket("mcp")}
-          />
-        ) : page === "webBrowser" ? (
+        {page === "webBrowser" ? (
           <WebBrowserPage
             key={bot.id}
             id={bot.id}
@@ -711,9 +685,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             ntfy={ntfy}
             pages={pages}
             connection={
-              unlinked && profile
-                ? { baseUrl: profile.baseUrl, apiKey: profile.apiKey }
-                : undefined
+              unlinked && profile ? { baseUrl: profile.baseUrl, apiKey: profile.apiKey } : undefined
             }
             onOpen={onSettings}
           />
@@ -835,24 +807,25 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                     )}
                   </SettingsSection>
                 )}
-                {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list)) && (
-                  <SettingsSection title="What it can use">
-                    {has(SKILL_FEATURES.list) && (
-                      <SettingsRow
-                        icon={SparklesIcon}
-                        title="Skills"
-                        onClick={() => onSettings("skills")}
-                      />
-                    )}
-                    {has(MCP_FEATURES.list) && (
-                      <SettingsRow
-                        icon={WrenchIcon}
-                        title="Tools"
-                        onClick={() => onSettings("tools")}
-                      />
-                    )}
-                  </SettingsSection>
-                )}
+                {has(MARKET_FEATURES.market) &&
+                  (has(MARKET_FEATURES.skills) || has(MARKET_FEATURES.mcp)) && (
+                    <SettingsSection title="What it can use">
+                      {has(MARKET_FEATURES.skills) && (
+                        <SettingsRow
+                          icon={SparklesIcon}
+                          title="Skills"
+                          onClick={() => options.onMarket("skills")}
+                        />
+                      )}
+                      {has(MARKET_FEATURES.mcp) && (
+                        <SettingsRow
+                          icon={WrenchIcon}
+                          title="Tools"
+                          onClick={() => options.onMarket("mcp")}
+                        />
+                      )}
+                    </SettingsSection>
+                  )}
                 {hears && (
                   <SettingsSection title="Dictation" setupAnchor="host-stt-dictation-card">
                     <SettingsRow

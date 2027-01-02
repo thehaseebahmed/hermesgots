@@ -50,6 +50,13 @@ export function marketAt(under: string | undefined, search: string): MarketAt | 
   return undefined
 }
 
-/** A tab's own address under a bot, as its Skills and Tools pages open it. */
+/** A tab's own address under a bot, as its Skills and Tools rows open it. */
 export const marketTabPath = (tab: MarketTab) =>
   tab === "discover" ? "market" : `market?tab=${tab}`
+
+/** Installed narrowed to one kind, and to one bot where several share the page. */
+export const marketAddedPath = (tab: MarketTab, bot?: string) => {
+  const query = new URLSearchParams({ tab })
+  if (bot) query.set("bot", bot)
+  return `market/added?${query}`
+}

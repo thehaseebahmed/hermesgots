@@ -1,6 +1,6 @@
 # Marketplace
 
-Where skills, MCP servers, Hermes plugins and the Gallery's canvases are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools pages open it. In Spotlight it is about the bot on screen and adds to that one. In Lineup it is about every bot at once: what any of them has is under Installed with the faces of the bots that have it, and every add asks which bots it is for. Neither has a bot picker in its header. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Where skills, MCP servers, Hermes plugins and the Gallery's canvases are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools rows open its Installed page. In Spotlight it is about the bot on screen and adds to that one. In Lineup it is about every bot at once: what any of them has is under Installed with the faces of the bots that have it, and every add asks which bots it is for. Neither has a bot picker in its header. Installed lists every skill and every MCP server the bot has, including plugin-provided ones, with a switch or bin only where the host can honour it. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Live:** `useMarketRun` in `src/screens/market-place.tsx` and `lineup-market.tsx`, over the plugin's `/market` routes (`src/lib/market-host.ts`)
 - **Drawn:** `MarketScreen` in `src/components/market-screen.tsx`, over mock listings
@@ -119,7 +119,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ### What the bot has
 
 - **What's added** · `yours` · Works today
-  A server waiting on a sign-in first, then skills, servers and plugins, each with a switch. Pills narrow it to one kind, and Add your own server ends the servers.
+  A server waiting on a sign-in first, then every skill and MCP server the bot has, each with a switch where the host can switch it. Pills narrow it to one kind, and Add your own server ends the servers.
 - **What's added** · `yours` · Works today · desktop
   The same list in one 672 px column.
 - **Nothing added** · `empty` · Works today
@@ -165,7 +165,8 @@ Checked against Hermes main `764e5cc` on 2026-12-23.
 
 - The host does the adding (`plugin/market.py`, ADR 0318). An add keeps going when the app closes, and a server left mid sign-in, or a plugin whose question went unanswered, waits first on What's added.
 - A kind shows only where the host can add its kind, and a source that didn't answer costs its own shelves and nothing else.
-- What a bot has is switched and removed on the listing's page, bot by bot, and removing asks first.
+- What a bot has is switched and removed on the listing's page, bot by bot, and removing asks first. A switch, sign-in or bin shows only where the host offers that control.
+- Installed lists every skill the bot holds and every MCP server, including plugin-provided ones, beside the plugins and canvases the Marketplace added. A skill whose host says it is essential, or a server a Hermes plugin provides, has no switch or bin. The bot filter narrows Installed to one bot in Lineup, and the address selects that bot and kind (`market/added?tab=skills&bot=<id>`).
 - An add for several bots runs on each bot's own host. A value it asks for is typed once and given to all of them, the same scan finding is asked about once, and each bot signs in for itself, one after another.
 - Plugins Hermes puts on every install aren't counted as added.
 - Downloads use each bot's existing Marketplace jobs, so an install continues with the app closed. The host reports progress from actual bytes read against the pinned size; old hosts report only the install state. Closing Marketplace stops polling, not the download; re-entering reads jobs again. Terminal jobs are held for 24 hours in the running host, not across a host restart. A failed read leaves last-known status unavailable, not a fictional percentage.
