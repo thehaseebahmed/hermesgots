@@ -215,7 +215,7 @@ export function BubbleCard({
             </div>
           )}
 
-          {!on && !step && (
+          {(!on || !allGranted(state)) && !step && (
             <div className="flex flex-col border-t border-border pt-1.5">
               <span className="pt-1.5 pb-1 text-[13px] text-muted-foreground">
                 Android needs {BUBBLE_GRANTS.length} permissions
@@ -287,7 +287,7 @@ export function BubbleCard({
                   )}
                 </>
               )}
-              {on && !state.localTranscription && !preparingAI && (
+              {on && allGranted(state) && !state.localTranscription && !preparingAI && (
                 <button
                   type="button"
                   aria-label={`Transcription Bot, ${bot.name}. Change bot`}
