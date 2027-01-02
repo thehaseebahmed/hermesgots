@@ -22,6 +22,7 @@ const buttonNamed = (name: string) =>
     (one) => one.getAttribute("aria-label") === name || one.textContent?.trim() === name,
   )
 
+const workflowSwitch = () => document.querySelector('[role="switch"][aria-label="Workflows"]')
 const modelSwitch = () => document.querySelector('[role="switch"][aria-label="Model selector"]')
 const agentsSwitch = () =>
   document.querySelector('[role="switch"][aria-label="OpenAI & Anthropic agents"]')
@@ -61,6 +62,28 @@ test("Developer is its own group at the end of Settings, above the version", asy
     await click(buttonNamed("Developer") ?? null)
     assert.deepEqual(opened, ["developer"])
   })
+})
+
+test("the Developer page opens with Labs, whose Workflows switch writes its key and reads it back", async () => {
+  await saveSettings({ developer: true })
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => Boolean(workflowSwitch()), "the Workflows switch draws")
+      const headings = [...document.querySelectorAll("h3")].map((one) => one.textContent)
+      assert.equal(headings[0], "Labs", "Labs is the first group")
+      assert.equal(workflowSwitch()?.getAttribute("aria-checked"), "false", "Workflows starts off")
+      await click(workflowSwitch())
+      await until(() => workflowSwitch()?.getAttribute("aria-checked") === "true", "Workflows turns on")
+    },
+  )
+  assert.equal((await getSettings()).workflows, true, "the switch writes the workflows key")
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => workflowSwitch()?.getAttribute("aria-checked") === "true", "a fresh mount reads Workflows on")
+    },
+  )
 })
 
 test("the Developer page holds no Dictation group or Smart Cleanup switch", async () => {

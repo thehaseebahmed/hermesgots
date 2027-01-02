@@ -92,6 +92,7 @@ with no row fails the gates.
 | `src/lib/session-host.ts` | cached | A session's workspace and mode are kept on the chat's own row already, so the screen opens from it and writes are refused (steps 5 and 6). |
 | `src/lib/shelf-host.ts` | cached | The shelf's rows and a visited document keep their last answer; saving, asking and changing are refused (step 5). |
 | `src/lib/skills-host.ts` | cached | The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5). |
+| `src/lib/automations-host.ts` | online-only | An automation and its runs are the host's: with it away the Routines home shows no list, an open builder keeps the unsaved draft on screen, and nothing is saved, turned on or run. |
 | `src/lib/speed-test-host.ts` | online-only | A test runs on the host and its figures are the host's; with the host away the page says so and starts nothing, and a running test carries on there. |
 | `src/lib/speech-host.ts` | cached | The speech and provider blocks keep their last answer; a pick is a write and is refused (step 5). |
 | `src/lib/stt-host.ts` | cached | A provider's masked key and address keep their last answer; writing one is refused (step 5). |

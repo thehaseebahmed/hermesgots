@@ -1,27 +1,31 @@
 /**
- * Settings › Developer: this device's app-side feature flags. Its Composer group holds the Model
+ * Settings › Developer: this device's app-side feature flags. Its Labs group holds the Workflows
+ * flag, off until turned on. Its Composer group holds the Model
  * selector switch (ADR 0299), its External agents group holds the OpenAI & Anthropic agents switch
  * (ADR 0298), its Browser group holds the Kimi WebBridge switch (ADR 0306), and its Models group
  * opens the provider Speed test (ADR 0330).
  */
-import { BotIcon, CableIcon, CpuIcon, TimerIcon } from "lucide-react"
+import { BotIcon, CableIcon, CpuIcon, FlaskConicalIcon, TimerIcon } from "lucide-react"
 
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import {
   composerModelPickerShown,
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
+  workflowsShown,
 } from "@/lib/developer-settings"
 import type { DeviceSettings } from "@/lib/device-settings"
 
 export function DeveloperSettings({
   settings,
+  onWorkflows,
   onComposerModelPicker,
   onOpenaiAnthropicAgents,
   onKimiWebBridge,
   onSpeedTest,
 }: {
   settings?: DeviceSettings
+  onWorkflows: (on: boolean) => void
   onComposerModelPicker: (on: boolean) => void
   onOpenaiAnthropicAgents: (on: boolean) => void
   onKimiWebBridge: (on: boolean) => void
@@ -30,6 +34,14 @@ export function DeveloperSettings({
 }) {
   return (
     <>
+      <SettingsSection title="Labs">
+        <SettingsRow
+          icon={FlaskConicalIcon}
+          title="Workflows"
+          checked={workflowsShown(settings)}
+          onCheckedChange={onWorkflows}
+        />
+      </SettingsSection>
       <SettingsSection title="Composer">
         <SettingsRow
           icon={CpuIcon}

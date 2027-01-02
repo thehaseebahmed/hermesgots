@@ -348,7 +348,7 @@ class EngineTest(unittest.TestCase):
         with mock.patch.object(outbox, "post", server.post), \
                 mock.patch.object(speed_test.sessions, "apply_cwd", apply_cwd), \
                 mock.patch.object(speed_test.sessions, "_clear_cwd", lambda _id: None), \
-                mock.patch.object(speed_test, "_forget_session", server.forget):
+                mock.patch.object(speed_test.host_runs, "forget_session", server.forget):
             test_id = asyncio.run(main())
         return speed_test.test(self.path, test_id)
 

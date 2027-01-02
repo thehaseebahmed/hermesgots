@@ -118,7 +118,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install the plugin's test dependencies
-        run: python3 -m pip install cryptography aiohttp websockets
+        run: python3 -m pip install cryptography aiohttp websockets quickjs-ng pyyaml
       - name: Install the Chromium the browser's tests drive
         run: |
           python3 -m pip install playwright

@@ -5,7 +5,7 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { AutomationsScreen } from "./automations-screen"
+import { AutomationsScreen, type AutomationsStart } from "./automations-screen"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
@@ -16,162 +16,39 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Start: Story = {
-  name: "Nothing made yet",
-  tags: ["needs-plugin-work"],
+const moment = (name: string, start: AutomationsStart, tag = "works-today"): Story => ({
+  name,
+  tags: [tag],
   render: () => (
     <Screen>
-      <AutomationsScreen start="start" />
+      <AutomationsScreen start={start} />
     </Screen>
   ),
-}
+})
 
-export const Blank: Story = {
-  name: "Started with nothing",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="blank" />
-    </Screen>
-  ),
-}
-
-export const List: Story = {
-  name: "The steps",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="list" />
-    </Screen>
-  ),
-}
-
-export const Way: Story = {
-  name: "A side path, opened",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="way" />
-    </Screen>
-  ),
-}
-
-export const Add: Story = {
-  name: "Adding a step",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="add" />
-    </Screen>
-  ),
-}
-
-export const Step: Story = {
-  name: "Setting up a step",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="step" />
-    </Screen>
-  ),
-}
-
-export const Unfinished: Story = {
-  name: "A step that isn’t finished",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="unfinished" />
-    </Screen>
-  ),
-}
-
-export const When: Story = {
-  name: "What starts it",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="when" />
-    </Screen>
-  ),
-}
-
-export const Map: Story = {
-  name: "The map, a tap away",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="map" />
-    </Screen>
-  ),
-}
-
-export const Going: Story = {
-  name: "A run",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="going" />
-    </Screen>
-  ),
-}
-
-export const Waits: Story = {
-  name: "A run waits on you",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="waits" />
-    </Screen>
-  ),
-}
-
-export const Failed: Story = {
-  name: "A run that stopped",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="failed" />
-    </Screen>
-  ),
-}
-
-export const Done: Story = {
-  name: "A run that finished",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="done" />
-    </Screen>
-  ),
-}
-
-export const Said: Story = {
-  name: "What a step said",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="said" />
-    </Screen>
-  ),
-}
-
-export const Runs: Story = {
-  name: "Its runs",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="runs" />
-    </Screen>
-  ),
-}
-
-export const Delete: Story = {
-  name: "Delete",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <AutomationsScreen start="delete" />
-    </Screen>
-  ),
-}
+export const Start: Story = moment("Nothing made yet", "start", "new-in-the-app")
+export const Blank: Story = moment("Started with nothing", "blank")
+export const List: Story = moment("The steps", "list")
+export const Way: Story = moment("A loop, opened", "way")
+export const Add: Story = moment("Adding a step", "add")
+export const Tools: Story = moment("Picking a tool", "tools")
+export const Step: Story = moment("Setting up a tool", "step")
+export const Input: Story = moment("An input from an earlier step", "input")
+export const Ask: Story = moment("Asking a bot", "ask")
+export const Code: Story = moment("Running code", "code")
+export const NoCode: Story = moment("A host that can’t run code", "nocode")
+export const If: Story = moment("An If", "if")
+export const Each: Story = moment("For each item", "each")
+export const Repeat: Story = moment("Repeat until", "repeat")
+export const Unfinished: Story = moment("A step that isn’t finished", "unfinished")
+export const When: Story = moment("What starts it", "when")
+export const Allow: Story = moment("Turning it on", "allow")
+export const Map: Story = moment("The map, a tap away", "map")
+export const Going: Story = moment("A run", "going")
+export const Failed: Story = moment("A run that failed", "failed")
+export const Done: Story = moment("A run that finished", "done")
+export const Said: Story = moment("What a step returned", "said")
+export const Loop: Story = moment("A step in a loop", "loop")
+export const Runs: Story = moment("Its runs", "runs")
+export const Both: Story = moment("Changed on two devices", "both")
+export const Delete: Story = moment("Delete", "delete")

@@ -76,6 +76,7 @@ import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
 import { useProjectsPlace } from "./projects-place"
 import { useCodePlace } from "./code-place"
+import { useWorkflowsShown } from "@/lib/use-developer-settings"
 import { useRoutinesPlace } from "./routines-place"
 import { useMeetingsPlace } from "./meetings-place"
 import { standsAlone } from "@/lib/canvas-shortcut"
@@ -105,6 +106,9 @@ import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
 /** Its listings, marks and pages are read only when it is opened. */
+const AutomationPlace = lazy(() =>
+  import("./automations-place").then((m) => ({ default: m.AutomationPlace })),
+)
 const MarketPlace = lazy(() => import("./market-place").then((m) => ({ default: m.MarketPlace })))
 
 /**
@@ -187,6 +191,7 @@ function BotHub() {
   const bot = bots.find((b) => b.id === botId)
   const found = Boolean(bot)
   const lineup = useLineup(bots.length)
+  const workflows = useWorkflowsShown()
 
   // The header's face already shows a switch, so a switch says nothing. Only a move nobody asked
   // for, off a bot removed on another device, gets a note.
@@ -215,9 +220,20 @@ function BotHub() {
     return next ? <Redirect to={botPath(next.id)} replace /> : <Mark />
   }
   const route = rest ?? ""
-  const [head, sub, more, extra] = route.split("/")
+  const [head, sub, more, extra, last, beyond] = route.split("/")
   const page = PAGES.find((p) => p === head)
   const runId = page === "routines" && sub === "run" && more && !extra ? more : undefined
+  // `routines/automation/<id>`, and one of its runs under `/run/<run>`.
+  const automation =
+    page === "routines" &&
+    sub === "automation" &&
+    more &&
+    !beyond &&
+    (extra === undefined || (extra === "run" && last))
+      ? { id: more, runId: last }
+      : undefined
+  // Workflows is a Labs feature flag: with it off the builder has no page, even from an old link.
+  if (automation && workflows === false) return <Redirect to={botPath(bot.id, "routines")} replace />
   // The router hands this splat back already decoded, so a host's own URL arrives with its slashes
   // restored: everything past `settings/hosts/` is the key, not a segment to split on.
   const hostKey =
@@ -227,7 +243,7 @@ function BotHub() {
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
   // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
-  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), the Marketplace a listing's, a shelf's or what's added (`market/item?id=<id>`), Settings a page of its own (`settings/notifications`, `settings/hosts/<host>`) and the profile
+  // (`routines/run/<run>`) or an automation (`routines/automation/<id>`, `…/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), the Marketplace a listing's, a shelf's or what's added (`market/item?id=<id>`), Settings a page of its own (`settings/notifications`, `settings/hosts/<host>`) and the profile
   // one of its tabs (`profile/upcoming`). Code also has the blank start at `code/new`.
   const under =
     sub === undefined ||
@@ -250,8 +266,8 @@ function BotHub() {
     return <Redirect to={`${botPath(bot.id, "profile")}/devices`} replace />
   if (
     !page ||
-    (!runId && !hostKey && more !== undefined) ||
-    (extra !== undefined && !hostKey) ||
+    (!runId && !automation && !hostKey && more !== undefined) ||
+    (extra !== undefined && !automation && !hostKey) ||
     !under
   )
     return <Redirect to={botPath(bot.id)} replace />
@@ -273,6 +289,7 @@ function BotHub() {
       page={page}
       thread={runId ? undefined : sub || undefined}
       runId={runId}
+      automation={automation}
       hostKey={hostKey}
     />
   )
@@ -287,6 +304,7 @@ function BotHubFor({
   page,
   thread,
   runId,
+  automation,
   hostKey,
 }: {
   /** Every bot's work is one list: no bot to switch, and the places are Lineup's. */
@@ -300,6 +318,8 @@ function BotHubFor({
   thread?: string
   /** The run open on Routines: its run id, from `/bot/:bot/routines/run/:run`. */
   runId?: string
+  /** The automation open on Routines, and its run, from `/bot/:bot/routines/automation/…`. */
+  automation?: { id: string; runId?: string }
   /** The host open on Settings › Hosts, from `/bot/:bot/settings/hosts/:host`. */
   hostKey?: string
 }) {
@@ -415,6 +435,7 @@ function BotHubFor({
   const [hostedDock, setHostedDock] = useState(false)
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null)
   const [overSlot, setOverSlot] = useState<HTMLElement | null>(null)
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null)
   const slots = { dock: dockSlot, over: overSlot }
   /** What a hosted place tells the hub: Canvas's width, Shelf's unread count, Profile's tab body. */
   const [canvasWide, setCanvasWide] = useState<"fill" | "scroll">("scroll")
@@ -660,10 +681,13 @@ function BotHubFor({
     onSearch: openSearch,
   })
   const routinesPath = botPath(bot.id, "routines")
+  const automationPath = (id: string, run?: string) =>
+    `${routinesPath}/automation/${encodeURIComponent(id)}${run ? `/run/${encodeURIComponent(run)}` : ""}`
   const routinesPage = useRoutinesPlace(bot, {
-    onScreen: !passing && page === "routines",
+    onScreen: !passing && page === "routines" && !automation,
     homeRow: routinesHome,
-    open: page === "routines" ? placeOpen : undefined,
+    open: page === "routines" && !automation ? placeOpen : undefined,
+    onOpenAutomation: (id) => turnPage(() => navigate(automationPath(id)), "forward"),
     ...startOptions("routines", routinesPath),
     openRun: page === "routines" ? runId : undefined,
     backTo,
@@ -1133,6 +1157,8 @@ function BotHubFor({
       />
     ) : market && thread && device === "phone" ? (
       <StartBack phone backTo={backTo} onBack={() => backPage()} />
+    ) : automation ? (
+      <div ref={setHeadSlot} />
     ) : page === "routines" ? (
       routinesPage.head
     ) : page === "rooms" && roomsPage.head ? (
@@ -1214,7 +1240,9 @@ function BotHubFor({
             ? newCode ? "fill" : "scroll"
             : placeNew
               ? "fill"
-            : page === "routines"
+            : automation
+              ? "fill"
+              : page === "routines"
               ? routinesPage.wide
               : page === "canvas"
                 ? canvasWide
@@ -1255,11 +1283,11 @@ function BotHubFor({
           )
         ) : page === "threads" ? (
           threads.dock
-        ) : page === "routines" ? (
+        ) : page === "routines" && !automation ? (
           routinesPage.dock
         ) : page === "rooms" ? (
           roomsPage.dock
-        ) : (isHosted(page) || page === "market") && hostedDock ? (
+        ) : (isHosted(page) || page === "market" || automation) && hostedDock ? (
           // A hosted place puts its box here itself.
           <div ref={setDockSlot} />
         ) : undefined
@@ -1419,6 +1447,25 @@ function BotHubFor({
                   )
                 : undefined
             }
+          />
+        </Suspense>
+      ) : automation ? (
+        <Suspense fallback={<div data-lazy-fallback />}>
+          <AutomationPlace
+            key={`${bot.id}:${automation.id}`}
+            bot={bot}
+            id={automation.id}
+            runId={automation.runId}
+            onScreen={!passing}
+            backTo={backTo}
+            slots={{ head: headSlot, ...slots }}
+            onDock={setHostedDock}
+            onBack={() => backPage()}
+            onOpenRun={(run, replace) =>
+              turnPage(() => navigate(automationPath(automation.id, run), { replace }), "forward")
+            }
+            onCloseRun={() => backPage()}
+            onOpen={(id) => void navigate(automationPath(id), { replace: true })}
           />
         </Suspense>
       ) : page === "routines" ? (

@@ -11,6 +11,7 @@ import {
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
   tapUnlock,
+  workflowsShown,
 } from "../src/lib/developer-settings.ts"
 
 test("developer settings are off on a fresh device and on while stored on", () => {
@@ -34,6 +35,12 @@ test("the Model selector is off by default and needs both Developer and its own 
     assert.equal(composerModelPickerShown(settings), false)
   }
   assert.equal(composerModelPickerShown({ developer: true, composerModelPicker: true }), true)
+})
+
+test("Workflows is a Labs flag, off by default and needing both Developer and its own switch", () => {
+  for (const settings of [undefined, null, {}, { developer: true }, { workflows: false }, { workflows: true }, { developer: false, workflows: true }])
+    assert.equal(workflowsShown(settings), false)
+  assert.equal(workflowsShown({ developer: true, workflows: true }), true)
 })
 
 test("OpenAI and Anthropic agents are off by default and need both Developer and their own switch", () => {

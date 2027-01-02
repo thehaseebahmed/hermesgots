@@ -146,8 +146,9 @@ logger = logging.getLogger(__name__)
 # picked a build up again (`healed` on `canvas_builds`, `builds.sweep`, ADR 0328), so a build that
 # sticks once is carried on and one that sticks again ends. 104 removes AFK's stored state: the
 # `project_afk` and `holds` tables, `project_sessions.task`, and the bot's two AFK settings rows
-# (ADR 0362).
-SCHEMA_VERSION = 104
+# (ADR 0362). 105 keeps the host's automations, their runs with what each step returned, and the MCP
+# servers turning one on allowed (`automations.py`).
+SCHEMA_VERSION = 105
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1542,6 +1543,59 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         ):
             if column not in failure_columns:
                 conn.execute(f"ALTER TABLE session_failures ADD COLUMN {column} {kind}")
+        # v105: the host's automations (`automations.py`), their runs and steps, and the MCP servers
+        # turning one on allowed. Nothing from an older store to carry over: these start empty.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automations (
+                   id TEXT PRIMARY KEY,
+                   body TEXT NOT NULL,
+                   is_on INTEGER NOT NULL DEFAULT 0,
+                   next_at INTEGER,
+                   created_at INTEGER NOT NULL,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automation_runs (
+                   id TEXT PRIMARY KEY,
+                   automation_id TEXT NOT NULL,
+                   body TEXT NOT NULL,
+                   set_off TEXT NOT NULL,
+                   state TEXT NOT NULL,
+                   error TEXT,
+                   started_at INTEGER NOT NULL,
+                   ended_at INTEGER
+               )"""
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS automation_run ON automation_runs (automation_id, started_at)"
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automation_steps (
+                   seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                   run_id TEXT NOT NULL,
+                   step_id TEXT NOT NULL,
+                   round INTEGER NOT NULL DEFAULT 1,
+                   item TEXT,
+                   state TEXT NOT NULL,
+                   result TEXT,
+                   preview TEXT,
+                   count INTEGER,
+                   cut INTEGER NOT NULL DEFAULT 0,
+                   error TEXT,
+                   went TEXT,
+                   started_at INTEGER NOT NULL,
+                   ended_at INTEGER
+               )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS automation_step ON automation_steps (run_id, seq)")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS automation_grants (
+                   bot TEXT NOT NULL,
+                   server TEXT NOT NULL,
+                   PRIMARY KEY (bot, server)
+               )"""
+        )
         # v104: AFK is gone (ADR 0362). Its stored state goes in one pass: the project's switch and
         # holds tables are dropped, a session's task column goes in a rebuild (SQLite cannot drop a
         # column), and the bot's two AFK settings rows are deleted. Every other session column and

@@ -34,6 +34,9 @@ from . import (
     answers,
     approvals,
     attachments,
+    automation_calls,
+    automation_code,
+    automations,
     bot_chat,
     builds,
     browse,
@@ -630,6 +633,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # A host nobody ran `hermes gots link` on still answers the app; see signin.py.
     signin.allow_app_origins(adapter)
 
+    def automation_bots() -> Dict[str, Path]:
+        """The bots an automation's steps may run as: every profile this host serves, by name."""
+        return {link.profile_name(served): served for served in link.served_homes(adapter)}
+
     async def daily_cleanup(_app: Any):
         from hermes_constants import get_hermes_home
 
@@ -704,6 +711,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # The community leaderboard's counts are reported from each served profile while its
             # account is joined; see community.py and ADR 0295.
             *[asyncio.ensure_future(community.run(served)) for served in served_homes],
+            # A host's automations are its main profile's; see automations.py.
+            *([asyncio.ensure_future(automations.run(adapter, home, automation_bots))] if link.profile_name(home) == "default" else []),
             # A finished subagent wakes its bot with its result; see delegation.py.
             asyncio.ensure_future(delegation.run(adapter)),
             # A room that starts waiting on the user is pushed once; see rooms.py.
@@ -954,6 +963,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # The same job given to one model on several providers, timed and checked on
                     # the host (`speed-tests`, speed_test.py): Settings › Developer › Speed test.
                     speed_test.FEATURE,
+                    # Steps the host runs by hand or on a timer (`automations`, automations.py).
+                    automations.FEATURE,
                     # The user's own signed-in Chrome through Kimi WebBridge, a bot's second browser
                     # (`GET` and `POST webbridge`, webbridge.py): the setting and how the daemon is.
                     webbridge.FEATURE,
@@ -1794,6 +1805,67 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return web.json_response(answer, status=status)
 
         return handler
+
+    def automation_route(work: Callable[..., Any], key: Optional[str], status: int = 200, takes: bool = False):
+        """One of the automations' routes. An automation can use any bot's tools, so only the host's
+        main profile opens them: a named bot's own key must not reach its siblings'. ``key`` names the
+        answer; without one, ``work`` answers the body's own fields."""
+
+        async def handler(request: "web.Request") -> "web.Response":
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+            path = store_path()
+            if request.match_info.get("profile") or link.profile_name(home_of(path)) != "default":
+                return _error(web, "Only the main profile opens this host's automations.", 403, "not_default_profile")
+            args: List[Any] = [path, automation_bots()]
+            args += [request.match_info[one] for one in ("automation_id", "run_id", "seq") if one in request.match_info]
+            if takes:
+                body = await json_body(request)
+                if body is None:
+                    return _error(web, "Body must be a JSON object", 400)
+                args.append(body)
+            try:
+                answer = await asyncio.to_thread(work, *args)
+            except (automations.Refused, mcp.McpError) as refused:
+                return _error(web, str(refused), refused.status, getattr(refused, "code", None))
+            except Exception:
+                logger.warning("gots: an automations route failed", exc_info=True)
+                return _error(web, "Couldn't reach this host's automations.", 503)
+            named = answer if key is None else {key: answer}
+            return web.json_response({"object": automations.OBJECT, **named}, status=status)
+
+        return handler
+
+    def edited_copy(body: Dict[str, Any]) -> int:
+        """Which copy of the automation a write was made from: the ``updated_at`` it was read with."""
+        if type(body.get("base")) is not int:
+            raise automations.Refused("Say which copy this was made from.")
+        return body["base"]
+
+    def save_automation(path: Path, bots: Dict[str, Path], automation_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        return automations.update(path, bots, automation_id, body, edited_copy(body))
+
+    def turn_automation(path: Path, bots: Dict[str, Path], automation_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        on = body.get("on") is True
+        return automations.set_on(path, bots, automation_id, on, edited_copy(body) if on else None)
+
+    def run_automation(path: Path, bots: Dict[str, Path], automation_id: str) -> Dict[str, Any]:
+        run_id = automations.begin(path, automation_id, automations.HAND)
+        automations.spawn(path, bots, run_id)
+        return automations.read_run(path, run_id)
+
+    def list_automation_tools(path: Path, bots: Dict[str, Path]) -> Dict[str, Any]:
+        return {"bots": automation_calls.catalogue(bots), "code": automation_code.engine() is not None}
+
+    def remove_automation(path: Path, bots: Dict[str, Path], automation_id: str) -> Dict[str, Any]:
+        automations.remove(path, bots, automation_id)
+        return {}
+
+    def read_automation_tools(path: Path, bots: Dict[str, Path], body: Dict[str, Any]) -> Dict[str, Any]:
+        if body.get("bot") not in bots or not isinstance(body.get("server"), str):
+            raise automations.Refused("Name a bot on this host and one of its servers.")
+        return automation_calls.read_tools(bots, body["bot"], body["server"])
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -4354,6 +4426,20 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/speed-tests", speed_route(speed_test.create, 202, starts=True))
     app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/stop", speed_route(speed_test.stop))
     app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/remove", speed_route(speed_test.remove))
+    # The fixed paths come first: the router takes the first that fits, and an id would fit them too.
+    app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}", automation_route(lambda path, bots, run: automations.read_run(path, run), "run"))
+    app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}/steps/{{seq}}", automation_route(lambda path, bots, run, seq: automations.read_step(path, run, seq), "step"))
+    app.router.add_post(f"{PREFIX}/automations/runs/{{run_id}}/stop", automation_route(lambda path, bots, run: automations.stop(path, run), "run"))
+    app.router.add_get(f"{PREFIX}/automations/tools", automation_route(list_automation_tools, None))
+    app.router.add_post(f"{PREFIX}/automations/tools/read", automation_route(read_automation_tools, "group", takes=True))
+    app.router.add_get(f"{PREFIX}/automations", automation_route(automations.every, "automations"))
+    app.router.add_post(f"{PREFIX}/automations", automation_route(lambda path, bots, body: automations.create(path, body, bots), "automation", 201, takes=True))
+    app.router.add_get(f"{PREFIX}/automations/{{automation_id}}", automation_route(automations.one, "automation"))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}", automation_route(save_automation, "automation", takes=True))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/on", automation_route(turn_automation, "automation", takes=True))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/run", automation_route(run_automation, "run", 202))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/remove", automation_route(remove_automation, None))
+    app.router.add_get(f"{PREFIX}/automations/{{automation_id}}/runs", automation_route(lambda path, bots, one: automations.runs(path, one), "runs"))
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
@@ -7274,6 +7360,7 @@ def _register(ctx) -> None:
     browse_tools.register(ctx)
     phone_tools.register(ctx)
     agents.register(ctx)
+    automation_calls.register(ctx)
     continuous_talk.register(ctx)
     research.register(ctx)
     canvases.register(ctx)

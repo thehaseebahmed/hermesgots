@@ -380,6 +380,7 @@ function DeveloperPage({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) 
     <DeveloperPanel
       settings={settings}
       onSpeedTest={() => onOpen("speed-test")}
+      onWorkflows={(on) => void saveSettings({ workflows: on })}
       onComposerModelPicker={(on) => void saveSettings({ composerModelPicker: on })}
       onOpenaiAnthropicAgents={(on) => void saveSettings({ openaiAnthropicAgents: on })}
       onKimiWebBridge={(on) => void saveSettings({ kimiWebBridge: on })}

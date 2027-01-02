@@ -374,6 +374,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5).",
   },
   {
+    item: "src/lib/automations-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "An automation and its runs are the host's: with it away the Routines home shows no list, an open builder keeps the unsaved draft on screen, and nothing is saved, turned on or run.",
+  },
+  {
     item: "src/lib/speed-test-host.ts",
     kind: "host-read",
     contract: "online-only",
