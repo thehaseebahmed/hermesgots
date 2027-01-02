@@ -32,6 +32,7 @@ import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
+import { LeaderboardInviteScreen } from "@/components/leaderboard-invite-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
@@ -80,6 +81,7 @@ import * as talkStories from "@/components/redesign-screen-continuous-talk.stori
 import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
+import * as leaderboardInviteStories from "@/components/redesign-screen-leaderboard-invite.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign-screen-profile.stories"
@@ -158,6 +160,11 @@ const BOARDS: Board[] = [
   board("search", (start) => <SearchScreen start={start} />, searchStories),
   board("marketplace", (start) => <MarketScreen start={start} />, marketStories),
   board("usage", (start) => <UsageScreen start={start} />, usageStories),
+  board(
+    "leaderboard-invite",
+    (start) => <LeaderboardInviteScreen start={start} />,
+    leaderboardInviteStories,
+  ),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -1750,4 +1757,25 @@ test("Automations: a step nothing leads to has a place of its own at the map's f
   )
   assert.ok(places.test.row > places.tell.row && places.review.row > places.test.row)
   assert.equal(new Set(Object.values(places).map((p) => `${p.row}:${p.col}`)).size, 6)
+})
+
+test("Leaderboard invitation: signing in joins nothing until Join is pressed", async () => {
+  await mount(at("phone", <LeaderboardInviteScreen />), async () => {
+    await click(button("Take a look"))
+    await click(button("Sign in with GitHub"))
+    assert.ok(says("Never shared"), "what is published is said before the reader joins")
+    assert.ok(!says("You’re in"))
+    await click(button("Join"))
+    assert.ok(says("You’re in"))
+    await click(button("Done"))
+    assert.equal(button("Take a look"), null, "the card is gone once the reader has joined")
+  })
+})
+
+test("Leaderboard invitation: Not now puts the card away", async () => {
+  await mount(at("phone", <LeaderboardInviteScreen />), async () => {
+    await click(button("Not now"))
+    assert.equal(button("Take a look"), null)
+    assert.ok(says("You can join later in Settings"))
+  })
 })
