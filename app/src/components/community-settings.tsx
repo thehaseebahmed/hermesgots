@@ -36,8 +36,7 @@ function wordsOf(error: unknown, fallback: string): string {
   return words || fallback
 }
 
-/** What joining publishes and what it never does, wherever a reader is asked to join. */
-export function SharingNotes() {
+function SharingNotes() {
   return (
     <div className="flex flex-col gap-3 px-1 text-sm text-muted-foreground">
       <ul className="flex list-disc flex-col gap-1.5 pl-5">

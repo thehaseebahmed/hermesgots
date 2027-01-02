@@ -32,6 +32,7 @@ import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
+import { BOARD } from "@/components/leaderboard-invite-data"
 import { LeaderboardInviteScreen } from "@/components/leaderboard-invite-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
@@ -1759,16 +1760,53 @@ test("Automations: a step nothing leads to has a place of its own at the map's f
   assert.equal(new Set(Object.values(places).map((p) => `${p.row}:${p.col}`)).size, 6)
 })
 
+const climbing = () => document.querySelector("h2[tabindex]")?.textContent ?? ""
+
 test("Leaderboard invitation: signing in joins nothing until Join is pressed", async () => {
-  await mount(at("phone", <LeaderboardInviteScreen />), async () => {
-    await click(button("Take a look"))
-    await click(button("Sign in with GitHub"))
-    assert.ok(says("Never shared"), "what is published is said before the reader joins")
-    assert.ok(!says("You’re in"))
-    await click(button("Join"))
-    assert.ok(says("You’re in"))
-    await click(button("Done"))
-    assert.equal(button("Take a look"), null, "the card is gone once the reader has joined")
+  for (const device of DEVICES)
+    await mount(at(device, <LeaderboardInviteScreen />), async () => {
+      await click(button("Take a look"))
+      await click(button("See who’s on it"))
+      await click(button("Take your place"))
+      await click(button("Sign in with Google"))
+      assert.ok(says("A name Gots makes up"), "the name that goes public is the sign-in's own kind")
+      assert.ok(document.querySelector('[aria-label="Never shared"]'))
+      assert.ok(!says("You’re in"))
+      await click(button("Join"))
+      assert.ok(says("You’re in"))
+      await click(button("Done"))
+      assert.equal(button("Take a look"), null, "the card is gone once the reader has joined")
+    })
+})
+
+test("Leaderboard invitation: the board is climbed by button and by key, and stops at its ends", async () => {
+  await mount(at("phone", <LeaderboardInviteScreen start="board" />), async () => {
+    const people = BOARD.week.people.map((p) => p.login)
+    const last = people.length - 1
+    assert.ok(climbing().includes(people[last]), "it starts at the last row")
+    await click(button("No one further"))
+    assert.ok(climbing().includes(people[last]))
+    await click(button(`Up to number ${last}`))
+    assert.ok(climbing().includes(people[last - 1]))
+    const press = (key: string) =>
+      act(async () => {
+        document
+          .querySelector("h2[tabindex]")!
+          .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+      })
+    for (let i = 0; i < people.length + 2; i += 1) await press("ArrowRight")
+    assert.ok(climbing().includes(people[0]), "it stops at the leader")
+    await press("ArrowLeft")
+    assert.ok(climbing().includes(people[1]))
+  })
+})
+
+test("Leaderboard invitation: a change of period keeps the person the bot is on", async () => {
+  await mount(at("phone", <LeaderboardInviteScreen start="board" />), async () => {
+    const was = BOARD.week.people.at(-1)!.login
+    await click(button("30 days"))
+    const rank = BOARD.month.people.findIndex((p) => p.login === was) + 1
+    assert.equal(climbing(), `Number ${rank}: ${was}`)
   })
 })
 

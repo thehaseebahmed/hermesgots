@@ -1,0 +1,429 @@
+/*
+ * The leaderboard climb (docs/specs/leaderboard-invite.md): a small 3D world of towers, and the
+ * screen it opens as. The engine in `climb-stage.tsx` writes the transforms that follow the bot;
+ * everything here is either still or a change of state on the app's own motion tokens.
+ */
+
+/* How much of a tower each of its models takes, from the ground up. Registered, so a change of
+   period slides the seams rather than jumping them. */
+@property --p0 {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+@property --p1 {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+@property --p2 {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+@property --p3 {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+@property --p4 {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+@property --p5 {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+/* The screen grows out of the card that opened it: `--from` is the card's own box. */
+.climb-frame {
+  --from: inset(42% 10% 42% 10% round 24px);
+  animation: climb-open var(--dur-long2) var(--ease-emphasized-decelerate) both;
+}
+[data-closing] .climb-frame {
+  animation: climb-close var(--dur-short4) var(--ease-emphasized-accelerate) both;
+}
+@keyframes climb-open {
+  from {
+    clip-path: var(--from);
+  }
+  to {
+    clip-path: inset(0 round var(--climb-round, 0px));
+  }
+}
+@keyframes climb-close {
+  from {
+    clip-path: inset(0 round var(--climb-round, 0px));
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    clip-path: var(--from);
+    opacity: 0;
+  }
+}
+
+.climb-sky {
+  background: linear-gradient(to top, var(--background) 8%, var(--band-board) 78%);
+}
+
+.climb-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  perspective: 1100px;
+  perspective-origin: var(--ax) var(--ay);
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+/* Beside its words, the world fades out before it reaches them. */
+.climb-view[data-beside] {
+  mask-image: linear-gradient(to right, transparent 30%, #000 50%);
+}
+.climb-view[data-walk] {
+  cursor: grab;
+}
+.climb-view[data-dragging] {
+  cursor: grabbing;
+}
+.climb-world,
+.climb-world .climb-solid {
+  transform-style: preserve-3d;
+}
+.climb-world {
+  position: absolute;
+  left: var(--ax);
+  top: var(--ay);
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.climb-solid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+/* The ground, ruled in the towers' own plots. */
+.climb-ground {
+  position: absolute;
+  left: -900px;
+  top: -700px;
+  width: 3600px;
+  height: 1400px;
+  background:
+    repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 118px),
+    repeating-linear-gradient(0deg, var(--border) 0 1px, transparent 1px 118px);
+  mask-image: radial-gradient(closest-side, #000 20%, transparent);
+  transform: rotateX(90deg);
+}
+.climb-line {
+  position: absolute;
+  left: 240px;
+  width: 1800px;
+  border-top: 1px dashed var(--input);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  justify-content: space-around;
+  opacity: 0;
+  transition: opacity var(--dur-long2) var(--ease-standard);
+}
+.climb-world[data-raised] .climb-line {
+  opacity: 1;
+}
+
+/* A tower: three walls that stretch with it, and a roof that rides on top. */
+.climb-wall {
+  position: absolute;
+  left: -46px;
+  bottom: 0;
+  width: 92px;
+  height: 760px;
+  background:
+    linear-gradient(var(--shade), var(--shade)),
+    linear-gradient(
+      to top,
+      var(--input) 0 var(--p0),
+      var(--chart-1) var(--p0) var(--p1),
+      var(--chart-2) var(--p1) var(--p2),
+      var(--chart-3) var(--p2) var(--p3),
+      var(--chart-4) var(--p3) var(--p4),
+      var(--chart-5) var(--p4) var(--p5)
+    );
+  backface-visibility: hidden;
+}
+.climb-walls {
+  transition:
+    --p0 var(--dur-long2) var(--ease-emphasized-decelerate),
+    --p1 var(--dur-long2) var(--ease-emphasized-decelerate),
+    --p2 var(--dur-long2) var(--ease-emphasized-decelerate),
+    --p3 var(--dur-long2) var(--ease-emphasized-decelerate),
+    --p4 var(--dur-long2) var(--ease-emphasized-decelerate),
+    --p5 var(--dur-long2) var(--ease-emphasized-decelerate);
+}
+.climb-front {
+  --shade: rgb(0 0 0 / 0%);
+  transform: translateZ(46px);
+}
+.climb-left {
+  --shade: rgb(0 0 0 / 26%);
+  transform: rotateY(-90deg) translateZ(46px);
+}
+.climb-right {
+  --shade: rgb(0 0 0 / 14%);
+  transform: rotateY(90deg) translateZ(46px);
+}
+/* Towers the bot is not on stand back, as in haze. */
+.climb-wall::after,
+.climb-roof::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--band-board);
+  opacity: 0;
+  transition: opacity var(--dur-medium2) var(--ease-standard);
+}
+.climb-tower[data-back] .climb-wall::after,
+.climb-tower[data-back] .climb-roof::after {
+  opacity: 0.45;
+}
+.climb-roof {
+  position: absolute;
+  left: -46px;
+  top: -46px;
+  width: 92px;
+  height: 92px;
+  transform: rotateX(90deg);
+  background:
+    linear-gradient(rgb(255 255 255 / 26%), rgb(255 255 255 / 26%)), var(--roof, var(--chart-1));
+}
+.climb-shadow {
+  position: absolute;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 42%), transparent);
+}
+.climb-plate {
+  position: absolute;
+  left: -40px;
+  top: 8px;
+  width: 80px;
+  transform: translateZ(47px);
+  border-radius: 12px;
+  background: var(--background);
+  color: var(--foreground);
+  padding: 4px 4px 6px;
+  text-align: center;
+  backface-visibility: hidden;
+}
+
+/* The days, and each floor of the reader's own tower: one plain block apiece. */
+.climb-day .climb-wall {
+  height: 760px;
+}
+.climb-floor .climb-wall {
+  height: 34px;
+}
+.climb-block .climb-wall {
+  background: linear-gradient(var(--shade), var(--shade)), var(--face);
+}
+.climb-block {
+  --face: color-mix(in oklab, var(--hub) 36%, var(--background));
+  --roof: color-mix(in oklab, var(--hub) 36%, var(--background));
+}
+.climb-label {
+  position: absolute;
+  left: -46px;
+  width: 92px;
+  transform: translateZ(47px);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 34px;
+  white-space: nowrap;
+  backface-visibility: hidden;
+}
+
+/* The reader's place before it is theirs: an outline that breathes. */
+.climb-open .climb-wall {
+  height: 136px;
+  background: color-mix(in oklab, var(--hub) 10%, transparent);
+  border: 2px dashed var(--hub);
+  backface-visibility: visible;
+}
+.climb-open .climb-roof {
+  background: color-mix(in oklab, var(--hub) 16%, transparent);
+  border: 2px dashed var(--hub);
+}
+/* On its walls and not the place itself: a group faded as one is flattened out of the 3D world. */
+.climb-open .climb-wall,
+.climb-open .climb-roof {
+  animation: climb-breathe 2.4s ease-in-out infinite;
+}
+@keyframes climb-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* What goes public slides into the place one floor at a time, and nothing else does. */
+.climb-floor {
+  --face: var(--hub);
+  --roof: var(--hub);
+  color: var(--primary-foreground);
+  visibility: hidden;
+  transform: translateZ(460px);
+  transition:
+    transform var(--dur-long2) var(--ease-emphasized-decelerate),
+    visibility 0s;
+  transition-delay: calc(var(--i) * 150ms);
+}
+.climb-floor .climb-wall {
+  border-top: 1px solid color-mix(in oklab, var(--background) 60%, transparent);
+}
+.climb-floor[data-in] {
+  transform: none;
+  visibility: visible;
+}
+/* The outline stays until the last floor has filled it. */
+.climb-open[data-filled] {
+  visibility: hidden;
+  transition: visibility 0s 950ms;
+}
+
+.climb-named {
+  transform-origin: 50% 0;
+  animation: climb-hang 900ms var(--ease-emphasized-decelerate) both;
+}
+@keyframes climb-hang {
+  0% {
+    transform: translateZ(48px) rotateX(-96deg);
+  }
+  45% {
+    transform: translateZ(48px) rotateX(24deg);
+  }
+  72% {
+    transform: translateZ(48px) rotateX(-10deg);
+  }
+  100% {
+    transform: translateZ(48px);
+  }
+}
+
+.climb-bot {
+  position: absolute;
+  left: -42px;
+  /* A coin's outline stops short of its box, so its feet are brought down onto the roof. */
+  top: -76px;
+  width: 84px;
+  height: 84px;
+  transform-origin: 50% 100%;
+}
+.climb-bot .bc-look {
+  animation: none;
+  transform: translate(var(--look-x, 0), var(--look-y, 0));
+  transform-origin: 24px 24px;
+  transition: scale var(--dur-short3) var(--ease-standard);
+}
+/* Wide-eyed in the air. */
+.climb-bot[data-flying] .bc-look {
+  scale: 1.22;
+}
+
+/* Words come in a line at a time as a step begins. */
+.climb-words > * {
+  animation: climb-words var(--dur-long2) var(--ease-emphasized-decelerate) both;
+  animation-delay: calc(80ms + var(--i, 0) * 50ms);
+}
+.climb-words > :nth-child(2) {
+  --i: 1;
+}
+.climb-words > :nth-child(3) {
+  --i: 2;
+}
+.climb-words > :nth-child(4) {
+  --i: 3;
+}
+.climb-words > :nth-child(n + 5) {
+  --i: 4;
+}
+@keyframes climb-words {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(3px);
+  }
+}
+
+/* A count that rolls to its next value, a digit at a time. */
+.climb-digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+.climb-digit > span {
+  display: block;
+  transform: translateY(calc(var(--d) * -1em));
+  transition: transform var(--dur-long2) var(--ease-emphasized-decelerate);
+}
+.climb-digit > span > span {
+  display: block;
+  height: 1em;
+}
+
+.climb-steps-mark path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: climb-draw 900ms var(--ease-emphasized-decelerate) 250ms both;
+}
+@keyframes climb-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .climb-frame,
+  [data-closing] .climb-frame {
+    animation: climb-fade var(--dur-short2) var(--ease-standard) both;
+  }
+  [data-closing] .climb-frame {
+    animation-direction: reverse;
+  }
+  .climb-open .climb-wall,
+  .climb-open .climb-roof,
+  .climb-named,
+  .climb-words > * {
+    animation: none;
+  }
+  .climb-steps-mark path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .climb-walls,
+  .climb-floor,
+  .climb-open[data-filled],
+  .climb-digit > span,
+  .climb-line,
+  .climb-wall::after,
+  .climb-roof::after {
+    transition: none;
+  }
+}
+@keyframes climb-fade {
+  from {
+    opacity: 0;
+  }
+}

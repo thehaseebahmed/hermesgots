@@ -476,7 +476,8 @@ Three rules carry most of it.
   keeps still when it is idle. A sheet, the menu, Roster or a page moves as it comes and goes, so
   you see where it came from, and a message you send leaves the box for its place in the chat. Nothing
   else animates for show, but for the weather a place's home
-  screen has now and then (**Weather**, under Chat) and the threads behind setup (**Setup**).
+  screen has now and then (**Weather**, under Chat), the threads behind setup (**Setup**) and the
+  leaderboard invitation (**Leaderboard climb**).
 - **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
   interface.
 
@@ -943,7 +944,7 @@ makes buttons, switches, tabs, menus and sheets sound by themselves, and everyth
 | A thread swiped | `swipe` |
 | A number stepped | `step` |
 | Checked for an update, or a token made again | `refresh` |
-| Setup finished | `achievement` |
+| Setup finished, or a place taken on the leaderboard | `achievement` |
 | News that asks nothing | `info` |
 
 ## Voice & Content Strategy
@@ -1085,6 +1086,15 @@ stands, so no words or drawing repeat it. `--thread-from`, `--thread-mid` and `-
 mark's sweep, lighter in dark mode, and `--thread-light` is what runs along them; no other screen uses
 these. Every control works from its first frame, and reduced motion draws one still picture a step.
 See [`docs/specs/setup.md`](docs/specs/setup.md).
+
+### Leaderboard climb
+
+The leaderboard invitation opens as a world of its own: the reader's three days as steps, their open
+place, and the community's board as towers their bot hops along. Haseeb asked for it to be as
+impressive and interactive as it can be, so it is the one place where motion is the point; no other
+screen borrows its 3D, its springs or its shower of confetti. It still reads tokens for every colour,
+spends one accent a step, works by button and keyboard, and stands still under reduced motion. See
+[`docs/specs/leaderboard-invite.md`](docs/specs/leaderboard-invite.md).
 
 ### Rows, cards, sheets and fields
 

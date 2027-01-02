@@ -5,38 +5,33 @@
  */
 import { useState } from "react"
 
+import type { Provider } from "@/lib/account"
 import { BOTS } from "./bots"
 import { ChatLog } from "./chat-screen"
 import { chatSeed } from "./chat-seed"
 import { Composer } from "./composer"
 import { FaceButton } from "./face-button"
 import { Hub, Toast } from "./hub"
-import {
-  LeaderboardInvite,
-  LeaderboardSheet,
-  type BoardPerson,
-  type InviteStep,
-} from "./leaderboard-invite"
+import { LeaderboardClimb, type ClimbStep } from "./leaderboard-climb"
+import { LeaderboardInvite } from "./leaderboard-invite"
+import { BOARD } from "./leaderboard-invite-data"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { FaceBar } from "./thread-bar"
 
-export type LeaderboardInviteStart = "invite" | InviteStep
+export type LeaderboardInviteStart = "invite" | ClimbStep
 
-const PEOPLE: BoardPerson[] = [
-  { login: "nightowl", models: [21_400_000, 12_100_000, 4_900_000] },
-  { login: "quillfeather", models: [14_800_000, 9_700_000, 2_600_000] },
-  { login: "patchwork", models: [9_200_000, 3_100_000, 5_300_000] },
-]
-
-const LOGIN = "ada-l"
+/** The name each sign-in is shown by on the board. */
+const LOGINS: Record<Provider, string> = { github: "ada-l", google: "gots-4kx9tw" }
 
 const hermes = BOTS[0]
 
 export function LeaderboardInviteScreen({ start = "invite" }: { start?: LeaderboardInviteStart }) {
   const device = useDevice()
-  const [step, setStep] = useState<InviteStep | undefined>(start === "invite" ? undefined : start)
+  const [step, setStep] = useState<ClimbStep | undefined>(start === "invite" ? undefined : start)
   const [invited, setInvited] = useState(start !== "joined" && start !== "refused")
+  const [from, setFrom] = useState<DOMRect>()
+  const [provider, setProvider] = useState<Provider>("github")
   const [toast, setToast] = useState("")
   const [text, setText] = useState("")
   const finish = (words = "") => {
@@ -63,7 +58,14 @@ export function LeaderboardInviteScreen({ start = "invite" }: { start?: Leaderbo
           onChange={setText}
           edge={
             invited ? (
-              <LeaderboardInvite onOpen={() => setStep("signin")} onLater={later} />
+              <LeaderboardInvite
+                bot={hermes}
+                onOpen={(box) => {
+                  setFrom(box)
+                  setStep("arrive")
+                }}
+                onLater={later}
+              />
             ) : undefined
           }
         />
@@ -72,13 +74,21 @@ export function LeaderboardInviteScreen({ start = "invite" }: { start?: Leaderbo
         <>
           <Presence>
             {step && (
-              <LeaderboardSheet
+              <LeaderboardClimb
                 step={step}
-                people={PEOPLE}
-                login={LOGIN}
-                onSignIn={() => setStep("share")}
+                board={BOARD}
+                bot={{ ...hermes, presence: "idle" }}
+                login={LOGINS[provider]}
+                provider={provider}
+                from={from}
+                onStep={setStep}
+                onSignIn={(next) => {
+                  setProvider(next)
+                  setStep("share")
+                }}
                 onJoin={() => {
                   setInvited(false)
+                  setFrom(undefined)
                   setStep("joined")
                 }}
                 onLater={later}
