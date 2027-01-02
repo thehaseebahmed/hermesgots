@@ -147,10 +147,10 @@ function deviceShell(platform: Platform, localTranscription: boolean) {
     throw new Error("No mutation permitted")
   }
   const readyModels = async () => ({
-    recommended: "lite" as const,
-    selected: "lite" as const,
+    recommended: "nano" as const,
+    selected: "nano" as const,
     cleanup: "normal" as const,
-    models: [{ id: "lite" as const, phase: "ready" as const }],
+    models: [{ id: "nano" as const, phase: "ready" as const }],
   })
   const saved = {
     shell: shell.__TAURI_INTERNALS__,

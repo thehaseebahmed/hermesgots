@@ -21,7 +21,6 @@ import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { cleanupRowValue, modelRowValue } from "@/lib/local-model"
 import { useLocalModels } from "@/lib/use-local-models"
-import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
 import type { BubbleFrame } from "@/lib/bubble-frame"
@@ -91,7 +90,6 @@ export function BubbleSettings({
     active: state ? state.localTranscription : undefined,
     allowed: state ? allGranted(state) : undefined,
   })
-  const smartOn = useSmartCleanupShown() === true
   const profiles = useAllProfiles()
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
@@ -289,7 +287,7 @@ export function BubbleSettings({
     ? { name: bubbleBot.name, face: faceOf(bubbleBot.face, bubbleBot.id, bubbleBot.runtime) }
     : undefined
   const modelName = modelRowValue(models.state, models.pending)
-  const chosenCleanupName = cleanupRowValue(models.state, smartOn, models.pending)
+  const chosenCleanupName = cleanupRowValue(models.state, models.pending)
   return (
     <>
       <VoiceInputWarning
@@ -306,7 +304,6 @@ export function BubbleSettings({
         bot={bot}
         modelName={modelName}
         cleanupName={chosenCleanupName}
-        smartCleanup={smartOn}
         preparingAI={ai.preparing && allGranted(state)}
         asking={asking}
         busy={busy}
@@ -339,7 +336,6 @@ export function BubbleSettings({
           setStage={ai.setStage}
           models={models}
           modelBridge={modelBridge}
-          smartCleanup={smartOn}
           enabled={deviceEnabled}
           onClose={ai.close}
           active={state.localTranscription}
@@ -357,7 +353,6 @@ export function BubbleSettings({
             key={models.pickerId}
             state={models.state}
             pending={models.pending}
-            smartCleanup={smartOn}
             busy={models.busy}
             onPick={(id) => void models.choose(id)}
             onCleanup={(mode) => void models.chooseCleanup(mode)}

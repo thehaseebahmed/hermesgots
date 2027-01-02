@@ -16,6 +16,9 @@
 #include <vector>
 
 #include "llama.h"
+#include "ggml-backend.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 #include "smart_complete.h"
 
 #define LOG_TAG "llama-jni"
@@ -27,6 +30,8 @@ struct LlamaCtx {
     llama_model *model = nullptr;
     llama_context *ctx = nullptr;
     int n_threads = 4;
+    // Speech-to-text: the audio encoder/projector for Cohere Transcribe 2 Nano.
+    mtmd_context *mtmd = nullptr;
     // Smart cleanup's turn: the saved prefix state lives here, beside the context it belongs to.
     smart::Session session;
 };
@@ -251,10 +256,205 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeEmbed(
     return arr;
 }
 
+// Nano speech-to-text: the decoder GGUF plus its audio projector (mmproj) through llama.cpp/mtmd.
+JNIEXPORT jlong JNICALL
+Java_dev_ffmpegkit_llama_LlamaJNI_nativeLoadTranscriber(
+        JNIEnv *env, jobject, jstring modelPath, jstring mmprojPath,
+        jint nCtx, jint nThreads, jint nGpuLayers) {
+    if (!g_backend_ready) {
+        ggml_backend_load_all();
+        llama_backend_init();
+        g_backend_ready = true;
+    }
+    auto *h = new LlamaCtx();
+    h->n_threads = nThreads;
+    llama_model_params mp = llama_model_default_params();
+    mp.n_gpu_layers = nGpuLayers;
+    const std::string decoder = jstr(env, modelPath);
+    h->model = llama_model_load_from_file(decoder.c_str(), mp);
+    if (!h->model) {
+        LOGE("failed to load speech model");
+        delete h;
+        return 0;
+    }
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = (uint32_t) nCtx;
+    cp.n_batch = (uint32_t) nCtx;
+    cp.n_threads = nThreads;
+    cp.n_threads_batch = nThreads;
+    h->ctx = llama_init_from_model(h->model, cp);
+    if (!h->ctx) {
+        LOGE("failed to create speech context");
+        llama_model_free(h->model);
+        delete h;
+        return 0;
+    }
+    mtmd_context_params mparams = mtmd_context_params_default();
+    mparams.use_gpu = nGpuLayers > 0;
+    mparams.print_timings = false;
+    mparams.n_threads = nThreads;
+    mparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    mparams.warmup = false;
+    const std::string projector = jstr(env, mmprojPath);
+    h->mtmd = mtmd_init_from_file(projector.c_str(), h->model, mparams);
+    if (!h->mtmd) {
+        LOGE("failed to load audio projector");
+        llama_free(h->ctx);
+        llama_model_free(h->model);
+        delete h;
+        return 0;
+    }
+    return reinterpret_cast<jlong>(h);
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_ffmpegkit_llama_LlamaJNI_nativeTranscribe(
+        JNIEnv *env, jobject, jlong handle, jfloatArray samplesArray, jboolean clean) {
+    auto *h = reinterpret_cast<LlamaCtx *>(handle);
+    if (!h || !h->ctx || !h->mtmd) {
+        return env->NewStringUTF("{\"text\":\"\",\"error\":\"speech model is not loaded\"}");
+    }
+    const jsize n_samples = env->GetArrayLength(samplesArray);
+    std::vector<float> samples((size_t) n_samples);
+    if (n_samples > 0) {
+        env->GetFloatArrayRegion(samplesArray, 0, n_samples, samples.data());
+    }
+    if (samples.empty()) {
+        return env->NewStringUTF("{\"text\":\"\",\"tokensGenerated\":0,\"promptEvalTimeMs\":0,\"generateTimeMs\":0}");
+    }
+    const llama_vocab *vocab = llama_model_get_vocab(h->model);
+    const int64_t t_start = llama_time_us();
+    llama_memory_clear(llama_get_memory(h->ctx), true);
+
+    // The model's own turn: audio, then the decoder prompt that selects verbatim output and
+    // auto-detects the language.
+    const char *marker = mtmd_default_marker();
+    const std::string task = std::string(clean ? "<|clean|>" : "<|verbatim|>") + "<|unklang|>";
+    const std::string prompt = std::string(marker) + " " +
+        "<|startofcontext|>" + "<|startoftranscript|>" + "<|pnc|>" + task;
+
+    mtmd_bitmap *bitmap = mtmd_bitmap_init_from_audio(samples.size(), samples.data());
+    if (!bitmap) {
+        return env->NewStringUTF("{\"text\":\"\",\"error\":\"could not read audio\"}");
+    }
+    mtmd_input_chunks *chunks = mtmd_input_chunks_init();
+    mtmd_input_text text{prompt.c_str(), prompt.size(), false, true};
+    const mtmd_bitmap *bitmaps[1] = { bitmap };
+    const int32_t tok = mtmd_tokenize(h->mtmd, chunks, &text, bitmaps, 1);
+    if (tok != 0) {
+        mtmd_bitmap_free(bitmap);
+        mtmd_input_chunks_free(chunks);
+        return env->NewStringUTF("{\"text\":\"\",\"error\":\"could not tokenize audio\"}");
+    }
+
+    const int32_t n_batch = llama_n_batch(h->ctx);
+    const size_t n_chunks = mtmd_input_chunks_size(chunks);
+    std::vector<size_t> media_idx;
+    for (size_t i = 0; i < n_chunks; i++) {
+        if (mtmd_input_chunk_get_type(mtmd_input_chunks_get(chunks, i)) != MTMD_INPUT_CHUNK_TYPE_TEXT) {
+            media_idx.push_back(i);
+        }
+    }
+    if (media_idx.empty()) {
+        mtmd_input_chunks_free(chunks);
+        mtmd_bitmap_free(bitmap);
+        return env->NewStringUTF("{\"text\":\"\",\"error\":\"no audio in model input\"}");
+    }
+    const bool is_enc_dec = llama_model_has_encoder(h->model) && llama_model_has_decoder(h->model);
+    const size_t passes = (is_enc_dec && media_idx.size() > 1) ? media_idx.size() : 1;
+    std::string out;
+    int n_gen = 0;
+    int64_t eval_us = 0;
+    int64_t gen_us = 0;
+    llama_sampler *smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    int32_t eval_error = 0;
+    for (size_t pass = 0; pass < passes && eval_error == 0; pass++) {
+        const int64_t t_eval_start = llama_time_us();
+        if (pass > 0) {
+            llama_memory_clear(llama_get_memory(h->ctx), true);
+            llama_sampler_reset(smpl);
+        }
+        llama_pos n_past = 0;
+        mtmd_batch *mbatch = nullptr;
+        for (size_t i = 0; i < n_chunks && eval_error == 0; i++) {
+            const mtmd_input_chunk *chunk = mtmd_input_chunks_get(chunks, i);
+            const auto type = mtmd_input_chunk_get_type(chunk);
+            if (type == MTMD_INPUT_CHUNK_TYPE_TEXT) {
+                llama_pos next = n_past;
+                eval_error = mtmd_helper_eval_chunk_single(
+                    h->mtmd, h->ctx, chunk, n_past, 0, n_batch, i == n_chunks - 1, &next);
+                n_past = next;
+            } else {
+                if (passes > 1 && i != media_idx[pass]) continue;
+                if (!mbatch) {
+                    mbatch = mtmd_batch_init(h->mtmd);
+                    if (mtmd_batch_add_chunk(mbatch, chunk) != 0 || mtmd_batch_encode(mbatch) != 0) {
+                        eval_error = 1;
+                        break;
+                    }
+                }
+                float *embd = mtmd_batch_get_output_embd(mbatch, chunk);
+                if (!embd) {
+                    eval_error = 1;
+                    break;
+                }
+                llama_pos next = n_past;
+                eval_error = mtmd_helper_decode_image_chunk(
+                    h->mtmd, h->ctx, chunk, embd, n_past, 0, n_batch, &next, nullptr, nullptr);
+                n_past = next;
+            }
+        }
+        if (mbatch) mtmd_batch_free(mbatch);
+        if (eval_error != 0) break;
+        const int64_t t_gen_start = llama_time_us();
+        eval_us += t_gen_start - t_eval_start;
+        std::string pass_out;
+        int pass_gen = 0;
+        const int max_tokens = 1024;
+        for (; pass_gen < max_tokens; pass_gen++) {
+            const llama_token id = llama_sampler_sample(smpl, h->ctx, -1);
+            if (llama_vocab_is_eog(vocab, id)) break;
+            if (!llama_vocab_is_control(vocab, id)) {
+                pass_out += token_to_piece(vocab, id);
+            }
+            llama_batch batch = llama_batch_init(1, 0, 1);
+            batch.token[0] = id;
+            batch.pos[0] = n_past++;
+            batch.n_seq_id[0] = 1;
+            batch.seq_id[0][0] = 0;
+            batch.logits[0] = 1;
+            const int32_t dec = llama_decode(h->ctx, batch);
+            llama_batch_free(batch);
+            if (dec != 0) break;
+        }
+        n_gen += pass_gen;
+        gen_us += llama_time_us() - t_gen_start;
+        if (!pass_out.empty()) {
+            if (!out.empty()) out += " ";
+            out += pass_out;
+        }
+    }
+    llama_sampler_free(smpl);
+    mtmd_input_chunks_free(chunks);
+    mtmd_bitmap_free(bitmap);
+    if (eval_error != 0) {
+        return env->NewStringUTF("{\"text\":\"\",\"error\":\"could not run speech model\"}");
+    }
+    const long prompt_ms = (long) (eval_us / 1000);
+    const long generate_ms = (long) (gen_us / 1000);
+    const std::string json = "{\"text\":\"" + smart::json_escape(out) +
+        "\",\"tokensGenerated\":" + std::to_string(n_gen) +
+        ",\"promptEvalTimeMs\":" + std::to_string(prompt_ms) +
+        ",\"generateTimeMs\":" + std::to_string(generate_ms) + "}";
+    return env->NewStringUTF(json.c_str());
+}
+
 JNIEXPORT void JNICALL
 Java_dev_ffmpegkit_llama_LlamaJNI_nativeReleaseModel(JNIEnv *, jobject, jlong handle) {
     auto *h = reinterpret_cast<LlamaCtx *>(handle);
     if (!h) return;
+    if (h->mtmd) mtmd_free(h->mtmd);
     if (h->ctx) llama_free(h->ctx);
     if (h->model) llama_model_free(h->model);
     delete h;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What only a packaged Mac app can show, checked on every macos.yml build: the merged Info.plist, the
-# signature, LiteRT's dylibs, Apple Speech's helper and the gots CLI.
+# signature and the gots CLI.
 set -euo pipefail
 
 BUNDLE="$(cd "$(dirname "$0")/.." && pwd)/src-tauri/target/universal-apple-darwin/release/bundle"
@@ -38,27 +38,6 @@ echo "$requirement"
 grep -q '^Identifier=dev.hermesgots$' <<<"$signature" || fail "the bundle is not signed as dev.hermesgots"
 grep -q 'certificate leaf' <<<"$requirement" ||
   fail "the signature names no certificate, so a Mac forgets its grants on update"
-
-# Dictation loads LiteRT from the bundle's Frameworks at run time, so a bundle without it builds and
-# runs and only says dictation is unavailable.
-for lib in libLiteRt.dylib libLiteRtMetalAccelerator.dylib; do
-  [ -f "$APP/Contents/Frameworks/$lib" ] || fail "no $lib in the bundle's Frameworks"
-done
-
-# Apple Speech runs in its own helper beside the binary. One that is missing, unsigned or fails to load
-# leaves the Model sheet without Apple Speech and says nothing, so ask it here. The machine may have no
-# speech model, so the answer is only required to be the helper's own line.
-HELPER="$APP/Contents/MacOS/gots-speech"
-[ -x "$HELPER" ] || fail "no gots-speech beside the app's binary"
-archs="$(lipo -archs "$HELPER")"
-echo "$archs"
-for arch in arm64 x86_64; do
-  grep -qw "$arch" <<<"$archs" || fail "gots-speech has no $arch slice"
-done
-codesign --verify --strict --verbose=2 "$HELPER"
-answer="$("$HELPER" status)"
-echo "$answer"
-grep -q '"available"' <<<"$answer" || fail "gots-speech didn't answer its status"
 
 # The gots CLI a Mac can be a host with (ADR 0345): staged by `pnpm desktop:cli` and copied in by
 # `bundle.resources`. A bundle without it builds and runs, and only says so when "Use this Mac" is

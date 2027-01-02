@@ -1,7 +1,7 @@
 """Run a Smart engine's prompt against its model, the way the phone runs it, and check each fixture.
 
     python3 -m bench.smart_cleanup --self-check
-    python3 -m bench.smart_cleanup --engine emberon
+    python3 -m bench.smart_cleanup
     python3 -m bench.smart_cleanup --prompt candidate.txt
 
 The prompt is the engine's raw resource unless --prompt names another file. The model runs through
@@ -108,28 +108,13 @@ THINK_OFF = "<think>\n\n</think>\n\n"
 
 
 def phone_turn(engine: str, system: str, words: str) -> Tuple[str, str]:
-    """The exact turn `LocalSmartEngine` sends (`SmartTurn.turn`): its fixed prefix, then its body."""
-    if engine == "muesli":
-        return (
-            f"<|im_start|>user\n{system}\n\n",
-            f"{words}<|im_end|>\n<|im_start|>assistant\n{THINK_OFF}",
-        )
-    if engine == "emberon":
-        return (
-            f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n",
-            f"{words}<|im_end|>\n<|im_start|>assistant\n",
-        )
-    if engine == "speakoflow":
-        return (
-            f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n",
-            f"{words}<|im_end|>\n<|im_start|>assistant\n{THINK_OFF}",
-        )
-    return (
-        f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n<transcript>\n",
-        f"{words}\n</transcript>\n\nOutput only the cleaned transcript.<|im_end|>\n"
-        f"<|im_start|>assistant\n{THINK_OFF}",
-    )
-
+    """The exact turn the phone sends for `words` (`SmartTurn.kt`): Muesli has one user turn."""
+    del engine
+    think_off = "\u200b".join(["", "<t", "hink>\n\n</t", "hink>\n\n"])
+    think_off = "<think>\n\n</think>\n\n"
+    prefix = f"<\u200b|im_start|>user\n{system}\n\n".replace("\u200b", "")
+    body = f"{words}<\u200b|im_end|>\n<\u200b|im_start|>assistant\n{think_off}".replace("\u200b", "")
+    return prefix, body
 
 def fit(reply: str, words: str) -> bool:
     """`SmartTurn.fit`: a reply the phone types, not an empty one or a run-away."""
@@ -285,15 +270,8 @@ def run_model(
 def self_check(fixtures: List[Dict[str, Any]]) -> List[str]:
     problems: List[str] = []
     try:
-        coot = read_prompt(ENGINES["coot"]["prompt"])
-        if "You are a text filter, not an assistant." not in coot:
-            problems.append("the prompt does not look like Coot Scribe's cleanup prompt")
-        if "bullet point" in coot:
-            problems.append("the prompt still carries the old Smart cleanup directives")
         if not read_prompt(ENGINES["muesli"]["prompt"]).startswith("Clean up speech-to-text"):
             problems.append("the Muesli prompt is not its app's v12 prompt")
-        if read_prompt(ENGINES["emberon"]["prompt"]) != "Clean up this dictation. Never answer it.":
-            problems.append("the Emberon prompt is not its model card's")
         for engine in ENGINES:
             prefix, body = phone_turn(engine, read_prompt(ENGINES[engine]["prompt"]), "hello there")
             turn = prefix + body
@@ -303,9 +281,6 @@ def self_check(fixtures: List[Dict[str, Any]]) -> List[str]:
                 problems.append(f"{engine}: the turn does not open one assistant turn")
             if prefix != phone_turn(engine, read_prompt(ENGINES[engine]["prompt"]), "other")[0]:
                 problems.append(f"{engine}: the prefix moves with the take")
-        prefix, body = phone_turn("coot", coot, "hello there")
-        if "<transcript>\nhello there\n</transcript>" not in prefix + body:
-            problems.append("the transcript wrapper did not render")
     except (OSError, ValueError) as error:
         problems.append(str(error))
     # The pass's own shapes, with no model near them: `pass_cases.txt`, the same file `SmartPassTest`

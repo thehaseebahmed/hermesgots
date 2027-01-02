@@ -36,3 +36,5 @@ Cleanup** switch, off by default.
 - **Clearing `localCleanup` or deleting the Smart model when the switch turns off.** Rejected: the
   switch is a view over the feature; deleting the download and the stored choice would make
   turning it back on start over.
+
+**Superseded on this point by [ADR 0369](0369-dictation-runs-nano-and-muesli-on-llama-cpp.md)**: dictation now ships only Cohere Transcribe 2 Nano and Muesli Cleanup, both on llama.cpp, with no developer switch, engine picker, Dictation test or Peel runtime.

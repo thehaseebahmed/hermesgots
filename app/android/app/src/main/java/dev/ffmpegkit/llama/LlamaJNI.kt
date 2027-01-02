@@ -8,7 +8,7 @@ package dev.ffmpegkit.llama
 internal object LlamaJNI {
 
     init {
-        for (lib in listOf("ggml-base", "ggml-cpu", "ggml", "llama")) {
+        for (lib in listOf("ggml-base", "ggml-cpu", "ggml", "llama", "mtmd")) {
             runCatching { System.loadLibrary(lib) }
         }
         System.loadLibrary("llama_jni")
@@ -16,6 +16,14 @@ internal object LlamaJNI {
 
     /** @return native handle, or 0 on failure. */
     external fun nativeLoadModel(path: String, contextSize: Int, threads: Int, gpuLayers: Int): Long
+
+    /** Loads a speech decoder GGUF and its audio projector; @return native handle, or 0 on failure. */
+    external fun nativeLoadTranscriber(
+        modelPath: String, mmprojPath: String, contextSize: Int, threads: Int, gpuLayers: Int,
+    ): Long
+
+    /** @return JSON: `{"text":..,"tokensGenerated":..,"promptEvalTimeMs":..,"generateTimeMs":..}`. */
+    external fun nativeTranscribe(handle: Long, samples: FloatArray, clean: Boolean): String
 
     /** @return JSON: `{"text":..,"tokensGenerated":..,"tokensPerSecond":..,"promptEvalTimeMs":..,"generateTimeMs":..}`. */
     external fun nativeComplete(

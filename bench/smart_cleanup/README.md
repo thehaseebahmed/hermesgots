@@ -10,15 +10,11 @@ built for this host against the llama.cpp commit the phone's libraries are built
 reads the same prompt format, the same kept prefix and the same prompt lookup decoding the phone
 does, CPU-only and greedy, with the same token budget, through the same deterministic pass:
 `pipeline.py` is the mirror of `SmartPass.kt` (ADR 0287). `--no-pass` runs the model alone, which is
-how a fixture shows what the pass is for. The engines are the ones Developer › Smart model offers
-(ADR 0318).
+how a fixture shows what the pass is for. Smart runs one engine: Muesli Cleanup 0.8B.
 
 | Engine | GGUF | From |
 | --- | --- | --- |
-| `coot` | `coot-scribe-0.8b-Q4_K_M.gguf` | `Coot-AI/coot-scribe-0.8b` |
 | `muesli` (default) | `qwen35-0.8b-muesli-v12-Q4_K_M.gguf` | `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf` |
-| `emberon` | `Emberon-2-Q4_K_M.gguf` | `PromethicLabs/Emberon-2` |
-| `speakoflow` | `SpeakoFlow-Mini-0.8B-Q4_K_M.gguf` | `SpeakoFlow/speakoflow-mini` |
 
 ## Install
 
@@ -46,7 +42,6 @@ From the repository root:
 ```bash
 python3 -m bench.smart_cleanup --self-check
 python3 -m bench.smart_cleanup
-python3 -m bench.smart_cleanup --engine emberon --eval
 python3 -m bench.smart_cleanup --no-pass
 python3 -m bench.smart_cleanup --no-lookup
 python3 -m bench.smart_cleanup --prompt /tmp/candidate.txt --eval
@@ -60,7 +55,7 @@ were kept.
 
 | Flag | What it does |
 | --- | --- |
-| `--engine NAME` | `coot`, `muesli`, `emberon` or `speakoflow`: its prompt, turn and model |
+| `--engine NAME` | `muesli`: its prompt, turn and model |
 | `--prompt PATH` | test another prompt file without changing the app's |
 | `--model PATH` | use another GGUF file (default `~/.cache/gots-smart-cleanup/…`) |
 | `--runner PATH` | use another `smart_cli` (default `.scratch/smart-cli/smart_cli`, or `$SMART_CLI`) |

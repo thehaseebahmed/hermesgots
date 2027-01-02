@@ -14,7 +14,7 @@ use gots_dictation::hold::Action;
 use gots_dictation::overlay::{Frame, Frames, PAGE_INSET, Placement};
 use gots_dictation::room::Memory;
 use gots_dictation::settings::{HoldSettings, Look, SettingsFile};
-use gots_dictation::{Cleaned, Dictation, ModelsState, Tested};
+use gots_dictation::{Cleaned, Dictation, ModelsState};
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindow,
@@ -199,43 +199,12 @@ fn memory(total: u64) -> Memory {
         .unwrap_or_default()
 }
 
-/// Where `libLiteRt` and its Metal accelerator are: the bundle's Frameworks, or `src-tauri/lib` (or
-/// `GOTS_LITERT_DIR`) while developing.
-fn runtime_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
-    if let Some(dir) = std::env::var_os("GOTS_LITERT_DIR") {
-        return PathBuf::from(dir);
-    }
-    if cfg!(debug_assertions) {
-        return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("lib");
-    }
-    // The Mac's bundle puts the dylibs in `Contents/Frameworks`; a Windows bundle carries them in
-    // `lib/` beside the installed exe (`tauri.windows.conf.json`'s resources).
-    #[cfg(target_os = "macos")]
-    const RUNTIME: &str = "../Frameworks";
-    #[cfg(target_os = "windows")]
-    const RUNTIME: &str = "lib";
-    app.path()
-        .resource_dir()
-        .map(|resources| resources.join(RUNTIME))
-        .unwrap_or_else(|_| PathBuf::from("."))
-}
-
 pub fn state<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<State> {
     let data = app.path().app_data_dir()?;
     let config = app.path().app_config_dir()?;
     let total = total_memory();
-    let dictation = Dictation::new(data.join("models"), runtime_dir(app), total)
+    let dictation = Dictation::new(data.join("models"), total)
         .with_memory(move || memory(total));
-    // Apple Speech's helper is the `gots-speech` sidecar, which Tauri puts beside the app's own
-    // binary in a bundle and in a development build alike.
-    #[cfg(target_os = "macos")]
-    let dictation = match std::env::current_exe() {
-        Ok(exe) => dictation.with_apple(
-            exe.with_file_name("gots-speech"),
-            std::env::temp_dir().join("gots-speech"),
-        ),
-        Err(_) => dictation,
-    };
     let overlay_file = config.join("hold-overlay.json");
     Ok(State {
         dictation: Arc::new(dictation),
@@ -519,7 +488,6 @@ pub async fn dictation_download(
 #[tauri::command]
 pub fn dictation_remove(state: tauri::State<'_, State>, model: String) -> Result<(), String> {
     if model == gots_dictation::catalogue::SMART_ID
-        || gots_dictation::catalogue::engine_of(&model).is_some()
         || state
             .dictation
             .store
@@ -539,26 +507,6 @@ pub fn dictation_select(state: tauri::State<'_, State>, model: String) -> Result
 #[tauri::command]
 pub fn dictation_set_cleanup(state: tauri::State<'_, State>, mode: String) -> Result<(), String> {
     state.dictation.store.set_cleanup(&mode)
-}
-
-/// Developer › Dictation › Smart Cleanup, which the page owns and this side obeys.
-#[tauri::command]
-pub fn dictation_set_smart_switch(state: tauri::State<'_, State>, on: bool) -> Result<(), String> {
-    state.dictation.store.set_smart_switch(on)
-}
-
-/// Developer › Dictation › Smart model, mirrored like the switch. The engine left behind is released
-/// off this thread: a take being tidied holds it until it is done.
-#[tauri::command]
-pub fn dictation_set_smart_engine(
-    state: tauri::State<'_, State>,
-    engine: String,
-) -> Result<(), String> {
-    if state.dictation.store.set_smart_engine(&engine)? {
-        let dictation = state.dictation.clone();
-        std::thread::spawn(move || dictation.release_left_engine());
-    }
-    Ok(())
 }
 
 /// Hears one piece: `wav` is base64 of a 16 kHz mono 16-bit WAV.
@@ -583,39 +531,6 @@ pub async fn dictation_clean(
 ) -> Result<Cleaned, String> {
     let dictation = state.dictation.clone();
     blocking(move || Ok(dictation.clean(&text))).await
-}
-
-/// Developer › Dictation test: one sample's words through one Smart engine, whichever Smart is on.
-#[tauri::command]
-pub async fn dictation_test_clean(
-    state: tauri::State<'_, State>,
-    engine: String,
-    text: String,
-) -> Result<Tested, String> {
-    let dictation = state.dictation.clone();
-    blocking(move || dictation.test_clean(&engine, &text)).await
-}
-
-/// Developer › Dictation test: one sample's audio through one transcription model.
-#[tauri::command]
-pub async fn dictation_test_hear(
-    state: tauri::State<'_, State>,
-    model: String,
-    wav: String,
-) -> Result<Tested, String> {
-    let dictation = state.dictation.clone();
-    blocking(move || dictation.test_hear(&model, &wav_bytes(&wav)?)).await
-}
-
-/// The test stopped or finished, so the models it alone used leave memory.
-#[tauri::command]
-pub async fn dictation_test_done(state: tauri::State<'_, State>) -> Result<(), String> {
-    let dictation = state.dictation.clone();
-    blocking(move || {
-        dictation.test_done();
-        Ok(())
-    })
-    .await
 }
 
 fn wav_bytes(wav: &str) -> Result<Vec<u8>, String> {

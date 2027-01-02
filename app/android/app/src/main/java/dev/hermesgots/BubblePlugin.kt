@@ -199,14 +199,6 @@ class BubblePlugin : Plugin() {
         else call.resolve()
     }
 
-    /** Mirrors Developer's Smart Cleanup switch to the phone's prefs. */
-    @PluginMethod
-    fun setSmartCleanup(call: PluginCall) {
-        val on = call.getBoolean("on") ?: false
-        BubbleConfig.setSmartCleanup(context, on)
-        call.resolve()
-    }
-
     /** The bot's coin as the page sent it; a phone written before faces draws the Pine default. */
     private fun readFace(raw: JSObject?): BubbleConfig.Face {
         val home = BubbleConfig.Face()

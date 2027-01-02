@@ -126,16 +126,6 @@ export const Smart: Story = {
   ),
 }
 
-export const NoSmart: Story = {
-  name: "Smart cleanup off",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <DictationScreen start="nosmart" />
-    </Screen>
-  ),
-}
-
 export const Cleaned: Story = {
   name: "Cleaned up",
   tags: ["works-today"],
@@ -256,12 +246,3 @@ export const HoldBot: Story = {
   ),
 }
 
-export const HoldApple: Story = {
-  name: "Hold to dictate, Apple Speech",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <DictationScreen start="hold-apple" />
-    </Screen>
-  ),
-}

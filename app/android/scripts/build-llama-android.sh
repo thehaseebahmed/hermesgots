@@ -55,7 +55,7 @@ cmake --build build --target llama_jni -j "$(nproc)"
 
 STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
 mkdir -p "$APP/src/main/jniLibs/arm64-v8a"
-for lib in libggml-base.so libggml-cpu.so libggml.so libllama.so libllama_jni.so; do
+for lib in libggml-base.so libggml-cpu.so libggml.so libllama.so libmtmd.so libllama_jni.so; do
   src="$WORK/build/$lib"
   [[ -f "$src" ]] || src="$WORK/build/bin/$lib"
   "$STRIP" --strip-unneeded "$src"
@@ -63,7 +63,7 @@ for lib in libggml-base.so libggml-cpu.so libggml.so libllama.so libllama_jni.so
 done
 
 echo
-echo "Done. Five libraries in $APP/src/main/jniLibs/arm64-v8a:"
+echo "Done. Six libraries in $APP/src/main/jniLibs/arm64-v8a:"
 ls -la "$APP/src/main/jniLibs/arm64-v8a"
 echo
 echo "They must be 16 KB page aligned (Android 15+). Verify with:"

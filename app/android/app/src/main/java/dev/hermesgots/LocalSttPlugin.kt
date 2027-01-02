@@ -14,10 +14,9 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONObject
 
 /**
- * The page's side of on-device transcription: which model this phone recommends and picked,
- * whether each is downloaded, the writes that download, delete or choose one, and the one call the
- * composer's mic makes to turn its recorded WAV into words. A download runs in a foreground service
- * with an ongoing notification, progress and Cancel.
+ * The page's side of on-device transcription: whether each model is downloaded, the writes that
+ * download, delete or choose one, and the one call the composer's mic makes to turn its recorded WAV
+ * into words. A download runs in a foreground service with an ongoing notification, progress and Cancel.
  */
 @CapacitorPlugin(name = "LocalStt")
 class LocalSttPlugin : Plugin() {
@@ -34,7 +33,6 @@ class LocalSttPlugin : Plugin() {
         context.applicationContext.registerComponentCallbacks(trim)
     }
 
-
     @PluginMethod
     fun state(call: PluginCall) {
         call.resolve(stateObject())
@@ -44,11 +42,11 @@ class LocalSttPlugin : Plugin() {
     fun download(call: PluginCall) {
         val id = call.getString("model").orEmpty()
         if (LocalSttModels.model(id) == null) {
-            call.reject("Unknown transcription model.")
+            call.reject("Unknown model.")
             return
         }
         if (LocalModelDownloadService.isBusy() ||
-            LocalModelStore.state(context).let { it.models + it.engines }.any { it.phase == "downloading" }
+            LocalModelStore.state(context).models.any { it.phase == "downloading" }
         ) {
             call.reject("A model download is already running.")
             return
@@ -62,7 +60,7 @@ class LocalSttPlugin : Plugin() {
     fun remove(call: PluginCall) {
         val id = call.getString("model").orEmpty()
         if (LocalSttModels.model(id) == null) {
-            call.reject("Unknown transcription model.")
+            call.reject("Unknown model.")
             return
         }
         LocalModelStore.remove(context, id)
@@ -74,7 +72,7 @@ class LocalSttPlugin : Plugin() {
         val id = call.getString("model").orEmpty()
         val model = LocalSttModels.model(id)
         if (model == null) {
-            call.reject("Unknown transcription model.")
+            call.reject("Unknown model.")
             return
         }
         if (model.kind != "speech") {
@@ -121,11 +119,11 @@ class LocalSttPlugin : Plugin() {
     }
 
     /**
-     * Tidies one finished local take's words on the phone with the Smart model when Smart cleanup's
-     * switch is on, it is chosen and its model is ready, otherwise the words as heard. The model's
-     * reply is answered exactly as it came back, and `smart` says whether the model answered at all:
-     * a reply that is the words it was given is cleanup having run, not cleanup having failed. A
-     * failed cleanup answers the heard words so a take never loses them.
+     * Tidies one finished local take's words on the phone with Muesli when Smart cleanup is chosen
+     * and its model is ready, otherwise the words as heard. The model's reply is answered exactly as
+     * it came back, and `smart` says whether the model answered at all: a reply that is the words it
+     * was given is cleanup having run, not cleanup having failed. A failed cleanup answers the heard
+     * words so a take never loses them.
      */
     @PluginMethod
     fun clean(call: PluginCall) {
@@ -157,94 +155,10 @@ class LocalSttPlugin : Plugin() {
             return
         }
         if (!LocalModelStore.setCleanup(context, mode)) {
-            call.reject(
-                if (mode == "smart" && !BubbleConfig.smartCleanup(context)) {
-                    "Smart cleanup is off."
-                } else {
-                    "Download Smart first."
-                },
-            )
+            call.reject("Download Muesli Cleanup 0.8B first.")
             return
         }
         call.resolve()
-    }
-
-    /** Points Smart at another engine (Developer › Smart model); its download is the Model sheet's. */
-    @PluginMethod
-    fun setSmartEngine(call: PluginCall) {
-        val engine = call.getString("engine").orEmpty()
-        if (LocalSttModels.SMART_ENGINES.none { it.id == engine }) {
-            call.reject("Unknown Smart model.")
-            return
-        }
-        LocalModelStore.setSmartEngine(context, engine)
-        call.resolve()
-    }
-
-    /**
-     * Developer › Dictation test: one sample's words through the Smart engine named, downloaded or not
-     * picked, with how long it took once loaded. The engine Smart is on doesn't change.
-     */
-    @PluginMethod
-    fun testClean(call: PluginCall) {
-        val engine = LocalSttModels.SMART_ENGINES.firstOrNull { it.id == call.getString("engine") }
-        val text = call.getString("text").orEmpty()
-        if (engine == null || text.isBlank()) {
-            call.reject("Unknown Smart model.")
-            return
-        }
-        if (!LocalModelStore.isReady(context, LocalSttModels.engineModelId(engine))) {
-            call.reject("Download ${engine.title} first.")
-            return
-        }
-        inBackground(call, "gots-test-clean") {
-            val tidied = LocalSmartEngine.cleanWith(context, engine, text)
-            JSObject()
-                .put("text", tidied?.text ?: text)
-                .put("answered", tidied != null)
-                .put("ms", tidied?.ms ?: 0L)
-        }
-    }
-
-    /** Developer › Dictation test: one sample's audio through the transcription model named. */
-    @PluginMethod
-    fun testHear(call: PluginCall) {
-        val model = call.getString("model")
-        val wav = call.getString("wav").orEmpty()
-        LocalSttEngine.ready(context, model).onFailure { error ->
-            call.reject(error.message ?: "Download the transcription model first.")
-            return
-        }
-        inBackground(call, "gots-test-hear") {
-            LocalSttEngine.makeRoom(context, model)
-            val heard = LocalSttEngine.transcribeWav(context, Base64.decode(wav, Base64.DEFAULT), model)
-            JSObject().put("text", heard.text).put("ms", heard.elapsedMs)
-        }
-    }
-
-    /** The test stopped or finished: only the models this phone dictates with may stay in memory. */
-    @PluginMethod
-    fun testDone(call: PluginCall) {
-        inBackground(call, "gots-test-done") {
-            LocalSmartEngine.closeUnless(BubbleConfig.smartEngine(context).id)
-            LocalSttEngine.closeUnless(LocalModelStore.selected(context))
-            JSObject()
-        }
-    }
-
-    /** Runs `work` off Capacitor's plugin thread and answers the call with it on the main one. */
-    private fun inBackground(call: PluginCall, name: String, work: () -> JSObject) {
-        Thread(
-            {
-                val answer = runCatching(work)
-                Handler(Looper.getMainLooper()).post {
-                    answer
-                        .onSuccess { call.resolve(it) }
-                        .onFailure { call.reject(it.message ?: "The model couldn't run.") }
-                }
-            },
-            name,
-        ).start()
     }
 
     private fun statuses(list: List<LocalSttModels.ModelStatus>): JSArray {
@@ -264,8 +178,6 @@ class LocalSttPlugin : Plugin() {
             .put("recommended", state.recommended)
             .put("selected", state.selected ?: JSONObject.NULL)
             .put("models", statuses(state.models))
-            .put("engines", statuses(state.engines))
             .put("cleanup", state.cleanup)
-            .put("smartEngine", BubbleConfig.smartEngine(context).id)
     }
 }
