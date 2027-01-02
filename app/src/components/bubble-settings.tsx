@@ -118,6 +118,13 @@ export function BubbleSettings({
     }
   }, [available, bridge])
 
+  // A grant can change in Android Settings while the app is closed: re-read the phone on every
+  // return so a hidden permission row never stays hidden behind a stale answer.
+  useEffect(() => {
+    if (!available) return
+    return bridge.onReturn(() => void refresh())
+  }, [available, bridge, refresh])
+
   // The phone's voice input is read when the page opens and again on every return, because the
   // list it opens belongs to the phone and the choice is made there (ADR 0350).
   useEffect(() => {
