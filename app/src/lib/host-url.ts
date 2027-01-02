@@ -77,6 +77,30 @@ export function isDefaultProfile(bot: { baseUrl: string; hermesProfile?: string 
   return profileSlugOf(bot).toLowerCase() === "default"
 }
 
+/**
+ * The one default-profile bot of a host group: the row at the host's own root first, then the
+ * oldest created, then the lowest id, so every screen picks the same bot for the same host.
+ */
+export function defaultProfileOf<
+  T extends { id: string; baseUrl: string; hermesProfile?: string; createdAt: number },
+>(bots: Iterable<T>): T | undefined {
+  let best: T | undefined
+  for (const bot of bots) {
+    if (!best) {
+      best = bot
+      continue
+    }
+    const root = Number(Boolean(multiplexedProfile(bot.baseUrl))) - Number(Boolean(multiplexedProfile(best.baseUrl)))
+    if (
+      root < 0 ||
+      (root === 0 &&
+        (bot.createdAt < best.createdAt || (bot.createdAt === best.createdAt && bot.id < best.id)))
+    )
+      best = bot
+  }
+  return best
+}
+
 /** Whether a URL's host name is this device itself, as a browser on https still calls over http. */
 export function isLoopbackHost(hostname: string) {
   const name = hostname.toLowerCase().replace(/\.$/, "")

@@ -175,7 +175,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], more:
     if (path === "/research/r2") return new Response(JSON.stringify({ mission: BRIEF }))
     if (path === "/research/r3") return new Response(JSON.stringify({ mission: READING }))
     if (path === "/research/r4") return new Response(JSON.stringify({ mission: OPINION }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

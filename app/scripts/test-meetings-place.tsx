@@ -104,7 +104,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], answe
       return new Response(JSON.stringify({ meetings: [READY, GOING], unavailable: "" }))
     if (path === "/meetings/m1") return new Response(JSON.stringify({ meeting: DETAIL }))
     if (path === "/meetings/m2") return new Response(JSON.stringify({ meeting: GOING }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

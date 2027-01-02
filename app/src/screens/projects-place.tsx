@@ -75,12 +75,11 @@ import {
 import { tell } from "@/lib/tell"
 import { usePreviewer } from "@/screens/use-previewer"
 import { isThread, titleOf } from "@/lib/threads"
+import { NO_PROFILES } from "@/lib/host-stream"
 import { useHostRead, useProjectList, useSessionPrsGroups } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
 import { useMinute } from "@/lib/use-minute"
 import { useAllProfiles, useProfile } from "@/lib/shared-records"
-
-const NO_PROFILES: Profile[] = []
 
 type Sheet = "" | "new" | "edit" | "agents" | "files" | "usage" | "delete"
 
@@ -175,7 +174,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         ? hostProfiles.map((row) => row.name)
         : undefined
 
-  const list = useProjectList(host, has(F.list), bot.id)
+  const list = useProjectList(host, has(F.list), bot.id, profile)
   const hostKey = hostIds.join("|")
   const chats = useLiveQuery(
     () => (hostIds.length ? db.conversations.where("profileId").anyOf(hostIds).toArray() : []),
@@ -198,9 +197,12 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     }
     return [...by.entries()].flatMap(([id, list]) => {
       const connection = hostConnections.get(id)
-      return connection ? [{ host: connection, sessions: list }] : []
+      const row = hostProfiles.find((one) => one.id === id)
+      return connection
+        ? [{ host: connection, sessions: list, ...(row ? { profile: row } : {}) }]
+        : []
     })
-  }, [sessions, hostConnections])
+  }, [sessions, hostConnections, hostProfiles])
   const prRead = useSessionPrsGroups(prGroups, has(F.prs), now)
   const prs = prRead.held
 
@@ -280,20 +282,22 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     if (lost) close()
   }, [lost])
 
-  const issues = useHostRead(
-    host,
-    has(F.issues) && Boolean(current) && current?.status === "ready",
-    (h, signal) => readReadyIssues(h, current!.id, signal),
-    `issues:${bot.id}:${current?.id}`,
-    { kind: "project-issues", item: current?.id ?? "" },
-  )
-  const library = useHostRead(
-    host,
-    has(F.library) && Boolean(current) && current?.status === "ready",
-    (h, signal) => readProjectLibrary(h, current!.id, signal),
-    `library:${bot.id}:${current?.id}`,
-    { kind: "project-library", item: current?.id ?? "" },
-  )
+  const issues = useHostRead(host, {
+    offered: has(F.issues) && Boolean(current) && current?.status === "ready",
+    read: (h, signal) => readReadyIssues(h, current!.id, signal),
+    key: `issues:${bot.id}:${current?.id}`,
+    cache: { kind: "project-issues", item: current?.id ?? "" },
+    profile,
+    kinds: ["projects", "session"],
+  })
+  const library = useHostRead(host, {
+    offered: has(F.library) && Boolean(current) && current?.status === "ready",
+    read: (h, signal) => readProjectLibrary(h, current!.id, signal),
+    key: `library:${bot.id}:${current?.id}`,
+    cache: { kind: "project-library", item: current?.id ?? "" },
+    profile,
+    kinds: ["projects", "session"],
+  })
   const preview = usePreviewer({ host, hostName: bot.host, others: "Same folder" })
 
   const boardFor = (p: HostProject, withIssues?: { ready: ReadyIssue[]; blocked: ReadyIssue[] }) =>

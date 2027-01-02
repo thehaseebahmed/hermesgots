@@ -171,6 +171,7 @@ export function useRoomsPlace(
       return by ? hostOf(by) : undefined
     },
     onScreen && canRooms,
+    (room) => answerer(room),
   )
 
   const items: (RoomItem & { at: number })[] = useMemo(
@@ -212,7 +213,7 @@ export function useRoomsPlace(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [by?.baseUrl, by?.apiKey],
   )
-  const room = useRoom(chat, roomHost, onScreen && Boolean(chat))
+  const room = useRoom(chat, roomHost, onScreen && Boolean(chat), by)
   const reach = useReach(roomHost)
   const seats = useMemo(
     () => seatsOf(room.live.members, by ? hostKey(by) : undefined, profiles),

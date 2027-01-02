@@ -67,6 +67,18 @@ export function legacyTitle(chat: Conversation): string | undefined {
   return typeof held === "string" && held.trim() ? held.trim() : undefined
 }
 
+export async function takeHostTitle(
+  chatId: string,
+  connection: Connection,
+  sessionId: string,
+): Promise<boolean> {
+  const chat = await db.conversations.get(chatId)
+  if (!chat || !wantsTitle(chat)) return false
+  const title = await hermesTitle(connection, sessionId).catch(() => undefined)
+  if (!title) return false
+  return landTitle(chat, title)
+}
+
 /**
  * Writes Hermes's title as the chat's own, moving the clock the chat-list merge carries it on. The
  * re-read and the write share one transaction, so a rename landing in between is never overwritten.

@@ -67,9 +67,11 @@ test("a read made with no network is made again when the network comes back", as
   host.state.fails = false
   globalThis.fetch = host.read as unknown as typeof fetch
   const Screen = () => {
-    const files = useHostRead(HOST, true, (async () => ({ files: ["a"] })) as never, "files", {
-      kind: "profile-files",
-      item: "p1",
+    const files = useHostRead(HOST, {
+      offered: true,
+      read: (async () => ({ files: ["a"] })) as never,
+      key: "files",
+      cache: { kind: "profile-files", item: "p1" },
     })
     return <span data-files>{files.value ? "read" : files.failed ? "failed" : "waiting"}</span>
   }

@@ -128,6 +128,7 @@ export function useLineupCode(
             .map((p) => ({
               host: { baseUrl: p.baseUrl, apiKey: p.apiKey },
               sessions: sessions.filter((c) => c.profileId === p.id),
+              profile: p,
             }))
         : [],
     [onScreen, profiles, reads, sessions],
@@ -143,6 +144,7 @@ export function useLineupCode(
               .filter((c) => c.profileId === p.id)
               .map((c) => c.hermesSessionId)
               .filter((id) => atWork(work.runs.get(p.id) ?? NO_RUNS, id)),
+            profile: p,
           }))
       : [],
   )
@@ -470,7 +472,7 @@ function ProjectsReader({
   const host = useMemo<HostConnection>(() => ({ baseUrl, apiKey }), [baseUrl, apiKey])
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
-  const { projects, failed } = useProjectList(host, has(F.list), `code:${id}`)
+  const { projects, failed } = useProjectList(host, has(F.list), `code:${id}`, profile)
   const prs = has(F.prs)
   const starts = startsCode(info?.features)
   // A host that can't answer at all has nothing more to wait for.

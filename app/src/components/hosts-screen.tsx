@@ -5,6 +5,7 @@
  */
 import { useState } from "react"
 
+import { connectionOf } from "@/lib/host-stream"
 import { BOTS, botById } from "./bots"
 import {
   ExternalAgentEditor,
@@ -245,6 +246,7 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
                   : { version: "0.162.0", latest: "0.162.0" }
             }
             apiAgentsShown={apiAgentsShown}
+            connection={connectionOf("open")}
             onToggleBot={(id, shown) =>
               setBots((prev) => prev.map((b) => (b.id === id ? { ...b, shown } : b)))
             }

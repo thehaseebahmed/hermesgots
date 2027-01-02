@@ -18,9 +18,9 @@ import { fillLines, legacyTitle, lineClock } from "@/lib/thread-lines"
 import { isArchived, isThread, threadOf, waitOf, whenOf } from "@/lib/threads"
 import { daysBefore } from "@/lib/days"
 import { useMinute } from "@/lib/use-minute"
+import { NO_PROFILES } from "@/lib/host-stream"
 import { useAllChats } from "@/lib/shared-records"
 
-const NO_PROFILES: Profile[] = []
 const NO_CHATS: Conversation[] = []
 
 export interface LineupWork {

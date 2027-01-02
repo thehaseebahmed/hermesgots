@@ -78,6 +78,7 @@ from . import (
     general,
     github,
     host_account,
+    host_batch,
     host_env,
     host_model,
     host_sessions,
@@ -114,6 +115,7 @@ from . import (
     rooms,
     routines,
     routine_row,
+    run_reads,
     search,
     speech,
     speech_probe,
@@ -306,6 +308,20 @@ def _serves_sync(home: Optional[Path]) -> bool:
 
 def _sync_default_only(web: Any):
     return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+
+
+def _default_profile_refusal(web: Any, request: "web.Request", home: Optional[Path], refusal: Any):
+    """The one rule for default-profile-only routes: no named sibling and only the default store."""
+    named = request.match_info.get("profile") or _request_profile()
+    if named and named != "default":
+        return refusal(web)
+    if not _serves_sync(home):
+        return refusal(web)
+    return None
+
+
+def _host_default_only(web: Any):
+    return _error(web, "Only the default profile serves the host stream.", 403, "not_default_profile")
 
 
 def _not_linked(web: Any):
@@ -507,6 +523,12 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
 
     setattr(refuse_sync, "gots_mirror", False)
     app.router.add_route("*", f"{PREFIX}/p/{{profile}}/sync/{{rest:.*}}", refuse_sync)
+
+    async def refuse_host(request: "web.Request"):
+        return _host_default_only(web)
+
+    setattr(refuse_host, "gots_mirror", False)
+    app.router.add_route("*", f"{PREFIX}/p/{{profile}}/host/{{rest:.*}}", refuse_host)
 
     try:
         from gateway.platforms.api_server import _api_request_profile
@@ -729,14 +751,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # A chat's title lands after the turn that caused it, sometimes long after the app was put
         # away; it is noted for every device, listening or not; see stream.py.
         title_db = await host_sessions.open_async(adapter)
-        if title_db is not None:
-            # The reader hands back its task, so the shutdown below cancels it with the rest.
-            tasks.append(stream.watch_titles(store_path(), title_db, home))
         # Whether this host can hear a take decides whether the app offers a mic, and a device keeps
         # that answer for five minutes: the plugin's own writes note a change as they make it, and
         # this watches the file for the ones made by the CLI or another Hermes; see stream.py
         # (ADR 0164).
-        tasks.append(stream.watch_config(store_path(), home))
+        profile_pass = stream.ProfilePass(store_path(), home)
+        # The readers hand back their tasks, so the shutdown below cancels them with the rest.
+        tasks.extend(profile_pass.start_once(title_db))
         yield
         for task in tasks:
             task.cancel()
@@ -769,17 +790,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return True
 
     def owned_runs(request: "web.Request"):
-        # _run_statuses belongs to the one adapter every profile shares; a run is owned by the
-        # profile and key that started it. Fail open if a Hermes update renames the scope.
-        owners = getattr(adapter, "_run_owners", None)
-        scope = getattr(adapter, "_run_idempotency_scope", None)
-        if not isinstance(owners, dict) or not callable(scope):
-            return None
-        try:
-            mine = scope(request)
-        except Exception:
-            return None
-        return lambda run_id: owners.get(run_id) == mine
+        return run_reads.owned_runs(adapter, request)
 
     def _dictation_store() -> Optional[Path]:
         try:
@@ -1025,6 +1036,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "closes",
                     "merge_resolve",
                     "events",
+                    # The host stream covering every profile this host serves (`host/events`,
+                    # ADR 0369): advertised only on the default profile, whose key opens it.
+                    *([stream.HOST_FEATURE] if _serves_sync(info_home) else []),
+                    # The host batch reads covering every served profile (`host/runs/live`,
+                    # `host/jobs`, ADR 0369): advertised only on the default profile, whose key
+                    # opens them.
+                    *([host_batch.FEATURE] if _serves_sync(info_home) else []),
                     "push",
                     "push_ntfy",
                     # A phone's key, which a press of a link the relay carried is signed with
@@ -3594,66 +3612,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         owned = owned_runs(request)
         # On the loop thread, like store_path.
         home = hermes_home()
-        roots: Dict[str, str] = {}
-        live, run_ids = await asyncio.to_thread(
-            sessions.live_runs, adapter, owned=owned, home=home, roots=roots
-        )
-        # A run held on a prompt is the host's own per-run projection: a question never lands on the
-        # run's status, and an approval only on one of the two paths a run takes. On the loop, like
-        # `home`: the projection resolves the profile's authority, which a thread doesn't see.
-        asked = sessions.prompts(adapter, run_ids)
-        held = sessions.held_runs(live, asked)
-        try:
-            waiting = await asyncio.to_thread(
-                sessions.waiting,
-                adapter,
-                store_path(),
-                home,
-                owned=owned,
-                roots=roots,
-                asked=asked,
-            )
-        except Exception:
-            logger.debug("gots: reading waiting sessions failed", exc_info=True)
-            waiting = {}
-        try:
-            # A canvas chat whose build waits on a plan: a build session is outside the chat lists,
-            # so the read the app draws Waiting for input from is told from the canvas side.
-            building = await asyncio.to_thread(builds.waiting, store_path())
-        except Exception:
-            logger.debug("gots: reading waiting canvas builds failed", exc_info=True)
-            building = {}
-        for session_id, reason in building.items():
-            waiting.setdefault(session_id, reason)
-        try:
-            subagents = await asyncio.to_thread(delegation.live_sessions, home)
-        except Exception:
-            logger.debug("gots: reading live subagents failed", exc_info=True)
-            subagents = {}
-        try:
-            # The wakes still owed, so a session never reads at rest between its last subagent
-            # ending and the wake turn starting; see delegation.waking_sessions.
-            wakes = await asyncio.to_thread(delegation.waking_sessions, home)
-        except Exception:
-            logger.debug("gots: reading owed wakes failed", exc_info=True)
-            wakes = {}
-        return web.json_response(
-            {
-                "object": "gots.runs",
-                "sessions": held,
-                "run_ids": run_ids,
-                "waiting": waiting,
-                "subagents": subagents,
-                "waking": wakes,
-                # When each chat's run last really finished: the dot the app's unread marker wears
-                # for a run's end, answered here so a gap in this route's answers can't fake one.
-                "ended": alerts.ended_runs(home),
-                # The prompts nobody answered in time, and this host's clock, which a wait's
-                # `ends_at` is read against.
-                "ran_out": waits.ran_out(home),
-                "now": int(time.time() * 1000),
-            }
-        )
+        return web.json_response(await run_reads.answer(adapter, store_path(), home, owned))
 
     async def stream_events(request: "web.Request") -> "web.StreamResponse":
         denied = unauthorized(request)
@@ -3669,6 +3628,95 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             cursor, VERSION,
             request.query.get("device") or None,
         )
+
+    def host_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
+        """The host stream serves the default profile's key and store alone (ADR 0369)."""
+        home = _stored(profile_home, None, "this profile's home")
+        return _default_profile_refusal(web, request, home, _host_default_only)
+
+    def host_profile_entries(home: Path) -> List[tuple]:
+        """Every served profile as ``(slug, home)``, the default home first and each once."""
+        try:
+            served = link.served_homes(adapter)
+        except Exception:
+            served = []
+        entries: List[tuple] = []
+        seen = set()
+        for candidate in [home, *served]:
+            slug = link.profile_name(candidate)
+            if slug in seen:
+                continue
+            seen.add(slug)
+            entries.append((slug, candidate))
+        return entries
+
+    async def stream_host_events(request: "web.Request") -> "web.StreamResponse":
+        """One change stream for every profile this host serves, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        try:
+            since = stream.decode_host_since(request.query.get("since"))
+        except ValueError:
+            return _error(web, "since must be a host cursor token", 400)
+        home = hermes_home()
+        return await stream.serve_host(
+            web,
+            request,
+            stream.sse_headers(adapter, request),
+            host_profile_entries(home),
+            since,
+            VERSION,
+            adapter=adapter,
+            device=request.query.get("device") or None,
+        )
+
+    setattr(stream_host_events, "gots_mirror", False)
+
+    def host_named_entries(request: "web.Request", home: Path) -> List[tuple]:
+        """The served profiles a host batch request names, or every served profile when it names none."""
+        try:
+            requested = request.query.getall("profile", [])
+        except AttributeError:
+            one = request.query.get("profile")
+            requested = [one] if one else []
+        return host_batch.selected(host_profile_entries(home), requested)
+
+    async def host_runs_live(request: "web.Request") -> "web.Response":
+        """Each named served profile's runs/live answer under its slug, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        home = hermes_home()
+        profiles = await host_batch.runs(host_named_entries(request, home), adapter, request)
+        return web.json_response({"object": host_batch.RUNS_OBJECT, "profiles": profiles})
+
+    async def host_jobs(request: "web.Request") -> "web.Response":
+        """Each named served profile's cron jobs under its slug, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        include_disabled = str(request.query.get("include_disabled", "")).lower() in {"true", "1"}
+        home = hermes_home()
+        try:
+            profiles = await host_batch.jobs(
+                host_named_entries(request, home), include_disabled
+            )
+        except ImportError:
+            return _error(web, "This Hermes version has no cron job store.", 501)
+        return web.json_response({"object": host_batch.JOBS_OBJECT, "profiles": profiles})
+
+    setattr(host_runs_live, "gots_mirror", False)
+    setattr(host_jobs, "gots_mirror", False)
 
     async def push_subscribe(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -4086,12 +4134,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return _serves_sync(_stored(profile_home, None, "this profile's home"))
 
     def sync_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
-        named = request.match_info.get("profile") or _request_profile()
-        if named and named != "default":
-            return _sync_default_only(web)
-        if not sync_serves_default():
-            return _sync_default_only(web)
-        return None
+        home = _stored(profile_home, None, "this profile's home")
+        return _default_profile_refusal(web, request, home, _sync_default_only)
 
     def sync_guard(request: "web.Request") -> Optional["web.Response"]:
         denied = unauthorized(request)
@@ -4832,6 +4876,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/attachments", upload_attachment)
     app.router.add_get(f"{PREFIX}/runs/live", live_runs)
     app.router.add_get(f"{PREFIX}/events", stream_events)
+    app.router.add_get(f"{PREFIX}/host/events", stream_host_events)
+    app.router.add_get(f"{PREFIX}/host/runs/live", host_runs_live)
+    app.router.add_get(f"{PREFIX}/host/jobs", host_jobs)
     app.router.add_post(f"{PREFIX}/push", push_subscribe)
     app.router.add_post(f"{PREFIX}/push/remove", push_unsubscribe)
     app.router.add_post(f"{PREFIX}/push/mute", push_mute)

@@ -54,7 +54,7 @@ const fakeHost = (onFiles: () => Promise<Response>): typeof fetch =>
     if (url.endsWith("/api/plugins/gots/profile-files")) return onFiles()
     if (url.includes("/api/model/options"))
       return json({ model: "m", provider: "acme", providers: [] })
-    return new Promise<Response>(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 
 test("a refused profile file is drawn in the host's words", async () => {
@@ -123,7 +123,7 @@ test("a profile opened while its host is held away still asks the host once", as
         })
       if (url.includes("/api/model/options"))
         return json({ model: "m", provider: "acme", providers: [] })
-      return new Promise<Response>(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }) as typeof fetch
     await mount(
       <MemoryRouter initialEntries={["/bot/p2/profile"]}>

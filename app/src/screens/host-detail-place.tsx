@@ -17,6 +17,8 @@ import { hostLabel } from "@/lib/bots"
 import { db, deleteHostBots, deleteProfile, forgetHostCaches, updateProfile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
 import { isDefaultProfile } from "@/lib/hermes"
+import { useHostConnection } from "@/lib/host-stream"
+import { hostOriginUrl } from "@/lib/host-url"
 import {
   modifyHostKey,
   orphanHostAddresses,
@@ -74,6 +76,7 @@ export function HostDetailPlace({
   )
 
   const info = usePluginInfo(conn)
+  const connection = useHostConnection(hostOriginUrl(host.url))
   const latest = useLatestHostVersion(info?.runtime, info?.version)
   const features = useMemo(() => new Set(info?.features ?? []), [info])
   const apiAgentsShown = useOpenaiAnthropicAgentsShown() === true
@@ -311,6 +314,7 @@ export function HostDetailPlace({
       peers={peers}
       agents={agents}
       plugin={{ version: info?.version, runtime: info?.runtime, latest }}
+      connection={connection}
       apiAgentsShown={apiAgentsShown}
       peersSupported={peersSupported}
       agentsSupported={agentsSupported}

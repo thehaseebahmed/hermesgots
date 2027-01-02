@@ -1,12 +1,16 @@
 /**
- * A list a host keeps, read while its place shows: once a minute, and every few seconds while the
- * host is working on something. Meetings, Research, Canvas and Shelf read their lists this way. Each
- * place says how one round reads its list and when it is busy; this hook keeps what each host last
- * answered (the newest dozen, since Lineup reads every bot’s at once), reads again on a reread, and reads the open item at once when it opens.
+ * A list a host keeps, read while its place shows: on change frames while the host stream is open
+ * and otherwise once a minute, and every few seconds while the host is working on something.
+ * Meetings, Research, Canvas and Shelf read their lists this way. Each place says how one round
+ * reads its list and when it is busy; this hook keeps what each host last answered (the newest
+ * dozen, since Lineup reads every bot’s at once), reads again on a reread, and reads the open item
+ * at once when it opens.
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
+import { NO_KINDS, NO_PROFILES, useHostChanges } from "@/lib/host-stream"
+import type { Profile } from "@/lib/db"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -60,6 +64,10 @@ export interface HostListOptions<T, D> {
   /** How often to read when idle and when busy; a minute and a few seconds unless said. */
   idleMs?: number
   busyMs?: number
+  /** The bot this list reads for, so its change frames wake it and its host's timer drops. */
+  profile?: Profile
+  /** The change kinds that wake this list. */
+  kinds?: readonly string[]
 }
 
 export function useHostList<T, D>(
@@ -81,7 +89,17 @@ export function useHostList<T, D>(
   const [round, setRound] = useState(0)
   const mine = held?.key === key ? held : cache.get(key)
   const busy = options.busy(mine)
-  const pace = busy ? (options.busyMs ?? HOST_WORK_MS) : (options.idleMs ?? LIST_MS)
+  const profile = options.profile
+  const streaming = useHostChanges(
+    host && onScreen && profile ? [profile] : NO_PROFILES,
+    options.kinds ?? NO_KINDS,
+    () => setRound((n) => n + 1),
+  )
+  const pace = streaming
+    ? SAFETY_MS
+    : busy
+      ? (options.busyMs ?? HOST_WORK_MS)
+      : (options.idleMs ?? LIST_MS)
 
   /** The read under way. One that was called off, its page left, holds back no other. */
   const reading = useRef<AbortSignal>(undefined)

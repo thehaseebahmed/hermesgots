@@ -96,7 +96,7 @@ import { COMPOSER_SINGLE_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
 import { Skeleton } from "@/components/skeleton"
-import { db, type MeetingRecording } from "@/lib/db"
+import { db, type MeetingRecording, type Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   dayWords,
@@ -268,9 +268,14 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const now = useMinute()
 
   const [sending, setSending] = useState<Sending[]>([])
-  const read = useMeetings(host, onScreen && offered, open, sending.length > 0)
+  const read = useMeetings(profile, host, onScreen && offered, open, sending.length > 0)
   const listed = read.meetings
-  const projectList = useProjectList(host, onScreen && has("projects"), `meetings:${bot.id}`)
+  const projectList = useProjectList(
+    host,
+    onScreen && has("projects"),
+    `meetings:${bot.id}`,
+    profile,
+  )
   const projects = useMemo(
     () => Object.fromEntries((projectList.projects ?? []).map((p) => [p.id, p.name])),
     [projectList.projects],
@@ -1522,11 +1527,13 @@ const answers = (chat: { from: string }[]) => chat.filter((line) => line.from ==
 const heldByHost: ListCache<HostMeeting, HostMeeting> = new Map()
 
 /**
- * The bot's meetings, read while Meetings shows: once a minute, and every few seconds while one is
- * on its way, a question waits for its answer, or this page is sending. A written-up meeting is read
- * on its own once, and again when the host says it changed, since the list carries no notes.
+ * The bot's meetings, read while Meetings shows: on change frames while the host stream is open and
+ * otherwise once a minute, and every few seconds while one is on its way, a question waits for its
+ * answer, or this page is sending. A written-up meeting is read on its own once, and again when the
+ * host says it changed, since the list carries no notes.
  */
 function useMeetings(
+  profile: Profile | undefined,
   host: HostConnection | undefined,
   onScreen: boolean,
   open: string | undefined,
@@ -1539,6 +1546,8 @@ function useMeetings(
   } = useHostList(host, heldByHost, {
     onScreen,
     open,
+    profile,
+    kinds: ["meetings"],
     readOne: readMeeting,
     busy: (held) => {
       const openDetail = open ? held?.details[open] : undefined

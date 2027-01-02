@@ -4493,6 +4493,131 @@ function streamEvents(req, res, profile, since) {
   flush()
 }
 
+function streamHostEvents(req, res, sinceToken) {
+  const profiles = ["default", ...[...eventLogs.keys()].filter(Boolean)]
+  const keyOf = (slug) => (slug === "default" ? "" : slug)
+  let decoded = {}
+  if (sinceToken) {
+    try {
+      const parsed = JSON.parse(Buffer.from(String(sinceToken), "base64url").toString("utf8"))
+      if (parsed && typeof parsed === "object") decoded = parsed
+    } catch {
+      decoded = {}
+    }
+  }
+  const cursors = {}
+  for (const slug of profiles) {
+    const log = logOf(keyOf(slug))
+    cursors[slug] = typeof decoded[slug] === "number" ? decoded[slug] : log.seq
+  }
+  res.writeHead(200, { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" })
+  const send = (kind, data) => res.write(`event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`)
+  send("hello", {
+    version: PLUGIN_VERSION,
+    profiles,
+    cursors,
+    since: Buffer.from(JSON.stringify(cursors)).toString("base64url"),
+  })
+  const flush = () => {
+    for (const slug of profiles) {
+      const log = logOf(keyOf(slug))
+      let cursor = cursors[slug] ?? log.seq
+      if (cursor > log.seq || (cursor < log.seq && (log.rows[0]?.id ?? 0) > cursor + 1)) {
+        cursor = log.seq
+        cursors[slug] = cursor
+        send("reset", {
+          profile: slug,
+          cursor,
+          since: Buffer.from(JSON.stringify(cursors)).toString("base64url"),
+        })
+      }
+      for (const row of log.rows.filter((r) => r.id > cursor)) {
+        cursors[slug] = row.id
+        send(row.kind, {
+          profile: slug,
+          cursor: row.id,
+          ...(row.session_id ? { session_id: row.session_id } : {}),
+          since: Buffer.from(JSON.stringify(cursors)).toString("base64url"),
+        })
+      }
+    }
+  }
+  const stream = {
+    flush,
+    end: () => {
+      eventStreams.delete(stream)
+      res.end()
+    },
+  }
+  eventStreams.add(stream)
+  const ping = setInterval(() => res.write(": ping\n\n"), 20_000)
+  req.on("close", () => {
+    clearInterval(ping)
+    eventStreams.delete(stream)
+  })
+  flush()
+}
+
+/** The live-runs answer, shared by `/runs/live` and the host batch route. */
+function liveRunsAnswer() {
+  const sessions = {}
+  const run_ids = {}
+  // A session in a gap is answered as if nothing of it were known, which is what a host's
+  // answer missing a working run looks like to the app.
+  const gapped = (sessionId) => (runGaps.get(sessionId) ?? 0) > Date.now()
+  for (const [runId, run] of runs.entries()) {
+    if (!run.sessionId || !["running", "waiting_for_approval"].includes(run.status)) continue
+    // Keyed by the run's own session unless the fix is on: the chat's lookups go by the id it
+    // started with (stream.py `chat_session` walks compression for its session events), never
+    // the live tip's.
+    const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+    if (gapped(sessionId)) continue
+    if (sessions[sessionId] !== "waiting_for_approval") {
+      sessions[sessionId] = run.status
+      run_ids[sessionId] = runId
+    }
+  }
+  // When each chat's run really ended: the newest ended run of a session nothing of still works
+  // (no run in flight, no wake turn owed) — the plugin's own judgement in `alerts.py`, which the
+  // app's unread dot reads. A session in a gap is left out too, as the run maps are.
+  const ended = {}
+  for (const run of runs.values()) {
+    if (!run.sessionId || !run.endedAt) continue
+    const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+    if (gapped(sessionId) || sessions[sessionId]) continue
+    if ((wakePending.get(sessionId) ?? 0) > 0) continue
+    if (!(ended[sessionId] >= run.endedAt)) ended[sessionId] = run.endedAt
+  }
+  // Why each session waits: its run's questions or approval, else a plan to review.
+  const waiting = {}
+  for (const run of runs.values()) {
+    if (!run.sessionId || run.status !== "waiting_for_approval") continue
+    const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+    if (gapped(sessionId)) continue
+    if (run.clarify)
+      waiting[sessionId] = { kind: "question", count: run.clarify.questions?.length || 1 }
+    else
+      waiting[sessionId] ??= {
+        kind: "approval",
+        ...(run.approval?.command ? { command: run.approval.command } : {}),
+      }
+  }
+  for (const record of projectSessions.values())
+    if (record.plan_pending) waiting[record.session_id] ??= { kind: "plan" }
+  for (const [id, reason] of Object.entries(waiting)) {
+    const record = projectSessions.get(id)
+    const name = record && mockProjects().find((p) => p.id === record.project_id)?.name
+    if (name) reason.project = name
+  }
+  // What is still owed a wake turn: the turn over and the wake not yet posted (`waking`), keyed
+  // like the runs above.
+  const waking = {}
+  for (const [id, count] of wakePending) {
+    if (count > 0) waking[ROOT_RUN_IDS ? chatSessionOf(id) : id] = count
+  }
+  return { object: "gots.runs", sessions, run_ids, waiting, waking, ended }
+}
+
 const sessionOf = (req, body) => req.headers["x-hermes-session-id"] ?? body?.session_id
 
 // As the plugin states a list: each item's depth under its parents (capped), and the list's progress.
@@ -5160,7 +5285,8 @@ http
           "pr_tool",
           "close",
           "merge_resolve",
-          ...(EVENTS ? ["events"] : []),
+          ...(EVENTS ? ["events", "host_events"] : []),
+          "host_batch",
           "push",
           "push_ntfy",
           "push_keys",
@@ -6084,6 +6210,29 @@ http
       }
       res.writeHead(200, headers)
       return res.end(body)
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/host/events") {
+      return streamHostEvents(req, res, url.searchParams.get("since"))
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/host/runs/live") {
+      const asked = url.searchParams.getAll("profile").filter(Boolean)
+      const slugs = asked.length ? asked : ["default"]
+      const answer = liveRunsAnswer()
+      return json(res, 200, {
+        object: "gots.host_runs",
+        profiles: Object.fromEntries(slugs.map((slug) => [slug, answer])),
+      })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/host/jobs") {
+      const asked = url.searchParams.getAll("profile").filter(Boolean)
+      const slugs = asked.length ? asked : ["default"]
+      const all = url.searchParams.get("include_disabled") === "true"
+      const profiles = {}
+      for (const slug of slugs) {
+        const jobs = cronJobs(slug === "default" ? undefined : slug).filter((job) => all || !job.paused)
+        profiles[slug] = { jobs: jobs.map(jobRecord) }
+      }
+      return json(res, 200, { object: "gots.host_jobs", profiles })
     }
     if (PLUGIN && EVENTS && !profile && url.pathname === "/api/plugins/gots/events") {
       const since = url.searchParams.get("since")
@@ -7902,62 +8051,7 @@ http
       })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/runs/live") {
-      const sessions = {}
-      const run_ids = {}
-      // A session in a gap is answered as if nothing of it were known, which is what a host's
-      // answer missing a working run looks like to the app.
-      const gapped = (sessionId) => (runGaps.get(sessionId) ?? 0) > Date.now()
-      for (const [runId, run] of runs.entries()) {
-        if (!run.sessionId || !["running", "waiting_for_approval"].includes(run.status)) continue
-        // Keyed by the run's own session unless the fix is on: the chat's lookups go by the id it
-        // started with (stream.py `chat_session` walks compression for its session events), never
-        // the live tip's.
-        const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
-        if (gapped(sessionId)) continue
-        if (sessions[sessionId] !== "waiting_for_approval") {
-          sessions[sessionId] = run.status
-          run_ids[sessionId] = runId
-        }
-      }
-      // When each chat's run really ended: the newest ended run of a session nothing of still works
-      // (no run in flight, no wake turn owed) — the plugin's own judgement in `alerts.py`, which the
-      // app's unread dot reads. A session in a gap is left out too, as the run maps are.
-      const ended = {}
-      for (const run of runs.values()) {
-        if (!run.sessionId || !run.endedAt) continue
-        const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
-        if (gapped(sessionId) || sessions[sessionId]) continue
-        if ((wakePending.get(sessionId) ?? 0) > 0) continue
-        if (!(ended[sessionId] >= run.endedAt)) ended[sessionId] = run.endedAt
-      }
-      // Why each session waits: its run's questions or approval, else a plan to review.
-      const waiting = {}
-      for (const run of runs.values()) {
-        if (!run.sessionId || run.status !== "waiting_for_approval") continue
-        const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
-        if (gapped(sessionId)) continue
-        if (run.clarify)
-          waiting[sessionId] = { kind: "question", count: run.clarify.questions?.length || 1 }
-        else
-          waiting[sessionId] ??= {
-            kind: "approval",
-            ...(run.approval?.command ? { command: run.approval.command } : {}),
-          }
-      }
-      for (const record of projectSessions.values())
-        if (record.plan_pending) waiting[record.session_id] ??= { kind: "plan" }
-      for (const [id, reason] of Object.entries(waiting)) {
-        const record = projectSessions.get(id)
-        const name = record && mockProjects().find((p) => p.id === record.project_id)?.name
-        if (name) reason.project = name
-      }
-      // What is still owed a wake turn: the turn over and the wake not yet posted (`waking`), keyed
-      // like the runs above.
-      const waking = {}
-      for (const [id, count] of wakePending) {
-        if (count > 0) waking[ROOT_RUN_IDS ? chatSessionOf(id) : id] = count
-      }
-      return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking, ended })
+      return json(res, 200, liveRunsAnswer())
     }
     // Dev only: POST { remove: [ids], profile?, chats? } takes chats out of the plugin's list, and
     // { chats } puts the list back to what a flow says it is — the default profile's, or `profile`'s.

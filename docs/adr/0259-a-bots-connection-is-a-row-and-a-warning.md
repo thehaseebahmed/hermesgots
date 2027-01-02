@@ -67,3 +67,11 @@ profile says so when the answer is the timer.**
 - **Wording the warning with the reason, one sentence per status.** Rejected: the row on `Advanced`
   carries the reason, and two sentences saying *Plugin has no stream* and *Stream connecting* read as
   two different warnings for one cost.
+
+## Amendments
+
+- **ADR 0370 moved the Connection row off the bot's `Advanced` list to the host page's Gots card**
+  for a host stream: one Connection row on Settings › Hosts › this host names `Stream` or `Polling`
+  and its reason for every bot on that origin, replacing the per-bot row for hosts that serve the
+  host stream. The bot's `Advanced` rows and the polling warning remain for a bot whose host has no
+  host stream or no default-profile bot to open one.

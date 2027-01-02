@@ -107,7 +107,7 @@ function host(features: string[], pages: Record<string, object> = { r1: PAGE }) 
     if (state.unread && init?.method !== "POST") throw new TypeError("Failed to fetch")
     const read = path.match(/^\/rooms\/([^/]+)$/)
     if (read && pages[read[1]]) return json(pages[read[1]])
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   return { sent, state }
 }

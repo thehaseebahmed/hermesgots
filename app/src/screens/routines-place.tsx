@@ -55,7 +55,9 @@ import { ChatDriver } from "@/chat-next/driver"
 import type { Row } from "@/chat-next/fold"
 import { readOnlySnapshot } from "@/chat-next/read-only"
 import { Skeleton } from "@/components/skeleton"
-import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, ROUTINES_MS, SAFETY_MS } from "@/lib/freshness"
+import type { Profile } from "@/lib/db"
+import { NO_PROFILES, ROUTINE_KINDS, useHostChanges } from "@/lib/host-stream"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
 import { updateTarget, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -219,6 +221,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const [activity, setActivity] = useState<{ run: string; work: ActivityWork }>()
   const read = useRoutines(
     host,
+    profile,
     jobsOwner({ id: bot.id, baseUrl: baseUrl ?? "" }),
     onScreen,
     has(F.runs),
@@ -1027,11 +1030,13 @@ const hasStarted = (started: Record<string, number>, now: number) =>
   Object.values(started).some((at) => now - at < STARTED_MS)
 
 /**
- * The bot's routines and their runs, read while Routines shows: once a minute, and every few seconds
- * while one runs or is being set up. The last answer stands while the host is away.
+ * The bot's routines and their runs, read while Routines shows: on cron and runs frames while the
+ * host stream is open and otherwise every minute, and every few seconds while one runs or is being
+ * set up. The last answer stands while the host is away.
  */
 function useRoutines(
   host: HostConnection | undefined,
+  profile: Profile | undefined,
   owner: string,
   onScreen: boolean,
   withRuns: boolean,
@@ -1045,6 +1050,11 @@ function useRoutines(
     failed?: boolean
   }>()
   const [round, setRound] = useState(0)
+  const streaming = useHostChanges(
+    onScreen && profile ? [profile] : NO_PROFILES,
+    ROUTINE_KINDS,
+    () => setRound((n) => n + 1),
+  )
   const mine = held?.key === key ? held : undefined
   const running = (mine?.routines ?? []).some((r) => r.state === "running")
   const fast = hurried || running
@@ -1081,14 +1091,18 @@ function useRoutines(
           }
         })
       }
-      if (!gone && online) timer = window.setTimeout(() => void read(), fast ? BUSY_MS : ROUTINES_MS)
+      if (!gone && online)
+        timer = window.setTimeout(
+          () => void read(),
+          streaming ? SAFETY_MS : fast ? BUSY_MS : ROUTINES_MS,
+        )
     }
     void read()
     return () => {
       gone = true
       window.clearTimeout(timer)
     }
-  }, [host, key, owner, onScreen, withRuns, fast, round, online, back])
+  }, [host, key, owner, onScreen, withRuns, fast, round, online, back, streaming])
   return {
     routines: mine?.routines,
     runs: mine?.runs ?? NO_RUNS,

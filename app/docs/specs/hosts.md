@@ -22,9 +22,10 @@ line here fails the tests.
 ### One host
 
 - **A host** · `host` · New in the app
-  The host detail page: a Gots card on top with the plugin's version, bots on this host with their
-  coins and Show in Gots switches, its Hermes peers with an in-place enable/disable toggle and
-  tap-to-edit, and its external agents wearing their vendor marks — OpenAI and Anthropic kinds hidden while the Developer switch is off.
+  The host detail page: a Gots card on top with the plugin's version and its Connection state, bots
+  on this host with their coins and Show in Gots switches, its Hermes peers with an in-place
+  enable/disable toggle and tap-to-edit, and its external agents wearing their vendor marks — OpenAI
+  and Anthropic kinds hidden while the Developer switch is off.
 - **Host connection editor** · `host-address` · New in the app
   Full-page screen with an Address field holding the host's current address, an empty API key
   field and the neutral Cancel | Save bar on the page floor.
@@ -113,7 +114,11 @@ line here fails the tests.
 ### Gots
 
 - The Gots card is the page's first. Its Plugin version row shows the version the host's `/info`
-  names and waits for that answer; a host whose answer names none draws no row.
+  names and waits for that answer; a host whose answer names none draws no row. Its Connection row
+  reads the host's one change-stream state for the host's origin and shows `Stream (Stream open)`
+  while the stream is open, or `Polling (<reason>)` with `Stream connecting`, `Plugin has no host
+  stream`, `Host has no default-profile bot`, `Device is offline` or `App is in the background`
+  (ADR 0370). It reports the state and never opens anything.
 - The newest version is `version:` in `plugin/plugin.yaml` on `main`, read from
   raw.githubusercontent.com once an hour, since `hermes plugins update gots` pulls that branch.
   The value is one line: the version alone, or `<version> · Update available (<newer>)` once a

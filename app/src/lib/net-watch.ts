@@ -1,11 +1,25 @@
 /**
  * The seam both chat screens' clients ask through, so the network log can watch them without either
  * client importing it: the recorder registers its watcher here when Developer's switch comes on, and
- * with nothing registered this is the fetch the app always made. Import-free, so the unit tests that
- * drive a client in `node --test` still load it.
+ * with nothing registered this is the fetch the app always made. Import-free but for the budget
+ * (ADR 0370), so the unit tests that drive a client in `node --test` still load it.
  */
+import { acquireSlot, holdSlot } from "./host-budget.ts"
 
-type Asking = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+export interface AskOptions {
+  /** A poll made beside the screen: the budget may hold it back and it never moves the away hold. */
+  background?: boolean
+  /** The presence probe: sent ahead of every queued read. */
+  probe?: boolean
+  /** The host's one change stream, which holds its own slot. */
+  stream?: boolean
+}
+
+type Asking = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  options?: AskOptions,
+) => Promise<Response>
 
 export interface Watching {
   ask: Asking
@@ -24,9 +38,42 @@ export function watchRequests(next: Watching | undefined) {
   if (!next) sends.clear()
 }
 
-/** A request to a bot's host: watched while the log is on, the plain fetch while it is not. */
-export function ask(input: RequestInfo | URL, init?: RequestInit) {
-  return watching ? watching.ask(input, init) : fetch(input, init)
+function originOf(input: RequestInfo | URL): string | undefined {
+  const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+  try {
+    const base = typeof location === "undefined" ? undefined : location.href
+    const url = new URL(raw, base)
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined
+    return url.origin
+  } catch {
+    return undefined
+  }
+}
+
+function sending(input: RequestInfo | URL, init?: RequestInit, options?: AskOptions) {
+  return watching ? watching.ask(input, init, options) : fetch(input, init)
+}
+
+/**
+ * A request to a bot's host: watched while the log is on, the plain fetch while it is not, and
+ * always through its origin's budget (ADR 0370).
+ */
+export async function ask(input: RequestInfo | URL, init?: RequestInit, options?: AskOptions) {
+  const origin = originOf(input)
+  if (!origin) return sending(input, init, options)
+  const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+  const release = await acquireSlot(origin, {
+    ...options,
+    ...(signal ? { signal } : {}),
+  })
+  let response: Response
+  try {
+    response = await sending(input, init, options)
+  } catch (error) {
+    release()
+    throw error
+  }
+  return holdSlot(response, release)
 }
 
 export function sawFrame(response: Response) {
