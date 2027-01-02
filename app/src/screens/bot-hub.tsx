@@ -497,6 +497,8 @@ function BotHubFor({
       if (segment) turnPage(() => navigate(`${botPath(bot.id, "routines")}/${segment}`), "forward")
     },
     onBrowserTab: (tab) => openBrowserTab(tab),
+    onLeaderboard: () =>
+      turnPage(() => navigate(`${botPath(bot.id, "settings")}/community`), "settings"),
     onPhone: () =>
       turnPage(
         () => navigate(`${botPath(bot.id, "profile")}/${subpageSegment("phone")}`),

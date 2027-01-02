@@ -31,6 +31,8 @@ is [lineup.md](../lineup.md).
 | Search | [search.md](search.md) | `Redesign/Screens/Search` |
 | Marketplace | [marketplace.md](marketplace.md) | `Redesign/Screens/Marketplace` |
 | Usage | [usage.md](usage.md) | `Redesign/Screens/Usage` |
+| Community leaderboard | [community-board.md](community-board.md) | `Redesign/Screens/Community leaderboard` |
+| Leaderboard invitation | [leaderboard-invite.md](leaderboard-invite.md) | `Redesign/Screens/Leaderboard invitation` |
 
 ## How a moment is written
 

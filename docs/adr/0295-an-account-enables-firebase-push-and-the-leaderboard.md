@@ -4,6 +4,9 @@ status: accepted
 
 # An account enables Firebase push and the leaderboard
 
+**Amended by [ADR 0372](0372-the-community-page-is-the-leaderboard.md): the Community page draws the live
+board, and a day-three invitation can join it too.**
+
 **Amends [ADR 0281](0281-the-registry-link-is-retired.md).** ADR 0281 stopped the old code-link
 host claim, the ten-minute check-in loop and the community leaderboard upload, and left Android
 Firebase push and the leaderboard for a later flow. This record is that flow: the new app signs in

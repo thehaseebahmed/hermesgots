@@ -32,6 +32,9 @@ import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
+import { CommunityBoardPreview } from "@/components/community-board-preview"
+import { BOARD } from "@/components/leaderboard-invite-data"
+import { LeaderboardInviteScreen } from "@/components/leaderboard-invite-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
@@ -74,6 +77,8 @@ import * as talkStories from "@/components/redesign-screen-continuous-talk.stori
 import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
+import * as communityBoardStories from "@/components/redesign-screen-community-board.stories"
+import * as leaderboardInviteStories from "@/components/redesign-screen-leaderboard-invite.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign-screen-profile.stories"
@@ -163,6 +168,16 @@ const BOARDS: Board[] = [
   board("search", (start) => <SearchScreen start={start} />, searchStories),
   board("marketplace", (start) => <MarketScreen start={start} />, marketStories),
   board("usage", (start) => <UsageScreen start={start} />, usageStories),
+  board(
+    "community-board",
+    (start) => <CommunityBoardPreview start={start} />,
+    communityBoardStories,
+  ),
+  board(
+    "leaderboard-invite",
+    (start) => <LeaderboardInviteScreen start={start} />,
+    leaderboardInviteStories,
+  ),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -1808,5 +1823,154 @@ test("Automations: a way out points at another step, and one left out is still s
   await mount(at("phone", <AutomationsScreen start="if" />), async () => {
     await choose("After Yes, go to", "")
     assert.ok(says("Nothing leads here yet"))
+  })
+})
+
+const climbing = () => document.querySelector("h2[tabindex]")?.textContent ?? ""
+
+test("Leaderboard invitation: looking joins nothing until Join is pressed", async () => {
+  for (const device of DEVICES)
+    await mount(at(device, <LeaderboardInviteScreen />), async () => {
+      await click(button("Take a look"))
+      await click(button("See who’s on it"))
+      await click(button("Take your place"))
+      assert.ok(says("Your GitHub username"), "the name that goes public is the sign-in's own kind")
+      assert.ok(document.querySelector('[aria-label="Never shared"]'))
+      assert.ok(!says("You’re in"))
+      await click(button("Join"))
+      assert.ok(says("You’re in"))
+      await click(button("Done"))
+      assert.equal(button("Take a look"), null, "the card is gone once the reader has joined")
+    })
+})
+
+test("Leaderboard invitation: the board is climbed by button and by key, and stops at its ends", async () => {
+  await mount(at("phone", <LeaderboardInviteScreen start="board" />), async () => {
+    const people = BOARD.week.people.map((p) => p.login)
+    const last = people.length - 1
+    assert.ok(climbing().includes(people[last]), "it starts at the last row")
+    await click(button("No one further"))
+    assert.ok(climbing().includes(people[last]))
+    await click(button(`Up to number ${last}`))
+    assert.ok(climbing().includes(people[last - 1]))
+    const press = (key: string) =>
+      act(async () => {
+        document
+          .querySelector("h2[tabindex]")!
+          .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+      })
+    for (let i = 0; i < people.length + 2; i += 1) await press("ArrowRight")
+    assert.ok(climbing().includes(people[0]), "it stops at the leader")
+    await press("ArrowLeft")
+    assert.ok(climbing().includes(people[1]))
+  })
+})
+
+test("Leaderboard invitation: a change of period keeps the person the bot is on", async () => {
+  await mount(at("phone", <LeaderboardInviteScreen start="board" />), async () => {
+    const was = BOARD.week.people.at(-1)!.login
+    await click(button("30 days"))
+    const rank = BOARD.month.people.findIndex((p) => p.login === was) + 1
+    assert.equal(climbing(), `Number ${rank}: ${was}`)
+  })
+})
+
+test("Leaderboard invitation: Not now puts the card away", async () => {
+  await mount(at("phone", <LeaderboardInviteScreen />), async () => {
+    await click(button("Not now"))
+    assert.equal(button("Take a look"), null)
+    assert.ok(says("You can join later in Settings › Community"))
+  })
+})
+
+const boardScale = () =>
+  document
+    .querySelector('[aria-label="Token chart"]')
+    ?.textContent?.match(/Scale: 0–[\d.]+[KMB]?/)?.[0]
+
+test("Community leaderboard: with others on it, the scale fits each period", async () => {
+  await mount(at("phone", <CommunityBoardPreview />), async () => {
+    const weeklyScale = boardScale()
+    assert.ok(weeklyScale)
+    await click(button("30 days"))
+    assert.notEqual(boardScale(), weeklyScale)
+  })
+})
+
+test("Community leaderboard: periods and list share selection without inventing solo ranks", async () => {
+  await mount(at("phone", <CommunityBoardPreview start="solo" />), async () => {
+    assert.equal(document.querySelectorAll("[data-login]").length, 1)
+    assert.ok(!says("Rank 1"))
+    const details = () => document.querySelector('[aria-label="Model breakdown"]')?.textContent
+    const before = details()
+    const weeklyScale = boardScale()
+    assert.ok(weeklyScale)
+    const weekly = BOARD.week.people.find(({ login }) => login === "marlowe")!
+    const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
+    assert.ok(before?.includes(compact.format(weekly.parts.reduce((sum, n) => sum + n, 0))))
+    await click(button("30 days"))
+    assert.notEqual(details(), before)
+    assert.equal(boardScale(), weeklyScale, "alone, a tower's height compares across periods")
+    await click(button("List"))
+    assert.equal(document.querySelectorAll('ol[aria-label="Token totals"] li').length, 1)
+  })
+})
+
+test("Community leaderboard: browse from You, return, and keep pending unranked", async () => {
+  const name = () => document.querySelector('[aria-label="Model breakdown"] h2')?.textContent
+  await mount(at("phone", <CommunityBoardPreview />), async () => {
+    assert.equal(name(), "You")
+    await click(button("kestrel"))
+    assert.equal(name(), "kestrel")
+    await click(button("List"))
+    assert.equal(name(), "kestrel")
+    await click(button("Back to me"))
+    assert.equal(name(), "You")
+  })
+  await mount(at("phone", <CommunityBoardPreview start="pending" />), async () => {
+    assert.ok(says("Awaiting your first report"))
+    assert.equal(document.querySelector('[data-login="marlowe"]'), null)
+    assert.equal(button("Back to me"), null)
+  })
+})
+
+test("Community leaderboard: a long board draws seven towers and lists everyone", async () => {
+  await mount(at("phone", <CommunityBoardPreview start="crowd" />), async () => {
+    const towers = () => document.querySelectorAll("[data-login]").length
+    assert.equal(towers(), 7)
+    await click(button("List"))
+    const rows = [...document.querySelectorAll('ol[aria-label="Token totals"] button')]
+    assert.equal(rows.length, 50)
+    await click(rows[49])
+    await click(button("Towers"))
+    assert.equal(towers(), 7, "the towers follow the person picked in the list")
+    assert.ok(says("Rank 50 of 50"))
+  })
+})
+
+test("Community leaderboard: a lone tower turns with a sideways scroll, and not an upright one", async () => {
+  await mount(at("phone", <CommunityBoardPreview start="solo" />), async () => {
+    const turned = () =>
+      Number(
+        /rotateY\((-?[\d.]+)/.exec(
+          document.querySelector<HTMLElement>("[data-login]")?.style.transform ?? "",
+        )?.[1],
+      )
+    const scroll = async (deltaX: number, deltaY: number) => {
+      const event = Object.assign(new Event("wheel", { bubbles: true, cancelable: true }), {
+        deltaX,
+        deltaY,
+      })
+      await act(async () => {
+        document.querySelector(".climb-view")!.dispatchEvent(event)
+        await new Promise((done) => setTimeout(done, 1500))
+      })
+      return event.defaultPrevented
+    }
+    assert.equal(button("Rotate tower"), null)
+    assert.equal(await scroll(0, 80), false, "the page keeps its own scroll")
+    const before = turned()
+    assert.equal(await scroll(100, 4), true)
+    assert.ok(Math.abs(turned() - before) > 30, `it turned from ${before} to ${turned()}`)
   })
 })
