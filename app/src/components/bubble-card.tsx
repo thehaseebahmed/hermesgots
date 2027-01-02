@@ -55,7 +55,7 @@ export interface BubbleCardProps {
   bot?: BubbleBotView
   /** The chosen local transcription model's title, shown on the Model row. */
   modelName?: string
-  /** What tidies a local take's words: "Normal" or "Smart", shown on the Cleanup row. */
+  /** What tidies a local take's words: "Normal" or "Muesli Cleanup 0.8B", shown on the Cleanup row. */
   cleanupName?: string
   /** Reveal native model controls while setting up, without switching actual dictation on. */
   preparingAI?: boolean

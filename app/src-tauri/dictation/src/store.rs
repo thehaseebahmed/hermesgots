@@ -166,7 +166,7 @@ impl Store {
         match mode {
             "normal" => {}
             "smart" if !self.is_ready(catalogue::SMART_ID) => {
-                return Err("Download Smart first.".into());
+                return Err("Download Muesli Cleanup 0.8B first.".into());
             }
             "smart" => {}
             _ => return Err("Unknown cleanup mode.".into()),

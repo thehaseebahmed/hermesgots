@@ -76,7 +76,7 @@ object LocalSttModels {
         SttModel(
             id = SMART_ID,
             kind = "cleanup",
-            title = "Smart",
+            title = "Muesli Cleanup 0.8B",
             detail = "Cleans up filler words and punctuation.",
             sizeLabel = "0.5 GB",
             files = listOf(MUESLI_FILE),

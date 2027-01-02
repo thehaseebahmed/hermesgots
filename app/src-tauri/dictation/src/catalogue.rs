@@ -73,7 +73,7 @@ pub static MODELS: [Model; 2] = [
     Model {
         id: SMART_ID,
         kind: Kind::Cleanup,
-        title: "Smart",
+        title: "Muesli Cleanup 0.8B",
         folder: SMART_FOLDER,
         files: &MUESLI_FILES,
     },

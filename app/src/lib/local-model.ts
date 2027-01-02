@@ -47,7 +47,7 @@ export const NANO_MODEL_FILES: LocalModelFile[] = [
   },
 ]
 
-/** The weights of the cleanup engine behind Smart. */
+/** The weights of the Muesli cleanup model. */
 export const SMART_MODEL_FILE: LocalModelFile = {
   name: "qwen35-0.8b-muesli-v12-Q4_K_M.gguf",
   bytes: 529_296_832,
@@ -67,7 +67,7 @@ export const LOCAL_MODELS: LocalModel[] = [
   {
     id: "smart",
     kind: "cleanup",
-    title: "Smart",
+    title: "Muesli Cleanup 0.8B",
     detail: "Cleans up filler words and punctuation.",
     sizeLabel: "0.5 GB",
     repo: SMART_REPO,
@@ -151,7 +151,9 @@ export function chosenCleanup(state?: LocalModelsState): CleanupMode {
 
 /** What the Cleanup row reads: Smart when it runs, else Normal. */
 export function cleanupName(state?: LocalModelsState): string {
-  return chosenCleanup(state) === "smart" ? "Smart" : "Normal"
+  return chosenCleanup(state) === "smart"
+    ? (localModel(SMART_MODEL_ID)?.title ?? "Muesli Cleanup 0.8B")
+    : "Normal"
 }
 
 /**

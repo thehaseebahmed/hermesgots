@@ -92,7 +92,7 @@ const LEVEL_NAMES: Record<string, string> = {
   light: "Light",
   medium: "Medium",
   high: "High",
-  smart: "Smart",
+  smart: "Muesli Cleanup 0.8B",
 }
 
 /**

@@ -617,7 +617,7 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
   })
 })
 
-test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is off", async () => {
+test("a cleaned dictation still shows its cleanup", async () => {
   const at = Date.now() - 3_600_000
   globalThis.fetch = (async () =>
     new Response(
@@ -653,7 +653,7 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
     assert.ok(words.includes("Transcribed"), "the Transcribed block still draws")
     assert.ok(words.includes("Hermes · 2 words · 3.6s spoken · Cohere Transcribe 2 Nano"))
     assert.ok(words.includes("Cleaned up"), "the Cleaned up block still draws")
-    assert.ok(words.includes("Smart"), "the Smart level still names itself")
+    assert.ok(words.includes("Muesli Cleanup 0.8B"), "the cleanup level names its model")
     assert.match(words, /- milk\n- eggs/, "the cleaned words still show")
   })
 })
@@ -694,7 +694,7 @@ test("a take its cleanup left alone still says which cleanup ran", async () => {
     const words = sheet?.textContent ?? ""
     assert.ok(words.includes("Cleaned up"), "cleanup that ran and changed nothing still says so")
     assert.ok(
-      words.includes("Smart · nothing to change"),
+      words.includes("Muesli Cleanup 0.8B · nothing to change"),
       "the line names the cleanup and says the words did not move",
     )
     assert.equal(

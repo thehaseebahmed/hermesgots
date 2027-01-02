@@ -30,7 +30,7 @@ class LocalSttModelsTest {
         assertTrue(nano.files.all { it.sha256.matches(Regex("[0-9a-f]{64}")) })
         assertEquals(473_022_432L, LocalSttModels.totalBytes(nano))
         assertEquals("cleanup", smart!!.kind)
-        assertEquals("Smart", smart.title)
+        assertEquals("Muesli Cleanup 0.8B", smart.title)
         assertEquals(529_296_832L, LocalSttModels.totalBytes(smart))
         assertEquals("Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf", smart.files.single().repo)
         assertEquals("qwen35-0.8b-muesli-v12-Q4_K_M.gguf", smart.files.single().name)

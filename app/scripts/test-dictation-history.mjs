@@ -119,7 +119,7 @@ test("what tidied a take names the level alone, never the model that heard it", 
   )
   assert.equal(
     tidiedLine({ level: "smart", provider: "Local", model: "Cohere Transcribe 2 Nano" }),
-    "Smart",
+    "Muesli Cleanup 0.8B",
     "the phone's transcription model did not do the cleaning",
   )
   assert.equal(

@@ -42,13 +42,13 @@ unlike its line here fails the tests.
 - **Model** · `models` · New in the app
   The Model sheet with Cohere Transcribe 2 Nano chosen and showing its delete icon, its line starting with its size and no Recommended or phone wording; under Cleanup, Normal is chosen and Smart says it cleans up filler words and punctuation.
 - **Smart cleanup** · `smart` · New in the app
-  The Model sheet with the Smart cleanup model downloaded and chosen: Smart wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Smart.
+  The Model sheet with the Muesli Cleanup 0.8B model downloaded and chosen: Muesli Cleanup 0.8B wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Muesli Cleanup 0.8B.
 - **Cleaned up** · `changed` · Works today
   A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium” between them.
 - **Voice input** · `voice` · New in the app
   The warning above the card while the phone’s keyboard is not Gots Voice Typing: “Set Gots Voice Typing as your keyboard to dictate in any app.” with its Set up button.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
-  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
+  A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Muesli Cleanup 0.8B · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
   The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then On this device on, Model (Cohere Transcribe 2 Nano), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen, with Resize under them; under the card, centred, the line that it works with the window closed, then History.
 - **Hold to dictate, a bot hears it** · `hold-bot` · New in the app · desktop
@@ -117,7 +117,7 @@ unlike its line here fails the tests.
 - When the Bubble is on and On this device is on, a Model section replaces the Transcription Bot row above
   the end of the card: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
   and a chevron on the right; below it a Cleanup row: Title “Cleanup”, Subtext “How your recordings
-  are cleaned up”, the choice (“Normal” or “Smart”) and a chevron. Tapping either row opens the Model
+  are cleaned up”, the choice (“Normal” or “Muesli Cleanup 0.8B”) and a chevron. Tapping either row opens the Model
   sheet. The picker has no explanatory line, and the one transcription row is Cohere Transcribe 2 Nano
   (“0.5 GB · 14 languages, verbatim or clean”); no row says Recommended or names older or newer phones.
   Under a “Cleanup” heading the sheet lists Normal (“Transcribe your recordings as spoken”) and Smart
@@ -128,7 +128,7 @@ unlike its line here fails the tests.
   When it lands, the device chooses it. Only one model downloads at a time. A ready model shows an
   icon-only delete button, and the chosen model or cleanup choice wears a tick. No transcription model
   is chosen without a press: the Model row reads “Not selected” until one is. Normal is the default
-  cleanup, and deleting Smart returns the choice to Normal. Smart is Muesli Cleanup 0.8B's Q4_K_M GGUF
+  cleanup, and deleting Smart returns the choice to Normal. Muesli Cleanup 0.8B is the Q4_K_M GGUF
   (0.5 GB, `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf`) on every device, run through llama.cpp as a
   separate cleanup step. Downloads continue in the background with an ongoing notification showing
   progress and Cancel, and resume after a dropped connection. Nano's decoder and audio projector
@@ -277,7 +277,7 @@ over the same History (ADR 0310).
 - The grey disc with a wave becomes the bot's coin; with AI Dictation on it stays a neutral
   waveform, the pill drops the coin and the local wait is the app's working orb.
 - The composer's mic follows the AI Dictation switch: on with a ready model, the phone's
-  model transcribes the take, and the chosen Cleanup (Normal or Smart) tidies it; off, the host does.
+  model transcribes the take, and the chosen Cleanup (Normal or Muesli Cleanup 0.8B) tidies it; off, the host does.
   A take that finishes in the composer is a row in History either way: its words as heard, what
   tidied them, and, where the cleanup ran and changed nothing, a Cleaned up line saying so.
 - A clock in the pill, a smile when words land, and a one-time tip.

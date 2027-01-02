@@ -62,7 +62,7 @@ test("each model carries its files, checksums and summed size", () => {
   const smart = localModel(SMART_MODEL_ID)
   assert.ok(smart)
   assert.equal(smart.kind, "cleanup")
-  assert.equal(smart.title, "Smart")
+  assert.equal(smart.title, "Muesli Cleanup 0.8B")
   assert.equal(smart.sizeLabel, "0.5 GB")
   assert.equal(smart.files.length, 1)
   assert.equal(smart.files[0].name, "qwen35-0.8b-muesli-v12-Q4_K_M.gguf")
@@ -103,7 +103,7 @@ test("Smart cleanup is chosen only when its model is downloaded", () => {
   }
   assert.equal(smartReady(ready), true)
   assert.equal(chosenCleanup(ready), "smart")
-  assert.equal(cleanupName(ready), "Smart")
+  assert.equal(cleanupName(ready), "Muesli Cleanup 0.8B")
   assert.equal(chosenCleanup({ ...ready, cleanup: "normal" }), "normal")
 })
 

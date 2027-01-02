@@ -1,6 +1,6 @@
 /**
  * The model picker sheet: the transcription models this phone can download, then how a local
- * take's words are cleaned up — Normal as heard, or Smart with its own downloaded model. Pressing a
+ * take's words are cleaned up — Normal as heard, or Muesli Cleanup 0.8B with its own downloaded model. Pressing a
  * row that isn't downloaded chooses it and downloads it; until it lands it wears the chosen tint
  * and its percent (`pending`), and the device keeps using what it had. Each row owns its delete.
  */
@@ -192,7 +192,7 @@ function LocalModelChoices({
                     type="button"
                     aria-pressed={smartChosen}
                     data-sound="select"
-                    aria-label="Choose Smart"
+                    aria-label={`Choose ${smart.title}`}
                     disabled={closing}
                     onClick={() => {
                       if (!closing) onCleanup("smart")

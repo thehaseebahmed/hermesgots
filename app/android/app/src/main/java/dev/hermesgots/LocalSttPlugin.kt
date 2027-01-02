@@ -155,7 +155,7 @@ class LocalSttPlugin : Plugin() {
             return
         }
         if (!LocalModelStore.setCleanup(context, mode)) {
-            call.reject("Download Smart first.")
+            call.reject("Download Muesli Cleanup 0.8B first.")
             return
         }
         call.resolve()
