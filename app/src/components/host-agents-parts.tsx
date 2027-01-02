@@ -10,6 +10,7 @@
  */
 import {
   ArrowLeftIcon,
+  CableIcon,
   CheckCircle2Icon,
   CheckIcon,
   ChevronDownIcon,
@@ -37,6 +38,7 @@ import { ProviderMark } from "@/components/provider-marks"
 import { useDevice } from "@/components/responsive"
 import { Segmented } from "@/components/segmented"
 import { AskOnce, SheetRow } from "@/components/sheets"
+import type { HostStreamState as HostStreamConnection } from "@/lib/host-stream"
 import type { HostRuntime } from "@/lib/plugin-info"
 import { updateAvailable } from "@/lib/plugin-release"
 import {
@@ -213,25 +215,36 @@ function agentStatus(agent: ExternalAgentItem): string {
 
 /**
  * The Gots a host runs: the plugin on Hermes, and the CLI on a host that names its runtime, whose
- * own `cli/package.json` answers what an update lands.
+ * own `cli/package.json` answers what an update lands, beside the host's change-stream state.
  */
-function VersionRow({
+function GotsRows({
   version,
   runtime,
   latest,
+  connection,
 }: {
-  version: string
+  version?: string
   runtime?: HostRuntime
   latest?: string
+  connection?: HostStreamConnection
 }) {
   const update = updateAvailable(version, latest)
   return (
     <SettingsSection title="Gots">
-      <SettingsRow
-        icon={update ? CircleArrowUpIcon : runtime ? TerminalIcon : PuzzleIcon}
-        title={runtime ? "Gots version" : "Plugin version"}
-        value={update ? `${version} · Update available (${latest})` : version}
-      />
+      {version && (
+        <SettingsRow
+          icon={update ? CircleArrowUpIcon : runtime ? TerminalIcon : PuzzleIcon}
+          title={runtime ? "Gots version" : "Plugin version"}
+          value={update ? `${version} · Update available (${latest})` : version}
+        />
+      )}
+      {connection && (
+        <SettingsRow
+          icon={CableIcon}
+          title="Connection"
+          value={`${connection.stateLabel} (${connection.reasonLabel})`}
+        />
+      )}
     </SettingsSection>
   )
 }
@@ -244,6 +257,7 @@ export function HostDetailView({
   peers,
   agents,
   plugin,
+  connection,
   apiAgentsShown = false,
   peersSupported = true,
   agentsSupported = true,
@@ -272,6 +286,8 @@ export function HostDetailView({
    * Gots CLI, and the row names its version rather than the plugin's.
    */
   plugin?: { version?: string; runtime?: HostRuntime; latest?: string }
+  /** The host's one change-stream state and its reason, for the Connection row. */
+  connection?: HostStreamConnection
   /** Whether OpenAI and Anthropic agents show; A2A and MCP always do. */
   apiAgentsShown?: boolean
   /** Hidden when the host's plugin `/info` does not advertise `hermes_peers`. */
@@ -321,8 +337,13 @@ export function HostDetailView({
         />
       </div>
 
-      {plugin?.version && (
-        <VersionRow version={plugin.version} runtime={plugin.runtime} latest={plugin.latest} />
+      {(plugin?.version || connection) && (
+        <GotsRows
+          version={plugin?.version}
+          runtime={plugin?.runtime}
+          latest={plugin?.latest}
+          connection={connection}
+        />
       )}
 
       <SettingsSection title="Host">

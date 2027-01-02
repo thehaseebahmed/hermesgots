@@ -9,7 +9,7 @@
  */
 import { READ_TIMEOUT_MS } from "./freshness.ts"
 import { pluginRoot } from "./host-url.ts"
-import { ask } from "./net-watch.ts"
+import { ask, type AskOptions } from "./net-watch.ts"
 import { NoNetwork, deviceHasNoNetwork, noteAnswer, noteAway } from "./reach.ts"
 
 export interface PluginHost {
@@ -17,7 +17,7 @@ export interface PluginHost {
   apiKey?: string
 }
 
-export interface PluginRequestOptions {
+export interface PluginRequestOptions extends AskOptions {
   body?: BodyInit
   type?: string
   method?: string
@@ -27,24 +27,27 @@ export interface PluginRequestOptions {
 
 /**
  * One request to a bot's host, returning the response whether it is ok or not. A device with no
- * network is refused before anything is sent; a host that answered nothing is marked away, and any
- * answer at all — a refusal included — marks it back.
+ * network is refused before anything is sent; a foreground host that answered nothing is marked
+ * away, and any foreground answer at all — a refusal included — marks it back. A background poll
+ * never moves the away hold (ADR 0370).
  */
 export async function hostRequest(
   host: PluginHost,
   url: string,
   init: RequestInit,
+  options: AskOptions = {},
 ): Promise<Response> {
   if (deviceHasNoNetwork()) throw new NoNetwork()
   let response: Response
   try {
-    response = await ask(url, init)
+    response = await ask(url, init, options)
   } catch (error) {
     // Nothing answered — a timeout or a dropped connection — so the host is away rather than refused.
-    if (!(error instanceof DOMException && error.name === "AbortError")) noteAway(host)
+    if (!options.background && !(error instanceof DOMException && error.name === "AbortError"))
+      noteAway(host)
     throw error
   }
-  noteAnswer(host)
+  if (!options.background) noteAnswer(host)
   return response
 }
 
@@ -52,18 +55,24 @@ export async function hostRequest(
 export function pluginRequest(
   host: PluginHost,
   path: string,
-  { body, type, method, signal, keepalive }: PluginRequestOptions = {},
+  options: PluginRequestOptions = {},
 ): Promise<Response> {
-  return hostRequest(host, `${pluginRoot(host.baseUrl)}${path}`, {
-    method: method ?? (body === undefined ? "GET" : "POST"),
-    headers: {
-      ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-      ...(type ? { "Content-Type": type } : {}),
+  const { body, type, method, signal, keepalive, ...askOptions } = options
+  return hostRequest(
+    host,
+    `${pluginRoot(host.baseUrl)}${path}`,
+    {
+      method: method ?? (body === undefined ? "GET" : "POST"),
+      headers: {
+        ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
+        ...(type ? { "Content-Type": type } : {}),
+      },
+      ...(body === undefined ? {} : { body }),
+      ...(keepalive ? { keepalive: true } : {}),
+      signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
     },
-    ...(body === undefined ? {} : { body }),
-    ...(keepalive ? { keepalive: true } : {}),
-    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
-  })
+    askOptions,
+  )
 }
 
 export interface RefusalDetails {

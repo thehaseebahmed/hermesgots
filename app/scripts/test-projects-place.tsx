@@ -124,7 +124,7 @@ function host(
           ],
         }),
       )
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

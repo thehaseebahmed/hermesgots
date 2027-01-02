@@ -264,6 +264,15 @@ _TOOLS: Dict[str, Tuple[str, str]] = {
     "redact": ("hermes_cli.mcp_config", "redact_mcp_probe_text"),
 }
 
+# A server's tools with their arguments, for an automation's steps: the cache as it is kept.
+_SCHEMAS: Dict[str, Tuple[str, str]] = {
+    **_PROFILE_SCOPE,
+    **_SERVERS,
+    "fingerprint": ("tools.mcp_schema_cache", "config_fingerprint"),
+    "all_cached": ("tools.mcp_schema_cache", "_load_all"),
+    "from_cache": ("tools.mcp_schema_cache", "tools_from_cache_entry"),
+}
+
 # A page's call on a local server: the config read, and the resolution that fills in the ``${NAME}``
 # references a block holds, and Hermes's check of a block before anything is run from it.
 _CALL: Dict[str, Tuple[str, str]] = {
@@ -695,6 +704,26 @@ def tools(profile: Optional[str], name: str) -> Dict[str, Any]:
         if not entry:
             return {"cached": False, "items": []}
         return {"cached": True, "items": _tool_rows(hermes["from_cache"](entry))}
+
+
+def tool_schemas(profile: Optional[str], name: str) -> Optional[List[Dict[str, Any]]]:
+    """``tools``, each with the JSON Schema of its arguments, or None where the server was never read.
+
+    The cache holds what Hermes registered, so a tool the server's own ``tools.include`` or
+    ``tools.exclude`` leaves out is not in it. It is read past its expiry: a server on MCP 2 can call
+    its list stale the moment it sends it, and Hermes's own read then answers nothing for good.
+    """
+    hermes = _load(_SCHEMAS)
+    with hermes["read_scope"](profile):
+        servers, _ = _blocks(hermes)
+        entry = hermes["all_cached"]().get(name)
+        if not isinstance(entry, dict) or entry.get("fingerprint") != hermes["fingerprint"](_server_block(servers, name)):
+            return None
+        return [
+            {**row, "schema": tool["inputSchema"] if isinstance(tool.get("inputSchema"), dict) else {}}
+            for tool in hermes["from_cache"](entry)
+            for row in _tool_rows([tool])
+        ]
 
 
 def probe_tools(profile: Optional[str], name: str) -> Dict[str, Any]:

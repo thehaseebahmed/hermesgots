@@ -107,18 +107,19 @@ export function useCodeSession(
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const now = useMinute()
-  const list = useProjectList(host, on && has(F.list), `session:${bot.id}`)
+  const list = useProjectList(host, on && has(F.list), `session:${bot.id}`, profile)
   const rows = useMemo(() => (on && row ? [row] : []), [on, row])
-  const prRead = useSessionPrs(host, has(F.prs), rows, now)
+  const prRead = useSessionPrs(host, has(F.prs), rows, now, profile)
   const snap = chat.snap
   const turns = snap?.turns.length ?? 0
-  const library = useHostRead(
-    host,
-    on && has(F.library),
-    (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
-    `made:${row?.hermesSessionId}:${turns}`,
-    { kind: "session-library", item: row?.hermesSessionId ?? "" },
-  )
+  const library = useHostRead(host, {
+    offered: on && has(F.library),
+    read: (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
+    key: `made:${row?.hermesSessionId}:${turns}`,
+    cache: { kind: "session-library", item: row?.hermesSessionId ?? "" },
+    profile,
+    kinds: ["session", "closes"],
+  })
   const preview = usePreviewer({
     host,
     hostName: bot.host,

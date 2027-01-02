@@ -34,6 +34,9 @@ from . import (
     answers,
     approvals,
     attachments,
+    automation_calls,
+    automation_code,
+    automations,
     bot_chat,
     builds,
     browse,
@@ -75,6 +78,7 @@ from . import (
     general,
     github,
     host_account,
+    host_batch,
     host_env,
     host_model,
     host_sessions,
@@ -111,6 +115,7 @@ from . import (
     rooms,
     routines,
     routine_row,
+    run_reads,
     search,
     speech,
     speech_probe,
@@ -303,6 +308,20 @@ def _serves_sync(home: Optional[Path]) -> bool:
 
 def _sync_default_only(web: Any):
     return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+
+
+def _default_profile_refusal(web: Any, request: "web.Request", home: Optional[Path], refusal: Any):
+    """The one rule for default-profile-only routes: no named sibling and only the default store."""
+    named = request.match_info.get("profile") or _request_profile()
+    if named and named != "default":
+        return refusal(web)
+    if not _serves_sync(home):
+        return refusal(web)
+    return None
+
+
+def _host_default_only(web: Any):
+    return _error(web, "Only the default profile serves the host stream.", 403, "not_default_profile")
 
 
 def _not_linked(web: Any):
@@ -505,6 +524,12 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
     setattr(refuse_sync, "gots_mirror", False)
     app.router.add_route("*", f"{PREFIX}/p/{{profile}}/sync/{{rest:.*}}", refuse_sync)
 
+    async def refuse_host(request: "web.Request"):
+        return _host_default_only(web)
+
+    setattr(refuse_host, "gots_mirror", False)
+    app.router.add_route("*", f"{PREFIX}/p/{{profile}}/host/{{rest:.*}}", refuse_host)
+
     try:
         from gateway.platforms.api_server import _api_request_profile
     except ImportError:
@@ -630,6 +655,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # A host nobody ran `hermes gots link` on still answers the app; see signin.py.
     signin.allow_app_origins(adapter)
 
+    def automation_bots() -> Dict[str, Path]:
+        """The bots an automation's steps may run as: every profile this host serves, by name."""
+        return {link.profile_name(served): served for served in link.served_homes(adapter)}
+
     async def daily_cleanup(_app: Any):
         from hermes_constants import get_hermes_home
 
@@ -704,6 +733,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # The community leaderboard's counts are reported from each served profile while its
             # account is joined; see community.py and ADR 0295.
             *[asyncio.ensure_future(community.run(served)) for served in served_homes],
+            # A host's automations are its main profile's; see automations.py.
+            *([asyncio.ensure_future(automations.run(adapter, home, automation_bots))] if link.profile_name(home) == "default" else []),
             # A finished subagent wakes its bot with its result; see delegation.py.
             asyncio.ensure_future(delegation.run(adapter)),
             # A room that starts waiting on the user is pushed once; see rooms.py.
@@ -720,14 +751,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # A chat's title lands after the turn that caused it, sometimes long after the app was put
         # away; it is noted for every device, listening or not; see stream.py.
         title_db = await host_sessions.open_async(adapter)
-        if title_db is not None:
-            # The reader hands back its task, so the shutdown below cancels it with the rest.
-            tasks.append(stream.watch_titles(store_path(), title_db, home))
         # Whether this host can hear a take decides whether the app offers a mic, and a device keeps
         # that answer for five minutes: the plugin's own writes note a change as they make it, and
         # this watches the file for the ones made by the CLI or another Hermes; see stream.py
         # (ADR 0164).
-        tasks.append(stream.watch_config(store_path(), home))
+        profile_pass = stream.ProfilePass(store_path(), home)
+        # The readers hand back their tasks, so the shutdown below cancels them with the rest.
+        tasks.extend(profile_pass.start_once(title_db))
         yield
         for task in tasks:
             task.cancel()
@@ -760,17 +790,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return True
 
     def owned_runs(request: "web.Request"):
-        # _run_statuses belongs to the one adapter every profile shares; a run is owned by the
-        # profile and key that started it. Fail open if a Hermes update renames the scope.
-        owners = getattr(adapter, "_run_owners", None)
-        scope = getattr(adapter, "_run_idempotency_scope", None)
-        if not isinstance(owners, dict) or not callable(scope):
-            return None
-        try:
-            mine = scope(request)
-        except Exception:
-            return None
-        return lambda run_id: owners.get(run_id) == mine
+        return run_reads.owned_runs(adapter, request)
 
     def _dictation_store() -> Optional[Path]:
         try:
@@ -954,6 +974,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # The same job given to one model on several providers, timed and checked on
                     # the host (`speed-tests`, speed_test.py): Settings › Developer › Speed test.
                     speed_test.FEATURE,
+                    # Steps the host runs by hand or on a timer (`automations`, automations.py).
+                    automations.FEATURE,
                     # The user's own signed-in Chrome through Kimi WebBridge, a bot's second browser
                     # (`GET` and `POST webbridge`, webbridge.py): the setting and how the daemon is.
                     webbridge.FEATURE,
@@ -1014,6 +1036,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "closes",
                     "merge_resolve",
                     "events",
+                    # The host stream covering every profile this host serves (`host/events`,
+                    # ADR 0369): advertised only on the default profile, whose key opens it.
+                    *([stream.HOST_FEATURE] if _serves_sync(info_home) else []),
+                    # The host batch reads covering every served profile (`host/runs/live`,
+                    # `host/jobs`, ADR 0369): advertised only on the default profile, whose key
+                    # opens them.
+                    *([host_batch.FEATURE] if _serves_sync(info_home) else []),
                     "push",
                     "push_ntfy",
                     # A phone's key, which a press of a link the relay carried is signed with
@@ -1794,6 +1823,67 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return web.json_response(answer, status=status)
 
         return handler
+
+    def automation_route(work: Callable[..., Any], key: Optional[str], status: int = 200, takes: bool = False):
+        """One of the automations' routes. An automation can use any bot's tools, so only the host's
+        main profile opens them: a named bot's own key must not reach its siblings'. ``key`` names the
+        answer; without one, ``work`` answers the body's own fields."""
+
+        async def handler(request: "web.Request") -> "web.Response":
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+            path = store_path()
+            if request.match_info.get("profile") or link.profile_name(home_of(path)) != "default":
+                return _error(web, "Only the main profile opens this host's automations.", 403, "not_default_profile")
+            args: List[Any] = [path, automation_bots()]
+            args += [request.match_info[one] for one in ("automation_id", "run_id", "seq") if one in request.match_info]
+            if takes:
+                body = await json_body(request)
+                if body is None:
+                    return _error(web, "Body must be a JSON object", 400)
+                args.append(body)
+            try:
+                answer = await asyncio.to_thread(work, *args)
+            except (automations.Refused, mcp.McpError) as refused:
+                return _error(web, str(refused), refused.status, getattr(refused, "code", None))
+            except Exception:
+                logger.warning("gots: an automations route failed", exc_info=True)
+                return _error(web, "Couldn't reach this host's automations.", 503)
+            named = answer if key is None else {key: answer}
+            return web.json_response({"object": automations.OBJECT, **named}, status=status)
+
+        return handler
+
+    def edited_copy(body: Dict[str, Any]) -> int:
+        """Which copy of the automation a write was made from: the ``updated_at`` it was read with."""
+        if type(body.get("base")) is not int:
+            raise automations.Refused("Say which copy this was made from.")
+        return body["base"]
+
+    def save_automation(path: Path, bots: Dict[str, Path], automation_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        return automations.update(path, bots, automation_id, body, edited_copy(body))
+
+    def turn_automation(path: Path, bots: Dict[str, Path], automation_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        on = body.get("on") is True
+        return automations.set_on(path, bots, automation_id, on, edited_copy(body) if on else None)
+
+    def run_automation(path: Path, bots: Dict[str, Path], automation_id: str) -> Dict[str, Any]:
+        run_id = automations.begin(path, automation_id, automations.HAND)
+        automations.spawn(path, bots, run_id)
+        return automations.read_run(path, run_id)
+
+    def list_automation_tools(path: Path, bots: Dict[str, Path]) -> Dict[str, Any]:
+        return {"bots": automation_calls.catalogue(bots), "code": automation_code.engine() is not None}
+
+    def remove_automation(path: Path, bots: Dict[str, Path], automation_id: str) -> Dict[str, Any]:
+        automations.remove(path, bots, automation_id)
+        return {}
+
+    def read_automation_tools(path: Path, bots: Dict[str, Path], body: Dict[str, Any]) -> Dict[str, Any]:
+        if body.get("bot") not in bots or not isinstance(body.get("server"), str):
+            raise automations.Refused("Name a bot on this host and one of its servers.")
+        return automation_calls.read_tools(bots, body["bot"], body["server"])
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3529,66 +3619,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         owned = owned_runs(request)
         # On the loop thread, like store_path.
         home = hermes_home()
-        roots: Dict[str, str] = {}
-        live, run_ids = await asyncio.to_thread(
-            sessions.live_runs, adapter, owned=owned, home=home, roots=roots
-        )
-        # A run held on a prompt is the host's own per-run projection: a question never lands on the
-        # run's status, and an approval only on one of the two paths a run takes. On the loop, like
-        # `home`: the projection resolves the profile's authority, which a thread doesn't see.
-        asked = sessions.prompts(adapter, run_ids)
-        held = sessions.held_runs(live, asked)
-        try:
-            waiting = await asyncio.to_thread(
-                sessions.waiting,
-                adapter,
-                store_path(),
-                home,
-                owned=owned,
-                roots=roots,
-                asked=asked,
-            )
-        except Exception:
-            logger.debug("gots: reading waiting sessions failed", exc_info=True)
-            waiting = {}
-        try:
-            # A canvas chat whose build waits on a plan: a build session is outside the chat lists,
-            # so the read the app draws Waiting for input from is told from the canvas side.
-            building = await asyncio.to_thread(builds.waiting, store_path())
-        except Exception:
-            logger.debug("gots: reading waiting canvas builds failed", exc_info=True)
-            building = {}
-        for session_id, reason in building.items():
-            waiting.setdefault(session_id, reason)
-        try:
-            subagents = await asyncio.to_thread(delegation.live_sessions, home)
-        except Exception:
-            logger.debug("gots: reading live subagents failed", exc_info=True)
-            subagents = {}
-        try:
-            # The wakes still owed, so a session never reads at rest between its last subagent
-            # ending and the wake turn starting; see delegation.waking_sessions.
-            wakes = await asyncio.to_thread(delegation.waking_sessions, home)
-        except Exception:
-            logger.debug("gots: reading owed wakes failed", exc_info=True)
-            wakes = {}
-        return web.json_response(
-            {
-                "object": "gots.runs",
-                "sessions": held,
-                "run_ids": run_ids,
-                "waiting": waiting,
-                "subagents": subagents,
-                "waking": wakes,
-                # When each chat's run last really finished: the dot the app's unread marker wears
-                # for a run's end, answered here so a gap in this route's answers can't fake one.
-                "ended": alerts.ended_runs(home),
-                # The prompts nobody answered in time, and this host's clock, which a wait's
-                # `ends_at` is read against.
-                "ran_out": waits.ran_out(home),
-                "now": int(time.time() * 1000),
-            }
-        )
+        return web.json_response(await run_reads.answer(adapter, store_path(), home, owned))
 
     async def stream_events(request: "web.Request") -> "web.StreamResponse":
         denied = unauthorized(request)
@@ -3604,6 +3635,95 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             cursor, VERSION,
             request.query.get("device") or None,
         )
+
+    def host_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
+        """The host stream serves the default profile's key and store alone (ADR 0369)."""
+        home = _stored(profile_home, None, "this profile's home")
+        return _default_profile_refusal(web, request, home, _host_default_only)
+
+    def host_profile_entries(home: Path) -> List[tuple]:
+        """Every served profile as ``(slug, home)``, the default home first and each once."""
+        try:
+            served = link.served_homes(adapter)
+        except Exception:
+            served = []
+        entries: List[tuple] = []
+        seen = set()
+        for candidate in [home, *served]:
+            slug = link.profile_name(candidate)
+            if slug in seen:
+                continue
+            seen.add(slug)
+            entries.append((slug, candidate))
+        return entries
+
+    async def stream_host_events(request: "web.Request") -> "web.StreamResponse":
+        """One change stream for every profile this host serves, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        try:
+            since = stream.decode_host_since(request.query.get("since"))
+        except ValueError:
+            return _error(web, "since must be a host cursor token", 400)
+        home = hermes_home()
+        return await stream.serve_host(
+            web,
+            request,
+            stream.sse_headers(adapter, request),
+            host_profile_entries(home),
+            since,
+            VERSION,
+            adapter=adapter,
+            device=request.query.get("device") or None,
+        )
+
+    setattr(stream_host_events, "gots_mirror", False)
+
+    def host_named_entries(request: "web.Request", home: Path) -> List[tuple]:
+        """The served profiles a host batch request names, or every served profile when it names none."""
+        try:
+            requested = request.query.getall("profile", [])
+        except AttributeError:
+            one = request.query.get("profile")
+            requested = [one] if one else []
+        return host_batch.selected(host_profile_entries(home), requested)
+
+    async def host_runs_live(request: "web.Request") -> "web.Response":
+        """Each named served profile's runs/live answer under its slug, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        home = hermes_home()
+        profiles = await host_batch.runs(host_named_entries(request, home), adapter, request)
+        return web.json_response({"object": host_batch.RUNS_OBJECT, "profiles": profiles})
+
+    async def host_jobs(request: "web.Request") -> "web.Response":
+        """Each named served profile's cron jobs under its slug, on the default profile only."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        refused = host_profile_refusal(request)
+        if refused is not None:
+            return refused
+        include_disabled = str(request.query.get("include_disabled", "")).lower() in {"true", "1"}
+        home = hermes_home()
+        try:
+            profiles = await host_batch.jobs(
+                host_named_entries(request, home), include_disabled
+            )
+        except ImportError:
+            return _error(web, "This Hermes version has no cron job store.", 501)
+        return web.json_response({"object": host_batch.JOBS_OBJECT, "profiles": profiles})
+
+    setattr(host_runs_live, "gots_mirror", False)
+    setattr(host_jobs, "gots_mirror", False)
 
     async def push_subscribe(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -4021,12 +4141,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return _serves_sync(_stored(profile_home, None, "this profile's home"))
 
     def sync_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
-        named = request.match_info.get("profile") or _request_profile()
-        if named and named != "default":
-            return _sync_default_only(web)
-        if not sync_serves_default():
-            return _sync_default_only(web)
-        return None
+        home = _stored(profile_home, None, "this profile's home")
+        return _default_profile_refusal(web, request, home, _sync_default_only)
 
     def sync_guard(request: "web.Request") -> Optional["web.Response"]:
         denied = unauthorized(request)
@@ -4361,6 +4477,20 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/speed-tests", speed_route(speed_test.create, 202, starts=True))
     app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/stop", speed_route(speed_test.stop))
     app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/remove", speed_route(speed_test.remove))
+    # The fixed paths come first: the router takes the first that fits, and an id would fit them too.
+    app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}", automation_route(lambda path, bots, run: automations.read_run(path, run), "run"))
+    app.router.add_get(f"{PREFIX}/automations/runs/{{run_id}}/steps/{{seq}}", automation_route(lambda path, bots, run, seq: automations.read_step(path, run, seq), "step"))
+    app.router.add_post(f"{PREFIX}/automations/runs/{{run_id}}/stop", automation_route(lambda path, bots, run: automations.stop(path, run), "run"))
+    app.router.add_get(f"{PREFIX}/automations/tools", automation_route(list_automation_tools, None))
+    app.router.add_post(f"{PREFIX}/automations/tools/read", automation_route(read_automation_tools, "group", takes=True))
+    app.router.add_get(f"{PREFIX}/automations", automation_route(automations.every, "automations"))
+    app.router.add_post(f"{PREFIX}/automations", automation_route(lambda path, bots, body: automations.create(path, body, bots), "automation", 201, takes=True))
+    app.router.add_get(f"{PREFIX}/automations/{{automation_id}}", automation_route(automations.one, "automation"))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}", automation_route(save_automation, "automation", takes=True))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/on", automation_route(turn_automation, "automation", takes=True))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/run", automation_route(run_automation, "run", 202))
+    app.router.add_post(f"{PREFIX}/automations/{{automation_id}}/remove", automation_route(remove_automation, None))
+    app.router.add_get(f"{PREFIX}/automations/{{automation_id}}/runs", automation_route(lambda path, bots, one: automations.runs(path, one), "runs"))
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
@@ -4753,6 +4883,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/attachments", upload_attachment)
     app.router.add_get(f"{PREFIX}/runs/live", live_runs)
     app.router.add_get(f"{PREFIX}/events", stream_events)
+    app.router.add_get(f"{PREFIX}/host/events", stream_host_events)
+    app.router.add_get(f"{PREFIX}/host/runs/live", host_runs_live)
+    app.router.add_get(f"{PREFIX}/host/jobs", host_jobs)
     app.router.add_post(f"{PREFIX}/push", push_subscribe)
     app.router.add_post(f"{PREFIX}/push/remove", push_unsubscribe)
     app.router.add_post(f"{PREFIX}/push/mute", push_mute)
@@ -7281,6 +7414,7 @@ def _register(ctx) -> None:
     browse_tools.register(ctx)
     phone_tools.register(ctx)
     agents.register(ctx)
+    automation_calls.register(ctx)
     continuous_talk.register(ctx)
     research.register(ctx)
     canvases.register(ctx)

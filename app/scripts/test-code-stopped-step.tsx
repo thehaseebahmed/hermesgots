@@ -104,15 +104,24 @@ function serve(host: Host) {
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
     if (init?.method === "POST" || init?.body) return new Response(JSON.stringify({ ok: true }))
-    if (host.streamGone && path === "/v1/runs/r1/events")
+    if (host.streamGone && path.startsWith("/v1/runs/r1/events"))
       return new Response(
         JSON.stringify({ error: { message: "Run not found: r1", code: "run_not_found" } }),
         { status: 404, headers: { "Content-Type": "application/json" } },
       )
+    if (path.startsWith("/v1/runs/r1/events"))
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("event: ping\ndata: {}\n\n"))
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
     if (path === "/info")
       return new Response(JSON.stringify({ features: ["projects", "prs_batch", "sessions", "todos"] }))
     if (path === "/projects") return new Response(JSON.stringify({ projects: PROJECTS }))
-    if (path === "/runs/live")
+    if (path.startsWith("/runs/live"))
       return new Response(
         JSON.stringify({
           sessions: host.running,
@@ -122,9 +131,9 @@ function serve(host: Host) {
         }),
       )
     if (path.startsWith("/prs?")) return new Response(JSON.stringify({ prs: {} }))
-    if (/^\/api\/sessions\/[^/]+\/messages$/.test(path))
+    if (/^\/api\/sessions\/[^/]+\/messages(\?|$)/.test(path))
       return new Response(JSON.stringify({ data: host.rows ?? ROWS }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

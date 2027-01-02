@@ -10,13 +10,6 @@ on:
   # Capacitor's config, or the package scripts and dependencies the build runs. The app's TypeScript
   # is checked by Tests either way, and a push to main still packages every app change for testers.
   pull_request:
-    branches: [main]
-    paths:
-      - "app/android/**"
-      - "app/capacitor.config.ts"
-      - "app/package.json"
-      - "app/pnpm-lock.yaml"
-      - ".github/workflows/android.yml"
   # Run by hand on any branch: the branch it is pointed at is packaged and its APK kept as an
   # artifact. A pull request's build is thrown away, so this is the only way one of them installs.
   workflow_dispatch:
@@ -29,16 +22,18 @@ permissions:
   contents: read
 
 jobs:
-  # Whether to build the app (`app/`), and whether its native project itself moved. A pull
-  # request whose native project didn't move (a dependency bump) gets the static checks; packaging an
-  # APK is what main pays for, since only a push distributes it. A run on demand asked for a branch rather than a
-  # diff, so it packages, main included.
+  # Whether to build the app (`app/`), and whether its native project itself moved. Pull requests
+  # always start this workflow so the required check is reported; the diff decides whether Gradle
+  # runs and whether its native project moved (ADR 0030). A pull request whose native project didn't
+  # move (a dependency bump) gets the static checks; packaging an APK is what main pays for, since
+  # only a push distributes it. A run on demand asked for a branch rather than a diff, so it
+  # packages, main included.
   changes:
-    name: What changed
+    name: Android changes
     runs-on: ubuntu-latest
     outputs:
       native: ${{ steps.filter.outputs.native }}
-      projects: ${{ steps.filter.outputs.projects }}
+      run: ${{ steps.filter.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,34 +46,38 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.sha }}
           EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^app/android/
+            ^app/capacitor\.config\.ts$
+            ^app/package\.json$
+            ^app/pnpm-lock\.yaml$
+            ^\.github/workflows/android\.yml$
         run: |
           # `changed-areas.sh` prints every area when the base cannot be worked out at all — a run on
           # demand has none, and a first push's base is forty zeros — so packaging what is here needs
           # no case of its own, and this job carries no second opinion on what "no diff" means.
           areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
-          app=false native=false
+          native=false
           while IFS= read -r area; do
             case "$area" in
-              app) app=true ;;
-              native) app=true native=true ;;
+              native) native=true ;;
             esac
           done <<< "$areas"
-          if [ "$EVENT" = workflow_dispatch ]; then app=true native=true; fi
-          if [ "$app" = true ]; then projects='["app"]'; else projects='[]'; fi
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          if [ "$EVENT" = workflow_dispatch ]; then native=true; fi
           {
             echo "native=$native"
-            echo "projects=$projects"
+            echo "run=$run"
           } >> "$GITHUB_OUTPUT"
-          echo "native=$native projects=$projects"
+          echo "native=$native run=$run"
 
   apk:
-    name: APK (${{ matrix.project }})
+    name: APK (app)
     needs: changes
-    if: needs.changes.outputs.projects != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        project: ${{ fromJSON(needs.changes.outputs.projects) }}
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -97,7 +96,7 @@ jobs:
     # `dev.hermesgots`, one id and key for every build, so a tester's phone updates in place.
     defaults:
       run:
-        working-directory: ${{ matrix.project }}
+        working-directory: app
     steps:
       - uses: actions/checkout@v7
 
@@ -109,7 +108,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: ${{ matrix.project }}/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       - uses: actions/setup-java@v6
         with:
@@ -160,7 +159,7 @@ jobs:
       # One Gradle invocation for all of it: a daemon-less run pays its startup and configuration cost
       # each time, so the unit tests, the static check and the packaging build share one.
       - name: Gradle checks
-        working-directory: ${{ matrix.project }}/android
+        working-directory: app/android
         env:
           EVENT: ${{ github.event_name }}
           # A pull request packages only when the native project moved; a push or a hand-run always does.
@@ -192,7 +191,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: gots-${{ github.run_number }}
-          path: ${{ matrix.project }}/android/app/build/outputs/apk/debug/*.apk
+          path: app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -202,12 +201,12 @@ jobs:
       - name: Keep the APK for the latest build
         id: latest
         if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.project == 'app' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           env.KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v7
         with:
           name: android-latest
-          path: ${{ matrix.project }}/android/app/build/outputs/apk/debug/*.apk
+          path: app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 1
 
@@ -215,7 +214,7 @@ jobs:
       # would refuse to install over the last.
       - name: Distribute to testers with Firebase App Distribution
         if: >-
-          github.event_name == 'push' && matrix.project == 'app' && env.KEYSTORE_BASE64 != '' &&
+          github.event_name == 'push' && env.KEYSTORE_BASE64 != '' &&
           env.FIREBASE_SERVICE_ACCOUNT != ''
         env:
           FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}

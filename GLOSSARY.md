@@ -253,6 +253,10 @@ _Avoid_: alert, limit banner, usage warning
 One Hermes profile the user has linked to Gots: its own agent, skills and settings, reached at the host it runs on.
 _Avoid_: profile, agent, assistant
 
+**Host stream**:
+The one change stream a device opens to a host, covering every bot on that host's profiles. Only the host's default-profile bot opens it, with its key.
+_Avoid_: event stream, SSE, host events
+
 **Character**:
 The face and voice a bot wears: its picture, how it moves, who it is and the five lines it says on an empty chat. One of nine, chosen in the bot's settings under Image. It has a picture per **mood** and changes between them in a poof (ADR 0155); an id a device kept for a retired character is the one that replaced it. Its full profile lives in the gots-universe repository, not in the app.
 _Avoid_: avatar, skin, bot (which is the Hermes profile)
@@ -889,11 +893,20 @@ than one step is an **Automation**.
 _Avoid_: cron job, scheduled task, trigger; automation, for a job with one step
 
 **Automation**:
-A routine with more than one step. Something starts it (a schedule, a call to its web address, another
-automation, or the reader), and then a bot, a script or the reader does each step, whose ways out say
-which step comes next. It is designed in the app's Storybook and not built yet
-(`app/docs/specs/automations.md`).
+Steps a host runs one after another, started by hand (**Manual trigger**) or on a **Timer**. It belongs
+to the host, not to a bot: its main profile keeps it, and each step runs as the bot that owns its tool.
+Turning it on is the permission to run its steps with nobody there.
 _Avoid_: workflow, pipeline, flow, routine (for a job with more than one step)
+
+**Step**:
+One thing an **Automation** does: call a tool, ask a bot, run code, or choose where the run goes next
+(If, For each, Repeat until).
+_Avoid_: node, action, task, block
+
+**Way out**:
+How a **Step** can end, and the step that comes next. The last step inside a For each or a Repeat until
+goes back to it by one.
+_Avoid_: edge, connection, branch
 
 **Routines screen**:
 The app's one list of routines across every enabled bot, at `/routines` and the sidebar row under

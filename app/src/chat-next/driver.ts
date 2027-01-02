@@ -572,6 +572,11 @@ export class ChatDriver {
     this.joinLive()
   }
 
+  /** Reads the rows the host wrote since the ones held, now, as the host stream's `session` frame asks. */
+  catchUpNow() {
+    void this.catchUp()
+  }
+
   /** Reads the rows the host wrote since the ones held, when nothing this page follows will. */
   private async catchUp() {
     const session = this.session

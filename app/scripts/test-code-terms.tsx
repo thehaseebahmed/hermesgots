@@ -57,7 +57,7 @@ function host(waits: Record<string, WaitingReason>) {
     if (path === "/runs/live") return new Response(JSON.stringify({ waiting: waits }))
     if (path.startsWith("/prs?")) return new Response(JSON.stringify({ prs: {} }))
     if (/^\/api\/sessions\/[^/]+\/messages$/.test(path)) return new Response(JSON.stringify({ data: [] }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

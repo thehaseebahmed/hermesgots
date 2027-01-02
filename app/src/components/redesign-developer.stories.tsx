@@ -1,4 +1,4 @@
-/** Settings › Developer, on its own: Composer, External agents, Browser and Models groups with their switches off and on. */
+/** Settings › Developer, on its own: Labs (Workflows), Composer, External agents, Browser and Models groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { DeveloperSettings } from "./developer-settings"
@@ -20,6 +20,7 @@ export const Off: Story = {
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <DeveloperSettings
         settings={{ developer: true }}
+        onWorkflows={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
@@ -35,10 +36,12 @@ export const On: Story = {
       <DeveloperSettings
         settings={{
           developer: true,
+          workflows: true,
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
         }}
+        onWorkflows={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
@@ -55,10 +58,12 @@ export const Wide: Story = {
       <DeveloperSettings
         settings={{
           developer: true,
+          workflows: true,
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
         }}
+        onWorkflows={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}

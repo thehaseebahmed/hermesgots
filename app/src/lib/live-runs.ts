@@ -1,15 +1,19 @@
 /**
  * What each bot's runs are doing (`GET /runs/live`): sessions in flight, what waits on the reader and
- * why, helpers still at work, and when each run last ended. Polled every few seconds for the bots a
- * screen watches, one poll per bot however many screens ask.
+ * why, helpers still at work, and when each run last ended. Read on the host stream's runs and
+ * session frames, and otherwise polled every few seconds for the bots a screen watches, one poll per
+ * bot however many screens ask.
  */
 import { useEffect, useSyncExternalStore } from "react"
 
 import type { Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS, RUNS_MS } from "@/lib/freshness"
+import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
+import { BudgetSkipped } from "@/lib/host-budget"
+import { createOriginWatches, type OriginWatch } from "@/lib/host-origin-watch"
+import { useHostStream } from "@/lib/host-stream"
 import { pluginCall } from "@/lib/plugin-info"
-import { onWake } from "@/lib/wake"
 
 import { reasonText, type WaitingReason } from "./wait-text"
 
@@ -274,14 +278,12 @@ function dropSeenMarks(botId: string, askedAt: number): boolean {
 
 const answers = new Map<string, LiveRuns>()
 
-interface Watch {
+/** Watched bots by id, each holder counted so every screen sharing a bot shares one watch. */
+interface BotWatch {
   count: number
-  timer?: ReturnType<typeof setTimeout>
-  /** Bumped by every new chain, so an older poll still in flight doesn't schedule a second one. */
-  chain: number
 }
 
-const watchers = new Map<string, Watch>()
+const watchers = new Map<string, BotWatch>()
 const listeners = new Set<() => void>()
 
 function subscribeRuns(listener: () => void) {
@@ -312,60 +314,106 @@ export function onRunsAnswer(botId: string, listener: (live: LiveRuns) => void) 
 }
 
 const known = new Map<string, Profile>()
+/** When each bot's last accepted answer was asked for, so an older answer never overwrites a newer. */
+const askedLatest = new Map<string, number>()
 
-async function poll(first: Profile, chain: number) {
-  const ours = () => {
-    const watch = watchers.get(first.id)
-    return watch && watch.chain === chain ? watch : undefined
+function applyRunsAnswer(botId: string, body: unknown, askedAt: number) {
+  if (askedAt < (askedLatest.get(botId) ?? 0)) return
+  askedLatest.set(botId, askedAt)
+  const next = parseLiveRuns(body)
+  const changed = !sameLiveRuns(answers.get(botId), next)
+  if (changed) answers.set(botId, next)
+  const dropped = dropSeenMarks(botId, askedAt)
+  if (changed || dropped) announce()
+  const answer = answers.get(botId) ?? next
+  for (const listener of answerListeners.get(botId) ?? []) listener(answer)
+}
+
+/** Frame-driven reads share one request per bot: overlapping frames ask again once, not in parallel. */
+const runsReads = new Map<string, { running: Promise<"done" | "skipped">; again: boolean }>()
+
+function readBotRuns(botId: string, background = false): Promise<"done" | "skipped"> {
+  const bot = known.get(botId)
+  if (!bot || !watchers.has(botId)) return Promise.resolve("done")
+  if (document.visibilityState === "hidden") return Promise.resolve("done")
+  const heldRead = runsReads.get(botId)
+  if (heldRead) {
+    heldRead.again = true
+    return heldRead.running
   }
-  if (!ours()) return
-  const bot = known.get(first.id) ?? first
-  // When this read is asked for: a stamp placed before it is covered by what it answers.
-  const askedAt = Date.now()
-  if (document.visibilityState === "visible")
+  const state = { running: Promise.resolve<"done" | "skipped">("done"), again: false }
+  state.running = (async () => {
+    // When this read is asked for: a stamp placed before it is covered by what it answers.
+    const askedAt = Date.now()
+    let outcome: "done" | "skipped" = "done"
     try {
-      const body = await pluginCall({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, "/runs/live", {
+      const body = await pluginCall(bot, "/runs/live", {
         signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        ...(background ? { background: true } : {}),
       })
-      if (!ours()) return
-      const next = parseLiveRuns(body)
-      const changed = !sameLiveRuns(answers.get(bot.id), next)
-      if (changed) answers.set(bot.id, next)
-      const dropped = dropSeenMarks(bot.id, askedAt)
-      if (changed || dropped) announce()
-      const answer = answers.get(bot.id) ?? next
-      for (const listener of answerListeners.get(bot.id) ?? []) listener(answer)
-    } catch {
+      if (!watchers.has(botId)) return outcome
+      applyRunsAnswer(botId, body, askedAt)
+    } catch (error) {
+      if (error instanceof BudgetSkipped) outcome = "skipped"
       // An older plugin or an unreachable host: the last answer stands until one comes.
+    } finally {
+      if (runsReads.get(botId) === state) runsReads.delete(botId)
+      if (state.again && watchers.has(botId)) {
+        state.again = false
+        void readBotRuns(botId, background)
+      }
     }
-  const still = ours()
-  if (!still) return
-  clearTimeout(still.timer)
-  still.timer = setTimeout(() => void poll(bot, chain), RUNS_MS)
+    return outcome
+  })()
+  runsReads.set(botId, state)
+  return state.running
 }
 
-/** Starts a fresh poll chain for a watched bot, retiring the one before it. */
-function restart(bot: Profile) {
-  const watch = watchers.get(bot.id)
-  if (!watch) return
-  clearTimeout(watch.timer)
-  watch.chain += 1
-  void poll(bot, watch.chain)
+async function readOriginBatch(origin: OriginWatch, defaultBot: Profile) {
+  const bots = [...origin.bots]
+    .map((id) => known.get(id))
+    .filter((bot): bot is Profile => Boolean(bot))
+  if (!bots.length) return
+  const query = new URLSearchParams()
+  for (const bot of bots) query.append("profile", profileSlugOf(bot))
+  const askedAt = Date.now()
+  try {
+    const body = (await pluginCall(defaultBot, `/host/runs/live?${query.toString()}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      background: true,
+    })) as { profiles?: unknown }
+    const profiles = object(body?.profiles)
+    for (const bot of bots) {
+      if (!watchers.has(bot.id)) continue
+      const answer = profiles[profileSlugOf(bot)]
+      if (!answer || typeof answer !== "object") continue
+      applyRunsAnswer(bot.id, answer, askedAt)
+    }
+  } catch {
+    // An older plugin or an unreachable host: the last answer stands until one comes.
+  }
 }
+
+const originWatches = createOriginWatches({
+  pollMs: RUNS_MS,
+  frameKinds: ["runs", "session"],
+  readable: (id) => watchers.has(id) && known.has(id),
+  readBot: (id, background) => readBotRuns(id, background),
+  readBatch: readOriginBatch,
+  wakeOnFrame: (id) => void readBotRuns(id),
+  kickOnWake: true,
+})
+
+const { attachBot, detachBot, kick: kickOrigin, originOf } = originWatches
 
 /** Asks for this bot's runs again now, after the reader did something that moves one. */
 export function refreshRuns(bot: Profile) {
-  restart(bot)
+  if (!watchers.has(bot.id)) return
+  known.set(bot.id, bot)
+  const origin = originOf(hostOriginUrl(bot.baseUrl))
+  void readBotRuns(bot.id)
+  if (origin) originWatches.refresh(origin)
 }
-
-// Nothing is read while the app is out of view, so coming back to it reads at once rather than
-// drawing the bots as they were for the rest of a poll's wait.
-onWake(() => {
-  for (const id of watchers.keys()) {
-    const bot = known.get(id)
-    if (bot) restart(bot)
-  }
-})
 
 const EMPTY_RUNS = new Map<string, LiveRuns>()
 interface Cached {
@@ -403,35 +451,39 @@ function snapshotFor(key: string, merge: boolean): Map<string, LiveRuns> {
 
 function useRuns(bots: Profile[], merge: boolean): Map<string, LiveRuns> {
   const key = bots.map((bot) => bot.id).join(",")
+  useHostStream(bots)
   // The newest copy of each bot, so a poll reads its current address and key.
   for (const bot of bots) known.set(bot.id, bot)
   // Keyed by the bots' ids: a new array of the same bots is the same watch.
   useEffect(() => {
     const watching = key ? key.split(",") : []
+    const touched = new Set<OriginWatch>()
     for (const id of watching) {
       const bot = known.get(id)
       if (!bot) continue
       const watch = watchers.get(bot.id)
       if (watch) watch.count += 1
       else {
-        watchers.set(bot.id, { count: 1, chain: 0 })
-        restart(bot)
+        watchers.set(bot.id, { count: 1 })
+        touched.add(attachBot(bot))
       }
     }
+    for (const origin of touched) kickOrigin(origin)
     return () => {
       for (const id of watching) {
         const watch = watchers.get(id)
         if (!watch) continue
         watch.count -= 1
         if (watch.count > 0) continue
-        clearTimeout(watch.timer)
         watchers.delete(id)
+        detachBot(id)
         // Nothing watches this bot now. Its copy and last answer go too, unless a screen takes it up
         // again soon, as moving between places does, so a removed bot leaves nothing behind.
         setTimeout(() => {
           if (watchers.has(id)) return
           known.delete(id)
           answers.delete(id)
+          askedLatest.delete(id)
           for (const k of snapshots.keys())
             if (snapshots.get(k)?.ids.includes(id)) snapshots.delete(k)
         }, RUNS_MS)

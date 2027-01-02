@@ -286,7 +286,7 @@ function host(features: string[], canvases: unknown[] = [RECORD, BUILDING], extr
     if (path === "/info") return new Response(JSON.stringify({ features }))
     if (path === "/canvases") return new Response(JSON.stringify({ canvases }))
     if (path.endsWith("/builds")) return new Response(JSON.stringify({ builds: [] }))
-    return new Promise(() => undefined)
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
 }
 

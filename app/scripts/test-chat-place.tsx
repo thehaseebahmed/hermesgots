@@ -185,7 +185,7 @@ function host({
         },
       })
     if (url.includes("/api/model/options")) {
-      if (hangModelOptions) return new Promise<Response>(() => undefined)
+      if (hangModelOptions) return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
       return modelOptions
         ? json({
             model: "deepseek-v3.2",
@@ -644,7 +644,7 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
     )
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       fake.seen.push(`${init?.method ?? "GET"} ${String(input).replace(HOST, "")}`)
-      return new Promise(() => undefined)
+      return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
     }) as typeof fetch
     await click(find('[role="log"] button[aria-label="Try again"]'))
     assert.equal(
@@ -4337,7 +4337,7 @@ test("the first message travels with the coin", async () => {
     snapshots.push(named())
     void update()
     snapshots.push(named())
-    return { finished: new Promise<void>(() => undefined) }
+    return { finished: new Response(JSON.stringify({ error: "not found" }), { status: 404 }) }
   }
   const watch = watchLifts()
   try {

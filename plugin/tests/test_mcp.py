@@ -499,6 +499,7 @@ def hermes(
 
     schema_cache.config_fingerprint = config_fingerprint
     schema_cache.get_cached_entry = get_cached_entry
+    schema_cache._load_all = lambda: dict(cached or {})
     schema_cache.tools_from_cache_entry = tools_from_cache_entry
 
     helpers = types.ModuleType("tui_gateway.mcp_rpc_helpers")
@@ -3000,6 +3001,24 @@ class McpCustomTests(unittest.TestCase):
                     with self.assertRaises(mcp.McpError) as caught:
                         mcp.custom("bot-a", body)
                     self.assertEqual(400, caught.exception.status)
+
+
+class McpToolSchemasTests(unittest.TestCase):
+    def test_a_list_its_server_calls_stale_at_once_still_names_its_tools(self):
+        look = {"name": "look", "description": "Looks", "inputSchema": {"type": "object"}}
+        stubs = hermes(
+            servers={"files": {"command": "npx"}},
+            cached={"files": {"fingerprint": "command", "tools": [look], "ttl_ms": 0}},
+        )
+        stubs["tools.mcp_schema_cache"].get_cached_entry = lambda name, fingerprint: None
+        with mock.patch.dict(sys.modules, stubs):
+            found = mcp.tool_schemas("bot-a", "files")
+        self.assertEqual([{"name": "look", "description": "Looks", "schema": {"type": "object"}}], found)
+
+    def test_a_list_read_under_other_settings_is_not_this_servers(self):
+        stubs = hermes(servers={"files": {"command": "npx"}}, cached={"files": {"fingerprint": "url", "tools": []}})
+        with mock.patch.dict(sys.modules, stubs):
+            self.assertIsNone(mcp.tool_schemas("bot-a", "files"))
 
 
 class McpToolsTests(unittest.TestCase):

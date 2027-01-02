@@ -15,6 +15,13 @@ export function developerShown(settings: { developer?: boolean } | null | undefi
   return settings?.developer === true
 }
 
+/** Whether Workflows (automations) show: Developer settings and the Labs › Workflows flag both on. */
+export function workflowsShown(
+  settings: { developer?: boolean; workflows?: boolean } | null | undefined,
+): boolean {
+  return developerShown(settings) && settings?.workflows === true
+}
+
 /** Whether the composer's model selector is drawn: Developer settings and its own switch both on. */
 export function composerModelPickerShown(
   settings: { developer?: boolean; composerModelPicker?: boolean } | null | undefined,

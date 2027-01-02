@@ -7,15 +7,16 @@
  * the device's own copy is what a screen offline is for, and a hook that skipped it would draw nothing
  * on the one screen the copy exists for (`host-reads.ts`, ADR 0291).
  */
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { readTodos } from "@/chat-next/api"
 import type { SessionTodos } from "@/chat-next/todos"
-import { onDeviceCleared, type Conversation } from "@/lib/db"
+import { onDeviceCleared, type Conversation, type Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { isRefusal } from "@/lib/host-refusal"
-import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
 import { readAnswer } from "@/lib/host-answers"
+import { NO_KINDS, NO_PROFILES, useHostChanges } from "@/lib/host-stream"
 import type { HostConnection } from "@/lib/plugin-info"
 import { DONE_WINDOW_MS, type HostProject, type PullRequest } from "@/lib/project-board"
 import { listProjects, readSessionPrs } from "@/lib/projects-host"
@@ -28,6 +29,10 @@ const CLONING_MS = 3_000
 const LIST_MS = 30_000
 const PRS_MS = 60_000
 const TODOS_MS = 20_000
+
+const PROJECT_KINDS = ["projects"] as const
+const PR_KINDS = ["projects", "runs", "session", "closes"] as const
+const TODO_KINDS = ["runs", "session"] as const
 
 const lastLists = new Map<string, HostProject[]>()
 const listKey = (host: HostConnection, key: string) => `${host.baseUrl}\n${key}`
@@ -57,7 +62,12 @@ function useReconnects() {
 
 /** The server's projects, read again soon while one clones and now and then otherwise — and not
  *  polled at all while this device has no network, which is what opening the app on a plane is. */
-export function useProjectList(host: HostConnection | undefined, offered: boolean, key: string) {
+export function useProjectList(
+  host: HostConnection | undefined,
+  offered: boolean,
+  key: string,
+  profile?: Profile,
+) {
   const [held, setHeld] = useState<{ key: string; projects?: HostProject[]; failed?: boolean }>()
   const [round, setRound] = useState(0)
   const kept = keptProjectList(host, key)
@@ -66,6 +76,11 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
   // Only the timer is gated: the read runs online or from the copy, and again on reconnect.
   const online = useOnline()
   const back = useReconnects()
+  const streaming = useHostChanges(
+    host && offered && profile ? [profile] : NO_PROFILES,
+    PROJECT_KINDS,
+    () => setRound((n) => n + 1),
+  )
   useEffect(() => {
     if (!host || !offered) return
     const controller = new AbortController()
@@ -90,9 +105,12 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
   }, [host, offered, key, round, back])
   useEffect(() => {
     if (!host || !offered || !online) return
-    const timer = setTimeout(() => setRound((n) => n + 1), cloning ? CLONING_MS : LIST_MS)
+    const timer = setTimeout(
+      () => setRound((n) => n + 1),
+      streaming ? SAFETY_MS : cloning ? CLONING_MS : LIST_MS,
+    )
     return () => clearTimeout(timer)
-  }, [host, offered, cloning, round, online])
+  }, [host, offered, cloning, round, online, streaming])
   return {
     projects: mine?.projects,
     failed: Boolean(mine?.failed),
@@ -103,6 +121,7 @@ export function useProjectList(host: HostConnection | undefined, offered: boolea
 export interface SessionPrGroup {
   host: HostConnection
   sessions: Conversation[]
+  profile?: Profile
 }
 
 /**
@@ -124,6 +143,8 @@ export function useSessionPrsGroups(groups: SessionPrGroup[], offered: boolean, 
   // As the project list: the read is answered either way, and only the poll waits for a network.
   const online = useOnline()
   const back = useReconnects()
+  const watched = groups.flatMap((g) => (g.profile ? [g.profile] : []))
+  const streaming = useHostChanges(watched, PR_KINDS, () => setRound((n) => n + 1))
   const ask = useEffectEvent((signal: AbortSignal) =>
     Promise.all(
       groups.map(async ({ host, sessions }) => {
@@ -152,12 +173,14 @@ export function useSessionPrsGroups(groups: SessionPrGroup[], offered: boolean, 
         () => {},
       )
     void read()
-    const timer = online ? setInterval(() => void read(), PRS_MS) : undefined
+    const timer = online
+      ? setInterval(() => void read(), streaming ? SAFETY_MS : PRS_MS)
+      : undefined
     return () => {
       controller.abort()
       if (timer !== undefined) clearInterval(timer)
     }
-  }, [offered, signature, round, online, back])
+  }, [offered, signature, round, online, back, streaming])
   return { held, reread: () => setRound((n) => n + 1) }
 }
 
@@ -166,23 +189,41 @@ export function useSessionPrs(
   offered: boolean,
   sessions: Conversation[],
   now: number,
+  profile?: Profile,
 ) {
-  return useSessionPrsGroups(host ? [{ host, sessions }] : [], offered, now)
+  return useSessionPrsGroups(
+    host ? [{ host, sessions, ...(profile ? { profile } : {}) }] : [],
+    offered,
+    now,
+  )
 }
 
 export interface WorkingGroup {
   host: HostConnection
   /** The Hermes sessions running on it now. */
   sessions: string[]
+  profile?: Profile
+}
+
+interface TodoPoll {
+  botId: string
+  read: () => void
+  stop: () => void
 }
 
 /** Reads one session's to-do list now and then, until the function it returns is called. */
-function pollTodos(host: HostConnection, id: string, onList: (list: SessionTodos) => void) {
+function pollTodos(
+  host: HostConnection,
+  id: string,
+  onList: (list: SessionTodos) => void,
+  stats: { botId: string; pace: () => number },
+): TodoPoll {
   const connection = { server: host.baseUrl, key: host.apiKey }
   const controller = new AbortController()
   const { signal } = controller
   // Older pages are searched once; after that a new list is on the newest page.
   let scanned = false
+  let stopped = false
   const read = async () => {
     let list = await readTodos(connection, id, signal)
     if (!list && !scanned) list = await readTodos(connection, id, signal, { allPages: true })
@@ -190,11 +231,28 @@ function pollTodos(host: HostConnection, id: string, onList: (list: SessionTodos
     scanned = true
     if (list) onList(list)
   }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const schedule = () => {
+    if (stopped) return
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (stopped) return
+      void read()
+        .catch(() => undefined)
+        .finally(schedule)
+    }, stats.pace())
+  }
   void read()
-  const timer = setInterval(() => void read(), TODOS_MS)
-  return () => {
-    controller.abort()
-    clearInterval(timer)
+    .catch(() => undefined)
+    .finally(schedule)
+  return {
+    botId: stats.botId,
+    read: () => void read().catch(() => undefined),
+    stop: () => {
+      stopped = true
+      controller.abort()
+      clearTimeout(timer)
+    },
   }
 }
 
@@ -218,33 +276,52 @@ function rememberTodos(key: string, list: SessionTodos) {
  */
 export function useWorkingTodos(groups: WorkingGroup[]) {
   const [held, setHeld] = useState<Record<string, SessionTodos | undefined>>({})
-  const [polls] = useState(() => new Map<string, () => void>())
+  const [polls] = useState(() => new Map<string, TodoPoll>())
   const wanted = new Map(
-    groups.flatMap(({ host, sessions }) =>
-      sessions.map((id) => [[host.baseUrl, host.apiKey, id].join("\n"), { host, id }] as const),
+    groups.flatMap(({ host, sessions, profile }) =>
+      sessions.map(
+        (id) =>
+          [
+            [host.baseUrl, host.apiKey, id].join("\n"),
+            { host, id, botId: profile?.id ?? "" },
+          ] as const,
+      ),
     ),
   )
   const signature = [...wanted.keys()].sort().join("\n\n")
+  const watched = groups.flatMap((g) => (g.profile ? [g.profile] : []))
+  const streaming = useHostChanges(watched, TODO_KINDS, (botId) => {
+    for (const poll of polls.values()) if (poll.botId === botId) poll.read()
+  })
+  const pace = useRef(streaming)
+  useEffect(() => {
+    pace.current = streaming
+  }, [streaming])
   const follow = useEffectEvent(() => {
-    for (const [key, stop] of polls)
+    for (const [key, poll] of polls)
       if (!wanted.has(key)) {
-        stop()
+        poll.stop()
         polls.delete(key)
       }
-    for (const [key, { host, id }] of wanted)
+    for (const [key, { host, id, botId }] of wanted)
       if (!polls.has(key))
         polls.set(
           key,
-          pollTodos(host, id, (list) => {
-            rememberTodos(key, list)
-            setHeld((was) => (equal(was[key], list) ? was : { ...was, [key]: list }))
-          }),
+          pollTodos(
+            host,
+            id,
+            (list) => {
+              rememberTodos(key, list)
+              setHeld((was) => (equal(was[key], list) ? was : { ...was, [key]: list }))
+            },
+            { botId, pace: () => (pace.current ? SAFETY_MS : TODOS_MS) },
+          ),
         )
   })
   useEffect(() => follow(), [signature])
   useEffect(
     () => () => {
-      for (const stop of polls.values()) stop()
+      for (const poll of polls.values()) poll.stop()
       polls.clear()
     },
     [polls],
@@ -257,22 +334,38 @@ export function useWorkingTodos(groups: WorkingGroup[]) {
   return lists
 }
 
+export interface HostReadOptions<T> {
+  /** Whether the read is offered now; nothing is asked while false. */
+  offered: boolean
+  /** One read of the host. */
+  read: (host: HostConnection, signal: AbortSignal) => Promise<T>
+  /** The key the read's answer is held under, so a changed item reads again. */
+  key: string
+  /** The host-answer cache slot the read belongs to. */
+  cache: { kind: string; item: string }
+  /** The bot this read follows, so its change frames wake it and its host's timer drops. */
+  profile?: Profile
+  /** The change kinds that wake this read. */
+  kinds?: readonly string[]
+}
+
 /**
  * A read of the host's, asked once per key while its feature is offered, and answered from the copy
  * this device keeps when the host cannot be asked (ADR 0292). It is made again when this device's
  * network comes back, since the reason it could not reach the host is gone.
  */
-export function useHostRead<T>(
-  host: HostConnection | undefined,
-  offered: boolean,
-  read: (host: HostConnection, signal: AbortSignal) => Promise<T>,
-  key: string,
-  cache: { kind: string; item: string },
-) {
+export function useHostRead<T>(host: HostConnection | undefined, options: HostReadOptions<T>) {
+  const { offered, key, cache, profile, kinds } = options
   const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean; said?: string }>()
-  const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
+  const [round, setRound] = useState(0)
+  const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => options.read(h, signal))
   const { kind, item } = cache
   const back = useReconnects()
+  useHostChanges(
+    host && offered && profile ? [profile] : NO_PROFILES,
+    kinds ?? NO_KINDS,
+    () => setRound((n) => n + 1),
+  )
   useEffect(() => {
     if (!host || !offered) return
     const controller = new AbortController()
@@ -288,7 +381,7 @@ export function useHostRead<T>(
         }),
     )
     return () => controller.abort()
-  }, [host, offered, key, kind, item, back])
+  }, [host, offered, key, kind, item, back, round])
   const mine = held?.key === key ? held : undefined
   return { value: mine?.value, failed: Boolean(mine?.failed), said: mine?.said }
 }

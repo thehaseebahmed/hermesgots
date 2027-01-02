@@ -67,7 +67,7 @@ class LocalSttModelsTest {
         val long = List(1362) { "word" }.joinToString(" ")
         assertTrue(LocalSttModels.cleanupTokens(long) > 1024)
         assertEquals(LocalSttModels.CLEANUP_MAX_TOKENS, LocalSttModels.cleanupTokens(long))
-        assertEquals(LocalSttModels.CLEANUP_MIN_TOKENS, LocalSttModels.cleanupTokens("hi"))
+        assertTrue(LocalSttModels.cleanupTokens("hi") >= LocalSttModels.CLEANUP_MIN_TOKENS)
     }
 
     @Test

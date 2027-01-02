@@ -12,9 +12,11 @@ import type { ModelMenu } from "@/chat-next/api"
 import type { ModelChoice } from "@/lib/db"
 import { MODELS_MS } from "@/lib/freshness"
 import { keepAnswer, keptAnswer } from "@/lib/host-answers"
+import { useHostChanges, NO_PROFILES, SETTINGS_KINDS } from "@/lib/host-stream"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
-import type { HostConnection } from "@/lib/plugin-info"
+import { hostProfileOf, type HostConnection } from "@/lib/plugin-info"
 import { readModelMenu } from "@/lib/profile-host"
+import { useAllProfiles } from "@/lib/shared-records"
 
 /** What this session last saw the host answer, per connection, so a return opens from it at once. */
 const remembered = new Map<string, { at: number; menu: ModelMenu }>()
@@ -38,6 +40,11 @@ export function useModelMenu(host: HostConnection | undefined, offered: boolean)
   const server = host?.baseUrl
   const apiKey = host?.apiKey
   const key = `${server}\n${apiKey}`
+  const profiles = useAllProfiles()
+  const profile = hostProfileOf(profiles, host)
+  useHostChanges(offered && profile ? [profile] : NO_PROFILES, SETTINGS_KINDS, () =>
+    setRound((r) => ({ n: r.n + 1, refresh: false })),
+  )
   useEffect(() => {
     if (!offered || server === undefined || apiKey === undefined) return
     const k = `${server}\n${apiKey}`

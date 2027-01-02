@@ -7,18 +7,6 @@ name: Hermes internals drift
 # so the copy is updated before a wake quotes text core no longer writes.
 on:
   pull_request:
-    paths:
-      - "plugin/bot_chat.py"
-      - "plugin/delegation.py"
-      - "plugin/sessions.py"
-      - "plugin/outbox.py"
-      - "plugin/rooms.py"
-      - "plugin/store.py"
-      - "plugin/usage.py"
-      - "app/src/lib/compaction-seam.ts"
-      - "app/src/lib/attachment-text.ts"
-      - ".github/scripts/check-hermes-internals.py"
-      - ".github/workflows/hermes-internals-drift.yml"
   push:
     branches: [main]
     paths:
@@ -43,8 +31,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests always start the workflow so the required checks are reported; the diff decides
+  # whether the checks run (ADR 0030).
+  changes:
+    name: Internals drift changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^plugin/bot_chat\.py$
+            ^plugin/delegation\.py$
+            ^plugin/sessions\.py$
+            ^plugin/outbox\.py$
+            ^plugin/rooms\.py$
+            ^plugin/store\.py$
+            ^plugin/usage\.py$
+            ^app/src/lib/compaction-seam\.ts$
+            ^app/src/lib/attachment-text\.ts$
+            ^\.github/scripts/check-hermes-internals\.py$
+            ^\.github/workflows/hermes-internals-drift\.yml$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   drift:
     name: Check (Hermes ${{ matrix.hermes }})
+    needs: changes
+    # The matrix must expand even when the diff has nothing to check, so every required matrix
+    # check is posted (branch protection matches each leg by name) — the steps are what skip.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -53,8 +82,10 @@ jobs:
         hermes: [release, main]
     steps:
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run == 'true'
       - name: Pick the Hermes ref
         id: ref
+        if: needs.changes.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -66,6 +97,7 @@ jobs:
           echo "Checking against NousResearch/hermes-agent@$ref"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: needs.changes.outputs.run == 'true'
         with:
           repository: NousResearch/hermes-agent
           ref: ${{ steps.ref.outputs.ref }}
@@ -87,7 +119,9 @@ jobs:
             session_rules
             persistence
       - uses: actions/setup-python@v5
+        if: needs.changes.outputs.run == 'true'
         with:
           python-version: "3.13"
       - name: Check the internals
+        if: needs.changes.outputs.run == 'true'
         run: python3 .github/scripts/check-hermes-internals.py .hermes plugin

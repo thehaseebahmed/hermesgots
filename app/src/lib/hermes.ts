@@ -1,6 +1,7 @@
 import { hostOriginUrl, pluginRoot, serverRoot } from "@/lib/host-url"
 import { isNative } from "@/lib/platform"
 import { hostRequest } from "@/lib/plugin-request"
+import type { AskOptions } from "@/lib/net-watch"
 import { NoNetwork } from "@/lib/reach"
 
 /**
@@ -42,12 +43,17 @@ function networkHint(url: string) {
   return "Can’t reach Hermes. Check it’s running."
 }
 
-async function request(config: HermesConfig, url: string, init: RequestInit) {
+async function request(
+  config: HermesConfig,
+  url: string,
+  init: RequestInit,
+  options: AskOptions = {},
+) {
   let response: Response
   try {
     // The one host request the app makes, so a device with no network is refused before anything is
     // sent and this host is marked away or back by what came of it (`reach.ts`, ADR 0291).
-    response = await hostRequest(config, url, init)
+    response = await hostRequest(config, url, init, options)
   } catch (error) {
     if (error instanceof DOMException && ["AbortError", "TimeoutError"].includes(error.name))
       throw error
@@ -76,10 +82,15 @@ async function request(config: HermesConfig, url: string, init: RequestInit) {
 }
 
 export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
-  const response = await request(config, `${serverRoot(config.baseUrl)}/health`, {
-    headers: headers(config),
-    signal,
-  })
+  const response = await request(
+    config,
+    `${serverRoot(config.baseUrl)}/health`,
+    {
+      headers: headers(config),
+      signal,
+    },
+    { probe: true },
+  )
   return response.json().catch(() => ({}))
 }
 
@@ -88,10 +99,15 @@ export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
  * the keyless `/health` for a host with no Gots plugin route.
  */
 export async function checkBot(config: HermesConfig, signal?: AbortSignal) {
-  const response = await hostRequest(config, `${pluginRoot(config.baseUrl)}/info`, {
-    headers: headers(config),
-    signal,
-  })
+  const response = await hostRequest(
+    config,
+    `${pluginRoot(config.baseUrl)}/info`,
+    {
+      headers: headers(config),
+      signal,
+    },
+    { probe: true },
+  )
   if (response.ok) return
   if (response.status === 404) return checkHealth(config, signal)
   let message: string | undefined

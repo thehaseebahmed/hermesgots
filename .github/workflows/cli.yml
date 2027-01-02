@@ -2,12 +2,6 @@ name: CLI
 
 on:
   pull_request:
-    paths:
-      - "package.json"
-      - "cli/**"
-      - "app/src/lib/**"
-      - "app/src/chat-next/**"
-      - ".github/workflows/cli.yml"
   push:
     branches: [main]
     paths:
@@ -22,8 +16,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request runs CLI only where its diff can have changed the CLI's inputs; the workflow
+  # always starts so the required check is reported on every pull request, and the job is skipped
+  # (reporting Success) when nothing it owns moved (ADR 0030).
+  changes:
+    name: CLI changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^package\.json$
+            ^cli/
+            ^app/src/lib/
+            ^app/src/chat-next/
+            ^\.github/workflows/cli\.yml$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   cli:
     name: CLI gates
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
