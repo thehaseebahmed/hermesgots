@@ -428,7 +428,6 @@
   }
 }
 
-/* The regular board uses a fixed ruler, not the invitation's relative height lines. */
 .climb-view[data-explore] {
   touch-action: pan-y;
 }

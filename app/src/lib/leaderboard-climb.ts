@@ -20,6 +20,7 @@ export const PITCH = 118
 export const TALLEST = 760
 /** One floor of the reader's own tower, and so one day's step up to it. */
 export const FLOOR = 34
+/** The shortest a person's tower gets in the invitation, so the smallest can still be seen and tapped. */
 const LEAST = 24
 
 export const DAYS = ["day1", "day2", "day3"] as const

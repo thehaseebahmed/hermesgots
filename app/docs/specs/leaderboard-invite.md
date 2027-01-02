@@ -45,7 +45,7 @@ named, tagged or started unlike its line here fails the tests.
 ### What it says
 
 - The towers are the public board's own first ten rows for today, 7 days and 30 days (`GET community?route=board`). If it can't be read or is empty, the staircase and the open place stand alone.
-- A tower is in proportion to the leader's, never stretched to look closer. Its floors are the period's five most used models, with every other model as a grey ground floor. The lines behind are round token counts.
+- A tower is in proportion to the leader's, never stretched to look closer. The one exception is a least height of 24 px beside the leader's 760, so the smallest can still be seen and tapped. Its floors are the period's five most used models, with every other model as a grey ground floor. The lines behind are round token counts.
 - The reader's tower never shows a guessed rank or count: its four floors are what is shared, not a height. The host's report brings the first one.
 - **Join** is the consent (ADR 0295), so it stands apart from signing in and under the notes saying what is published.
 

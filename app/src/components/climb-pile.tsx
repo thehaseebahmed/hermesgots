@@ -197,7 +197,7 @@ export function ClimbPile() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="relative flex h-[168px] touch-none flex-wrap content-end justify-center gap-1.5 overflow-visible select-none [@media(max-height:560px)]:h-[104px] [@media(max-height:700px)]:h-[132px]"
+        className="relative flex h-[168px] touch-none flex-wrap content-end justify-center gap-1.5 overflow-visible select-none motion-reduce:touch-auto [@media(max-height:560px)]:h-[104px] [@media(max-height:700px)]:h-[132px]"
       >
         {PRIVATE.map((words) => (
           <span

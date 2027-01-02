@@ -111,7 +111,7 @@ export function CommunityBoardPreview({ start = "community" }: { start?: Communi
                     aria-pressed={view === id}
                     onClick={() => setView(id)}
                     className={cn(
-                      "inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
+                      "inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
                       view === id && "bg-muted",
                     )}
                   >

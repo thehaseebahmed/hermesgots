@@ -50,7 +50,7 @@ const tokens = new Intl.NumberFormat("en", { notation: "compact", maximumFractio
 
 interface StageProps {
   board: ClimbBoard
-  /** Token ceiling for the selected period without the invitation staircase. */
+  /** The top of the token scale. Given, the board stands alone, without the invitation's staircase. */
   ceiling?: number
   viewer?: string
   angle?: number
