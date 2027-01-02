@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { claimsOf, storedUser, tradeOutcome } from "../src/lib/identity-session.ts"
+import { claimsOf, savedSessionTokens, storedUser, tradeOutcome } from "../src/lib/identity-session.ts"
 
 /** A JWT-shaped token carrying `claims`, which is all the app reads one for. */
 const token = (claims) =>
@@ -77,6 +77,24 @@ test("a token with no email still names its owner", () => {
     userMetadata: {},
     appMetadata: {},
   })
+})
+
+test("a saved browser session names its access and refresh tokens", () => {
+  const raw = JSON.stringify({ token: { access_token: "a1", refresh_token: "r1" } })
+  assert.deepEqual(savedSessionTokens(raw), { access: "a1", refresh: "r1" })
+})
+
+test("a saved session with no refresh token still names its access token", () => {
+  const raw = JSON.stringify({ token: { access_token: "a1" } })
+  assert.deepEqual(savedSessionTokens(raw), { access: "a1", refresh: "" })
+})
+
+test("what isn't a saved session names no tokens", () => {
+  assert.equal(savedSessionTokens(null), null)
+  assert.equal(savedSessionTokens(""), null)
+  assert.equal(savedSessionTokens("not json"), null)
+  assert.equal(savedSessionTokens(JSON.stringify({ token: {} })), null)
+  assert.equal(savedSessionTokens(JSON.stringify({ token: { access_token: "" } })), null)
 })
 
 test("nothing the token can prove is no account at all", () => {

@@ -80,6 +80,26 @@ export function nfJwtFromCookie(cookie: string): string | null {
   }
 }
 
+/**
+ * The tokens `@netlify/identity` keeps in its saved browser session (`gotrue.user` in
+ * localStorage). The browser's auth cookies are session cookies, so a closed browser loses them and
+ * this entry is what a returning visit stands on.
+ */
+export function savedSessionTokens(raw: string | null): { access: string; refresh: string } | null {
+  if (!raw) return null
+  try {
+    const held = JSON.parse(raw) as {
+      token?: { access_token?: unknown; refresh_token?: unknown }
+    } | null
+    const access = held?.token?.access_token
+    if (typeof access !== "string" || !access) return null
+    const refresh = held?.token?.refresh_token
+    return { access, refresh: typeof refresh === "string" ? refresh : "" }
+  } catch {
+    return null
+  }
+}
+
 function decode(part: string) {
   return new TextDecoder().decode(fromBase64Url(part))
 }

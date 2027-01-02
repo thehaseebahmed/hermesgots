@@ -19,3 +19,11 @@ emptied it — the credentials are gone and that sign-in is real. Two clears of
 the store stay, both Identity's own word: the token it refuses on a trade, and a 401 on `/user` for
 the access token a trade has just issued — nobody else traded that token, so the session really has
 ended.
+
+**Amended: the browser restores its session from the saved one across browser restarts.** The
+browser's `nf_jwt` and `nf_refresh` cookies are session cookies, so closing the browser loses them
+while the saved session `@netlify/identity` keeps in localStorage remains. On load, when `nf_jwt`
+is absent, the app writes both cookies back from that saved session, and the checks above decide
+whether the session stands. This replaces the earlier reading that a cookie cleared by hand leaves
+nothing to stand on: a cleared cookie is restored while the saved session names its tokens.
+Sign-out clears both the cookies and the saved session, so a signed-out browser restores nothing.
