@@ -697,9 +697,10 @@ test("Lineup's Code rows merge their two lines under the title", async () => {
     )
     assert.doesNotMatch(row("Ship the row"), /feat\/row/, "the working row drops the worktree")
     await until(
-      () => /Site - feat\/wait/.test(row("Allow the install")),
-      "the waiting row names its worktree",
+      () => /Site - Approve npm install/.test(row("Allow the install")),
+      "the waiting row names what it waits for",
     )
+    assert.doesNotMatch(row("Allow the install"), /feat\/wait/, "the waiting row drops the worktree")
     assert.match(row("Rest the row"), /Site - feat\/rest/)
     assert.match(row("Finish the row"), /Site - feat\/done/)
   })
@@ -1044,6 +1045,145 @@ test("a project two bots on one host share shows once in Lineup Code's picker", 
     await settle()
     assert.ok(seat("Ada"), "Ada seats the send fan")
     assert.ok(seat("Ben"), "Ben seats the send fan")
+  })
+})
+
+test("Lineup Code distinguishes failed checks from an approval in Needs you", async () => {
+  await db.profiles.clear()
+  await db.profiles.bulkPut([profile("pr-tint", "Check bot", "pr-tint", 3), BEN])
+  features = ["projects", "sessions", "prs_batch"]
+  answer = (bot, path) => {
+    if (path.endsWith("/projects")) {
+      return json({ projects: [{ id: "site", name: "Site", status: "ready", folders: [] }] })
+    }
+    if (bot !== "pr-tint") return undefined
+    if (path.endsWith("/runs/live")) {
+      return json({
+        sessions: { "s-pr-ask": "waiting_for_approval" },
+        waiting: { "s-pr-ask": { kind: "approval", command: "npm install" } },
+      })
+    }
+    if (path.endsWith("/prs")) {
+      return json({
+        prs: {
+          "s-pr-broken": [
+            {
+              repo: "example/code",
+              number: 42,
+              title: "A PR",
+              state: "open",
+              checks: "failure",
+              url: "https://github.com/example/code/pull/42",
+            },
+          ],
+        },
+      })
+    }
+    return undefined
+  }
+  await db.conversations.bulkPut([
+    chat("pr-broken", "pr-tint", "Broken checks session", { projectId: "site" }),
+    chat("pr-ask", "pr-tint", "Approval session", { projectId: "site" }),
+  ])
+  await mount(app("/all/code"), async () => {
+    const needs = (name: RegExp) => {
+      const row = button(name)
+      return row?.closest('section[aria-label="Needs you"]') ? row : null
+    }
+    await until(
+      () => Boolean(needs(/Broken checks session/) && needs(/Approval session/)),
+      "both reasons for attention are in Needs you",
+    )
+    const failed = needs(/Broken checks session/)
+    const line = failed?.querySelector("[data-code-line]")
+    assert.equal(
+      line?.textContent,
+      "Site - Checks failed on #42",
+      "the status follows the project, as a working row's step does",
+    )
+    assert.equal(
+      line?.querySelector(".text-destructive-ink")?.textContent,
+      "Checks failed on #42",
+      "only the status uses danger ink",
+    )
+    assert.match(failed?.getAttribute("aria-label") ?? "", /Site - Checks failed on #42/)
+    const approval = needs(/Approval session/)
+    const asks = approval?.querySelector("[data-code-line]")
+    assert.equal(
+      asks?.textContent,
+      "Site - Approve npm install",
+      "a prompt says what it waits for after its project",
+    )
+    assert.equal(
+      asks?.querySelector(".text-info-ink")?.textContent,
+      "Approve npm install",
+      "only the prompt is blue",
+    )
+    assert.ok(approval?.querySelector(".bg-info"), "approval keeps its blue cue")
+  })
+})
+
+test("Lineup Code keeps the last PR section while its refresh waits", async () => {
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    profile("pr-return", "Check bot", "pr-return", 3),
+    profile("pr-other", "Other bot", "pr-other", 4),
+  ])
+  features = ["projects", "sessions", "prs_batch"]
+  const pr = {
+    repo: "example/code",
+    number: 42,
+    title: "A PR",
+    state: "open",
+    url: "https://github.com/example/code/pull/42",
+  }
+  let hold = false
+  const held: ((checks: string) => void)[] = []
+  answer = (bot, path) => {
+    if (path.endsWith("/projects")) {
+      return json({ projects: [{ id: "site", name: "Site", status: "ready", folders: [] }] })
+    }
+    if (bot !== "pr-return" || !path.endsWith("/prs")) return undefined
+    const result = (checks: string) => json({ prs: { "s-pr-first": [{ ...pr, checks }] } })
+    return hold
+      ? new Promise<Response>((resolve) => held.push((checks) => resolve(result(checks))))
+      : result("success")
+  }
+  await db.conversations.bulkPut([
+    chat("pr-first", "pr-return", "First PR session", { projectId: "site" }),
+    {
+      ...chat("pr-other", "pr-other", "Other bot's session", { projectId: "site" }),
+      hermesSessionId: "s-pr-first",
+    },
+  ])
+  await mount(app("/all/code"), async () => {
+    const band = (row: RegExp) => button(row)?.closest("section")?.getAttribute("aria-label")
+    const first = /First PR session/
+    const other = /Other bot’s session|Other bot's session/
+    await until(() => band(first) === "Ready", "the original PR answer puts the session in Ready")
+    hold = true
+    await click(button(first))
+    await at("/bot/pr-return/threads/pr-first")
+    await act(async () => back())
+    await at("/all/code")
+    try {
+      await until(
+        () => Boolean(held.length && band(first)),
+        "the returned board draws while the PR refresh is held",
+      )
+      assert.equal(band(first), "Ready", "the last PR status decides the section on return")
+      assert.equal(
+        band(other),
+        "Idle",
+        "another host with the same session ID does not inherit the PR",
+      )
+    } finally {
+      hold = false
+      await act(async () => {
+        for (const release of held) release("failure")
+      })
+    }
+    await until(() => band(first) === "Needs you", "a genuine PR status change moves the session")
   })
 })
 

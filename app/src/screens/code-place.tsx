@@ -49,6 +49,7 @@ import {
   codeLead,
   DONE_FIRST,
   DONE_PAGE,
+  needFailed,
   needWords,
   RESTING_MS,
   startsCode,
@@ -189,7 +190,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       unread: unreadOf(c, ended),
       helpers,
       jobs: runs.jobs[id]?.length,
-      prs: prRead.held[id] ?? prsIn(c.prs),
+      prs: prRead.forSession(host, id) ?? prsIn(c.prs),
       steps: stepsOf(todos[id]),
     }
   })
@@ -374,6 +375,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   <NeedView
                     key={card.id}
                     why={needWords(card)}
+                    tone={needFailed(card) ? "danger" : "info"}
                     icon={NEED_ICON[kind]}
                     title={card.title}
                     where={card.where}

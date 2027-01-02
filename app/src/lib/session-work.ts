@@ -369,6 +369,9 @@ export function workingStep(card: Pick<CodeCard, "steps" | "jobs">): string {
   return card.steps?.now ?? (card.jobs ? jobWords(card.jobs) : "Working")
 }
 
+/** Whether a Needs you card is there for its failed checks, not a prompt that waits for an answer. */
+export const needFailed = (card: CodeCard) => !card.wait
+
 /** The Needs you card's first line: what the session wants. */
 export function needWords(card: CodeCard): string {
   const wait = card.wait

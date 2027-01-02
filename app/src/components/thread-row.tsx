@@ -1,13 +1,14 @@
 /**
  * One thread in a bot's list. Its picture says its kind: a bubble for a chat, a code mark for a
  * session, both members' faces for a room. A spinner ring while it works, a blue alert while it waits
- * on you, a green tick when a session is ready. The line under the title is the thread's last line,
- * or the app's own wait text while it waits.
+ * on you, red where its checks failed, a green tick when a session is ready. The line under the title
+ * is the thread's last line, or while it waits the app's own wait text or its project and reason.
  */
 import { BellOffIcon, CheckIcon, PinIcon, TriangleAlertIcon } from "lucide-react"
 import { useRef } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
+import { codeLine } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { PICKED, useSelectionScope } from "./selection"
@@ -49,7 +50,8 @@ export function ThreadRow(props: ThreadRowProps) {
       }),
   )
   const waiting = t.state === "waiting"
-  const line = waiting && t.reason ? t.reason : t.line
+  const need = waiting ? t.need : undefined
+  const line = need ? codeLine(need.project, need.words) : waiting && t.reason ? t.reason : t.line
   const label = `${bot && bot.name !== t.title ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""}${onHold ? " Hold to select." : ""}`
   return (
     <button
@@ -100,10 +102,29 @@ export function ThreadRow(props: ThreadRowProps) {
         <span
           className={cn(
             "flex min-w-0 items-center gap-1.5 text-sm",
-            waiting ? "font-medium text-info" : "text-muted-foreground",
+            waiting && !need ? "font-medium text-info-ink" : "text-muted-foreground",
           )}
         >
-          <span className="truncate">{line}</span>
+          {need ? (
+            <span data-code-line="line" className="flex min-w-0 items-baseline" title={line}>
+              <span
+                className={cn(
+                  "truncate font-mono text-xs",
+                  need.failed ? "min-w-0" : "max-w-1/2 shrink-0",
+                )}
+              >
+                {need.project}
+              </span>
+              <span className="shrink-0 whitespace-pre"> - </span>
+              <span
+                className={need.failed ? "shrink-0 text-destructive-ink" : "truncate text-info-ink"}
+              >
+                {need.words}
+              </span>
+            </span>
+          ) : (
+            <span className="truncate">{line}</span>
+          )}
         </span>
         {(t.project || t.pr) && (
           <span className="block truncate text-xs text-muted-foreground">
@@ -156,7 +177,12 @@ function Cue({ thread: t }: { thread: Thread }) {
     )
   if (t.state === "waiting")
     return (
-      <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-info text-background ring-2 ring-background">
+      <span
+        className={cn(
+          "absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full text-background ring-2 ring-background",
+          t.need?.failed ? "bg-destructive" : "bg-info",
+        )}
+      >
         <TriangleAlertIcon className="size-3" />
       </span>
     )
