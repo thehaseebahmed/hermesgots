@@ -7,10 +7,14 @@ import {
   DAYS,
   TALLEST,
   YOU,
+  SHOWN,
   arc,
+  boardPlots,
+  ceilingHeight,
   heightLines,
   tokenCeiling,
   plotsOf,
+  shownAround,
   stepPile,
 } from "../src/lib/leaderboard-climb.ts"
 
@@ -116,4 +120,28 @@ test("the board ceiling rounds the largest visible total up in 5,000-token steps
   assert.equal(ceiling([18_200], [12_000, 6_700]), 20_000)
   assert.equal(ceiling([20_001], [15_000, 10_000]), 25_000)
   assert.equal(ceiling([9_200_001]), 9_205_000)
+})
+
+test("a long board draws the people around the one picked, and stays full at either end", () => {
+  assert.deepEqual(shownAround(50, 0), { first: 0, size: SHOWN })
+  assert.deepEqual(shownAround(50, 20), { first: 17, size: SHOWN })
+  assert.deepEqual(shownAround(50, 49), { first: 43, size: SHOWN })
+  assert.deepEqual(shownAround(3, 2), { first: 0, size: 3 }, "a short board never moves")
+  assert.deepEqual(shownAround(0, -1), { first: 0, size: 0 })
+})
+
+test("the smallest total still has a tower to tap, and its leader stands furthest right", () => {
+  const people = [
+    { login: "first", parts: [5_000_000_000] },
+    { login: "last", parts: [12] },
+  ]
+  const [first, last] = boardPlots({ models: [], people }, 5_000_000_000)
+  assert.equal(first.h, ceilingHeight(2), "the largest reaches the top of the scale")
+  assert.ok(last.h >= 24 && last.h < 40)
+  assert.ok(first.x > last.x)
+})
+
+test("the chart is tallest with every place filled, and lower for a short row", () => {
+  assert.equal(ceilingHeight(SHOWN), TALLEST)
+  assert.ok(ceilingHeight(1) < ceilingHeight(3))
 })

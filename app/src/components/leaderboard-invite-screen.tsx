@@ -1,11 +1,10 @@
 /**
  * The leaderboard invitation's storyboard, over the chat it appears in. Each `start` is one of the
  * spec's moments and the buttons carry on from there, so the first story plays the whole flow. Nothing
- * here signs in or reaches the board: the people, the name and the answers are samples.
+ * here reaches the board: the people, the name and the answers are samples.
  */
 import { useState } from "react"
 
-import type { Provider } from "@/lib/account"
 import { BOTS } from "./bots"
 import { ChatLog } from "./chat-screen"
 import { chatSeed } from "./chat-seed"
@@ -21,17 +20,13 @@ import { FaceBar } from "./thread-bar"
 
 export type LeaderboardInviteStart = "invite" | ClimbStep
 
-/** The name each sign-in is shown by on the board. */
-const LOGINS: Record<Provider, string> = { github: "ada-l", google: "gots-4kx9tw" }
-
 const hermes = BOTS[0]
 
 export function LeaderboardInviteScreen({ start = "invite" }: { start?: LeaderboardInviteStart }) {
   const device = useDevice()
   const [step, setStep] = useState<ClimbStep | undefined>(start === "invite" ? undefined : start)
-  const [invited, setInvited] = useState(start !== "joined" && start !== "refused")
+  const [invited, setInvited] = useState(start !== "joined")
   const [from, setFrom] = useState<DOMRect>()
-  const [provider, setProvider] = useState<Provider>("github")
   const [toast, setToast] = useState("")
   const [text, setText] = useState("")
   const finish = (words = "") => {
@@ -39,7 +34,7 @@ export function LeaderboardInviteScreen({ start = "invite" }: { start?: Leaderbo
     setInvited(false)
     setToast(words)
   }
-  const later = () => finish("You can join later in Settings")
+  const later = () => finish("You can join later in Settings › Community")
   return (
     <Hub
       bot={{ ...hermes, presence: "idle" }}
@@ -76,22 +71,19 @@ export function LeaderboardInviteScreen({ start = "invite" }: { start?: Leaderbo
             {step && (
               <LeaderboardClimb
                 step={step}
-                board={BOARD}
+                boards={BOARD}
                 bot={{ ...hermes, presence: "idle" }}
-                login={LOGINS[provider]}
-                provider={provider}
+                login="ada-l"
+                provider="github"
                 from={from}
                 onStep={setStep}
-                onSignIn={(next) => {
-                  setProvider(next)
-                  setStep("share")
-                }}
                 onJoin={() => {
                   setInvited(false)
                   setFrom(undefined)
                   setStep("joined")
                 }}
                 onLater={later}
+                onBoard={() => finish()}
                 onDone={() => finish()}
                 onClose={() => setStep(undefined)}
               />

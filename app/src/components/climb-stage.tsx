@@ -15,14 +15,18 @@ import {
 } from "react"
 
 import {
+  BOARD_PITCH,
   Climb,
   DAYS,
   FLOOR,
   PITCH,
   TALLEST,
   YOU,
+  boardPlots,
+  ceilingHeight,
   heightLines,
   plotsOf,
+  shownAround,
   totalOf,
   type Camera,
   type ClimbBoard,
@@ -39,9 +43,8 @@ const FLOORS = ["Name", "Tokens", "Models", "Modes"]
 const OPEN = FLOORS.length * FLOOR
 
 /** Where the camera stands for each part of the story. */
-export type Shot = "arrive" | "overview" | "walk" | "place" | "share" | "joined" | "refused"
+export type Shot = "arrive" | "overview" | "walk" | "share" | "joined"
 
-const BOARD_PITCH = PITCH * 1.25
 const DRAG_FROM = 6
 /** The strip at each side that belongs to the phone's own Back gesture. */
 const EDGE = 24
@@ -62,7 +65,6 @@ interface StageProps {
   /** Whether what goes public stands in the reader's place. */
   filled: boolean
   name?: string
-  asleep?: boolean
   /** Stands beside the words rather than over them. */
   wide: boolean
   /** The world has one side of the screen and the words the other. */
@@ -98,9 +100,18 @@ function cameraFor(
   const tower = climb.towers.get(on)
   const at = { x: tower?.x.to ?? 0, y: tower?.h.to ?? 0 }
   if (ceiling) {
-    const across = Math.max(430, count * BOARD_PITCH + 110)
-    const zoom = Math.min((width - 72) / across, (height - 24) / 920)
-    return { x: 0, y: 390, z: 1100 / zoom - 1100, turn: 28, tip: -12 }
+    const { first, size } = shownAround(count, Math.round(-at.x / BOARD_PITCH))
+    const tall = ceilingHeight(size)
+    const across = size * BOARD_PITCH + 190
+    // Room over the ceiling for the bot, and under the ground for the towers' near corners.
+    const zoom = Math.min((width - 40) / across, (height - 16) / (tall + 170))
+    return {
+      x: -(first + (size - 1) / 2) * BOARD_PITCH,
+      y: tall / 2 + 20,
+      z: 1100 / zoom - 1100,
+      turn: 28,
+      tip: -12,
+    }
   }
   const you = DAYS.length * PITCH
   switch (shot) {
@@ -113,7 +124,8 @@ function cameraFor(
       return {
         x: (DAYS.length + count * 0.62) * PITCH,
         y: beside ? 330 : 300,
-        z: Math.max(0, 1100 * (across / room - 1)) + 300,
+        // A short board is still as tall as its leader, which has to fit whole.
+        z: Math.max(560, 1100 * (across / room - 1) + 300),
         turn: -46,
         tip: -7,
       }
@@ -126,8 +138,6 @@ function cameraFor(
         turn: 23,
         tip: -13,
       }
-    case "place":
-      return { x: you, y: 118, z: wide ? -260 : beside ? 240 : -60, turn: 26, tip: -14 }
     case "share":
       return {
         x: you,
@@ -145,8 +155,6 @@ function cameraFor(
         turn: 24,
         tip: -12,
       }
-    case "refused":
-      return { x: PITCH * 2.5, y: 100, z: wide ? -140 : beside ? 380 : 120, turn: 24, tip: -14 }
   }
 }
 
@@ -162,7 +170,6 @@ export function ClimbStage(props: StageProps) {
     raised,
     filled,
     name,
-    asleep,
     wide,
     beside,
     midway,
@@ -295,6 +302,8 @@ export function ClimbStage(props: StageProps) {
     if (!aim.current) return
     const { turn, tip } = sway.current
     climb.look({ ...aim.current, turn: aim.current.turn + turn, tip: aim.current.tip + tip })
+    // Words in the world are sized against the distance they are read from.
+    world.current?.style.setProperty("--far", `${(1100 + aim.current.z) / 1100}`)
   }, [climb])
 
   useEffect(() => {
@@ -316,11 +325,7 @@ export function ClimbStage(props: StageProps) {
   // The towers: the staircase a step at a time, the board as a wave from the near end.
   useLayoutEffect(() => {
     const plots = ceiling
-      ? board.people.map((person, i) => ({
-          key: person.login,
-          x: ((board.people.length - 1) / 2 - i) * BOARD_PITCH,
-          h: (TALLEST * totalOf(person.parts)) / ceiling,
-        }))
+      ? boardPlots(board, ceiling)
       : plotsOf(board).map((plot, i) => (raised || i <= DAYS.length ? plot : { ...plot, h: 0 }))
     const count = board.people.length
     const arriving = first.current && !midway
@@ -470,13 +475,22 @@ export function ClimbStage(props: StageProps) {
     if (held.moved || event.type === "pointercancel") return
     const hit = (event.target as Element).closest?.<HTMLElement>("[data-login], [data-bot]")
     if (hit?.dataset.login && shot === "walk") onPick(hit.dataset.login)
-    else if (hit && "bot" in hit.dataset && !asleep) {
+    else if (hit && "bot" in hit.dataset) {
       climb.hop(climb.bot.on, { high: 90, turns: 1 })
       wake()
     }
   }
 
   const most = Math.max(0, ...board.people.map((p) => totalOf(p.parts)))
+  // The leaderboard can hold 50 people; the climb is given no more than it draws.
+  const near = ceiling
+    ? shownAround(
+        board.people.length,
+        board.people.findIndex((p) => p.login === on),
+      )
+    : { first: 0, size: board.people.length }
+  const middle = -(near.first + (near.size - 1) / 2) * BOARD_PITCH
+  const reach = (near.size * BOARD_PITCH) / 2 + 50
   const keep = (key: string) => (el: HTMLElement | null) => {
     if (el) towers.current.set(key, el)
     else towers.current.delete(key)
@@ -503,9 +517,9 @@ export function ClimbStage(props: StageProps) {
               key={tick.tokens}
               className="climb-line climb-axis"
               style={{
-                left: -Math.max(215, (board.people.length * BOARD_PITCH) / 2 + 45),
-                width: Math.max(430, board.people.length * BOARD_PITCH + 90),
-                transform: `translate3d(0, ${-tick.h}px, -62px)`,
+                left: middle - reach,
+                width: reach * 2,
+                transform: `translate3d(0, ${(-tick.h * ceilingHeight(near.size)) / TALLEST}px, -62px)`,
               }}
             >
               <span>{tokens.format(tick.tokens)}</span>
@@ -566,26 +580,27 @@ export function ClimbStage(props: StageProps) {
             )}
           </div>
         )}
-        {board.people.map((person, i) => (
+        {board.people.slice(near.first, near.first + near.size).map((person, i) => (
           <Tower
             key={person.login}
             keep={keep(person.login)}
             person={person}
-            rank={ceiling && board.people.length === 1 ? undefined : i + 1}
-            label={person.login === viewer ? "You" : person.login}
+            rank={near.first + i + 1}
+            // The leaderboard's towers are read from further off, so a plate says one short thing.
+            mark={
+              !ceiling
+                ? undefined
+                : person.login === viewer
+                  ? "You"
+                  : `${board.people.length === 1 ? person.login.slice(0, 1).toUpperCase() : near.first + i + 1}`
+            }
             back={shot !== "overview" && on !== person.login}
           />
         ))}
         <div ref={shadow} className="climb-shadow" />
         <div ref={coin} className="climb-solid" style={{ zIndex: 1 }}>
           <div ref={body} data-bot className="climb-bot">
-            <BotCoin
-              face={bot.face}
-              label=""
-              size={84}
-              cue={false}
-              state={asleep ? "resting" : "ready"}
-            />
+            <BotCoin face={bot.face} label="" size={84} cue={false} state="ready" />
           </div>
         </div>
       </div>
@@ -622,13 +637,13 @@ function Tower({
   keep,
   person,
   rank,
-  label,
+  mark,
   back,
 }: {
   keep: (el: HTMLElement | null) => void
   person: ClimbBoard["people"][number]
-  rank?: number
-  label: string
+  rank: number
+  mark?: string
   back: boolean
 }) {
   const total = totalOf(person.parts)
@@ -656,13 +671,17 @@ function Tower({
       <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
         <div className="climb-roof" />
         <span className={cn("climb-plate", !back && "shadow-md")}>
-          {rank !== undefined && (
-            <span className="flex items-center justify-center gap-1 text-lg leading-6 font-semibold tabular-nums">
-              {rank === 1 && <TrophyIcon className="size-4 text-warning-ink" />}
-              {rank}
-            </span>
+          {mark !== undefined ? (
+            <span className="climb-mark">{mark}</span>
+          ) : (
+            <>
+              <span className="flex items-center justify-center gap-1 text-lg leading-6 font-semibold tabular-nums">
+                {rank === 1 && <TrophyIcon className="size-4 text-warning-ink" />}
+                {rank}
+              </span>
+              <span className="block truncate text-xs leading-4 font-medium">{person.login}</span>
+            </>
           )}
-          <span className="block truncate text-xs leading-4 font-medium">{label}</span>
         </span>
       </div>
     </div>

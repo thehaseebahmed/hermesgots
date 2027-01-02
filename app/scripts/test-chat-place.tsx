@@ -9,6 +9,8 @@ import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
+import { setAccount } from "@/lib/account-state"
+import { countDay, invitationDue } from "@/lib/leaderboard-invitation"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { forgetModelMenus } from "@/lib/use-model-menu"
@@ -4360,4 +4362,141 @@ test("the first message travels with the coin", async () => {
     await db.conversations.clear()
     await db.profiles.clear()
   }
+})
+
+/** The site's community routes over the fake host, and a signed-in account. */
+function community(join: () => Response) {
+  const real = globalThis.fetch
+  const asked: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (!url.includes("/.netlify/functions/community")) return real(input, init)
+    const route = new URL(url, "http://localhost").searchParams.get("route") ?? ""
+    asked.push(route)
+    if (route === "join") return join()
+    if (route === "me") return Response.json({ joined: false })
+    return Response.json({ error: "No board" }, { status: 503 })
+  }) as typeof fetch
+  return asked
+}
+
+const signedIn = () =>
+  act(async () =>
+    setAccount({
+      status: "signed-in",
+      accountId: "acc-1",
+      user: { id: "u1", provider: "github" } as never,
+    }),
+  )
+
+const inviteCard = () => find('section[aria-label="Community leaderboard"]')
+const DAY = 86_400_000
+
+/** Sends a message and lets its reply finish. */
+async function talkOnce(fake: ReturnType<typeof host>) {
+  await type("Is the backup done?")
+  await submit()
+  assert.equal(inviteCard(), null, "never while the bot works")
+  fake.setRows([
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Yes.", finish_reason: "stop", timestamp: 2 },
+  ])
+  await fake.event({ event: "run.completed", seq: 1 })
+  await fake.end()
+}
+
+async function invited(body: (fake: ReturnType<typeof host>) => Promise<void>, days = 2) {
+  await db.profiles.put(profile)
+  localStorage.clear()
+  const fake = host()
+  for (let i = days; i > 0; i -= 1) countDay(Date.now() - i * DAY)
+  try {
+    await mount(screen, () => body(fake))
+  } finally {
+    await act(async () => setAccount({ status: "loading" }))
+    localStorage.clear()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+}
+
+test("the third day shows the invitation once", async () => {
+  await invited(async (fake) => {
+    const asked = community(() =>
+      Response.json({
+        joined: true,
+        login: "ada",
+        via: "github",
+        totals: { today: 0, week: 0, month: 0 },
+      }),
+    )
+    await signedIn()
+    await settle()
+    assert.equal(inviteCard(), null, "two days are not three")
+    assert.deepEqual(asked, [], "and nothing is asked of the site before then")
+    await talkOnce(fake)
+    await until(() => inviteCard() !== null, "the card stands once the reply has finished")
+    const press = async (words: string) =>
+      click([...document.querySelectorAll("button")].find((b) => b.textContent === words) ?? null)
+    await press("Take a look")
+    await until(() => find('[role="dialog"]') !== null, "the climb opens")
+    await press("Take your place")
+    assert.ok(!asked.includes("join"), "looking joins nothing")
+    await press("Join")
+    await until(() => /You’re in/.test(document.body.textContent ?? ""), "the reader is in")
+    await press("Done")
+    await leave()
+    assert.equal(inviteCard(), null, "the card never comes back")
+    assert.equal(invitationDue(), false)
+  })
+})
+
+test("a refused join says why and can be tried again", async () => {
+  await invited(async (fake) => {
+    let tries = 0
+    community(() => {
+      tries += 1
+      return tries === 1
+        ? Response.json({ error: "GitHub didn't answer. Try again in a minute." }, { status: 502 })
+        : Response.json({
+            joined: true,
+            login: "ada",
+            totals: { today: 0, week: 0, month: 0 },
+          })
+    })
+    await signedIn()
+    await talkOnce(fake)
+    await until(() => inviteCard() !== null, "the card stands")
+    const press = async (words: string) =>
+      click([...document.querySelectorAll("button")].find((b) => b.textContent === words) ?? null)
+    await press("Take a look")
+    await until(() => find('[role="dialog"]') !== null, "the climb opens")
+    await press("Take your place")
+    await press("Join")
+    await until(
+      () => find('[role="dialog"] [role="alert"]')?.textContent?.includes("GitHub didn't answer") === true,
+      "the site's own words stand under Join",
+    )
+    assert.equal(invitationDue(), true, "a refusal decides nothing")
+    await press("Join")
+    await until(() => /You’re in/.test(document.body.textContent ?? ""), "the second try lands")
+  })
+})
+
+test("the invitation is not for someone signed out, and Not now ends it", async () => {
+  await invited(async (fake) => {
+    const asked = community(() => Response.json({}))
+    await talkOnce(fake)
+    assert.equal(invitationDue(), true)
+    assert.equal(inviteCard(), null, "signed out, no one is asked")
+    assert.deepEqual(asked, [])
+    await signedIn()
+    await until(() => inviteCard() !== null, "signed in, the card stands")
+    await click(
+      [...document.querySelectorAll("button")].find((b) => b.textContent === "Not now") ?? null,
+    )
+    assert.equal(inviteCard(), null)
+    countDay(Date.now() + DAY)
+    assert.equal(invitationDue(), false, "more days never bring it back")
+  })
 })

@@ -1828,14 +1828,13 @@ test("Automations: a way out points at another step, and one left out is still s
 
 const climbing = () => document.querySelector("h2[tabindex]")?.textContent ?? ""
 
-test("Leaderboard invitation: signing in joins nothing until Join is pressed", async () => {
+test("Leaderboard invitation: looking joins nothing until Join is pressed", async () => {
   for (const device of DEVICES)
     await mount(at(device, <LeaderboardInviteScreen />), async () => {
       await click(button("Take a look"))
       await click(button("See who’s on it"))
       await click(button("Take your place"))
-      await click(button("Sign in with Google"))
-      assert.ok(says("A name Gots makes up"), "the name that goes public is the sign-in's own kind")
+      assert.ok(says("Your GitHub username"), "the name that goes public is the sign-in's own kind")
       assert.ok(document.querySelector('[aria-label="Never shared"]'))
       assert.ok(!says("You’re in"))
       await click(button("Join"))
@@ -1880,12 +1879,14 @@ test("Leaderboard invitation: Not now puts the card away", async () => {
   await mount(at("phone", <LeaderboardInviteScreen />), async () => {
     await click(button("Not now"))
     assert.equal(button("Take a look"), null)
-    assert.ok(says("You can join later in Settings"))
+    assert.ok(says("You can join later in Settings › Community"))
   })
 })
 
 const boardScale = () =>
-  document.querySelector('[aria-label="Token chart"]')?.textContent?.match(/Scale: 0–[\d,]+/)?.[0]
+  document
+    .querySelector('[aria-label="Token chart"]')
+    ?.textContent?.match(/Scale: 0–[\d.]+[KMB]?/)?.[0]
 
 test("Community leaderboard: with others on it, the scale fits each period", async () => {
   await mount(at("phone", <CommunityBoardPreview />), async () => {
@@ -1916,8 +1917,8 @@ test("Community leaderboard: periods and list share selection without inventing 
 })
 
 test("Community leaderboard: browse from You, return, and keep pending unranked", async () => {
+  const name = () => document.querySelector('[aria-label="Model breakdown"] h2')?.textContent
   await mount(at("phone", <CommunityBoardPreview />), async () => {
-    const name = () => document.querySelector('[aria-label="Model breakdown"] h2')?.textContent
     assert.equal(name(), "You")
     await click(button("kestrel"))
     assert.equal(name(), "kestrel")
@@ -1930,5 +1931,19 @@ test("Community leaderboard: browse from You, return, and keep pending unranked"
     assert.ok(says("Awaiting your first report"))
     assert.equal(document.querySelector('[data-login="marlowe"]'), null)
     assert.equal(button("Back to me"), null)
+  })
+})
+
+test("Community leaderboard: a long board draws seven towers and lists everyone", async () => {
+  await mount(at("phone", <CommunityBoardPreview start="crowd" />), async () => {
+    const towers = () => document.querySelectorAll("[data-login]").length
+    assert.equal(towers(), 7)
+    await click(button("List"))
+    const rows = [...document.querySelectorAll('ol[aria-label="Token totals"] button')]
+    assert.equal(rows.length, 50)
+    await click(rows[49])
+    await click(button("Towers"))
+    assert.equal(towers(), 7, "the towers follow the person picked in the list")
+    assert.ok(says("Rank 50 of 50"))
   })
 })

@@ -24,6 +24,8 @@ interface Server {
   calls: Call[]
   me: Me
   refuseName: boolean
+  /** The public board; undefined is a site that can't answer. */
+  board?: unknown
 }
 
 const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
@@ -82,6 +84,8 @@ function server(me: Me): Server {
       return json({ owner: "acc-1" })
     if (url.includes("/.netlify/functions/community")) {
       if (route === "me" && method === "GET") return json(state.me)
+      if (route === "board")
+        return state.board ? json(state.board) : json({ error: "No board" }, 503)
       if (route === "join" && method === "POST") {
         state.me = {
           joined: true,
@@ -189,11 +193,6 @@ test("Community joins from Settings and draws the standing rows", async () => {
       assert.match(text, /9\.9K/)
       assert.match(text, /Shown as @ada/)
       assert.doesNotMatch(text, /Never shared:/, "sharing notes give way to the standing")
-      const link = [...document.querySelectorAll('a[href="https://hermesgots.dev/community"]')].find(
-        (one) => one.textContent?.includes("View the leaderboard"),
-      )
-      assert.ok(link, "the leaderboard link points at the board")
-      assert.match(link?.textContent ?? "", /View the leaderboard/)
       assert.ok(
         state.calls.some(
           (one) => one.method === "POST" && one.url.includes("/community") && one.url.includes("route=join"),
@@ -214,6 +213,7 @@ test("a minted board name saves through Settings", async () => {
     minted: true,
     totals: { today: 10, week: 20, month: 30 },
   })
+  state.board = boardWith(["grace", 9_000])
   await settleAccount()
 
   await mount(
@@ -381,4 +381,134 @@ test("the GitHub name row shows the login GitHub proved", async () => {
       )
     },
   )
+})
+
+const row = (login: string, total: number) => ({
+  login,
+  total,
+  models: { "claude-opus-5-5": total },
+  others: 0,
+})
+
+/** A board as the site serves it: the same people in each period, with more tokens in a longer one. */
+const boardWith = (...people: [login: string, tokens: number][]) => {
+  const period = (times: number) => ({
+    topModels: ["claude-opus-5-5"],
+    tokens: people.map(([login, n]) => row(login, n * times)).sort((x, y) => y.total - x.total),
+  })
+  return {
+    version: 5,
+    updatedAt: 1,
+    periods: { today: period(1), week: period(5), month: period(20) },
+  }
+}
+
+const page = (
+  <SettingsPage section="community" onOpen={() => undefined} onBack={() => undefined} />
+)
+const shownName = () => find('[aria-label="Model breakdown"] h2')?.textContent
+const words = () => document.body.textContent ?? ""
+const ada = (today: number): Me => ({
+  joined: true,
+  login: "Ada",
+  via: "github",
+  totals: { today, week: today * 5, month: today * 20 },
+})
+
+test("the Community page opens on you with live towers", async () => {
+  await clearDevice()
+  signedInCookie()
+  const state = server(ada(2_000))
+  state.board = boardWith(["grace", 9_000], ["ada", 2_000])
+  await settleAccount()
+  await mount(page, async () => {
+    await until(() => shownName() === "You", "the board opens on the reader, whatever their name's case")
+    assert.equal(document.querySelectorAll("[data-login]").length, 2)
+    assert.match(words(), /Rank 2 of 2/)
+    await click(buttonIncluding("grace"))
+    assert.equal(shownName(), "grace")
+    await click(buttonIncluding("Back to me"))
+    assert.equal(shownName(), "You")
+    assert.equal(find('dl[aria-label="Standing"]'), null, "the tower already says the totals")
+    assert.ok(switchOf(), "leaving stays on the page")
+  })
+})
+
+test("someone who hasn't joined explores the board, and leaving takes a member off it", async () => {
+  await clearDevice()
+  signedInCookie()
+  const state = server({ joined: false })
+  state.board = boardWith(["grace", 9_000])
+  await settleAccount()
+  await mount(page, async () => {
+    await until(() => shownName() === "grace", "everyone else's towers are drawn")
+    assert.match(words(), /Never shared:/)
+    assert.equal(buttonIncluding("Back to me"), null)
+    state.board = boardWith(["grace", 9_000], ["ada", 200])
+    await click(switchOf())
+    await until(() => shownName() === "You", "joining reads the board again")
+    state.board = boardWith(["grace", 9_000])
+    await click(switchOf())
+    await until(() => shownName() === "grace", "leaving reads it again too")
+  })
+})
+
+test("a failed board says so and offers Retry", async () => {
+  await clearDevice()
+  signedInCookie()
+  const state = server(ada(1_200))
+  await settleAccount()
+  await mount(page, async () => {
+    await until(() => words().includes("Couldn’t read the leaderboard."), "the failure is said")
+    assert.equal(document.querySelectorAll("[data-login]").length, 0, "no one is made up")
+    assert.match(words(), /1\.2K/, "the reader's own totals stay")
+    assert.ok(switchOf())
+    state.board = boardWith(["ada", 1_200])
+    await click(buttonIncluding("Retry"))
+    await until(() => shownName() === "You", "Retry reads it")
+    assert.match(words(), /You’re the only person in this period/)
+  })
+})
+
+test("a member with no tower is told why, and never drawn as a zero", async () => {
+  const cases: [Me, unknown, RegExp][] = [
+    [ada(0), boardWith(["grace", 9_000]), /Awaiting your first report/],
+    [ada(10), boardWith(["grace", 9_000]), /Your tower is on its way/],
+    [
+      ada(10),
+      boardWith(
+        ...Array.from({ length: 50 }, (_, i): [string, number] => [`p${i}`, 9_000 + i]),
+      ),
+      /You’re below the top 50/,
+    ],
+    [
+      { ...ada(0), totals: { today: 0, week: 0, month: 400 } } as Me,
+      boardWith(["grace", 9_000]),
+      /Nothing counted for you in the last 7 days/,
+    ],
+  ]
+  for (const [me, board, expected] of cases) {
+    await clearDevice()
+    signedInCookie()
+    const state = server(me)
+    state.board = board
+    await settleAccount()
+    await mount(page, async () => {
+      await until(() => expected.test(words()), String(expected))
+      assert.equal(find('[data-login="ada"]'), null)
+      assert.notEqual(shownName(), "You")
+    })
+  }
+})
+
+test("an empty board says no one has a count", async () => {
+  await clearDevice()
+  signedInCookie()
+  const state = server({ joined: false })
+  state.board = boardWith()
+  await settleAccount()
+  await mount(page, async () => {
+    await until(() => /No one has a count in the last 7 days yet/.test(words()), "it is said")
+    assert.ok(switchOf())
+  })
 })

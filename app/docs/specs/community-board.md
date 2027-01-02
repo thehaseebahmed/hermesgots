@@ -1,23 +1,36 @@
 # Community leaderboard
 
-An interactive chart in the existing Community leaderboard, not an invitation or a separate entry point. This storyboard uses example data and is not wired into the app or the public site.
+Settings › Community: the live leaderboard, then the reader's own place on it. It is offered only while an account is signed in (ADR 0295).
 
-- **Screen:** `CommunityBoardPreview` in `src/components/community-board-preview.tsx`
+- **Live:** `CommunitySettings` in `src/components/community-settings.tsx`, which reads the board and the reader's standing (`src/lib/community.ts`) and hands them to `CommunityPage` in the same file
+- **The chart:** `LeaderboardBoard` in `src/components/leaderboard-board.tsx`, over the climb's engine in `climb-stage.tsx` and `src/lib/leaderboard-climb.ts`. It loads with the page
+- **Screen:** `CommunityBoardPreview` in `src/components/community-board-preview.tsx`, the same page over sample people
 - **Stories:** `Redesign/Screens/Community leaderboard` in `src/components/redesign-screen-community-board.stories.tsx`
 
 ## Moments
 
 - **Just you** · `solo` · New in the app · phone
-  One tower, one token scale across all three periods and a model breakdown, without a rank or placeholder opponents.
+  The reader is the only one on the board: one tower, one token scale across all three periods and a model breakdown, without a rank or placeholder opponents.
 - **Around you** · `community` · New in the app · phone
   The board opens on You. Pick a neighbor, change period, switch to the ranked list, or return to yourself.
+- **Not joined yet** · `visitor` · New in the app · phone
+  Signed in but not a member: everyone else's towers, then the switch that joins and what joining shares.
 - **Awaiting first report** · `pending` · New in the app · phone
-  Signed in and opted in, but not plotted until the host reports. The other members are still explorable.
+  Joined, but not plotted until the host reports. The other members are still explorable.
+- **Fifty people** · `crowd` · New in the app · phone
+  The seven people around the picked one, on a scale fitted to them. The list has everyone.
+- **Can’t read the board** · `failed` · New in the app · phone
+  The board couldn't be read: it says so with Retry, and the reader's place, totals and name stay usable.
 
 ## Rules
 
-- With others on the board, each period uses a shared zero-based scale for that period’s towers. Round the largest visible total up to the nearest 5,000 tokens and show that ceiling above the chart. Changing the selected person does not change the scale. On period changes, compare token totals and axis labels, not heights alone.
-- If you’re ranked in the selected period, the chart opens on you. Selection follows the same person through period changes when they're present. The list and model breakdown reflect that same selection. **Back to me** remains in the same place.
-- Alone, the chart shows just your usage, without a rank or invented peers. All three periods share one scale, set by the largest of them, so the tower’s height shows more or less use as the period changes. The tower can still turn.
-- Awaiting a first report is not a zero or an opt-out. There’s no personal tower or rank until a report arrives. Signed in without opting in is a separate state; the existing consent path would remain separate from this chart.
-- Tapping a tower or choosing a person in the controls selects it; the list is a text alternative. Reduced motion removes the spring travel and hopping.
+- **Live data only.** While the board is read, a skeleton stands in its place; a failed read says so with **Retry**. Sample people are for Storybook.
+- **The scale fits the towers drawn:** the largest of them, rounded up to 5,000 tokens, shown above the chart. When one person is the whole board, all three periods share one scale, so their tower shows more or less use as the period changes.
+- **At most seven towers** stand at once, around the picked person, because more can't be told apart or tapped on a phone. The list has everyone the site serves, which is 50. On a longer board the scale follows the towers drawn, so picking someone far away can change it; on a board of seven or fewer it never does.
+- **The smallest tower is 24 px of the tallest's 760,** so it can be seen and tapped. Its numbers stay exact.
+- The chart opens on the reader, or on the leader when the reader has no tower. The picked person stays picked through a change of period and between Towers and List. **Back to me** returns.
+- A period with one person shows no rank.
+- **A member with no tower is told why:** awaiting the first report, a report the board hasn't caught up with (the site rebuilds it every five minutes), nothing counted in this period, or below the top 50. None of them is drawn as a zero.
+- **Join the leaderboard** and what it shares stand under the chart. A member has the switch, the name and, where no tower says them, their totals. Leaving is always here.
+- The header's link opens the public page, which also ranks models and providers.
+- The world is hidden from a screen reader; the people buttons, the list and the breakdown say the same. Reduced motion removes the spring travel and the hopping.

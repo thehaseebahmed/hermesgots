@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
+import type { ClimbBoard, ClimbPeriod } from "@/lib/leaderboard-climb"
 import { readLocal, writeLocal } from "@/lib/local"
 
 /** The community leaderboard (`netlify/lib/community.ts`): joining, leaving and your own standing. */
@@ -94,4 +95,101 @@ export function useCommunity(enabled = true) {
     }
   }, [enabled])
   return { me, read, setMe }
+}
+
+/** The public board as the leaderboard draws it, a board a period. */
+export type Boards = Record<ClimbPeriod, ClimbBoard>
+
+/** How many people the site serves a period (`TOKENS_ROWS` in `netlify/lib/community.ts`). */
+export const BOARD_ROWS = 50
+/** The models the site names a period; a person's last part is every other model. */
+const NAMED = 5
+const BOARD_TIMEOUT_MS = 15_000
+
+const counted = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0
+
+/** The site's answer as boards, or null for anything that isn't one. */
+export function boardsOf(value: unknown): Boards | null {
+  const periods = (value as { periods?: Record<string, unknown> } | null)?.periods
+  const boardOf = (id: ClimbPeriod): ClimbBoard | null => {
+    const period = periods?.[id] as { topModels?: unknown; tokens?: unknown } | undefined
+    if (!Array.isArray(period?.topModels) || !Array.isArray(period.tokens)) return null
+    const models = period.topModels.filter((m) => typeof m === "string").slice(0, NAMED)
+    const people = (period.tokens as unknown[]).flatMap((value) => {
+      const row = value as {
+        login?: unknown
+        models?: Record<string, unknown>
+        others?: unknown
+      } | null
+      if (typeof row?.login !== "string") return []
+      const parts = Array.from({ length: NAMED }, (_, i) =>
+        i < models.length ? counted(row.models?.[models[i]]) : 0,
+      )
+      return [{ login: row.login, parts: [...parts, counted(row.others)] }]
+    })
+    return { models, people }
+  }
+  const [today, week, month] = [boardOf("today"), boardOf("week"), boardOf("month")]
+  return today && week && month ? { today, week, month } : null
+}
+
+/** Reads the board. It is public, so it asks as anyone would; `fresh` skips the browser's copy. */
+async function readBoards(fresh: boolean): Promise<Boards> {
+  const response = await fetch(url("board"), {
+    cache: fresh ? "reload" : "default",
+    signal: AbortSignal.timeout(BOARD_TIMEOUT_MS),
+  })
+  if (!response.ok) throw await failure(response)
+  const boards = boardsOf(await response.json())
+  if (!boards) throw new Error("The leaderboard couldn't be read")
+  return boards
+}
+
+/**
+ * The public board: undefined while it is first read, null when it couldn't be. A read that fails
+ * after one that landed keeps the board on screen. Nothing is asked until `enabled`.
+ */
+export function useBoards(enabled = true) {
+  const [boards, setBoards] = useState<Boards | null>()
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    readBoards(asked > 0).then(
+      (value) => live && setBoards(value),
+      () => live && setBoards((previous) => previous ?? null),
+    )
+    return () => {
+      live = false
+    }
+  }, [enabled, asked])
+  const reload = useCallback(() => {
+    setBoards((previous) => previous ?? undefined)
+    setAsked((n) => n + 1)
+  }, [])
+  return { boards, reload }
+}
+
+const sameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
+
+/** A member's own row in a period, by the name the board gave them. */
+export const rowOf = (board: ClimbBoard, login?: string) =>
+  login === undefined ? undefined : board.people.find((person) => sameName(person.login, login))
+
+/**
+ * Why a member has no tower in a period: no host has reported (`pending`), the board's copy is older
+ * than their report (`soon`), they used nothing then (`nothing`), or 50 people are ahead (`below`).
+ */
+export type Absence = "pending" | "soon" | "nothing" | "below"
+
+export function absenceOf(
+  boards: Boards,
+  period: ClimbPeriod,
+  { login, totals }: Pick<Standing, "login" | "totals">,
+): Absence | undefined {
+  if (rowOf(boards[period], login)) return undefined
+  if (totals[period] > 0) return boards[period].people.length >= BOARD_ROWS ? "below" : "soon"
+  const ever = Object.values(totals).some((n) => n > 0)
+  return ever || Object.values(boards).some((board) => rowOf(board, login)) ? "nothing" : "pending"
 }

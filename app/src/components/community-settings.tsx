@@ -1,24 +1,57 @@
 /**
- * Settings › Community: the leaderboard switch, standing totals and the board name. Community is
- * offered only while an account is signed in, joins only when switched on here, and leaves the
- * account's name on the board across a sign-out (ADR 0295).
+ * Settings › Community: the live leaderboard, then the reader's own place on it: the switch that joins
+ * and leaves, what joining shares, and the name the board shows. Community is offered only while an
+ * account is signed in, and signing in joins nothing (ADR 0295).
  */
 import { ExternalLinkIcon, PenLineIcon, TrophyIcon } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useContext, useState } from "react"
 
 import { Banner } from "@/components/banner"
+import type { Bot } from "@/components/bots"
+import { HubBotContext } from "@/components/hub-bot-context"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { BottomSheet } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
 import { useAccountSession } from "@/lib/account-session"
 import {
-  LEADERBOARD_URL,
   joinCommunity,
   leaveCommunity,
   renameCommunity,
+  rowOf,
+  useBoards,
   useCommunity,
+  type Boards,
+  type Me,
 } from "@/lib/community"
+import { defaultFace } from "@/lib/face"
+
+// The towers and their engine load with the page that draws them.
+const LeaderboardBoard = lazy(() =>
+  import("@/components/leaderboard-board").then((m) => ({ default: m.LeaderboardBoard })),
+)
+
+/** Who stands on the towers where no bot's hub is open, as in Lineup. */
+const GUIDE: Bot = {
+  id: "leaderboard",
+  name: "Gots",
+  host: "",
+  presence: "idle",
+  face: defaultFace("leaderboard"),
+}
+
+/** How the page changes the reader's place: the site's own routes, or a story's stand-ins. */
+export interface CommunityActions {
+  join: () => Promise<Me>
+  leave: () => Promise<Me>
+  rename: (login: string) => Promise<Me>
+}
+
+const LIVE: CommunityActions = {
+  join: joinCommunity,
+  leave: leaveCommunity,
+  rename: renameCommunity,
+}
 
 const SHARED = [
   "Your name on the board — your GitHub username, or a handle Gots makes up",
@@ -55,6 +88,45 @@ export function CommunitySettings() {
   const account = useAccountSession()
   const signedIn = account.status === "signed-in"
   const { me, setMe } = useCommunity(signedIn)
+  const { boards, reload } = useBoards(signedIn)
+  if (!signedIn) return null
+  return (
+    <CommunityPage
+      me={me}
+      boards={boards}
+      actions={LIVE}
+      onMe={(next) => {
+        setMe(next)
+        // The site built its board before this change, so the page asks for it again.
+        reload()
+      }}
+      onRetry={reload}
+    />
+  )
+}
+
+const BoardSkeleton = () => (
+  <div role="status" data-lazy-fallback className="h-[420px] animate-pulse rounded-[24px] bg-muted">
+    <span className="sr-only">Reading the leaderboard…</span>
+  </div>
+)
+
+export function CommunityPage({
+  me,
+  boards,
+  actions,
+  onMe,
+  onRetry,
+}: {
+  /** The reader's place: undefined while it is read, null when it couldn't be. */
+  me: Me | null | undefined
+  /** The public board: undefined while it is read, null when it couldn't be. */
+  boards: Boards | null | undefined
+  actions: CommunityActions
+  onMe: (me: Me) => void
+  onRetry: () => void
+}) {
+  const bot = useContext(HubBotContext) ?? GUIDE
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const [githubRefusal, setGithubRefusal] = useState<string>()
@@ -62,15 +134,11 @@ export function CommunitySettings() {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState("")
 
-  if (!signedIn) return null
-  if (me === undefined)
-    return (
-      <div role="status" className="sr-only">
-        Reading your community status…
-      </div>
-    )
+  if (me === undefined) return <BoardSkeleton />
 
   const joined = me?.joined === true
+  // Their own totals stand in wherever no tower says them.
+  const towered = joined && boards && Object.values(boards).some((board) => rowOf(board, me.login))
   // A name Gots chose is the person's to change, whichever of the two names it is showing now: the
   // minted one, or the GitHub login they switched to (netlify/lib/community.ts, ADR 0208).
   const renameable = joined && (me.via === "google" || me.minted === true)
@@ -83,7 +151,7 @@ export function CommunitySettings() {
     setBusy(true)
     setRefusal(undefined)
     try {
-      setMe(join ? await joinCommunity() : await leaveCommunity())
+      onMe(join ? await actions.join() : await actions.leave())
     } catch (error) {
       setRefusal(wordsOf(error, "Couldn't change that"))
     } finally {
@@ -96,7 +164,7 @@ export function CommunitySettings() {
     setBusy(true)
     setGithubRefusal(undefined)
     try {
-      setMe(await renameCommunity(github))
+      onMe(await actions.rename(github))
     } catch (error) {
       setGithubRefusal(wordsOf(error, "Couldn't change that"))
     } finally {
@@ -109,7 +177,7 @@ export function CommunitySettings() {
     setBusy(true)
     setRenameRefusal(undefined)
     try {
-      setMe(await renameCommunity(draft.trim()))
+      onMe(await actions.rename(draft.trim()))
       setEditing(false)
     } catch (error) {
       setRenameRefusal(wordsOf(error, "Couldn't change that"))
@@ -124,7 +192,30 @@ export function CommunitySettings() {
 
   return (
     <>
-      <div className="flex flex-col gap-4">
+      {boards === undefined ? (
+        <BoardSkeleton />
+      ) : boards === null ? (
+        <Banner
+          tone="error"
+          actionKind="button"
+          action={
+            <button
+              type="button"
+              onClick={onRetry}
+              className="h-11 rounded-full px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
+            >
+              Retry
+            </button>
+          }
+        >
+          Couldn’t read the leaderboard.
+        </Banner>
+      ) : (
+        <Suspense fallback={<BoardSkeleton />}>
+          <LeaderboardBoard boards={boards} standing={joined ? me : undefined} bot={bot} />
+        </Suspense>
+      )}
+      <div className="mx-auto flex w-full max-w-[600px] flex-col gap-4">
         {me === null && <Banner tone="error">Couldn't read your community status.</Banner>}
         <SettingsSection title="">
           <SettingsRow
@@ -168,37 +259,27 @@ export function CommunitySettings() {
             </p>
           )}
         </SettingsSection>
-        {joined ? (
-          <>
-            <dl
-              aria-label="Standing"
-              className="grid grid-cols-3 gap-px overflow-hidden rounded-[20px] bg-border ring-1 ring-border"
-            >
-              {(
-                [
-                  ["Today", me.totals.today],
-                  ["7 days", me.totals.week],
-                  ["30 days", me.totals.month],
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label} className="flex flex-col gap-1 bg-card px-5 py-4">
-                  <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="text-xl font-medium tabular-nums">{format.format(value)}</dd>
-                </div>
-              ))}
-            </dl>
-            <a
-              href={LEADERBOARD_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium ring-1 ring-border hover:bg-accent"
-            >
-              View the leaderboard <ExternalLinkIcon className="size-4" aria-hidden />
-            </a>
-          </>
-        ) : (
+        {!joined ? (
           <SharingNotes />
-        )}
+        ) : !towered ? (
+          <dl
+            aria-label="Standing"
+            className="grid grid-cols-3 gap-px overflow-hidden rounded-[20px] bg-border ring-1 ring-border"
+          >
+            {(
+              [
+                ["Today", me.totals.today],
+                ["7 days", me.totals.week],
+                ["30 days", me.totals.month],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="flex flex-col gap-1 bg-card px-5 py-4">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="text-xl font-medium tabular-nums">{format.format(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
       </div>
       <Presence>
         {joined && renameable && editing && (

@@ -20,7 +20,7 @@ export const PITCH = 118
 export const TALLEST = 760
 /** One floor of the reader's own tower, and so one day's step up to it. */
 export const FLOOR = 34
-/** The shortest a person's tower gets in the invitation, so the smallest can still be seen and tapped. */
+/** The shortest a person's tower gets, so the smallest can still be seen and tapped. */
 const LEAST = 24
 
 export const DAYS = ["day1", "day2", "day3"] as const
@@ -33,6 +33,34 @@ export function tokenCeiling(...boards: ClimbBoard[]): number {
   const step = 5_000
   const totals = boards.flatMap((board) => board.people.map((person) => totalOf(person.parts)))
   return Math.max(step, Math.ceil(Math.max(0, ...totals) / step) * step)
+}
+
+/** The most towers drawn at once on the leaderboard: what a phone can show and a finger can tap. */
+export const SHOWN = 7
+/** The distance between two towers of the leaderboard, wider than the climb's. */
+export const BOARD_PITCH = PITCH * 1.25
+
+/** The people drawn around the one at `index`: where they start, and how many there are. */
+export function shownAround(count: number, index: number) {
+  const size = Math.min(SHOWN, count)
+  const first = Math.max(0, Math.min(count - size, index - Math.floor(size / 2)))
+  return { first, size }
+}
+
+/**
+ * How tall the ceiling stands with this many towers drawn. A short row is a short chart, so the camera
+ * comes closer and one person's tower is a thing to look at rather than a pole.
+ */
+export const ceilingHeight = (shown: number) => Math.min(TALLEST, 270 + shown * 80)
+
+/** The leaderboard's own plots, its leader furthest right, under a scale that tops out at `ceiling`. */
+export function boardPlots(board: ClimbBoard, ceiling: number): Plot[] {
+  const tall = ceilingHeight(Math.min(SHOWN, board.people.length))
+  return board.people.map((person, i) => ({
+    key: person.login,
+    x: -i * BOARD_PITCH,
+    h: Math.max(LEAST, (tall * totalOf(person.parts)) / ceiling),
+  }))
 }
 
 export interface Plot {

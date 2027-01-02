@@ -46,16 +46,6 @@ export const Board: Story = {
   ),
 }
 
-export const SignIn: Story = {
-  name: "An open place",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <LeaderboardInviteScreen start="signin" />
-    </Screen>
-  ),
-}
-
 export const Share: Story = {
   name: "What goes public",
   tags: ["new-in-the-app"],
@@ -72,16 +62,6 @@ export const Joined: Story = {
   render: () => (
     <Screen>
       <LeaderboardInviteScreen start="joined" />
-    </Screen>
-  ),
-}
-
-export const Refused: Story = {
-  name: "Not invited yet",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <LeaderboardInviteScreen start="refused" />
     </Screen>
   ),
 }

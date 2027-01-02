@@ -1,20 +1,16 @@
 /**
  * The leaderboard invitation once it is opened: the reader's three days as a staircase, their own
  * place as its next step, and the community's board standing past it to be climbed. It fills a phone;
- * from 1024 px it is a stage over the dimmed app with its words beside the world. Signing in is not
- * consent to publish (ADR 0295), so what goes public and Join are a step of their own after it.
+ * from 1024 px it is a stage over the dimmed app with its words beside the world. Only a signed-in
+ * reader is asked, and signing in is not consent to publish (ADR 0295), so what goes public is said
+ * beside Join.
  */
 import { Dialog } from "@base-ui/react/dialog"
-import {
-  ArrowLeftIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ExternalLinkIcon,
-  XIcon,
-} from "lucide-react"
+import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -23,14 +19,13 @@ import {
 } from "react"
 
 import type { Provider } from "@/lib/account"
-import { LEADERBOARD_URL } from "@/lib/community"
+import type { Boards } from "@/lib/community"
 import { DAYS, YOU, totalOf, type ClimbBoard, type ClimbPeriod } from "@/lib/leaderboard-climb"
 import { useShortLandscape } from "@/lib/media"
 import { reducedMotion } from "@/lib/motion"
 import { play } from "@/lib/sounds"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
-import { GitHubMark, GoogleMark } from "./brand-marks"
 import { ClimbPile } from "./climb-pile"
 import { ClimbStage, type Shot } from "./climb-stage"
 import { FloatButton } from "./float-button"
@@ -39,7 +34,7 @@ import { useOverlayOpen } from "./overlay"
 import { useDevice } from "./responsive"
 import { Segmented } from "./segmented"
 
-export type ClimbStep = "arrive" | "board" | "signin" | "share" | "joined" | "refused"
+export type ClimbStep = "arrive" | "board" | "share" | "joined"
 
 const PERIODS = [
   { value: "today", label: "Today" },
@@ -53,10 +48,12 @@ const SPAN: Record<ClimbPeriod, string> = {
   month: "in 30 days",
 }
 
-const PROVIDERS: { id: Provider; label: string; mark: ReactNode }[] = [
-  { id: "github", label: "Sign in with GitHub", mark: <GitHubMark /> },
-  { id: "google", label: "Sign in with Google", mark: <GoogleMark /> },
-]
+/** The name that goes public, which follows from how the reader signed in. */
+const NAMES: Record<Provider | "unsaid", string> = {
+  github: "Your GitHub username",
+  google: "A name Gots makes up",
+  unsaid: "Your GitHub username or a name Gots makes up",
+}
 
 /** How long the whole board is looked over before the walk begins, and the last look at it. */
 const OVERVIEW_MS = 1700
@@ -69,26 +66,36 @@ const QUIET = "bg-background font-medium ring-1 ring-border ring-inset hover:bg-
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
 
+/** The leaders a climb holds; the Community page has the rest. */
+const LEADERS = 10
+const NO_ONE: ClimbBoard = { models: [], people: [] }
+
 interface ClimbProps {
   step: ClimbStep
-  board: Record<ClimbPeriod, ClimbBoard>
+  /** The public board; without one the climb goes straight to what is shared. */
+  boards?: Boards | null
   bot: Bot
   /** The name the board gave the reader, once they joined. */
-  login: string
+  login?: string
   /** How they signed in, which decides the name the board can show. */
-  provider: Provider
+  provider?: Provider
   /** The box of the card it grows out of. */
   from?: DOMRect
+  /** Joining is on its way to the site. */
+  busy?: boolean
+  /** Why the site turned joining down. */
+  refusal?: string
   onStep: (step: ClimbStep) => void
-  onSignIn: (provider: Provider) => void
   onJoin: () => void
   onLater: () => void
+  /** Opens the Community page. */
+  onBoard: () => void
   onDone: () => void
   onClose: () => void
 }
 
 export function LeaderboardClimb(props: ClimbProps) {
-  const { step, board, bot, login, provider, from, onStep, onClose } = props
+  const { step, boards, bot, login, from, onStep, onClose } = props
   const wide = useDevice() !== "phone"
   // A phone held sideways still fills the screen, with its words beside the world.
   const beside = useShortLandscape() || wide
@@ -97,7 +104,12 @@ export function LeaderboardClimb(props: ClimbProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const [midway] = useState(step !== "arrive")
   const [period, setPeriod] = useState<ClimbPeriod>("week")
-  const { people } = board[period]
+  const board = useMemo(() => {
+    const whole = boards?.[period]
+    return whole ? { ...whole, people: whole.people.slice(0, LEADERS) } : NO_ONE
+  }, [boards, period])
+  const { people } = board
+  const stands = Object.values(boards ?? {}).some((one) => one.people.length > 0)
   const last = people[people.length - 1]?.login
   const [picked, setPicked] = useState(last)
   const [day, setDay] = useState(0)
@@ -169,21 +181,10 @@ export function LeaderboardClimb(props: ClimbProps) {
   const shots: Record<ClimbStep, Shot> = {
     arrive: "arrive",
     board: "walk",
-    signin: "place",
     share: "share",
     joined: "joined",
-    refused: "refused",
   }
-  const on =
-    step === "arrive"
-      ? DAYS[day]
-      : step === "refused"
-        ? DAYS[2]
-        : step === "board"
-          ? over
-            ? DAYS[2]
-            : (at ?? YOU)
-          : YOU
+  const on = step === "arrive" ? DAYS[day] : step !== "board" ? YOU : over ? DAYS[2] : (at ?? YOU)
 
   return (
     <div ref={setHost} data-closing={closing || undefined} className="contents">
@@ -219,14 +220,13 @@ export function LeaderboardClimb(props: ClimbProps) {
                 }
               >
                 <ClimbStage
-                  board={board[period]}
+                  board={board}
                   bot={bot}
                   shot={over ? "overview" : shots[step]}
                   on={on}
                   raised={step !== "arrive"}
                   filled={step === "share" || step === "joined"}
                   name={step === "joined" ? login : undefined}
-                  asleep={step === "refused"}
                   wide={wide}
                   beside={beside}
                   midway={midway}
@@ -235,7 +235,7 @@ export function LeaderboardClimb(props: ClimbProps) {
                 />
                 <header className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-[calc(var(--safe-top)+0.5rem)] lg:px-5 lg:pt-5 [&>*]:pointer-events-auto">
                   <span className="size-12 shrink-0">
-                    {step === "signin" && (
+                    {step === "share" && stands && (
                       <FloatButton aria-label="Back to the board" onClick={() => onStep("board")}>
                         <ArrowLeftIcon />
                       </FloatButton>
@@ -273,18 +273,21 @@ export function LeaderboardClimb(props: ClimbProps) {
                     <Words
                       {...props}
                       wide={wide}
-                      provider={provider}
                       heading={heading}
                       period={period}
-                      models={board[period].models}
+                      models={board.models}
                       person={people[rank]}
                       rank={rank}
                       count={people.length}
                       onWalk={walk}
-                      onBoard={() => {
-                        setOver(true)
-                        onStep("board")
-                      }}
+                      onLook={
+                        stands
+                          ? () => {
+                              setOver(true)
+                              onStep("board")
+                            }
+                          : undefined
+                      }
                     />
                   </div>
                 </div>
@@ -306,12 +309,13 @@ interface WordsProps extends ClimbProps {
   rank: number
   count: number
   onWalk: (by: number) => void
-  onBoard: () => void
+  /** Shows who is on the board, where it could be read and holds anyone. */
+  onLook?: () => void
 }
 
 /** A step's words and its buttons: under the world on a phone, beside it on a wide screen. */
 function Words(props: WordsProps) {
-  const { step, heading, wide, provider } = props
+  const { step, heading, provider } = props
   const title = (words: string) => (
     <h2
       ref={heading}
@@ -332,40 +336,24 @@ function Words(props: WordsProps) {
           {title("Three days in")}
           {line("Your next step is the community leaderboard.")}
           <div className={foot}>
-            <button type="button" onClick={props.onBoard} className={cn(PILL, PRIMARY)}>
-              See who’s on it
+            <button
+              type="button"
+              onClick={props.onLook ?? (() => props.onStep("share"))}
+              className={cn(PILL, PRIMARY)}
+            >
+              {props.onLook ? "See who’s on it" : "Take your place"}
             </button>
           </div>
         </>
       )
     case "board":
       return <BoardWords {...props} />
-    case "signin":
-      return (
-        <>
-          {title("This one’s open")}
-          {line("Sign in to make it yours.")}
-          <div className={foot}>
-            {PROVIDERS.map(({ id, label, mark }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => props.onSignIn(id)}
-                className={cn(PILL, QUIET, "gap-2.5")}
-              >
-                {mark}
-                {label}
-              </button>
-            ))}
-          </div>
-        </>
-      )
     case "share":
       return (
         <>
           {title("Only four things go up")}
           {line(
-            `${provider === "github" ? "Your GitHub username" : "A name Gots makes up"}, and your tokens per day by model and mode, from the last 35 days on.`,
+            `${NAMES[provider ?? "unsaid"]}, and your tokens per day by model and mode, from the last 35 days on.`,
           )}
           <p className="mt-4 text-sm font-semibold lg:mt-8 [@media(max-height:560px)]:mt-2">
             The rest can’t cross. Try it.
@@ -378,33 +366,29 @@ function Words(props: WordsProps) {
             <button
               type="button"
               data-sound="none"
+              disabled={props.busy}
               onClick={props.onJoin}
-              className={cn(PILL, PRIMARY)}
+              className={cn(PILL, PRIMARY, "disabled:opacity-50")}
             >
               Join
             </button>
           </div>
+          {props.refusal && (
+            <p role="alert" className="mt-3 text-sm text-destructive-ink lg:max-w-[360px]">
+              {props.refusal}
+            </p>
+          )}
         </>
       )
     case "joined":
-    case "refused":
       return (
         <>
-          {title(step === "joined" ? "You’re in" : "Sign-ups are by invitation")}
-          {line(
-            step === "joined"
-              ? "Your first count arrives with your host’s next report."
-              : "This account isn’t invited yet. Everything else works without one.",
-          )}
-          <div className={cn(foot, wide ? "grid-cols-[1.4fr_1fr]" : "grid-cols-2")}>
-            <a
-              href={LEADERBOARD_URL}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(PILL, QUIET, "px-3")}
-            >
-              Open the board <ExternalLinkIcon aria-hidden className="size-4" />
-            </a>
+          {title("You’re in")}
+          {line("Your first count arrives with your host’s next report.")}
+          <div className={cn(foot, "grid-cols-2")}>
+            <button type="button" onClick={props.onBoard} className={cn(PILL, QUIET, "px-3")}>
+              Open the board
+            </button>
             <button type="button" onClick={props.onDone} className={cn(PILL, PRIMARY)}>
               Done
             </button>
@@ -462,7 +446,7 @@ function BoardWords({
                 </span>
               </>
             ) : (
-              "No one is on it yet"
+              `No one yet ${SPAN[period]}`
             )}
           </h2>
           {person && (
@@ -500,7 +484,7 @@ function BoardWords({
       <div className="mt-5 flex items-center gap-2 lg:mt-8">
         <button
           type="button"
-          onClick={() => onStep("signin")}
+          onClick={() => onStep("share")}
           className={cn(PILL, PRIMARY, "flex-1 lg:max-w-[260px]")}
         >
           Take your place

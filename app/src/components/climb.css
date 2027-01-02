@@ -433,11 +433,19 @@
 }
 .climb-axis {
   justify-content: flex-start;
-  font-size: 32px;
+  font-size: calc(11px * var(--far, 1));
   border-top: 3px solid color-mix(in oklab, var(--foreground) 17%, transparent);
 }
 .climb-axis span {
   transform: translateY(-50%);
   background: var(--band-board);
   padding-inline: 5px;
+}
+/* A rank or "You", as large as the tower's 92 px lets it be. */
+.climb-mark {
+  display: block;
+  font-size: min(calc(12px * var(--far, 1)), 38px);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }

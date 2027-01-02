@@ -24,4 +24,6 @@ Open **Settings › Account** and sign out. Your bots, chats and settings stay w
 
 ## The leaderboard
 
-It's off until you join. Open **Settings › Community** and turn on **Join the leaderboard**. Turn it off to leave. It publishes how much text your bots read and wrote, counted in *tokens*, and which models did it, next to your name and picture. It never publishes the words themselves.
+Sign in, then open **Settings › Community** to see who's using what. Tap a tower to see that person's models, or switch to the list.
+
+You're not on it until you join. Turn on **Join the leaderboard** on the same page, and turn it off to leave. Gots also asks you once, in your chat, after you've used it on three days. It publishes how much text your bots read and wrote, counted in *tokens*, and which models did it, next to your name and picture. It never publishes the words themselves.
