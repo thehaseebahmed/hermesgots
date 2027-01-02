@@ -118,13 +118,6 @@ export function BubbleSettings({
     }
   }, [available, bridge])
 
-  // A grant can change in Android Settings while the app is closed: re-read the phone on every
-  // return so a hidden permission row never stays hidden behind a stale answer.
-  useEffect(() => {
-    if (!available) return
-    return bridge.onReturn(() => void refresh())
-  }, [available, bridge, refresh])
-
   // The phone's voice input is read when the page opens and again on every return, because the
   // list it opens belongs to the phone and the choice is made there (ADR 0350).
   useEffect(() => {
@@ -184,7 +177,13 @@ export function BubbleSettings({
   // Coming back from one of the phone's screens is the only moment its grant can be read as given.
   // A resume and a tab shown again can both fire for one return, hence the synchronous guard.
   const returned = useEffectEvent(async () => {
-    if (!waiting || checking.current) return
+    if (!waiting) {
+      // A grant can change in Android Settings while the app is closed: re-read the phone on
+      // every return so a hidden permission row never stays hidden behind a stale answer.
+      await refresh()
+      return
+    }
+    if (checking.current) return
     checking.current = true
     try {
       const now = await refresh()
@@ -204,9 +203,9 @@ export function BubbleSettings({
     }
   })
   useEffect(() => {
-    if (!waiting) return
+    if (!available) return
     return bridge.onReturn(() => void returned())
-  }, [waiting, bridge])
+  }, [available, bridge])
 
   const toggle = async (on: boolean) => {
     if (busy) return
