@@ -519,6 +519,7 @@ test("sends a message, streams the reply, and settles on the host's transcript",
       0,
       "the empty chat offers no starter suggestions",
     )
+    assert.equal(find('button[aria-label$="steps done"]'), null, "no Steps in an empty chat")
     await type("Is the backup done?")
     await submit()
     assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
@@ -676,36 +677,72 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
       { id: "2", content: "Move", status: "in_progress" },
     ],
   }
-  const fake = host({
-    rows: [
-      { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
-      {
-        id: 2,
-        role: "assistant",
-        content: "",
-        timestamp: 2,
-        tool_calls: [
-          {
-            id: "c1",
-            type: "function",
-            function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
-          },
-        ],
-      },
-      {
-        id: 3,
-        role: "tool",
-        content: JSON.stringify(todo),
-        tool_call_id: "c1",
-        tool_name: "todo_list",
-        timestamp: 3,
-      },
-      { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
-    ],
-  })
+  const rowsWithTodos = (list: typeof todo) => [
+    { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
+    {
+      id: 2,
+      role: "assistant",
+      content: "",
+      timestamp: 2,
+      tool_calls: [
+        {
+          id: "c1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos: list.todos }) },
+        },
+      ],
+    },
+    {
+      id: 3,
+      role: "tool",
+      content: JSON.stringify(list),
+      tool_call_id: "c1",
+      tool_name: "todo_list",
+      timestamp: 3,
+    },
+    { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
+  ]
+  const fake = host({ rows: rowsWithTodos(todo) })
   await mount(screen, async () => {
     await settle()
-    assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/)
+    const steps = find('button[aria-label="1 of 2 steps done"]')
+    assert.ok(steps, "the phone composer shows the Steps count from the transcript")
+    assert.ok(steps.closest('[data-slot="composer-box"]')?.querySelector("textarea"))
+    assert.match(steps.textContent ?? "", /^Steps\s*1\/2$/, "show the count once, after Steps")
+    assert.equal(steps.getAttribute("aria-expanded"), "false")
+    const list = () => document.getElementById(steps.getAttribute("aria-controls")!)
+    assert.ok(list()?.hidden, "the tasks start folded")
+    await click(steps)
+    assert.equal(steps.getAttribute("aria-expanded"), "true")
+    assert.equal(list()?.hidden, false)
+    assert.deepEqual(
+      [...(list()?.querySelectorAll("li") ?? [])].map((row) => row.lastElementChild?.textContent),
+      todo.todos.map((item) => item.content),
+    )
+    assert.equal(find('[role="dialog"]'), null, "Steps expands inline, not in the activity sheet")
+    await type("Keep going")
+    await submit()
+    assert.ok(
+      list()?.querySelector('[role="img"][aria-label="In progress"]'),
+      "the active task has a status that assistive technology can read",
+    )
+    fake.setRows(
+      rowsWithTodos({
+        revision: 3,
+        todos: todo.todos.map((item) => ({ ...item, status: "completed" })),
+      }),
+    )
+    await fake.event({ event: "tool.completed", seq: 0, tool: "todo_list", tool_call_id: "next" })
+    await until(
+      () => steps.getAttribute("aria-label") === "2 of 2 steps done",
+      "the Steps row updates after the host writes the new list",
+      400,
+    )
+    assert.equal(steps.getAttribute("aria-expanded"), "true", "updates keep the list expanded")
+    await click(steps)
+    assert.ok(list()?.hidden)
+    await fake.event({ event: "run.completed", seq: 1 })
+    await fake.end()
     assert.ok(!fake.seen.some((line) => line.includes("/todos")), "the plugin route is not read")
   })
   await db.conversations.clear()
@@ -2749,8 +2786,8 @@ async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
 const longChat = (fake: ReturnType<typeof host>) => pagedChat(fake)
 
 /** Waits until `ok` holds, giving the page's own async reads time to land. */
-async function until(ok: () => boolean, words = "the condition held") {
-  for (let i = 0; i < 100 && !ok(); i += 1) await settle()
+async function until(ok: () => boolean, words = "the condition held", attempts = 100) {
+  for (let i = 0; i < attempts && !ok(); i += 1) await settle()
   assert.ok(ok(), words)
 }
 

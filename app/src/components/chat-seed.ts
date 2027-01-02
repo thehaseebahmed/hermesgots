@@ -5,6 +5,7 @@
 import type { SendState, Step } from "./chat-parts"
 import type { OrbLook } from "./ui/thinking-orbs"
 import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
+import { parseTodos, type SessionTodos } from "@/chat-next/todos"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
@@ -65,6 +66,7 @@ export type ChatStart =
   | "talk"
   | "working"
   | "steps"
+  | "composersteps"
   | "command"
   | "call"
   | "approval"
@@ -96,6 +98,7 @@ export type ChatStart =
 
 export interface ChatSeed {
   items: ChatItem[]
+  todos?: SessionTodos | null
   /** The transcript is still being read: the log draws the chat skeleton. */
   loading?: boolean
   busy?: boolean
@@ -392,6 +395,20 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         doing: "Running a command",
         look: { state: "working", variant: "gyro" },
         made: "2 files",
+      }
+    case "composersteps":
+      return {
+        items: [...news, ask, { k: "bot", t: "Tonight’s backup will use the full link." }],
+        todos: parseTodos({
+          todos: [
+            "Read the backup logs",
+            "Check the upload limit",
+            "Measure the connection speed",
+            "Lift the upload cap",
+            "Run a test backup",
+            "Confirm the new schedule",
+          ].map((content, id) => ({ id, content, status: "completed" })),
+        }),
       }
     case "steps":
       return {

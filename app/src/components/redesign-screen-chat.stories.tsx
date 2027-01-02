@@ -66,6 +66,16 @@ export const Steps: Story = {
   ),
 }
 
+export const ComposerSteps: Story = {
+  name: "Steps above the composer",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="composersteps" />
+    </Screen>
+  ),
+}
+
 export const LongCommand: Story = {
   name: "A long command",
   tags: ["new-in-the-app"],
