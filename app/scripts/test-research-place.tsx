@@ -12,7 +12,7 @@ import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act } from "react"
 
-import { click, find, mount, settle, until } from "./component-kit"
+import { click, find, installViewTransitions, mount, settle, until } from "./component-kit"
 
 async function typeInto(input: Element | null, text: string) {
   assert.ok(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
@@ -338,6 +338,29 @@ test("a kind the host doesn't run says so and starts nothing", async () => {
   })
 })
 
+test("a mission header's coin opens the bot profile with the face morph", async () => {
+  const vt = installViewTransitions()
+  try {
+    await withHost("coin", ["research"], async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        const coin = find('button[aria-label="Hermes’s profile"]')
+        assert.ok(coin, "the mission header's coin is a profile button")
+        assert.ok(coin.querySelector("[data-bot-face]"), "the coin is the face morph source")
+        await click(coin)
+        await settle()
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+        assert.equal(document.documentElement.dataset.morph, "face", "the move is a face morph")
+        assert.equal(document.documentElement.dataset.morphDir, "forward", "forward opens it")
+        await vt.endAll()
+        assert.equal(document.documentElement.dataset.morph, undefined, "the flag clears")
+      })
+    })
+  } finally {
+    vt.restore()
+  }
+})
+
 test("a host that can't research fades the row and says why", async () => {
   await withHost(
     "cant",
@@ -519,7 +542,9 @@ test("a mission's navigation bar stays compact and its full title lives in the p
         )
         assert.match(heading?.nextElementSibling?.textContent ?? "", /Understand attention/)
         assert.doesNotMatch(details?.textContent ?? "", /Your learning goal/)
-        assert.equal(labelled("Hermes’s profile"), null, "the header has no avatar")
+        const coin = labelled("Hermes’s profile")
+        assert.ok(coin, "the header carries the bot's coin as its profile button")
+        assert.equal(coin.closest("header"), head, "the coin sits in the compact header")
       })
     },
     { detail: { ...DETAIL, title } },

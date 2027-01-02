@@ -29,8 +29,11 @@ import { VoiceProvider } from "@/components/block-actions"
 import { LiveChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
+import { ComposerSteps } from "@/components/composer-steps"
+import { QueuePausedCard } from "@/components/docked-cards"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
-import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
+import { NextQuestionCard, PromptDock, type PromptAnswer } from "@/components/prompt-dock"
+import { NoMainCard } from "@/components/no-main-card"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
 import { usePickKeys } from "@/components/use-pick-keys"
@@ -51,6 +54,7 @@ import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
+import { pausedQueue } from "@/chat-next/pending"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { settledWork, type Doing } from "@/chat-next/rows"
 import type { Conversation, ModelChoice } from "@/lib/db"
@@ -61,6 +65,7 @@ import {
   expectWorking,
   expectWorkingUntilSeen,
   onRunsAnswer,
+  refreshRuns,
   settleWorking,
   useHostRuns,
 } from "@/lib/live-runs"
@@ -80,12 +85,16 @@ import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { afterPageMoves, morphCoin, useHoldPage } from "@/lib/motion"
-import { useOnline } from "@/lib/use-reach"
+import { useOnline, useReach } from "@/lib/use-reach"
 import { Draft, useDraftWith } from "@/lib/draft"
+import { keepPress } from "@/lib/send-lift"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useChat, useProfile } from "@/lib/shared-records"
 import { play } from "@/lib/sounds"
+
+/** How long the dock holds a call's card place for its next question before giving it back. */
+const BETWEEN_MS = 5_000
 
 const HostSttPracticeTip = lazy(() =>
   import("@/components/host-stt-practice-tip").then((m) => ({ default: m.HostSttPracticeTip })),
@@ -278,6 +287,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const ends = useMemo(() => endedWith(live.ended, news), [live, news])
   // The page's own reading, which a word of a reply leaves alone: the log follows the words itself.
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.page ?? noSnapshot)
+  const paused = pausedQueue(snap?.pending)
+  const discardLost = async () => {
+    if (!driver || !paused) return
+    if (!(await driver.discardLost(paused.lost))) throw new Error("Couldn’t discard the lost turn.")
+    // The turn a discard frees starts a beat later: asked for, the shared poll joins it at once.
+    if (profile) refreshRuns(profile)
+  }
   // A chat opened from a list holds the page change until it draws its rows (the device's copy, or
   // the host's first page), so it slides in whole instead of as a blank that fills in after it lands.
   useHoldPage(onScreen && driverFor !== null && (!snap || snap.thread.status === "loading"))
@@ -475,6 +491,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
+  const reach = useReach(host)
+  // A bot's Chat with no Main on this device opens on its own once its host answers: the list is
+  // asked again, and the plugin mints the Main (ADR 0361).
+  useEffect(() => {
+    if (!driver || !snap?.noMain || !snap.away || reach !== "online") return
+    void driver.open()
+  }, [driver, snap?.noMain, snap?.away, reach])
   const info = usePluginInfo(host)
   const usageOffered = info?.features.includes("usage") === true
   const fallbacksOffered = info?.features.includes("fallbacks") === true
@@ -519,7 +542,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
   // A coding session is a project's thread: its work stays in the stream. Everything else is a
-  // simple chat, and its steps wait behind a tap on the reply they made.
+  // simple chat, and its steps fold into a pill under its last reply.
   const chatRow = useChat(opens)
   // An open chat is read: its newest run end moves its read point while the reader can see it, so
   // the dot a list draws clears here and travels to the host. The moment is the host's own end, so
@@ -557,6 +580,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   const waiting = snap?.thread.waiting
   const own = Boolean(waiting && ownFor === waiting.promptId)
+  // The next question of the call is on its way: the card holds the dock's place for a moment
+  // instead of the composer, and lets go if the host asks nothing more.
+  const between = snap?.thread.between
+  useEffect(() => {
+    if (!between || !driver) return
+    const timer = window.setTimeout(() => driver.lapseBetween(), BETWEEN_MS)
+    return () => window.clearTimeout(timer)
+  }, [between?.promptId, driver])
 
   // A turn that ends, or stops to ask, in front of the reader. One they stopped themselves, or that
   // was over before this chat opened, is no news.
@@ -652,6 +683,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       launchThread(prompt)
       return
     }
+    keepPress(driver, words)
     if (own && waiting) {
       draft.set("")
       void driver
@@ -689,7 +721,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     const now = steer
     setSteer(false)
     void driver.queue(words, { steer: now, mentions: named }).then((how) => {
-      if (how === "steered") tell(`${bot.name} heard you and carries on`)
       if (how === "refused") {
         draft.set((typed) => typed || words)
         tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`, "failure")
@@ -909,7 +940,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       />
     ) : null
   const todos =
-    !own && !note && !usageEdge && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
+    !phone && !own && !note && !usageEdge && snap?.todos?.items.length ? (
+      <TodoPill todos={snap.todos} />
+    ) : null
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
   const modelPill =
     modelPicker && modelOffered ? (
@@ -1010,6 +1043,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }) =>
     slot && !waiting ? (
       slot
+    ) : paused ? (
+      <QueuePausedCard
+        rows={paused.rows}
+        stale={Boolean(snap?.pendingStale)}
+        onDiscard={discardLost}
+      />
     ) : waiting && !own ? (
       <PromptDock
         botName={bot.name}
@@ -1018,6 +1057,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onAnswer={(given) => void answer(given)}
         onOwnWords={() => setOwnFor(waiting.promptId)}
       />
+    ) : between ? (
+      <NextQuestionCard botName={bot.name} />
     ) : (
       <DraftComposer
         botName={bot.name}
@@ -1044,9 +1085,15 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         draftGuideAnchor={practising ? "host-stt-draft" : undefined}
         fieldGuideAnchor={practising ? "host-stt-text" : undefined}
         voice={voiceTake.voice}
+        voiceField={voiceTake.field}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         autoFocus={opens === null && onScreen && !practising}
         files={files}
+        header={
+          steps !== false && phone && !own && snap?.todos?.items.length ? (
+            <ComposerSteps key={openSession} todos={snap.todos} live={working} />
+          ) : undefined
+        }
         edge={
           <>
             {edgeWith(steps)}
@@ -1113,11 +1160,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onAnswer={sendAnswer}
                   onSteerQueued={(id) =>
                     void driver.steerNow(id).then((took) => {
-                      tell(
-                        took
-                          ? `${bot.name} heard you and carries on`
-                          : "Couldn’t send that now. It stays next.",
-                      )
+                      if (!took) tell("Couldn’t send that now. It stays next.")
                     })
                   }
                   onThread={onThread}
@@ -1167,7 +1210,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       if (driver) await markSend(() => driver.send(words, { files: [], mentions: [] }))
     },
     quote,
-    dock: dockWith({}),
+    dock:
+      snap?.noMain && snap.away && driver ? (
+        <NoMainCard onRetry={() => driver.open()} />
+      ) : (
+        dockWith({})
+      ),
     dockWith,
     sheet: sheetWith({}),
     sheetWith,

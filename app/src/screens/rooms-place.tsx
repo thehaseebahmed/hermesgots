@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import type { Bot } from "@/components/bots"
 import { DraftComposer, EdgeNote } from "@/components/composer"
+import { keepPress } from "@/lib/send-lift"
 import { OptionsMenu } from "@/components/options-menu"
 import { PageTopBar } from "@/components/page-frame"
 import { SelectionScope } from "@/components/selection"
@@ -286,6 +287,7 @@ export function useRoomsPlace(
     if (!chat || sending) return
     const carried = files
     setSending(true)
+    keepPress(chat.id, words)
     draft.set("")
     setFiles([])
     try {
@@ -438,6 +440,7 @@ export function useRoomsPlace(
       onTalkPress={voice.onTalkPress}
       micOff={voice.micOff}
       voice={voice.voice}
+      voiceField={voice.field}
       edge={
         voice.note ? (
           <EdgeNote>{voice.note}</EdgeNote>
@@ -567,6 +570,7 @@ export function useRoomsPlace(
         onTalkPress={voice.onTalkPress}
         micOff={voice.micOff}
         voice={voice.voice}
+        voiceField={voice.field}
         edge={
           createRefused ? (
             <p role="alert" className="px-1 text-sm font-medium text-destructive-ink">
@@ -632,6 +636,7 @@ export function useRoomsPlace(
   ) : chat ? (
     <div className="mx-auto flex w-full max-w-[672px] flex-col">
       <RoomTranscript
+        room={chat.id}
         rows={room.rows}
         faceOf={faceOf}
         answering={line ? { faces: workingFaces, line } : undefined}

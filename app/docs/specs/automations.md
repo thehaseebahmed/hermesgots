@@ -187,4 +187,4 @@ ADR 0110 took out a workflow library, its editor and its stage engine. It names 
 - **Every bug report had to speak its words.** There are four: when, step, way out, input.
 - **It copied the workflow onto each task.** A run keeps the automation as it ran, only to show what happened.
 
-AFK stays as it is: one prompt, one run.
+AFK is gone ([ADR 0362](../../../docs/adr/0362-afk-is-removed.md)); this does not bring it back.

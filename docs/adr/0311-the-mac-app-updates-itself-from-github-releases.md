@@ -4,7 +4,11 @@ status: accepted
 
 # The Mac app updates itself from GitHub releases
 
+**Amended by [ADR 0367](0367-the-update-channel-picker-is-a-developer-setting.md):** the channel picker shows only while Developer settings is on, the rolling channel is labelled **Dev** in the app while its stored value stays `latest`, and checks follow **Stable** whenever the switch is off.
+
 **Amended by [ADR 0359](0359-a-release-is-named-after-the-app-version.md):** a release is named after the app's version and always builds the Mac app, so no release carries an earlier one's feed forward.
+
+**Amended by [ADR 0360](0360-the-android-app-updates-itself-from-github-releases.md):** the Android app shares the two channels and the Settings › Updates row, reading its own `android.json` feeds.
 
 The Mac app (ADR 0308) is not in the App Store, and until now a new build was a dmg downloaded from a
 workflow run by hand. It now updates itself with Tauri's updater plugin, reading a feed on the
@@ -24,19 +28,22 @@ repository's own GitHub releases.
   config` writes the `--config` overlay a workflow passes to `tauri build`. A build without it — a
   local build, or any run before the key exists — has no `plugins.updater`, and the shell skips the
   updater rather than refusing to start (`src-tauri/src/update.rs`).
-- **Two channels: Stable and Latest.** Settings › This device › Updates, in the Mac app
-  only, picks one, and the shell keeps the choice in a file of its own (`update-channel` in the app's
-  config folder; Stable when there is none). Latest reads `mac.json` on the rolling
+- **Two channels: Stable and Latest.** Settings › This device › Updates, in the Mac and Android apps, picks one; the Mac
+  shell keeps the choice in a file of its own (`update-channel` in the app's config folder; Stable
+  when there is none) and Android keeps its own in SharedPreferences (ADR 0360). Latest reads `mac.json` on the rolling
   `latest` pre-release, whose Mac files every merge's run of `macos.yml` replaces, feed last. The
   release is named for what it holds rather than for the Mac, so other platforms' latest builds can
   join it, each with a feed of its own. A pre-release is never
   GitHub's "latest" release, so it doesn't move the Stable feed. Its tag stays where the pre-release
   was first made, which is the one tag in the repository that is not a dated release.
-- **The channel drops down from the row, not a sheet.** The Updates row says what it is for and
-  carries a ghost-pill dropdown at its end with the two channels. The settings rules (ADR 0055) say
-  a list picked from opens a sheet and a card holds no picker; for two choices the owner chose the
-  dropdown instead. It is an exception for this row (E13 in
-  `.agents/skills/component-ux/references/deviations.md`), not a new rule for short lists.
+- **The channel drops down from the row on wider screens and opens a bottom sheet on a phone.** The
+  Updates row says what it is for and carries a ghost-pill trigger at its end with the two channels:
+  below 1024 px it raises a bottom sheet of radio rows, as the settings rules have a list picked
+  from do, and a wider screen keeps the dropdown the owner chose for two choices. The settings rules
+  (ADR 0055) say a list picked from opens a sheet and a card holds no picker; for two choices the
+  owner chose the dropdown instead. It is an exception for this row (E13 in
+  `.agents/skills/component-ux/references/deviations.md`), not a new rule for short lists. On a
+  phone the bottom sheet takes over (owner, 2026-12-30).
 - **A merge's build is a version of its own**, `0.1.0-beta.main.512` (the app's version and the
   run's number), and the shell installs whatever build its channel's feed names when it is not the
   one running, newer or not. Switching from Latest back to Stable then moves to the release,

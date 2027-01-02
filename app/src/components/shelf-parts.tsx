@@ -25,6 +25,7 @@ import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { BackButton, INPUT, PageTopBar, PageTitle, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
+import { HeadCoin } from "./thread-bar"
 import {
   KINDS,
   READ_STEPS,
@@ -358,11 +359,13 @@ export function ShelfPageHead({
   onBack,
   backTo,
   coin,
+  onProfile,
   children,
 }: {
   onBack: () => void
   backTo?: string
   coin?: Bot
+  onProfile?: () => void
   children?: ReactNode
 }) {
   const phone = useDevice() === "phone"
@@ -372,9 +375,7 @@ export function ShelfPageHead({
       <span className="flex-1" />
       {phone && coin && (
         // Where a start page's coin lands as what it saved or asked opens.
-        <span data-thread-coin className="inline-flex shrink-0">
-          <CoinFace coin={coin} size={32} />
-        </span>
+        <HeadCoin bot={coin} size={32} onProfile={onProfile} />
       )}
       <span className="flex-1" />
       {children}

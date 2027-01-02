@@ -16,6 +16,11 @@ export const NOT_SENT = "Not sent"
 
 export const FAILED = "Failed"
 
+/** A host that didn't answer the app: gone, mistyped, or refusing the app's origin, which a browser
+ * can't tell apart. */
+export const HOST_UNREACHABLE =
+  "Couldn’t reach the host. Check the address, and that Gots is installed on it."
+
 /** A call nobody ran: never a failure (ADR 0098). */
 export const REFUSED = "Refused"
 
@@ -87,12 +92,17 @@ export function oneLine(text: string, max = Number.POSITIVE_INFINITY): string | 
 
 /**
  * What a caught error says to a person, where it says anything: `otherwise` for a failure that is
- * the browser's own — a `TypeError` from `fetch` reads "Failed to fetch", which is the network's
- * sentence and not the host's — and for anything that isn't an error with words at all. A host that
- * refused says why, and those words are its own.
+ * the browser's own — a `TypeError` from `fetch` reads "Failed to fetch", and a timeout or an
+ * abort comes as a `DOMException` — and for anything that isn't an error with words at all. A host
+ * that refused says why, and those words are its own.
  */
 export function spoken(error: unknown, otherwise: string): string {
   if (error instanceof TypeError) return otherwise
+  if (
+    error instanceof DOMException &&
+    (error.name === "TimeoutError" || error.name === "AbortError")
+  )
+    return otherwise
   return error instanceof Error && error.message ? error.message : otherwise
 }
 

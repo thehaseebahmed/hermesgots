@@ -22,6 +22,7 @@ import { KIND, stamp, type Moment, type Topic } from "./meetings-data"
 import { MoreButton } from "./options-menu"
 import { BackButton, HeadAction, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
+import { HeadCoin } from "./thread-bar"
 import { StageList } from "./work-marks"
 
 /** A meeting page's header: back, the bot that wrote it up, its title and when, then Copy and More. */
@@ -31,6 +32,7 @@ export function PageHead({
   meta,
   backLabel,
   onBack,
+  onProfile,
   onCopy,
   onMenu,
 }: {
@@ -39,6 +41,8 @@ export function PageHead({
   meta: string
   backLabel?: string
   onBack: () => void
+  /** Opens the bot's profile from its coin. */
+  onProfile?: () => void
   onCopy?: () => void
   onMenu: (button: HTMLElement) => void
 }) {
@@ -50,9 +54,7 @@ export function PageHead({
     >
       <BackButton to={backLabel ?? "Meetings"} onClick={onBack} />
       {/* Where a start page's coin lands as a question opens this meeting. */}
-      <span data-thread-coin className="inline-flex shrink-0">
-        <CoinFace coin={coin} size={phone ? 32 : 40} label={`${coin.name}’s profile`} />
-      </span>
+      <HeadCoin bot={coin} size={phone ? 32 : 40} onProfile={onProfile} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-semibold">{title}</span>
         <span className="block truncate text-sm text-muted-foreground">{meta}</span>
@@ -76,6 +78,7 @@ export function WorkPage({
   error,
   backLabel,
   onBack,
+  onProfile,
   onMenu,
   onTryAgain,
 }: {
@@ -86,6 +89,8 @@ export function WorkPage({
   error?: string
   backLabel?: string
   onBack: () => void
+  /** Opens the bot's profile from its coin. */
+  onProfile?: () => void
   onMenu: (button: HTMLElement) => void
   onTryAgain: () => void
 }) {
@@ -109,7 +114,7 @@ export function WorkPage({
       : `${coin.name} is on it`
   return (
     <div className="flex flex-col">
-      <PageHead coin={coin} title={title} meta={meta} backLabel={backLabel} onBack={onBack} onMenu={onMenu} />
+      <PageHead coin={coin} title={title} meta={meta} backLabel={backLabel} onBack={onBack} onProfile={onProfile} onMenu={onMenu} />
       <div className={cn("flex max-w-[640px] flex-col gap-3", phone ? "p-4" : "px-7 py-6")}>
         <section
           className={cn(
@@ -459,7 +464,7 @@ export function TranscriptBody({
 
 /** A question, as the right-hand bubble. */
 export const Asked = ({ children }: { children: ReactNode }) => (
-  <p className="max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5">{children}</p>
+  <p className="max-w-[85%] self-end rounded-[22px] bg-(--hub-soft) px-4 py-2.5">{children}</p>
 )
 
 export const Thinking = () => (

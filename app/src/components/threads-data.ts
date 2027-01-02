@@ -352,14 +352,16 @@ export function pillFilter(pill: Pill) {
 /** Needs you's order: the soonest to run out, then what waits without limit, then what ran out. */
 const urgency = (r: Thread) => (r.ranOut ? Infinity : (r.endsAt ?? Number.MAX_SAFE_INTEGER))
 
+/** Whether a row is archived or resolved: it keeps its dot, and no badge counts it. */
+export const isClosed = (r: Thread) => Boolean(r.archived) || r.state === "resolved"
+
 /**
  * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
  * working, today's live finished rows unread first, and what was resolved or archived today.
  * Closed rows are in Done only on the day they closed, and in none of the live groups.
  */
 export function todayGroups(rows: Thread[]) {
-  const closed = (r: Thread) => Boolean(r.archived) || r.state === "resolved"
-  const live = rows.filter((r) => !closed(r))
+  const live = rows.filter((r) => !isClosed(r))
   const need = live
     .filter((r) => r.state === "waiting")
     .sort((a, b) => (urgency(a) === urgency(b) ? 0 : urgency(a) - urgency(b)))
@@ -368,7 +370,7 @@ export function todayGroups(rows: Thread[]) {
     .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
     .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
   const done = rows
-    .filter((r) => closed(r) && r.closedDay === 0)
+    .filter((r) => isClosed(r) && r.closedDay === 0)
     .sort(
       (a, b) =>
         (b.closedAt ?? 0) - (a.closedAt ?? 0) || Number(!!b.unread) - Number(!!a.unread),

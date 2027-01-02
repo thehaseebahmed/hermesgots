@@ -255,9 +255,8 @@ def _fence(line: str) -> Optional[str]:
     return next((fence for fence in ("```", "~~~") if text.startswith(fence)), None)
 
 
-def _described(body: Optional[str], reference: Optional[str] = None) -> str:
-    """A description as this tool writes one: what the run said, the line that closes the task, then
-    the watermark.
+def _described(body: Optional[str] = None) -> str:
+    """A description as this tool writes one: what the run said, then the watermark.
 
     A mark standing on its own line outside a fence is taken out, and so is a rule the body ends
     with — ``---``, ``***`` or ``___`` — so a description stamped twice ends the same way. A fence
@@ -281,8 +280,6 @@ def _described(body: Optional[str], reference: Optional[str] = None) -> str:
     text = "\n".join(kept).strip("\n")
     if text.count("<!--") > text.count("-->"):
         text = f"{text}\n-->"
-    if reference and not any(line.strip() == reference for line in text.splitlines()):
-        text = f"{text}\n\n{reference}" if text else reference
     return f"{text}\n\n{_MARK_BLOCK}" if text else _MARK_BLOCK
 
 
@@ -290,27 +287,11 @@ def _body(
     tree: str,
     base: Optional[str],
     body: Optional[str],
-    reference: Optional[str] = None,
 ) -> str:
     if not body:
         log = _git(tree, "log", "--reverse", "--format=- %s", f"origin/{base}..HEAD") if base else None
         body = log.stdout.strip() if log is not None and log.returncode == 0 else ""
-    return _described(body, reference)
-
-
-def _closes(task: Optional[Dict[str, Any]], repo_name: Optional[str]) -> Optional[str]:
-    """The line that closes an AFK session's task, only in the repository the task lives in.
-
-    GitHub closes an issue through a pull request in the same repository, and a cross-repository
-    ``Closes owner/repo#n`` doesn't close anything — so a project that spans repositories gets the
-    reference once, on the pull request that can act on it (ADR 0012).
-    """
-    if not task or not repo_name:
-        return None
-    repo, number = task.get("repo"), task.get("number")
-    if not isinstance(repo, str) or repo.lower() != repo_name.lower():
-        return None
-    return f"Closes #{number}" if isinstance(number, int) else None
+    return _described(body)
 
 
 def _open_pr(
@@ -319,7 +300,6 @@ def _open_pr(
     state: Dict[str, Any],
     title: Optional[str],
     body: Optional[str],
-    task: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     name = github.origin_repo(repo["repo_root"])
     if not name:
@@ -333,14 +313,13 @@ def _open_pr(
     if not title:
         subjects = _git(tree, "log", "--format=%s", f"origin/{state['base']}..HEAD").stdout.splitlines()
         title = subjects[0] if len(subjects) == 1 else repo["branch"]
-    reference = _closes(task, name)
     try:
         created = github.create_pull_request(
             name,
             repo["branch"],
             state["base"],
             title[:MAX_TITLE],
-            _body(tree, state["base"], body, reference),
+            _body(tree, state["base"], body),
             True,
             auth,
         )
@@ -380,7 +359,6 @@ def ship(
         states = {state["name"]: state for state in status(record)}
         if not message and any(state["changed"] for state in states.values()):
             raise ValueError("A commit message is required.")
-        task = record.get("task")
         results = []
         for repo in record["repos"]:
             state = states.get(repo["name"])
@@ -403,7 +381,7 @@ def ship(
                     _push(hermes_home, repo["path"], repo["branch"], force)
                     result["pushed"] = True
                 if wants_pr:
-                    result["pr"] = _open_pr(hermes_home, repo, state, title, body, task)
+                    result["pr"] = _open_pr(hermes_home, repo, state, title, body)
             except (ShipError, WorkspaceError) as error:
                 result["error"] = str(error)
             results.append(result)
@@ -588,7 +566,6 @@ def update(
     auth, _ = github.token(hermes_home)
     if not auth:
         raise ShipError("No GitHub account on the server.", 409)
-    task = record.get("task")
     results = []
     for repo in record["repos"]:
         name = github.origin_repo(repo["repo_root"])
@@ -599,12 +576,11 @@ def update(
             continue
         result: Dict[str, Any] = {"name": repo["name"], "pr": pr}
         try:
-            reference = _closes(task, name)
             result["pr"] = github.update_pull_request(
                 name,
                 pr["number"],
                 title,
-                _described(body, reference) if body else None,
+                _described(body) if body else None,
                 auth,
             )
             github.forget_pull_request(repo["repo_root"], repo["branch"])

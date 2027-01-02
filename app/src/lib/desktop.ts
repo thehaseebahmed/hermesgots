@@ -96,6 +96,15 @@ export function openLinksOutside(
 /** The launch link this window already took, which a reload must not take again. */
 const TOOK = "gots-launch-link"
 
+/** What a reload knows a link by: the link less a sign-in's code, which is never kept. */
+function markOf(link: string): string {
+  if (!URL.canParse(link)) return link
+  const url = new URL(link)
+  if (!url.searchParams.has("code")) return link
+  url.searchParams.delete("code")
+  return url.href
+}
+
 /**
  * Hands over each `gots://` address the Mac app is opened with: the one that started it, and those
  * that arrive while it runs.
@@ -107,15 +116,15 @@ export async function onDesktopLink(take: (url: string) => void, runtime = shell
   await listen<string[]>("deep-link://new-url", ({ payload }) => {
     for (const url of payload) {
       heard.add(url)
-      sessionStorage.setItem(TOOK, url)
+      sessionStorage.setItem(TOOK, markOf(url))
       take(url)
     }
   })
   // The shell keeps answering the last link it was opened with, a reload of this page included.
   const started = (await runtime.invoke("plugin:deep-link|get_current")) as string[] | null
   for (const url of started ?? []) {
-    if (heard.has(url) || sessionStorage.getItem(TOOK) === url) continue
-    sessionStorage.setItem(TOOK, url)
+    if (heard.has(url) || sessionStorage.getItem(TOOK) === markOf(url)) continue
+    sessionStorage.setItem(TOOK, markOf(url))
     take(url)
   }
 }
@@ -126,12 +135,17 @@ export function handleDesktop() {
   openLinksOutside()
 }
 
-/** Which builds the Mac app updates to: Stable, the releases, or Latest, every merge (ADR 0311). */
+/**
+ * Which builds the native apps update to: Stable, the releases, or Dev (stored as "latest"), every
+ * merge (ADR 0311, ADR 0360, ADR 0367). The Mac app's commands are below; the Android app's channel
+ * lives in `updates.ts`.
+ */
 export type UpdateChannel = "stable" | "latest"
 
 /**
- * The channel the Mac app follows, or nothing where there is none to pick: a browser, the Android
- * app, or a Mac build made without the updater's key, which doesn't update itself.
+ * The channel the Mac app follows, or nothing where there is none to pick: a browser, or a Mac
+ * build made without the updater's key, which doesn't update itself. The Android app's channel is
+ * `updates.ts`'s.
  */
 export async function updateChannel(runtime = shell()): Promise<UpdateChannel | undefined> {
   if (!runtime) return undefined
@@ -148,6 +162,12 @@ export async function updateChannel(runtime = shell()): Promise<UpdateChannel | 
 export async function setUpdateChannel(channel: UpdateChannel, runtime = shell()) {
   if (!runtime) throw new Error("Updates are the Mac app's")
   await runtime.invoke("set_update_channel", { channel })
+}
+
+/** Mirrors Developer settings to the shell: off, the updater follows Stable while Dev stays stored. */
+export async function setUpdateDeveloper(on: boolean, runtime = shell()) {
+  if (!runtime) return
+  await runtime.invoke("set_update_developer", { on })
 }
 
 /**

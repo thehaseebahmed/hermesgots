@@ -14,7 +14,7 @@ import { getSettings } from "@/lib/device-settings"
 import type { Thinking } from "@/lib/thinking-level"
 import { Composer } from "@/components/composer"
 import { DeviceProvider } from "@/components/responsive"
-import { EffortChip, EffortPicker } from "@/components/thinking-meter"
+import { EffortChip, EffortPicker, ThinkingMeter } from "@/components/thinking-meter"
 
 import { click, find, mount, until } from "./component-kit.tsx"
 
@@ -117,6 +117,18 @@ test("a bot that never set a level shows Hermes's own, and picks still ride", as
       () => /Medium/.test(find(METER)?.getAttribute("aria-label") ?? ""),
       "the level Hermes runs when nothing is set",
     )
+  })
+})
+
+test("the effort meter keeps its word for wider screens and hides it at very narrow widths", async () => {
+  await mount(<ThinkingMeter level="medium" />, async () => {
+    const meter = find(METER)
+    assert.ok(meter, "the meter is drawn")
+    const word = [...meter.querySelectorAll("span")].find((one) => one.textContent === "Medium")
+    assert.ok(word, "the level word sits beside the bars")
+    assert.ok(word.classList.contains("hidden"), "the word leaves on a very narrow screen")
+    assert.ok(word.classList.contains("min-[320px]:inline"), "and returns from 320 px")
+    assert.equal(meter.getAttribute("aria-label"), "Effort: Medium", "the name still carries it")
   })
 })
 

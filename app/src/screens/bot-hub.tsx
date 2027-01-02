@@ -47,16 +47,17 @@ import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { useDevice } from "@/components/responsive"
 import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
-import { BotCard, SidebarFoot } from "@/components/sidebar"
+import { BotCard, SearchGhost, SidebarFoot } from "@/components/sidebar"
 import type { UsageEntry } from "@/components/usage-parts"
 import { SidebarThreads } from "@/components/sidebar-threads"
-import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
+import { isClosed, todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
 import type { SessionMode } from "@/lib/session-work"
 import { quoteText } from "@/lib/words"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
+import { useUpdatesMirror } from "@/lib/use-updates-mirror"
 import { useBotsActivity } from "@/lib/bot-activity"
 import type { ModelChoice, Profile } from "@/lib/db"
 import type { Thinking } from "@/lib/thinking-level"
@@ -120,7 +121,7 @@ const PAGES: Page[] = [
   "usage",
 ]
 /** The profile's tabs past its first, each at an address of its own (`profile/upcoming`). */
-const PROFILE_TABS: ProfileTab[] = ["upcoming", "browser"]
+const PROFILE_TABS: ProfileTab[] = ["upcoming", "devices"]
 const isProfileTab = (sub: string | undefined): sub is ProfileTab =>
   PROFILE_TABS.some((t) => t === sub)
 
@@ -256,6 +257,9 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
+  // The profile's Devices tab replaces the old Browser tab at `profile/browser`.
+  if (page === "profile" && sub === "browser" && more === undefined && extra === undefined)
+    return <Redirect to={`${botPath(bot.id, "profile")}/devices`} replace />
   if (
     !page ||
     (!runId && !automation && !hostKey && more !== undefined) ||
@@ -337,6 +341,7 @@ function BotHubFor({
   // The Bubble's bot stays mirrored to the phone wherever the hub goes, and kept takes drain home.
   useBubbleMirror()
   useBubbleTakeaways()
+  useUpdatesMirror()
   const device = useDevice()
   const [savedOrder, saveOrder, pinCount] = usePlaceOrder(lineup ? LINEUP_ID : bot.id)
   const placeCanvases = usePlaceCanvases()
@@ -692,6 +697,7 @@ function BotHubFor({
     },
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
   })
   const meetingsPath = botPath(bot.id, "meetings")
   const useMeetingsRun = () => useMeetingsPlace(bot, {
@@ -703,6 +709,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     onStart: (projectId, words) => {
       openThread("new", { quote: words, projectId })
     },
@@ -717,6 +724,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
@@ -732,6 +740,7 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
+    onProfile: () => go("profile"),
     inPlaces: (id) => order.includes(canvasPlaceId(bot.id, id)),
     onPlaces: placeIt,
   })
@@ -746,6 +755,7 @@ function BotHubFor({
     onBack: () => backPage("top"),
     onSearch: openSearch,
     answerId: page === "shelf" ? new URLSearchParams(location.search).get("ask") ?? undefined : undefined,
+    onProfile: () => go("profile"),
     onAnswer: (id) => turnPage(() => navigate(`${shelfPath}?ask=${encodeURIComponent(id)}`), "forward"),
     onOpen: boardOpener(shelfPath),
     onChat: (words) => {
@@ -1003,18 +1013,19 @@ function BotHubFor({
 
   const others = needYou(bots, bot.id).length
   const openId = opens ?? undefined
-  const unreadRows = threads.rows.filter((r) => r.unread && !r.archived)
+  const unreadRows = threads.rows.filter((r) => r.unread && !isClosed(r))
   const unreadChats = unreadRows.filter((r) => r.kind === "chat").length
   const unreadCode = unreadRows.filter((r) => r.kind === "session").length
   /** A waiting row already counts on the menu button; an unread end adds the rest. */
   const unreadShare = unreadRows.filter((r) => r.state !== "waiting").length
   /** Unread or waiting updates in this bot's other threads and sessions, for an open thread's Back. */
   const elsewhere = threads.rows.filter(
-    (r) => r.id !== openId && !r.archived && (r.state === "waiting" || r.unread),
+    (r) => r.id !== openId && !isClosed(r) && (r.state === "waiting" || r.unread),
   ).length
   const detailed =
     newCode ||
     (page === "routines" && Boolean(runId)) ||
+    (page === "shelf" && Boolean(new URLSearchParams(location.search).get("ask"))) ||
     (Boolean(thread) &&
       (page === "meetings" ||
         page === "rooms" ||
@@ -1138,6 +1149,7 @@ function BotHubFor({
             ? (button) => threads.openMenu(openChat.id, session?.actions, button)
             : undefined
         }
+        onProfile={() => go("profile")}
       />
     ) : market && thread && device === "phone" ? (
       <StartBack phone backTo={backTo} onBack={() => backPage()} />
@@ -1239,7 +1251,7 @@ function BotHubFor({
         page === "chat"
           ? chat.aside
           : opens !== undefined
-            ? codeSession.aside
+            ? (chat.aside ?? codeSession.aside)
             : page === "routines"
               ? routinesPage.aside
               : undefined
@@ -1257,7 +1269,7 @@ function BotHubFor({
             chat.dockWith({
               mode: codeSession.mode,
               slot: codeSession.slot,
-              steps: false,
+              steps: device === "phone",
             })
           ) : codeSession.aside ? (
             // The thread's steps sit in the work beside it, so the box drops its to-do pill.
@@ -1326,6 +1338,10 @@ function BotHubFor({
                   startCode()
                 }}
                 onSettings={() => goRoot("settings")}
+                onSearch={() => {
+                  setDrawer(false)
+                  openSearch()
+                }}
                 onBot={() => {
                   setDrawer(false)
                   setRosterAnchor("face")
@@ -1501,10 +1517,9 @@ function BotHubFor({
 
 
 /**
- * The phone's menu: the sidebar. The bot card (tap it for Roster), then this bot's threads as Pinned
- * and Today, and the foot's New chat and Settings. No
- * search field: the floating header's own magnifier is one tap away behind it. It slides in from the
- * left over a dimmed screen, and out again.
+ * The phone's menu: the sidebar. The bot card with Search beside it (tap the card for Roster), then
+ * this bot's threads as Pinned and Today, and the foot's New, Usage and Settings. It slides in from
+ * the left over a dimmed screen, and out again.
  */
 function Drawer({
   bot,
@@ -1514,6 +1529,7 @@ function Drawer({
   onNewThread,
   onNewCode,
   onSettings,
+  onSearch,
   onBot,
   onClose,
 }: {
@@ -1525,13 +1541,19 @@ function Drawer({
   onNewThread: () => void
   onNewCode: () => void
   onSettings: () => void
+  onSearch: () => void
   onBot: () => void
   onClose: () => void
 }) {
   return (
     <PhoneMenuDrawer onClose={onClose}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 [scrollbar-gutter:stable]">
-        <BotCard bot={bot} others={others} onClick={onBot} />
+        <div className="flex items-start justify-end gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <BotCard bot={bot} others={others} onClick={onBot} />
+          </div>
+          <SearchGhost onClick={onSearch} className="my-1.5" />
+        </div>
         {threads}
       </div>
       <SidebarFoot

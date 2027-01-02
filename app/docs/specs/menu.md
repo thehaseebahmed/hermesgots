@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-The desktop sidebar and tablet rail show the same Places shortcuts and More as the phone dock. The desktop sidebar and phone drawer also show the bot card, Pinned and Today, and a foot for Settings and new work. The Places Bar order and pin count follow each bot across linked devices.
+The desktop sidebar and tablet rail show the same Places shortcuts and More as the phone dock. The desktop sidebar and phone drawer also show the bot card, Pinned and Today, and a foot for New, Usage and Settings. The Places Bar order and pin count follow each bot across linked devices.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. Four shortcuts and More stay in the dock under the box.
 - **The menu** · `open` · New in the app · phone
-  The bot card, Pinned and Today with this bot’s threads, then Settings and the new-work plus. Destinations stay in the dock.
+  The bot card with Search beside it, Pinned and Today with this bot’s threads, then New on the left and Usage and Settings on the right. Destinations stay in the dock.
 - **More and Less** · `push` · New in the app · phone
   On a phone, More raises the whole page to reveal the remaining places in matching five-column dock rows, with visible labels. The rail shows an up chevron when open; desktop text changes from More to Less. On both, further places reveal above the toggle.
 - **Edit the places** · `edit` · New in the app · phone
@@ -29,7 +29,7 @@ unlike its line here fails the tests.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: **This device** first with hosts and their bots, Appearance, Dictation and Notifications, then an **Account** group holding Account and Community while signed in, with a Back button to the hub. **Guides** lists the guides alphabetically: Calls, then Speech-to-text.
 - **Settings on a Mac** · `settings-mac` · New in the app · phone
-  The Mac app adds **Updates** to This device, saying which builds this Mac installs, with a ghost-pill dropdown at its end that picks **Stable** or **Latest** (ADR 0311, exception E13), and beside it a check button that asks the picked channel at once: it spins while it checks, says _Up to date_ when this Mac runs the channel's build, and otherwise installs it there and then and asks to restart.
+  The Mac app adds **Updates** to This device, saying Check & install app updates, with a check button that asks the picked channel at once: it spins while it checks, says _Up to date_ when this Mac runs the channel's build, and otherwise installs it there and then and asks to restart. The channel picker stands at the row's end only while Developer settings is on: a ghost-pill trigger that opens the bottom sheet on a phone or the menu on a wider screen to pick **Stable** or **Dev** (ADR 0311, ADR 0367, exception E13). Android adds the same row on its own updater and opens the phone's installer (ADR 0360).
 - **Settings signed out** · `signin` · Works today · phone
   Signed out, the same list has **This device** then a **Sign in** card saying what signing in enables with a button per provider, and a **Frequently Asked Questions** card with three questions; no Account row and no Community.
 
@@ -57,7 +57,7 @@ unlike its line here fails the tests.
 ### On a tablet
 
 - **The rail** · `rail` · New in the app · tablet
-  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with the plus, Search and Settings stacked at its foot.
+  Today’s 80 px rail, with the places named under their icons. New: a tablet always shows it, with Edit places, Search, the plus, Usage and Settings stacked at its foot.
 
 ### Later
 
@@ -75,7 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today. It slides in from the left in 300 ms and out in 200 ms, and its bot card starts 12 px under the status bar.
 - Anchored menus (the … dropdown, the + menu and the composer's `/` and `@` menu) expand along y from the anchor edge with `clip-path`, not scale, keeping their shadow visible; a wide centred card fades. Both enter in 200 ms and leave in 150 ms on the M3 emphasized curves, and under reduced motion they fade briefly.
 - Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
-- Bot card: 56 px with a 44 px Coin. The card's and the rail's face move as the bot works but wear no ring or arc, since the header's face carries this bot's state; Roster's faces keep their rings (ADR 0305). Places: 44 px rows. Threads: 48 px rows. The foot's Settings and plus are 44 px squares, and its search field is 44 px tall.
+- Bot card: 56 px with a 44 px Coin. The card's and the rail's face move as the bot works but wear no ring or arc, since the header's face carries this bot's state; Roster's faces keep their rings (ADR 0305). Places: 44 px rows. Threads: 48 px rows. The foot's New is a 44 px tall pill on the sidebar and phone menu and a 44 px circle on the rail, Usage and Settings are 44 px squares, and Search and Edit places are 44 px ghost buttons.
 - A tablet shows the rail and a desktop the full sidebar. Neither has a button to fold or unfold it.
 - Every destination home keeps the hub header and Places dock. Nested pages retain their Back header.
 
@@ -89,11 +89,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - **Needs you** runs soonest first. A question or an approval with a limit shows what is left at its end, `4m left`, `1h left`; with no limit, or a plugin too old to say, it shows nothing.
 - **A prompt that ran out stays in Needs you until its thread is opened.** An approval reads `Timed out` with **Ask again**, which sends the bot a new message, since Hermes can’t reopen the old one. A question reads `Went ahead without you` and offers nothing: the bot chose for itself and carried on.
 - **Done** is a check at the end of an idle row on hover or focus, and a swipe to the right on touch, since a swipe to the left closes the phone’s menu. It resolves a session and archives a chat, and **Undo** stands for five seconds. A row that waits or works has no Done.
-- The footer keeps Settings, Usage ([usage.md](usage.md)), Search and New. The phone drawer shows threads and account actions rather than duplicating destinations.
+- The footer keeps New on the left, then Usage ([usage.md](usage.md)) and Settings on the right. Search is a ghost button beside Edit places, and beside the bot card in the phone menu. The phone drawer shows threads and account actions rather than duplicating destinations.
 
 ### What’s already in the app
 
-- The drawer, the docked sidebar, the 80 px rail. On the rail Search is an icon, stacked between the plus and Settings at the bottom.
+- The drawer, the docked sidebar, the 80 px rail. On the rail Search is a ghost button next to Edit places, above New.
 - Waiting for input across every bot, Offline on a bot, the red dot on a failing routine.
 - Chat, Canvas, Research and Meetings screens, rooms, projects, code sessions and routines.
 - Alt+1 to Alt+9 for bots, and Settings exactly as it is.
@@ -104,7 +104,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The ten destinations share two to four pinned shortcuts and More.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
 - Today’s Waiting for input becomes the blue count and the Needs you group.
-- Search in the foot is new: it opens the search page.
+- Search beside Edit places is new: it opens the search page.
 - Rooms get a row; today they only show in the Home tree.
 
 ### Many bots
@@ -142,7 +142,7 @@ Design direction: **matching five-column dock rows on phones, inline More/Less o
 
 - The gear opens Settings as a screen of its own on every width; a section's Back returns to its list, the list's Back returns to the page Settings was opened on, and the browser's back follows the same visited steps. Opening any sidebar control — a place, thread, Threads, Search, Settings or a new thread — goes on top of the page on screen, as drilling inside a page does, so Back returns to that page; a tap on the page already on screen does nothing (ADR 0325). Tabs and bot switches replace their entry rather than adding a step.
 - An open sheet, drawer, menu or dialog takes a history entry and sits on the shared overlay back stack, so a scrim press, Escape, browser back or Android back closes the frontmost overlay before the page steps anywhere. At the app's first entry Android back arms the exit with a toast and the next press within two seconds minimizes the app. On Android 14+ the predictive back gesture drags the open bottom sheet or side drawer with the finger and settles it on cancel or commit.
-- Settings has **This device** first (hosts with their bots, Appearance, Notifications, Dictation on Android, where the Bubble floats over apps, and Updates in the Mac app, with a subtitle, a dropdown at its end that picks **Stable** or **Latest** and a button beside it that checks for an update now (ADR 0311; the owner chose a ghost-pill dropdown over the picker sheet for two choices, exception E13); hosts come with the bot's profile and settings). Signed out, a **Sign in** card follows with what an account enables (**Native Push Notifications** and the **Community Leaderboard**, the second carrying a link icon that opens the board), a button per enabled provider, and a **Frequently Asked Questions** card answering three questions (why sign in, whether data is synced, what happens on sign out); there is no separate Account page signed out, and its address opens this list. Signed in, an **Account** group holds Account (profile, sign out and **Revoke hosts**, which revokes every account host and clears the linked bots' stored credentials) and Community (joining starts off here, and a link icon in its header opens the board). Five quick taps on its version reveal a Developer group at the end whose Dictation group holds the Smart Cleanup switch and, on a phone or in the Mac app while it is on, a Smart model row that opens a sheet picking Muesli Cleanup (the default), Coot Scribe, Emberon-2 or SpeakoFlow Mini behind Smart (ADR 0318), and a Dictation test row that runs the same samples through every local model on the device (ADR 0343), whose Composer group holds the Model selector switch, whose External agents group holds the OpenAI & Anthropic agents switch and whose Browser group holds the Kimi WebBridge switch, all off by default (ADR 0279, ADR 0298, ADR 0299 and ADR 0306), and whose Models group opens Speed test, which races one model on several of the host's providers and scores them round by round (ADR 0330). Its foot carries this build's version and build time, as today's app does.
+- Settings has **This device** first (hosts with their bots, Appearance, Notifications, Dictation on Android, where the Bubble floats over apps, and Updates in the Mac and Android apps, saying Check & install app updates, whose channel picker stands at its end only while Developer settings is on — a ghost-pill trigger that opens a bottom sheet on a phone and a dropdown on a wider screen to pick **Stable** or **Dev** (ADR 0311, ADR 0360, ADR 0367; the owner chose a ghost-pill trigger over the picker sheet for two choices, exception E13) — and a button beside it that checks for an update now; hosts come with the bot's profile and settings). Signed out, a **Sign in** card follows with what an account enables (**Native Push Notifications** and the **Community Leaderboard**, the second carrying a link icon that opens the board), a button per enabled provider, and a **Frequently Asked Questions** card answering three questions (why sign in, whether data is synced, what happens on sign out); there is no separate Account page signed out, and its address opens this list. Signed in, an **Account** group holds Account (profile, sign out and **Revoke hosts**, which revokes every account host and clears the linked bots' stored credentials) and Community (joining starts off here, and a link icon in its header opens the board). Five quick taps on its version reveal a Developer group at the end whose Dictation group holds the Smart Cleanup switch and, on a phone or in the Mac app while it is on, a Smart model row that opens a sheet picking Muesli Cleanup (the default), Coot Scribe, Emberon-2 or SpeakoFlow Mini behind Smart (ADR 0318), and a Dictation test row that runs the same samples through every local model on the device (ADR 0343), whose Composer group holds the Model selector switch, whose External agents group holds the OpenAI & Anthropic agents switch and whose Browser group holds the Kimi WebBridge switch, all off by default (ADR 0279, ADR 0298, ADR 0299 and ADR 0306), and whose Models group opens Speed test, which races one model on several of the host's providers and scores them round by round (ADR 0330). Its foot carries this build's version and build time, as today's app does.
 - Appearance ends with **Sound**: one **Interface sounds** switch, on by default and kept on this device. What plays when is DESIGN.md's **Sound**.
 - Notifications is today's page: the switch, Delivery only for a signed-in APK offering Firebase and ntfy, a Notification Categories row, a test notification for Firebase, and the bots list on ntfy. Tapping Notification Categories opens the phone's own settings on Firebase, and the app's own Notification Categories page on ntfy and the web — one card per feature group (Threads, Code, Routines, Research, and Meetings when on) with a setting toggle per category. Firebase is offered only while signed in: a signed-out Android build offers ntfy alone with no Delivery selector, and signing out resets the choice to ntfy, turns Firebase off, unregisters its keys and removes the device's push record. Each bot's ntfy target is set on its profile's ntfy page; with ntfy on, the bot list says where each one stands — one card headed by each host where more than one host serves bots, and one Bots on ntfy card where a single host does.
 - A notification's tap, a tray button and today's links (`/c/…`, `/s/…`, `/routines/…`) open the matching screen of the bot's hub.

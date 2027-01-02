@@ -7,6 +7,9 @@
 // served under /p/<profile>/ (a profile's bot reaches it at /api/plugins/gots/p/<profile>/..., where
 // the chat list and the project list are the profile's own and the rest is shared), and an unknown
 // route's 404 carries no CORS headers.
+// GET /api/plugins/gots/signin/webapp (no key) says where to sign in with Hermes: the mock itself,
+// whose /login returns at once with a code that POST .../signin/trade takes for the mock's key.
+// MOCK_SIGN_IN_REASON=webapp_off (or another of the route's reasons) is a host that offers none.
 // The plugin also keeps the chat list (GET and POST /api/plugins/gots/chats, newer record wins) and
 // answers a chat's own source on POST /api/plugins/gots/sessions/{id}/label, writing nothing: the
 // host's session authority refuses an API turn onto a session row another surface owns, so a Gots
@@ -35,14 +38,8 @@
 // POST projects/{id}, projects/{id}/agents, projects/{id}/retry and projects/{id}/remove edit
 // (name, description, archived, pinned), attach agents, retry and delete one. POST projects/{id}/repos clones another repo in (4s; a
 // name like `fail` fails it) and POST …/repos/remove takes one out (2s); GET …/usage sums made-up
-// usage. GET projects/{id}/tasks answers the project's ready tasks (the frontier AFK works: ready
-// oldest first, claimed, blocked with the blocker) and 409s when the host has no GitHub account.
-// GET projects/{id}/afk answers AFK's switch, kept per project in this process the way the plugin
-// keeps it in its store,
-// and the Prompt its work is told (the project's own words, or the plugin's default method);
-// POST writes one of them — `{ on }` for the switch, the two skill names together for the pickers,
-// `{ prompt }` for the Prompt,
-// other.
+// usage. GET projects/{id}/tasks answers the project's ready tasks (ready oldest first, claimed,
+// blocked with the blocker) and 409s when the host has no GitHub account.
 // While a repo is being added, a new session's workspace is refused, and a session whose repo
 // was removed is refused with the reason, which the workspace also reports as `blocked`.
 // Chats are titled like Hermes does: a slice of the opener at once, a "model" title a moment later,
@@ -50,6 +47,14 @@
 // default); it is noted into the events ledger like the plugin's watcher notes it (stream.py), so a
 // stream that was away replays it from its cursor. POST /__mock/events closes the open change
 // streams, as a connection dying does; a flow holds the next one back with page.route.
+// The chat list answers with a Main like the plugin's (ADR 0361): an answer that names no record
+// flagged `main` mints one first — the mock's own, titled Bot Chat and sessioned from the profile
+// (`gots-main-<profile>`), so a bot with no Main on a device opens the chat the host made for it.
+// MOCK_NO_MAIN=1 is a host that names none and mints none. POST /__mock/chats { chats, remove?,
+// profile? } seeds one profile's list (`profile` picks it, the default profile when left out) and
+// POST /__mock/away { on, profile? } stops the mock answering — every route, or only that profile's
+// `/p/<profile>/` and plugin paths — by dropping the connection as a host that is not running does;
+// the control answers while away, and `{ on: false }` gives the host back.
 // Say "draw a diagram" and the reply's mermaid fence is held open, its closer released by one POST
 // /__mock/diagram and the words after it by a second: the code-before-frame state is one a flow
 // reads rather than one it has to be quick enough to see.
@@ -138,13 +143,7 @@
 // message that carries attachments (inline images, `<attachment>` lines) gets a reply naming them.
 // `{ prompt }` writes the Prompt a project's runs are told, and `{ prompt, prompt_id }` writes it as
 // a copy of a library entry — the plain shape clears that source, as the entry a project picked goes
-// when the user types over it. `{ pick_count }` is how many tasks its AFK holds at once, and the
-// answer names all of them (oldest first) over the bot's own numbers: `pick_budget` and
-// `holds_held`.
-// GET/POST /api/plugins/gots/afk is the bot's own row, naming no project: `{ pick_budget }` is
-// how many tasks its projects hold together, from one to ten.
-// POST /__mock/afk { project_id, reason?, reset? } is the dev handle on AFK's own records: it stalls
-// the project's held task, and clears every stall a flow set.
+// when the user types over it.
 // GET /api/plugins/gots/mcp lists the bot's MCP servers and …/mcp/catalogue the Catalogue Hermes
 // offers, each entry marked as the bot's servers have it (and `needs_config` where it declares
 // values); GET …/mcp/catalogue/{name} is one entry with the values it declares. GET …/mcp/{name} is
@@ -354,6 +353,8 @@ const mockMcpBridgePeers = new Map([
 const mockHermesPeers = new Map([
   ["mac-mini", { name: "mac-mini", url: "https://mini.ts.net:8642", key_set: true }],
 ])
+// What each peer's key reaches on its host (the plugin's GET /peers `profiles` field).
+const mockHermesPeerProfiles = new Map([["mac-mini", ["default", "reviewer"]]])
 function upsertMockPeer(peer) {
   const name = String(peer.name || "").trim().toLowerCase()
   const saved = {
@@ -389,33 +390,6 @@ const cors = {
 }
 
 const GITHUB = !process.env.MOCK_NO_GITHUB
-// Projects left to work their own tasks: AFK's switch, which the mock keeps per project the way the
-// plugin keeps it in its store, so a page reload reads the same answer back.
-const afkProjects = new Set()
-// ...and the ones its sweep has since claimed a task for. Turning a project on wakes the plugin's
-// loop, so the claim lands after the switch's own answer and shows on the next read — which is what
-// the sheet's poll is there for, and why the mock sweeps on a read rather than on the POST.
-const afkSwept = new Set()
-// The projects whose claimed task nothing is working any more: its run failed, or the host restarted
-// mid-run and adopted the session. A flow sets this to drive a stalled AFK session without a run.
-const afkStalled = new Map()
-// The Prompt each project's work is told, as the plugin keeps it on the row (`afk.set_prompt`) and
-// serves it as the default where a project wrote none (`prompt_builder.DEFAULT_PROMPT`, shortened
-// here: the app draws what it answers, in the row and in its editor).
-const afkPrompts = new Map()
-// The library entry each project's Prompt was copied from, written beside its words by a pick
-// (`afk.set_prompt`'s `prompt_id`) and cleared by a plain write, so a flow can watch a copy keep or
-// lose its source.
-const afkPromptIds = new Map()
-const MOCK_DEFAULT_PROMPT = "Work in checkpoints: small slices of the issue, one at a time."
-// How many tasks each project may hold at once (`project_afk.pick_count`, one when unset) and how
-// many this bot may hold across its projects (`host_settings`' `afk_pick_budget`, five when unset).
-// Both are the host's own numbers: a write is read back on the next read, like the switch.
-const afkPickCounts = new Map()
-let afkPickBudget = 5
-// The bot's usage threshold: the used share of its account at which AFK stops picking tasks up, 50
-// to 100, off (null) until it is set — one number for the bot, beside the budget (ADR 0026).
-let afkUsageThreshold = null
 const skillName = (value) => (typeof value === "string" && value.trim() ? value.trim() : null)
 const skillNames = (values) => [...new Set(values.map(skillName).filter(Boolean))]
 // What the media route serves for chart.png: navy sky, teal ground, a sun.
@@ -804,6 +778,13 @@ function jobRecord(job) {
 }
 
 const PLUGIN = process.env.MOCK_NO_PLUGIN !== "1"
+// The chat list's Main: as on Hermes with the plugin, an answer that names no record flagged `main`
+// mints one (ADR 0361). MOCK_NO_MAIN=1 is a host that neither names nor mints one.
+const MINT_MAIN = process.env.MOCK_NO_MAIN !== "1"
+// Hosts told to stop answering (`POST /__mock/away`): true for the whole mock, or the profiles whose
+// paths alone are away while the rest of the mock still answers.
+let AWAY = false
+const awayProfiles = new Set()
 // The bot's browser (browser_gots.py): MOCK_BROWSER=off is a host that can't offer it — no Chromium,
 // or a terminal in a sandbox the browser's port is not reachable from — so `browser` is missing from
 // the features and the screen draws the pane naming the host it asked.
@@ -1723,31 +1704,16 @@ const projectLibrary = (projectId) => {
     .map(([name, files]) => ({ name, files: files.sort((a, b) => b.at - a.at) }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
-// A project's frontier as the plugin's read reports it: five ready tasks, oldest first, plus one
-// claimed by Gots' own mark and one blocked by the task it waits on. The numbers and titles never
-// change, so a flow can assert them on whatever project it made. A project left to work has had its
-// oldest ready tasks claimed by AFK — the mock's own sweep — one per pick count place.
-const AFK_TASK = 265
-const AFK_TITLE = "The frontier is read from GitHub and listed"
-const AFK_SWITCH_TASK = "The switch: AFK is a project's own setting on the host"
-const AFK_THIRD_TASK = "A hold is a row, not a column on the project"
-const AFK_FOURTH_TASK = "A pick count fills every place, in order"
-const AFK_FIFTH_TASK = "The bot's budget counts across its projects"
-/** How many tasks a project may hold at once: its own count, one where it never set one. */
-const afkPickCount = (project) => afkPickCounts.get(project.id) ?? 1
-const afkPool = () => [
-  [AFK_TASK, AFK_TITLE],
-  [266, AFK_SWITCH_TASK],
-  [269, AFK_THIRD_TASK],
-  [270, AFK_FOURTH_TASK],
-  [271, AFK_FIFTH_TASK],
+// A project's ready tasks as the plugin's read reports them: five ready tasks, oldest first, plus
+// one claimed by an assignee and one blocked by the task it waits on. The numbers and titles never
+// change, so a flow can assert them on whatever project it made.
+const TASK_POOL = [
+  [265, "The frontier is read from GitHub and listed"],
+  [266, "A project's ready issues show on its board"],
+  [269, "A blocked issue waits for its blocker"],
+  [270, "A task's labels show on its card"],
+  [271, "The board reads a project's tasks"],
 ]
-/** The tasks a project holds, oldest first: a sweep fills every place its pick count gives it. */
-const afkHolds = (project) =>
-  afkSwept.has(project.id) ? afkPool().slice(0, afkPickCount(project)) : []
-/** Every task this bot holds, across all of its projects: what its budget is counted against. */
-const afkHeldCount = () =>
-  mockProjects().reduce((total, project) => total + afkHolds(project).length, 0)
 const repoOf = (project) =>
   project.folders.find((folder) => folder.repo)?.repo ?? "mock-user/gots"
 /** A task row as the plugin's frontier read answers it. */
@@ -1794,27 +1760,19 @@ const workspaceRecord = (project, { sessionId, slug, mode, repos: chosen }) => {
 const projectTasks = (project) => {
   const repo = repoOf(project)
   const task = (number, title, extra = {}) => mockTask(repo, number, title, extra)
-  const holds = afkHolds(project)
-  const held = new Set(holds.map(([number]) => number))
   return {
     object: "gots.tasks",
     project_id: project.id,
     repos: [repo],
-    // What AFK's sweep claimed has left the frontier — every task it holds, not only the oldest.
-    ready: afkPool()
-      .filter(([number]) => !held.has(number))
-      .map(([number, title]) => task(number, title)),
-    claimed: [
-      ...holds.map(([number, title]) => task(number, title, { assignees: ["mock-user"] })),
-      task(267, "AFK claims the next ready task", { assignees: ["mock-user"] }),
-    ],
+    ready: TASK_POOL.map(([number, title]) => task(number, title)),
+    claimed: [task(267, "A claimed issue stays out of To do", { assignees: ["mock-user"] })],
     blocked: [
       task(268, "The claimed task is worked in its own session", {
         blockers: [
           {
             repo,
             number: 267,
-            title: "AFK claims the next ready task",
+            title: "A claimed issue stays out of To do",
             url: `https://github.com/${repo}/issues/267`,
             state: "open",
           },
@@ -1822,129 +1780,6 @@ const projectTasks = (project) => {
       }),
     ],
   }
-}
-
-/** The task the mock's AFK holds for a project left to work: its oldest ready one. */
-function afkTask(project) {
-  // The plugin keeps the sheet's fields, not the assignees and blockers the frontier read adds.
-  const task = mockTask(repoOf(project), AFK_TASK, AFK_TITLE)
-  return {
-    repo: task.repo,
-    number: task.number,
-    title: task.title,
-    url: task.url,
-    created_at: task.created_at,
-    labels: task.labels,
-    label_colors: task.label_colors,
-  }
-}
-
-const afkSessionId = (projectId) => `gots-afk-${projectId}`
-
-const AFK_BODY = "Read the project's tasks from GitHub and list them."
-
-function afkSession(project) {
-  const held = afkTask(project)
-  const session = afkSessionId(project.id)
-  const title = `#${held.number} ${held.title}`
-  const input = `Title: ${held.title}\nDescription:\n${AFK_BODY}\n\n[Issue #${held.number}](${held.url})`
-  const now = Date.now()
-  if (project.folders.some((f) => f.git))
-    projectSessions.set(
-      session,
-      workspaceRecord(project, { sessionId: session, slug: `afk-${held.number}`, mode: "auto" }),
-    )
-  chatTitles.set(session, title)
-  transcripts.set(session, [
-    { id: ++lastRowId, session_id: session, timestamp: now / 1000, role: "user", content: input },
-  ])
-  pluginChats.set(session, {
-    at: now + 1,
-    value: {
-      title,
-      hermesSessionId: session,
-      createdAt: now,
-      updatedAt: now + 1,
-      projectId: project.id,
-      mode: "auto",
-      afk: true,
-      titleEdited: true,
-      task: {
-        repo: held.repo,
-        number: held.number,
-        title: held.title,
-        url: held.url,
-        created_at: held.created_at,
-        labels: held.labels ?? [],
-        label_colors: held.label_colors ?? {},
-      },
-    },
-  })
-  noteEvent("chats")
-}
-
-function afkSweep(project) {
-  if (afkSwept.has(project.id)) return
-  afkSwept.add(project.id)
-  afkSession(project)
-}
-
-/** AFK's answer for a project: its switch, the tasks it holds, and its last refusal (none mocked). */
-function afkAnswer(project, reason) {
-  const on = afkProjects.has(project.id)
-  // Every task it holds, oldest first, with what the sheet reads off each: its stall belongs to the
-  // session working that hold, and the mock keeps one session — the oldest hold's — so the ones
-  // behind it have none.
-  const holds = afkHolds(project).map(([number, title], index) => {
-    const task = mockTask(repoOf(project), number, title)
-    return {
-      repo: task.repo,
-      number: task.number,
-      title: task.title,
-      url: task.url,
-      created_at: task.created_at,
-      stalled: index === 0 ? (afkStalled.get(project.id) ?? null) : null,
-    }
-  })
-  return {
-    object: "gots.afk",
-    project_id: project.id,
-    on,
-    reason,
-    // The sweep that claims it runs after the switch's own answer, so the task lands on the next
-    // read rather than in the POST's answer. It stays the OLDEST hold, which is the one row a
-    // shipped app draws.
-    task: afkSwept.has(project.id) ? afkTask(project) : null,
-    holds,
-    pick_count: afkPickCount(project),
-    prompt_id: afkPromptIds.get(project.id) ?? null,
-    refusal: null,
-    prompt: afkPrompts.get(project.id) ?? MOCK_DEFAULT_PROMPT,
-    // The bot's own two numbers, answered here so one read draws the sheet's budget line.
-    pick_budget: afkPickBudget,
-    holds_held: afkHeldCount(),
-    usage_threshold: afkUsageThreshold,
-  }
-}
-
-/** The bot's own AFK row: the pick budget, the usage threshold and the holds counted against them. */
-function botAfkAnswer() {
-  return {
-    object: "gots.afk.bot",
-    pick_budget: afkPickBudget,
-    holds_held: afkHeldCount(),
-    usage_threshold: afkUsageThreshold,
-  }
-}
-
-/** Why a project can't be left to work, as the plugin's `afk.reason` answers it, or null. */
-function afkReason(project) {
-  // An archived project is put away, so it isn't asked about anything (plugin's `afk.reason`).
-  if (project.archived) return "This project is archived."
-  // A checkout that isn't a git repo with a GitHub origin is no repository, as `tasks.repos_of` reads it.
-  if (!project.folders.some((folder) => folder.git && folder.repo))
-    return "This project has no repository."
-  return GITHUB ? null : "No GitHub account on the server."
 }
 
 const RUN_ERROR = "Timed out waiting for https://status.example.com"
@@ -2095,6 +1930,38 @@ function recordRoutine(req, body) {
 function chatStore(key = "") {
   if (!pluginChatLists.has(key)) pluginChatLists.set(key, key ? new Map() : pluginChats)
   return pluginChatLists.get(key)
+}
+
+/** The session a minted Main carries: derived from the bot (its profile), never from the clock. */
+const mintedMainSession = (key) => `gots-main-${key || "local"}`
+
+/** The record id a minted Main is keyed by: the bot and the session, as the plugin keys its own. */
+const mintedMainId = (key) => `main-${key || "local"}-${mintedMainSession(key)}`
+
+/**
+ * The host's Main minted when a list answer names none flagged `main` (ADR 0361), as the plugin's
+ * own_main does: a Gots chat of the bot's own, titled Bot Chat, written once and read by every
+ * answer after it. Returns whether it wrote one.
+ */
+function ensureMain(store, key) {
+  for (const entry of store.values())
+    if (entry && !entry.deleted && entry.value && entry.value.main === true) return false
+  if (!MINT_MAIN) return false
+  const id = mintedMainId(key)
+  const now = Date.now()
+  const held = store.get(id)
+  const at = Math.max(now, (held?.at ?? 0) + 1)
+  store.set(id, {
+    at,
+    value: {
+      title: "Bot Chat",
+      hermesSessionId: mintedMainSession(key),
+      createdAt: now,
+      updatedAt: now,
+      main: true,
+    },
+  })
+  return true
 }
 
 const STEER_OPEN =
@@ -4099,7 +3966,7 @@ const hostModel = (key) => hostModels.get(key ?? "")?.model ?? configuredModel(k
 const hostProvider = (key) => hostModels.get(key ?? "")?.provider ?? null
 // The profile a request is for, from its `/p/<name>/` segment (the default profile has none). The
 // plugin's own routes carry it after `/api/plugins/gots`, so it is matched anywhere in the path.
-const PROFILE_PATH = /(?:^|\/)p\/([^/]+)(?=\/)/
+const PROFILE_PATH = /^\/p\/([^/]+)(?=\/)/
 const profileOf = (req) => PROFILE_PATH.exec(req.url ?? "")?.[1] ?? ""
 // The fallback models the plugin's `fallbacks` route recorded, per profile.
 const fallbacksOf = new Map()
@@ -5060,7 +4927,21 @@ const runStatus = (run) => ({
 http
   .createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`)
-    if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
+    // Dev only: the switch that tells this host to stop answering (`POST /__mock/away { on, profile? }`)
+    // and the state read back with `GET`. It answers while away, or a flow could not call the host back.
+    if (url.pathname === "/__mock/away") {
+      if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
+      if (req.method === "POST") {
+        const { on = true, profile: whose } = await readBody(req)
+        if (typeof whose === "string" && whose) {
+          if (on === false) awayProfiles.delete(whose)
+          else awayProfiles.add(whose)
+        } else {
+          AWAY = on !== false
+        }
+      }
+      return json(res, 200, { object: "mock.away", away: AWAY, profiles: [...awayProfiles] })
+    }
     if (
       PLUGIN &&
       /^(?:\/p\/[^/]+\/api\/plugins\/gots\/sync(?:\/|$)|\/api\/plugins\/gots\/p\/[^/]+\/sync(?:\/|$))/.test(
@@ -5076,7 +4957,33 @@ http
     // The plugin's own prefix carries the profile, since Hermes's /p/<profile>/ catch-all comes first.
     const pluginProfile = /^\/api\/plugins\/gots\/p\/([^/]+)(?=\/)/.exec(url.pathname)?.[1]
     if (pluginProfile)
-      url.pathname = `/api/plugins/gots${url.pathname.slice(pluginProfile.length + 23)}`
+      url.pathname = `/api/plugins/gots${url.pathname.slice(`/api/plugins/gots/p/${pluginProfile}`.length)}`
+    // A host told to be away drops the connection as one that is not running does, so a client sees a
+    // failed request rather than a status it could read as the host answering badly.
+    const gone =
+      AWAY ||
+      (profile !== undefined && awayProfiles.has(profile)) ||
+      (pluginProfile !== undefined && awayProfiles.has(pluginProfile))
+    if (gone) return void req.socket.destroy()
+    if (req.method === "OPTIONS") return res.writeHead(200, cors).end()
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/signin/webapp") {
+      const reason = process.env.MOCK_SIGN_IN_REASON
+      return json(res, 200, reason ? { reason } : { url: `http://${req.headers.host}` })
+    }
+    if (PLUGIN && url.pathname === "/login") {
+      const next = new URL(url.searchParams.get("next") ?? "/", url)
+      const back = new URLSearchParams({
+        code: "m".repeat(43),
+        state: next.searchParams.get("state") ?? "",
+        url: next.searchParams.get("host") ?? url.origin,
+      })
+      const location = `${next.searchParams.get("return_to")}#${back}`
+      return res.writeHead(302, { Location: location }).end()
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/signin/trade") {
+      if (req.method !== "POST") return res.writeHead(405, cors).end()
+      return json(res, 200, { key: "mock-key" })
+    }
     if (url.pathname === "/health")
       return json(res, 200, { status: "ok", platform: "mock-hermes", version: HERMES_VERSION })
     if (url.pathname === "/v1/models") {
@@ -5296,10 +5203,7 @@ http
           "cleanup_level",
           "stt_settings",
           "stt_keys",
-          "afk",
-          "afk_switch",
-          "afk_prompt",
-          "afk_picks",
+          "project_tasks",
           ...(RESEARCH
             ? [
                 "research",
@@ -5543,7 +5447,9 @@ http
       if (req.method === "GET") {
         return json(res, 200, {
           object: "gots.hermes_peers",
-          peers: [...mockHermesPeers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+          peers: [...mockHermesPeers.values()]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((one) => ({ ...one, profiles: mockHermesPeerProfiles.get(one.name) ?? [] })),
         })
       }
       if (req.method === "POST") {
@@ -6865,39 +6771,6 @@ http
       if (!GITHUB) return json(res, 409, { error: { message: "No GitHub account on the server." } })
       return json(res, 200, { object: "gots.github.repos", repos: githubRepos })
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/afk") {
-      // The bot's own AFK row, beside the projects and naming none of them: the budget this bot
-      // works within, the usage threshold beside it and the holds counted against them (`afk.bot_read`,
-      // ADR 0042, ADR 0026). A write names either or both of the two numbers, and anything else is
-      // refused the way the plugin refuses it.
-      if (req.method !== "POST") return json(res, 200, botAfkAnswer())
-      const body = await readBody(req)
-      const named = {}
-      if ("pick_budget" in body) {
-        const budget = body.pick_budget
-        if (!Number.isInteger(budget) || budget < 1 || budget > 10)
-          return json(res, 400, {
-            error: { message: "pick_budget must be a whole number from 1 to 10." },
-          })
-        named.budget = budget
-      }
-      if ("usage_threshold" in body) {
-        const threshold = body.usage_threshold
-        if (
-          threshold !== null &&
-          (!Number.isInteger(threshold) || threshold < 50 || threshold > 100)
-        )
-          return json(res, 400, {
-            error: { message: "usage_threshold must be a whole number from 50 to 100." },
-          })
-        named.threshold = threshold
-      }
-      if (named.budget === undefined && named.threshold === undefined)
-        return json(res, 400, { error: { message: "pick_budget or usage_threshold is needed." } })
-      if (named.budget !== undefined) afkPickBudget = named.budget
-      if (named.threshold !== undefined) afkUsageThreshold = named.threshold
-      return json(res, 200, botAfkAnswer())
-    }
     if (
       PLUGIN &&
       !profile &&
@@ -6946,7 +6819,7 @@ http
       return json(res, 202, { object: "gots.project", ...project })
     }
     const projectRoute =
-      /^\/api\/plugins\/gots\/projects\/([^/]+)(\/remove|\/retry|\/agents|\/repos|\/repos\/remove|\/usage|\/library|\/tasks|\/afk)?$/.exec(
+      /^\/api\/plugins\/gots\/projects\/([^/]+)(\/remove|\/retry|\/agents|\/repos|\/repos\/remove|\/usage|\/library|\/tasks)?$/.exec(
         url.pathname,
       )
     if (PLUGIN && !profile && projectRoute?.[2] === "/library") {
@@ -6961,8 +6834,8 @@ http
       })
     }
     if (PLUGIN && !profile && req.method === "GET" && projectRoute?.[2] === "/tasks") {
-      // A project's tasks as the plugin's read reports them: the frontier AFK works, and what is
-      // out of it. A project still cloning has no folders to read yet, so it answers empty groups
+      // A project's tasks as the plugin's read reports them: the ready issues and what is out of
+      // them. A project still cloning has no folders to read yet, so it answers empty groups
       // rather than a 404 — the plugin's own answer while it clones.
       const found = mockProjects().find((p) => p.id === decodeURIComponent(projectRoute[1]))
       if (!found) return json(res, 404, { error: { message: "No such project." } })
@@ -6977,85 +6850,6 @@ http
         })
       if (!GITHUB) return json(res, 409, { error: { message: "No GitHub account on the server." } })
       return json(res, 200, projectTasks(found))
-    }
-    if (PLUGIN && !profile && projectRoute?.[2] === "/afk") {
-      // AFK's switch, as the plugin's own route answers it: the project's setting, kept on the host
-      // (here, in this process, so a reload reads the same answer back), and why it can't be on.
-      const found = mockProjects().find((p) => p.id === decodeURIComponent(projectRoute[1]))
-      if (!found) return json(res, 404, { error: { message: "No such project." } })
-      if (found.status === "cloning")
-        return json(res, 409, { error: { message: "The project is still being created." } })
-      // A project whose clone failed has nothing checked out, as the library and usage routes say too.
-      if (found.status === "failed")
-        return json(res, 404, { error: { message: "No such project." } })
-      const reason = afkReason(found)
-      if (req.method === "POST") {
-        const body = await readBody(req)
-        const switching = "on" in body
-        const prompting = "prompt" in body
-        const counting = "pick_count" in body
-        // A source is no shape of its own: an id without words names nothing to write
-        // (`afk.write_from`).
-        if ("prompt_id" in body && !prompting)
-          return json(res, 400, { error: { message: "prompt_id needs a prompt beside it." } })
-        if (!switching && !prompting && !counting)
-          return json(res, 400, {
-            error: {
-              message: "on, prompt or pick_count is needed.",
-            },
-          })
-        // One write, one shape: the switch wakes the sweep, so a body naming two could write one and
-        // be refused, leaving half of it written (`afk.write_from`).
-        if ([switching, prompting, counting].filter(Boolean).length > 1)
-          return json(res, 400, {
-            error: {
-              message: "A write names one of on, prompt or pick_count.",
-            },
-          })
-        if (switching && typeof body.on !== "boolean")
-          return json(res, 400, { error: { message: "on must be true or false." } })
-        if (counting) {
-          const count = body.pick_count
-          if (!Number.isInteger(count) || count < 1 || count > 5)
-            return json(res, 400, {
-              error: { message: "pick_count must be a whole number from 1 to 5." },
-            })
-          // No hold is abandoned by a count going down (`afk.set_pick_count`); the next sweep fills
-          // to whatever it now is, which is why this only writes the number.
-          afkPickCounts.set(found.id, count)
-        }
-        if (prompting) {
-          if (body.prompt !== null && typeof body.prompt !== "string")
-            return json(res, 400, { error: { message: "prompt must be text." } })
-          // The entry the words were copied from rides the same write as the words, and a write
-          // that names no entry clears the source the row held (`afk.prompt_source`): a copy only
-          // ever says where it came from while the user hasn't typed over it.
-          let source = null
-          if ("prompt_id" in body) {
-            if (typeof body.prompt_id !== "string" || !body.prompt_id.trim())
-              return json(res, 400, {
-                error: { message: "prompt_id must be a library entry's id." },
-              })
-            source = body.prompt_id.trim()
-          }
-          const text = typeof body.prompt === "string" ? body.prompt.trim() : ""
-          if (text) afkPrompts.set(found.id, text)
-          else afkPrompts.delete(found.id)
-          if (text && source) afkPromptIds.set(found.id, source)
-          else afkPromptIds.delete(found.id)
-        }
-        if (switching) {
-          if (body.on && reason) return json(res, 409, { error: { message: reason } })
-          if (body.on) afkProjects.add(found.id)
-          else {
-            afkProjects.delete(found.id)
-            afkSwept.delete(found.id)
-          }
-        }
-        return json(res, 200, afkAnswer(found, reason))
-      }
-      if (afkProjects.has(found.id)) afkSweep(found)
-      return json(res, 200, afkAnswer(found, reason))
     }
     if (PLUGIN && !profile && projectRoute?.[2] === "/usage") {
       const found = mockProjects().find((p) => p.id === decodeURIComponent(projectRoute[1]))
@@ -7174,12 +6968,6 @@ http
       if (projectRoute[2] === "/retry") {
         if (found.status !== "failed")
           return json(res, 404, { error: { message: "No failed project to retry." } })
-        // The retry makes the project again under a new id, so the old one's switch is forgotten.
-        afkProjects.delete(found.id)
-        afkSwept.delete(found.id)
-        afkPrompts.delete(found.id)
-        afkPromptIds.delete(found.id)
-        afkPickCounts.delete(found.id)
         for (const folder of found.folders) folder.status = "queued"
         found.status = "cloning"
         found.error = null
@@ -7200,13 +6988,6 @@ http
       if (projectRoute[2]) {
         clearTimeout(cloning.get(found.id))
         cloning.delete(found.id)
-        // Deleting a project forgets its switch, as the plugin's `projects.remove` does — and the
-        // Prompt and its holds, since they live on the same row.
-        afkProjects.delete(found.id)
-        afkSwept.delete(found.id)
-        afkPrompts.delete(found.id)
-        afkPromptIds.delete(found.id)
-        afkPickCounts.delete(found.id)
         all.splice(all.indexOf(found), 1)
         return json(res, 200, { object: "gots.project", removed: true })
       }
@@ -7219,8 +7000,6 @@ http
       if (description !== undefined) found.description = String(description).trim() || null
       if (archived !== undefined) {
         found.archived = Boolean(archived)
-        // A project put away doesn't keep working: the plugin turns its switch off with it.
-        if (found.archived) afkProjects.delete(found.id)
       }
       if (pinned !== undefined)
         found.pinned_at = pinned ? (found.pinned_at ?? Math.floor(Date.now() / 1000)) : null
@@ -7458,7 +7237,9 @@ http
             changed = true
           }
         }
-        if (changed) noteEvent("chats", undefined, key)
+        if (ensureMain(chatList, key) || changed) noteEvent("chats", undefined, key)
+      } else if (ensureMain(chatList, key)) {
+        noteEvent("chats", undefined, key)
       }
       return json(res, 200, {
         object: "gots.chats",
@@ -8165,12 +7946,6 @@ http
       }
       for (const record of projectSessions.values())
         if (record.plan_pending) waiting[record.session_id] ??= { kind: "plan" }
-      // AFK's own wait: a session whose run ended without finishing, or one a restart adopted.
-      for (const [projectId, why] of afkStalled) {
-        const session = afkSessionId(projectId)
-        if (!projectSessions.has(session) || sessions[session]) continue
-        waiting[session] = { kind: "stalled", reason: why }
-      }
       for (const [id, reason] of Object.entries(waiting)) {
         const record = projectSessions.get(id)
         const name = record && mockProjects().find((p) => p.id === record.project_id)?.name
@@ -8184,22 +7959,23 @@ http
       }
       return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking, ended })
     }
-    // Dev only: POST { remove: [ids] } takes chats out of the plugin's list, and { chats } puts the list
-    // back to what a flow says it is. The list is one the mock keeps between flows, so a flow that seeds
-    // a bot's **Main** leaves every later flow's device reading a second Main for its bot — a state the
-    // app has no rule for. A flow that writes one here takes it out again when it is done with it.
+    // Dev only: POST { remove: [ids], profile?, chats? } takes chats out of the plugin's list, and
+    // { chats } puts the list back to what a flow says it is — the default profile's, or `profile`'s.
+    // The list is one the mock keeps between flows, so a flow that seeds a bot's **Main** leaves every
+    // later flow's device reading a second Main for its bot — a state the app has no rule for. A flow
+    // that writes one here takes it out again when it is done with it.
     if (url.pathname === "/__mock/chats" && req.method === "POST") {
-      const { chats, remove = [] } = await readBody(req)
+      const { chats, remove = [], profile: whose = "" } = await readBody(req)
       if (chats !== undefined && (typeof chats !== "object" || chats === null))
         return json(res, 400, { error: { message: "chats must be an object" } })
-      const store = chatStore("")
+      const store = chatStore(whose)
       if (chats) {
         store.clear()
         for (const [id, entry] of Object.entries(chats)) store.set(id, entry)
       }
       for (const id of remove) store.delete(id)
-      noteEvent("chats")
-      return json(res, 200, { object: "gots.chats", count: store.size })
+      noteEvent("chats", undefined, whose)
+      return json(res, 200, { object: "gots.chats", profile: whose, count: store.size })
     }
     // Dev only: POST { session, ms } makes runs/live answer without a session for that long — a host
     // whose answer misses a working run, which is the gap the app must never read as an end.
@@ -8261,20 +8037,6 @@ http
         })
       noteEvent("runs", session)
       return json(res, 200, pendingView(pendingOf(session)))
-    }
-    // Dev only: POST { project_id, reason } makes the project's claimed task stalled — its session
-    // waiting with that reason, the way a failed run or a restart leaves it — and { reset: true }
-    // clears every project's, which a flow that repeats needs since the mock keeps its state.
-    if (url.pathname === "/__mock/afk" && req.method === "POST") {
-      const { project_id: projectId, reason, reset = false } = await readBody(req)
-      if (reset) {
-        afkStalled.clear()
-      } else if (typeof reason === "string") {
-        // Only a write that names a stop stalls the task, which is what drives a stalled session
-        // without a real run.
-        afkStalled.set(projectId, reason)
-      }
-      return json(res, 200, { ok: true })
     }
     if (url.pathname === "/__mock/canvas" && req.method === "POST") {
       // A canvas a flow can visit without a bot having written it: the page is the fixture's, so

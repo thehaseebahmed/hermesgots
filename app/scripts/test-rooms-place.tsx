@@ -12,9 +12,10 @@ import { setLayout } from "@/lib/layout-choice"
 import { db, type Profile } from "@/lib/db"
 import { forgetPluginInfo } from "@/lib/plugin-info"
 import { useRoom } from "@/lib/room"
+import { LIFT_MS } from "@/lib/send-lift"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act, useState } from "react"
-import { click, find, mount, settle, until } from "./component-kit"
+import { click, find, mount, settle, until, watchLifts } from "./component-kit"
 
 // One bot at a time is what these screens show; Lineup, the default, has tests of its own.
 setLayout("spotlight")
@@ -257,6 +258,40 @@ test("a send reaches the room, and a read that fails after it says the host is a
       assert.match(document.body.textContent ?? "", /I'll take QA\./, "what it holds stays drawn")
     })
   } finally {
+    globalThis.fetch = realFetch
+    await clear()
+  }
+})
+
+test("a room message lifts from the box once", async () => {
+  const realFetch = globalThis.fetch
+  const said = "QA first, then copy."
+  const pages: Record<string, object> = { r1: PAGE }
+  const { sent } = host(["rooms", "rooms_write"], pages)
+  await seed()
+  const watch = watchLifts()
+  try {
+    await mount(at("/bot/p1/rooms/r1"), async () => {
+      await until(() => (document.body.textContent ?? "").includes("I'll take QA."), "the reply")
+      assert.deepEqual(watch.lifts, [], "the transcript it opens on keeps still")
+      await typeInto(find('textarea[placeholder="Message the room"]'), said)
+      pages.r1 = {
+        ...PAGE,
+        events: [{ seq: 3, kind: "message.user", eventId: "e3", text: said }],
+        cursor: 3,
+        latestSeq: 3,
+      }
+      await click(find('button[aria-label="Send"]'))
+      await until(() => sent.length === 1, "the send")
+      await until(
+        () => (find("[data-room-log]")?.textContent ?? "").includes(said),
+        "the message is drawn once the host has it",
+      )
+      await settle()
+      assert.deepEqual(watch.lifts, [{ words: said, ms: LIFT_MS }])
+    })
+  } finally {
+    watch.restore()
     globalThis.fetch = realFetch
     await clear()
   }

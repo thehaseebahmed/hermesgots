@@ -143,6 +143,11 @@ export function StepRing({
   const r = 22
   const c = 2 * Math.PI * r
   const part = total ? (done / total) * c : 0
+  const count = `${done}/${total}`
+  // The count sits in the ring's 40-unit hole, in viewBox units so it scales with the ring. At 11
+  // units "99/99" spans 32 units, clear of the 4-unit stroke at every size; a longer count shrinks
+  // to the same span.
+  const countSize = 11 * Math.min(1, 5 / count.length)
   return (
     <span
       role="img"
@@ -151,24 +156,36 @@ export function StepRing({
       style={{ width: size, height: size }}
     >
       {/* A button that sizes the icons inside it would shrink the ring into its corner. */}
-      <svg viewBox="0 0 52 52" className="absolute inset-0 size-full! -rotate-90">
-        <circle cx="26" cy="26" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
-        <circle
-          cx="26"
-          cy="26"
-          r={r}
-          fill="none"
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeDasharray={`${part} ${c}`}
-          className="stroke-primary dark:stroke-success"
-        />
+      <svg viewBox="0 0 52 52" className="absolute inset-0 size-full!">
+        <g transform="rotate(-90 26 26)">
+          <circle cx="26" cy="26" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
+          <circle
+            data-step-arc
+            cx="26"
+            cy="26"
+            r={r}
+            fill="none"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray={`${part} ${c}`}
+            className="stroke-primary dark:stroke-success"
+          />
+        </g>
+        {!bare && (
+          <text
+            x="26"
+            y="26"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={countSize}
+            fontWeight={600}
+            fill="currentColor"
+            className="tabular-nums"
+          >
+            {count}
+          </text>
+        )}
       </svg>
-      {!bare && (
-        <span className="text-[13px] font-semibold tabular-nums">
-          {done}/{total}
-        </span>
-      )}
     </span>
   )
 }

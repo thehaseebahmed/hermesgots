@@ -5,6 +5,7 @@
 import type { SendState, Step } from "./chat-parts"
 import type { OrbLook } from "./ui/thinking-orbs"
 import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
+import { parseTodos, type SessionTodos } from "@/chat-next/todos"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
@@ -65,10 +66,12 @@ export type ChatStart =
   | "talk"
   | "working"
   | "steps"
+  | "composersteps"
   | "command"
   | "call"
   | "approval"
   | "question"
+  | "paused"
   | "asked"
   | "askedwork"
   | "stuck"
@@ -95,6 +98,7 @@ export type ChatStart =
 
 export interface ChatSeed {
   items: ChatItem[]
+  todos?: SessionTodos | null
   /** The transcript is still being read: the log draws the chat skeleton. */
   loading?: boolean
   busy?: boolean
@@ -102,7 +106,7 @@ export interface ChatSeed {
   /** The live pill's line while the bot works: the one call it is on in the continuous. */
   doing?: string
   look?: OrbLook
-  dock?: "approval" | "question"
+  dock?: "approval" | "question" | "paused"
   text?: string
   sheet?: "plus" | "usage" | "thinking"
   /** How its account stands, where that isn't with room to spare. */
@@ -391,6 +395,20 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         doing: "Running a command",
         look: { state: "working", variant: "gyro" },
         made: "2 files",
+      }
+    case "composersteps":
+      return {
+        items: [...news, ask, { k: "bot", t: "Tonight’s backup will use the full link." }],
+        todos: parseTodos({
+          todos: [
+            "Read the backup logs",
+            "Check the upload limit",
+            "Measure the connection speed",
+            "Lift the upload cap",
+            "Run a test backup",
+            "Confirm the new schedule",
+          ].map((content, id) => ({ id, content, status: "completed" })),
+        }),
       }
     case "steps":
       return {
@@ -716,6 +734,32 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
             ],
           },
           { k: "wait", t: `${name} has a question for you below` },
+        ],
+      }
+    case "paused":
+      return {
+        dock: "paused",
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Where is the space going under /var/log?" },
+          {
+            k: "work",
+            title: "Ran a command",
+            sub: "1 step",
+            steps: [
+              {
+                kind: "command",
+                t: "Ran a command",
+                input: "du -sh /var/log/* | sort -h | tail -3",
+                output: ["2.1G /var/log/nginx", "1.4G /var/log/postgres", "0.7G /var/log/app"],
+                exit: 0,
+              },
+            ],
+          },
+          {
+            k: "bot",
+            t: "Nginx has 2.1 GB of rotated logs, Postgres 1.4 GB and the app 0.7 GB. Clean up the rotated files older than 90 days?",
+          },
         ],
       }
     case "failed":

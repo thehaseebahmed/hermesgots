@@ -1,25 +1,5 @@
 # Known open problems
 
-# AFK's project routes
-
-## Risky
-
-### 1. Three routes carry the same project preamble
-
-`plugin/__init__.py`'s `project_tasks`, `project_afk` and `post_project_afk` each spell out the same
-opening — `unauthorized`, `request.match_info["project_id"]`, `clones.is_pending_id`, `resolve_project` —
-so there are three copies of it.
-
-- Cost: a change to how a project route authenticates, resolves a pending clone or answers an unknown id
-  lands in three places, and the next project route copies whichever it lands beside.
-- Suggested fix: one helper answering the project, with the pending-clone answer passed in as the
-  caller's own — `tasks.empty()` for the frontier, a 409 for the switch.
-- Why it is risky: the pending-clone answer deliberately differs per route today (a project still cloning
-  has tasks that are empty, but no switch to offer), so the shared shape needs a parameter for it, for a saving of
-  three lines per route.
-
----
-
 # Pull requests
 
 ## Risky
@@ -407,24 +387,6 @@ so a photo steered into a running reply is not drawn.
 - Cost: a steered photo is invisible. Nothing is lost on the host.
 - Suggested fix: give the steer part a `files` list the way a turn has one and draw it with the thread's
   media components.
-
----
-
-# A waiting prompt and a dead stream
-
-## Risky
-
-### 1. A status read that confirms no prompt cannot settle a wait
-
-`readRun` (`app/src/chat-next/api.ts`) answers `undefined` both for "the host holds no prompt" and for
-"the host could not be asked", and `driver.ts::readWaiting` acts only when a prompt was found. The run's
-status can raise a wait and never settle one.
-
-- Cost: a prompt answered elsewhere while this page's stream is dead stays on screen until the rejoin
-  replays `clarify.settled` or the turn ends.
-- Suggested fix: make the read three-state (the prompt, "none", "unknown") and settle a held wait only
-  on a "none" that landed.
-- Why it is risky: every wait reads through it.
 
 ---
 

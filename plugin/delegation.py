@@ -1241,8 +1241,8 @@ async def run(adapter: Any) -> None:
     """Wakes a finished subagent's bot, on every home this process serves, while Hermes runs.
 
     Not just its own home: a ``/p/<profile>`` bot keeps its own ``state.db`` and its own store, and a
-    home the loop can't read must not stop the rest (``afk.run`` sweeps the same set, for the same
-    reason). The lookup happens here, on the loop, because posting a run is the API server's own call.
+    home the loop can't read must not stop the rest, for the same reason. The lookup happens here,
+    on the loop, because posting a run is the API server's own call.
     """
     global _loop, _event
     _loop = asyncio.get_running_loop()

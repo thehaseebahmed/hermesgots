@@ -72,7 +72,8 @@ def _live(path: Path, home: Path) -> Dict[str, Any]:
     if kept and time.monotonic() - kept[0] < STATUS_KEEP_S:
         return kept[1]
     try:
-        found = phone.call(path, home, "phone_status", {}, phone.READ_TIMEOUT_S).data
+        found = phone.call(path, home, "status", {}, phone.READ_TIMEOUT_S).data
+        phone_focus.seen(path, {}, found, "")
         live = {
             "status": phone.READY,
             "screen_on": found.get("screen_on"),
@@ -115,8 +116,8 @@ def frame(path: Path, home: Path, seen: Optional[str] = None) -> Dict[str, Any]:
     kept = _frame_of(path)
     with kept.lock:
         if time.monotonic() - kept.at > FRAME_KEEP_S:
-            asked = {"max_width": FRAME_WIDTH, "quality": FRAME_QUALITY}
-            shot = phone.call(path, home, "phone_screenshot", asked, FRAME_TIMEOUT_S)
+            asked = {"target": "phone", "max_width": FRAME_WIDTH, "quality": FRAME_QUALITY}
+            shot = phone.call(path, home, "screenshot", asked, FRAME_TIMEOUT_S)
             if shot.failed or shot.image is None:
                 code = str(shot.data.get("error_code") or "no_picture")
                 # Busy for a moment, or a protected app in front: the last picture stands, marked.
@@ -160,6 +161,11 @@ def _point(action: Dict[str, Any], x: str, y: str) -> Dict[str, int]:
     return {"x": int(min(max(px, 0), screen_w - 1)), "y": int(min(max(py, 0), screen_h - 1))}
 
 
+def _script(path: Path, home: Path, code: str, args: Dict[str, Any]) -> phone.Result:
+    """One phone run: checked TypeScript with its names in ``args``, never the app's strings pasted in."""
+    return phone.call(path, home, "run", {"target": "phone", "code": code, "args": args})
+
+
 def act(path: Path, home: Path, action: Any) -> Dict[str, Any]:
     """One input from the app, while the user holds the phone."""
     kind = action.get("type") if isinstance(action, dict) else None
@@ -168,33 +174,40 @@ def act(path: Path, home: Path, action: Any) -> Dict[str, Any]:
     if not phone.held(path):
         raise phone.Refused("Take the phone over to use it.", "not_held")
     if kind in ("tap", "long_tap"):
-        sent = {**_point(action, "x", "y"), "long_click": kind == "long_tap", "return_tree": False}
-        found = phone.call(path, home, "phone_click", sent)
+        point = _point(action, "x", "y")
+        found = _script(path, home,
+                        "return phone.click({x: args.x, y: args.y, long_click: args.long_click, return_tree: false})",
+                        {**point, "long_click": kind == "long_tap"})
     elif kind == "swipe":
         start, end = _point(action, "x", "y"), _point(action, "to_x", "to_y")
-        found = phone.call(path, home, "phone_scroll", {
-            "x1": start["x"], "y1": start["y"], "x2": end["x"], "y2": end["y"], "return_tree": False,
-        })
+        found = _script(path, home,
+                        "return phone.scroll({x1: args.x1, y1: args.y1, x2: args.x2, y2: args.y2, return_tree: false})",
+                        {"x1": start["x"], "y1": start["y"], "x2": end["x"], "y2": end["y"]})
     elif kind == "text":
         text = action.get("text")
         if not isinstance(text, str) or len(text) > TEXT_MAX:
             raise phone.Refused(f"text is at most {TEXT_MAX} characters.", "bad_request")
-        found = phone.call(path, home, "phone_type", {"text": text, "return_tree": False})
+        found = _script(path, home, "return phone.type(args.text, {return_tree: false})", {"text": text})
     elif kind == "key":
         if action.get("key") not in KEYS:
             raise phone.Refused(f"key is one of {', '.join(sorted(KEYS))}.", "bad_request")
-        found = phone.call(path, home, "phone_key", {"key": action["key"], "return_tree": False})
+        found = _script(path, home, "return phone.key(args.key, {return_tree: false})", {"key": action["key"]})
     else:
         if action.get("action") not in NAV:
             raise phone.Refused(f"action is one of {', '.join(sorted(NAV))}.", "bad_request")
-        found = phone.call(path, home, "phone_global_action", {"action": action["action"], "return_tree": False})
+        found = _script(path, home, "return phone.globalAction(args.action, {return_tree: false})",
+                        {"action": action["action"]})
     with _frame_of(path).lock:
         _frame_of(path).at = 0.0
+    data = found.data
+    outcome = data.get("outcome")
+    if outcome is None and isinstance(data.get("result"), dict):
+        outcome = data["result"].get("outcome")
     return {
         "object": "gots.phone.input",
-        "outcome": found.data.get("outcome"),
-        "error": found.data.get("error_code") if found.failed else None,
-        "hint": found.data.get("hint") if found.failed else None,
+        "outcome": outcome,
+        "error": data.get("error_code") if found.failed else None,
+        "hint": data.get("hint") if found.failed else None,
     }
 
 

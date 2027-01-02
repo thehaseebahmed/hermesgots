@@ -9,6 +9,7 @@ import {
   closeIn,
   codeBoardOf,
   codeLead,
+  codeLine,
   fileKindOf,
   MODE_LINES,
   MODE_WORDS,
@@ -39,7 +40,6 @@ const pr = (number, state, checks = null) => ({
   url: `https://github.com/thehaseebahmed/hermesgots/pull/${number}`,
 })
 
-const when = (at) => ({ on: `on ${at}`, since: `since ${at}` })
 const NOW = 100 * 86_400_000
 
 const session = (id, extra = {}) => ({
@@ -185,33 +185,36 @@ test("the board: a wait needs you, work runs, a green PR is ready, the rest rest
     session("run", { running: true, branch: "gots/run" }),
     session("help", { helpers: 1 }),
     session("failed", { prs: [pr(3, "open", "failure")] }),
-    session("green", { prs: [pr(4, "open", "success")] }),
+    session("green", { prs: [pr(4, "open", "success")], branch: "feat/green" }),
     session("nochecks", { prs: [pr(5, "open")] }),
     session("draft", { prs: [pr(6, "draft", "success")] }),
     session("old", { at: NOW - RESTING_MS - 1 }),
-    session("done", { resolvedAt: NOW - 5 }),
+    session("done", { resolvedAt: NOW - 5, branch: "feat/done" }),
     session("donelong", { resolvedAt: NOW - RESTING_MS - 1 }),
   ]
-  const board = codeBoardOf(sessions, NOW, when)
+  const board = codeBoardOf(sessions, NOW)
   const ids = (cards) => cards.map((c) => c.id)
   assert.deepEqual(ids(board.needs), ["wait", "failed"])
   assert.deepEqual(ids(board.working), ["run", "help"])
   assert.deepEqual(ids(board.ready), ["green", "nochecks"])
   assert.deepEqual(ids(board.resting), ["draft"])
   assert.deepEqual(ids(board.resolved), ["done", "donelong"])
-  assert.equal(board.working[0].where, "Gots · gots/run")
-  assert.equal(board.ready[0].sub, "#4 checks passed")
-  assert.equal(board.ready[1].sub, "#5 checks passed")
-  assert.equal(board.resolved[0].sub, `Resolved on ${NOW - 5}`)
+  assert.equal(codeLine("Gots", "gots/run"), "Gots - gots/run")
+  assert.equal(codeLine("Gots"), "Gots")
+  assert.equal(board.working[0].where, "Gots - gots/run")
+  assert.equal(board.ready[0].where, "Gots - feat/green")
+  assert.equal(board.ready[1].where, "Gots")
+  assert.equal(board.resolved[0].where, "Gots - feat/done")
+  assert.equal("sub" in board.ready[0], false, "a card carries no old status line")
   assert.deepEqual(codeLead(board), { needs: 2, working: 2 })
 })
 
 test("a session with a background job works and says so", () => {
-  const board = codeBoardOf([session("dev", { jobs: 1 }), session("still")], NOW, when)
+  const board = codeBoardOf([session("dev", { jobs: 1 }), session("still", { branch: "gots/idle" })], NOW)
   assert.deepEqual(board.working.map((card) => card.id), ["dev"])
   assert.equal(board.working[0].jobs, 1)
   assert.equal(board.resting.find((card) => card.id === "dev"), undefined)
-  assert.match(board.resting.find((card) => card.id === "still").sub, /^Idle since/)
+  assert.equal(board.resting.find((card) => card.id === "still").where, "Gots - gots/idle")
   const progress = sessionProgress({ work: true, jobs: 2 })
   assert.equal(progress.line, "2 jobs running")
   assert.equal(progress.spin, true)
@@ -231,7 +234,6 @@ test("a Needs you card says what the session wants", () => {
       session("e", { prs: [pr(9, "open", "failure")] }),
     ],
     NOW,
-    when,
   )
   assert.deepEqual(board.needs.map(needWords).sort(), [
     "Approve rm -rf build",

@@ -6,7 +6,7 @@ import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import type { PlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
-import { BotCard, PlaceList, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
+import { BotCard, PlaceList, SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
 import { DeviceProvider } from "./responsive"
 import { Presence } from "./presence"
 
@@ -37,8 +37,10 @@ export const CardOffline: Story = {
   render: () => <BotCard bot={{ ...hermes, presence: "offline" }} />,
 }
 export const CardSuperAgent: Story = { render: () => <BotCard bot={hermes} superAgent /> }
-export const Search: Story = { render: () => <SearchAnywhere bot={hermes} /> }
-export const Foot: Story = { render: () => <SidebarFoot /> }
+export const Search: Story = { render: () => <SearchGhost /> }
+export const Foot: Story = {
+  render: () => <SidebarFoot usage={{ onOpen: () => undefined }} />,
+}
 export const FootNewMenu: Story = {
   render: () => <DeviceProvider device="desktop"><SidebarFoot /></DeviceProvider>,
   play: async ({ canvasElement }) => {
@@ -86,7 +88,7 @@ function PhoneDockDemo() {
 function PlacesDemo() {
   const [place, setPlace] = useState<PlaceId>("chat")
   const chrome = usePlacesChrome({ current: place, lines: PLACE_LINES, onGo: setPlace, scope: hermes.id })
-  return <PlaceList {...chrome.list} />
+  return <PlaceList {...chrome.list} onSearch={() => undefined} />
 }
 
 /** Today's groups as the sidebar draws them, under Pinned. */

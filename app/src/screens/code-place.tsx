@@ -32,18 +32,19 @@ import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/pag
 import { NearRows } from "@/components/near-rows"
 import { useDevice } from "@/components/responsive"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
-import { readTodos, type Connection } from "@/chat-next/api"
-import { progressOf } from "@/chat-next/todos"
+import type { Connection } from "@/chat-next/api"
+import { stepsOf } from "@/chat-next/todos"
 import { unreadOf } from "@/lib/attention"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { openLink } from "@/lib/open-link"
 import { updateTarget, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
-import { dayWords, prsIn, sessionRepos, startable } from "@/lib/project-board"
+import { prsIn, sessionRepos, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
 import {
+  atWork,
   codeBoardOf,
   codeLead,
   DONE_FIRST,
@@ -51,6 +52,7 @@ import {
   needWords,
   RESTING_MS,
   startsCode,
+  workingStep,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
@@ -66,15 +68,12 @@ import {
 import { refusedWords } from "@/lib/selection"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isThread, titleOf, whenOf } from "@/lib/threads"
-import { jobWords } from "@/lib/words"
 import { cn } from "@/lib/utils"
-import { useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useProjectList, useSessionPrs, useWorkingTodos } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
 import { useProfile } from "@/lib/shared-records"
 
 const NO_PROFILES: Profile[] = []
-/** How often a working session's to-do list is read again for its card. */
-const TODOS_MS = 20_000
 
 export type CodeStartExtra = ThreadsSend
 
@@ -155,8 +154,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   )
   const now = useMinute()
   const prRead = useSessionPrs(host, !newSession && has(F.prs), sessions, now)
-  const working = sessions.map((c) => c.hermesSessionId).filter((id) => runs.running.has(id))
-  const todos = useWorkingTodos(host, working)
+  const working = sessions.map((c) => c.hermesSessionId).filter((id) => atWork(runs, id))
+  const todos = useWorkingTodos(host ? [{ host, sessions: working }] : [])
 
   const [chip, setChip] = useState("all")
   const [doneShown, setDoneShown] = useState(DONE_FIRST)
@@ -175,8 +174,6 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const codeSessions: CodeSession[] = sessions.map((c) => {
     const id = c.hermesSessionId
     const helpers = runs.subagents[id] ?? 0
-    const todo = todos[id]
-    const progress = todo && progressOf(todo)
     return {
       id: c.id,
       session: id,
@@ -186,17 +183,12 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       at: c.updatedAt,
       resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
       wait: runs.waiting[id],
-      running: runs.running.has(id) || helpers > 0 || (runs.jobs[id]?.length ?? 0) > 0,
+      running: atWork(runs, id),
       unread: unreadOf(c, ended),
       helpers,
       jobs: runs.jobs[id]?.length,
       prs: prRead.held[id] ?? prsIn(c.prs),
-      steps: progress?.total
-        ? {
-            ...progress,
-            now: todo?.items.find((item) => item.status === "in_progress")?.content,
-          }
-        : undefined,
+      steps: stepsOf(todos[id]),
     }
   })
   const chips = [...new Set(sessions.map((c) => c.projectId as string))]
@@ -206,7 +198,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const visible = codeSessions.filter(
     (s) => chosen === "all" || sessions.find((c) => c.id === s.id)?.projectId === chosen,
   )
-  const board = codeBoardOf(visible, now, (at) => dayWords(at, now))
+  const board = codeBoardOf(visible, now)
   const lead = codeLead(board)
   const doneMore = board.resolved.length > doneShown
   const autoDone = doneShown > DONE_FIRST
@@ -400,8 +392,8 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                 <WorkingRow
                   key={card.id}
                   title={card.title}
-                  where={card.where}
-                  step={card.steps?.now ?? (card.jobs ? jobWords(card.jobs) : "Working")}
+                  project={card.project}
+                  step={workingStep(card)}
                   steps={card.steps}
                   helpers={card.helpers}
                   when={whenOf(card.at, now)}
@@ -419,7 +411,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   key={card.id}
                   ready
                   title={card.title}
-                  sub={`${card.sub} · ${card.project}`}
+                  sub={card.where}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
                   acts={github(card)}
@@ -439,7 +431,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   <SessionRow
                     key={card.id}
                     title={card.title}
-                    sub={`${card.sub} · ${card.project}`}
+                    sub={card.where}
                     unread={card.unread}
                     onOpen={() => onThread(card.id)}
                     pickKey={card.id}
@@ -454,7 +446,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                 <SessionRow
                   key={card.id}
                   title={card.title}
-                  sub={`${card.sub} · ${card.project}`}
+                  sub={card.where}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
                   pickKey={card.id}
@@ -620,43 +612,4 @@ function Band({
       {children}
     </section>
   )
-}
-
-/** The to-do lists of the sessions running now, for their cards' rings, read now and then. */
-function useWorkingTodos(host: HostConnection | undefined, sessions: string[]) {
-  const asked = [...sessions].sort().join("\n")
-  const [held, setHeld] = useState<Record<string, Awaited<ReturnType<typeof readTodos>>>>({})
-  useEffect(() => {
-    if (!host || !asked) return
-    const connection = { server: host.baseUrl, key: host.apiKey }
-    const controller = new AbortController()
-    const scanned = new Set<string>()
-    const listOf = async (id: string) => {
-      const newest = await readTodos(connection, id, controller.signal)
-      if (newest) {
-        scanned.add(id)
-        return [id, newest] as const
-      }
-      if (scanned.has(id)) return [id, undefined] as const
-      const older = await readTodos(connection, id, controller.signal, { allPages: true })
-      scanned.add(id)
-      return [id, older] as const
-    }
-    const read = () =>
-      Promise.all(asked.split("\n").map(listOf)).then((pairs) => {
-        if (controller.signal.aborted) return
-        setHeld((was) => {
-          const next = { ...was }
-          for (const [id, list] of pairs) if (list !== undefined) next[id] = list
-          return next
-        })
-      })
-    void read()
-    const timer = setInterval(() => void read(), TODOS_MS)
-    return () => {
-      controller.abort()
-      clearInterval(timer)
-    }
-  }, [host, asked])
-  return held as Record<string, NonNullable<Awaited<ReturnType<typeof readTodos>>> | undefined>
 }

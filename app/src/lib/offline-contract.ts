@@ -36,7 +36,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "chat",
     kind: "place",
     contract: "cached",
-    note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you.",
+    note: "A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you. A bot with no Main yet shows its empty start, and its box says its host couldn't make the chat until the host answers.",
   },
   {
     item: "threads",
@@ -224,6 +224,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5).",
   },
   {
+    item: "src/lib/hermes-sign-in.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "Signing in with Hermes is an exchange with the host that has to answer; with no host the form says it could not reach it, and nothing is queued.",
+  },
+  {
     item: "src/lib/job-output.ts",
     kind: "host-read",
     contract: "online-only",
@@ -240,6 +246,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "online-only",
     note: "What a run is doing now is the host's answer and nobody else's; a poll that cannot land says nothing rather than the last thing it said.",
+  },
+  {
+    item: "src/lib/llm-accounts-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "The Accounts section's rows and the sign-in are the host's answers now; with the host away the read fails and the section draws no rows.",
   },
   {
     item: "src/lib/mcp-host.ts",

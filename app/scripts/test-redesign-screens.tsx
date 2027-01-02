@@ -35,6 +35,7 @@ import { HostsScreen } from "@/components/hosts-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
+import { SetupPreview } from "@/components/setup/setup-preview"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { CompareWorkspace } from "@/components/research-compare-workspace"
@@ -87,6 +88,7 @@ import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as marketStories from "@/components/redesign-screen-marketplace.stories"
 import * as aiDictationStories from "@/components/redesign-screen-ai-dictation-setup.stories"
+import * as setupStories from "@/components/redesign-screen-setup.stories"
 import * as searchStories from "@/components/redesign-screen-search.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 import * as usageStories from "@/components/redesign-screen-usage.stories"
@@ -127,6 +129,7 @@ const board = <S extends string>(
 }
 
 const BOARDS: Board[] = [
+  board("setup", (start) => <SetupPreview start={start} />, setupStories),
   board("header", (start, bots) => <HeaderRosterScreen start={start} bots={bots} />, headerStories),
   board("chat", (start) => <ChatScreen start={start} />, chatStories),
   board("threads", (start) => <ThreadsScreen start={start} />, threadsStories),
@@ -173,9 +176,24 @@ test("every screen spec belongs to a screen these tests draw", () => {
 /** The words a few frames exist to show, as the boards write them, by board and start. */
 const SAYS = new Map<string, Record<string, string>>([
   [
+    "setup",
+    {
+      welcome: "One app.",
+      mac: "Reach it from your phone",
+      linking: "Linking…",
+      wrong: "The host didn’t accept that key.",
+      one: "Make it yours",
+      four: "Milo, offline",
+      away: "homelab.local is offline.",
+      synced: "Your bots are here",
+      unsaved: "Skip",
+    },
+  ],
+  [
     "chat",
     {
       copy: "restic backup ~/Pictures --limit-upload 2048",
+      paused: "Discard lost turn",
       usage: "This chat’s context",
       low: "Claude has 12% left",
       switched: "On fallback OpenRouter until",
@@ -199,6 +217,10 @@ const SAYS = new Map<string, Record<string, string>>([
     "profile",
     {
       nobrowser: "Hermes’s host can’t show a browser.",
+      devicesnone: "Ask Hermes to set up",
+      devicesjoining: "Approve on the phone",
+      deviceswaiting: "Unlock the banking app with your fingerprint.",
+      devicesfailed: "The phone isn’t answering",
       delete: "Delete Hermes?",
       file: "Bins go out on Tuesday evenings.",
       upcoming: "Tuesdays at 19:30",
@@ -877,10 +899,15 @@ test("on a wide screen a tank pressed swaps the one card below, however many the
     })
 })
 
-test("the menu offers Usage beside Settings, with no word on how accounts stand", async () => {
+test("the menu puts Usage before Settings, after New", async () => {
   await mount(<UsageScreen start="menu" />, async () => {
     const usage = document.querySelector('[aria-label="Usage"][aria-current]')
-    assert.equal(usage?.previousElementSibling?.getAttribute("aria-label"), "Settings")
+    assert.equal(
+      usage?.previousElementSibling?.getAttribute("aria-label"),
+      "New thread or code session",
+      "New stands on the left",
+    )
+    assert.equal(usage?.nextElementSibling?.getAttribute("aria-label"), "Settings")
   })
 })
 

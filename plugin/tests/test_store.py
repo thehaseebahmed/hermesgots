@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 import plugin
-from plugin import builds, canvases, takes
+from plugin import builds, canvases, sessions, takes
 from plugin.store import READING_COUNTS, SCHEMA_VERSION, connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
@@ -563,6 +563,176 @@ class AV92StoreCountsFromZero(unittest.TestCase):
             )
         finally:
             conn.close()
+
+
+class AfkIsGone(unittest.TestCase):
+    """v104 removes AFK's stored state and keeps every row and table that isn't AFK's."""
+
+    AFK_COLUMNS = (
+        "project_id, enabled, at, task, claimed_at, refusal, refused_at, session_id, stalled,"
+        " stalled_at, prompt, pick_count, prompt_id"
+    )
+
+    def seed_v103(self) -> Path:
+        """A store left by schema 103 with rows in AFK's tables and on a session's task column."""
+        path = db_path(temp_hermes_home(self))
+        connect(path).close()
+        conn = sqlite3.connect(path)
+        try:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS project_afk (
+                       project_id TEXT PRIMARY KEY,
+                       enabled INTEGER NOT NULL,
+                       at INTEGER NOT NULL,
+                       task TEXT,
+                       claimed_at INTEGER,
+                       refusal TEXT,
+                       refused_at INTEGER,
+                       session_id TEXT,
+                       stalled TEXT,
+                       stalled_at INTEGER,
+                       prompt TEXT,
+                       pick_count INTEGER,
+                       prompt_id TEXT
+                   )"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS holds (
+                       project_id TEXT NOT NULL,
+                       task TEXT NOT NULL,
+                       repo TEXT NOT NULL,
+                       number INTEGER NOT NULL,
+                       created_at TEXT,
+                       claimed_at INTEGER,
+                       session_id TEXT,
+                       stalled TEXT,
+                       stalled_at INTEGER,
+                       PRIMARY KEY (project_id, repo, number)
+                   )"""
+            )
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
+            if "task" not in columns:
+                conn.execute("ALTER TABLE project_sessions ADD COLUMN task TEXT")
+            conn.execute(
+                f"INSERT INTO project_afk ({self.AFK_COLUMNS})"
+                " VALUES ('p1', 1, 1700000000, ?, 1700000100, 'No GitHub.', 1700000200,"
+                " 'gots-afk-265', 'failed', 1700000300, 'Work.', 3, 'e-one')",
+                (json.dumps({"repo": "o/r", "number": 265}),),
+            )
+            conn.execute(
+                """INSERT INTO holds (project_id, task, repo, number, created_at, claimed_at,
+                                      session_id, stalled, stalled_at)
+                   VALUES ('p1', ?, 'o/r', 265, '2026-10-01T00:00:00Z', 1700000100,
+                           'gots-afk-265', NULL, NULL)""",
+                (json.dumps({"repo": "o/r", "number": 265}),),
+            )
+            conn.execute(
+                """INSERT INTO project_sessions (session_id, project_id, repo_root, path, branch,
+                                                 mode, plan_pending, created_at, repos, plan_file,
+                                                 files_dir, theseus, task)
+                   VALUES ('gots-afk-265', 'p1', '/repo', '/repo/wt', 'hermes/afk-265', 'auto', 0,
+                           1700000000, '[]', NULL, '/files/afk-265', NULL, ?)""",
+                (json.dumps({"repo": "o/r", "number": 265}),),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO chats (id, at, deleted, value)"
+                " VALUES ('chat-1', 1700000000000, 0, '{\"title\":\"Kept\"}')"
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO host_settings (key, value) VALUES"
+                " ('afk_pick_budget', '5'), ('afk_usage_threshold', '80'),"
+                " ('triage_model', '\"m\"')"
+            )
+            conn.execute("PRAGMA user_version = 103")
+            conn.commit()
+        finally:
+            conn.close()
+        return path
+
+    def test_the_upgrade_removes_afk_tables_and_keeps_sessions(self) -> None:
+        path = self.seed_v103()
+        connect(path).close()
+
+        self.assertNotIn("project_afk", tables(path), "the switch table is gone")
+        self.assertNotIn("holds", tables(path), "the holds table is gone")
+        conn = sqlite3.connect(path)
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
+            self.assertNotIn("task", columns, "the session's task column is gone")
+            self.assertEqual(
+                conn.execute(
+                    "SELECT project_id, branch, mode, files_dir FROM project_sessions"
+                    " WHERE session_id = 'gots-afk-265'"
+                ).fetchone(),
+                ("p1", "hermes/afk-265", "auto", "/files/afk-265"),
+                "the session row survives with its other columns",
+            )
+            self.assertEqual(
+                conn.execute("SELECT value FROM chats WHERE id = 'chat-1'").fetchone(),
+                ('{"title":"Kept"}',),
+                "another table's rows survive",
+            )
+            self.assertEqual(
+                conn.execute("SELECT key FROM host_settings ORDER BY key").fetchall(),
+                [("triage_model",)],
+                "only the bot's two AFK settings are deleted",
+            )
+        finally:
+            conn.close()
+
+    def test_a_fresh_store_has_no_afk_tables_or_task_column(self) -> None:
+        path = db_path(temp_hermes_home(self))
+        connect(path).close()
+        self.assertNotIn("project_afk", tables(path))
+        self.assertNotIn("holds", tables(path))
+        conn = sqlite3.connect(path)
+        try:
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(project_sessions)")}
+            self.assertNotIn("task", columns)
+        finally:
+            conn.close()
+
+
+class ANewerSchemaStoreKeepsItsSessionColumns(unittest.TestCase):
+    def test_a_newer_schema_version_keeps_its_session_columns(self) -> None:
+        path = db_path(temp_hermes_home(self))
+        connect(path).close()
+        # A build ahead of this one can leave the store at a higher version with a project_sessions
+        # row missing a column ``sessions.FIELDS`` reads; connect must still answer ``sessions.read``.
+        raw = sqlite3.connect(path)
+        try:
+            raw.execute("ALTER TABLE project_sessions RENAME TO project_sessions_future")
+            raw.execute(
+                """CREATE TABLE project_sessions (
+                       session_id TEXT PRIMARY KEY,
+                       project_id TEXT NOT NULL,
+                       repo_root TEXT NOT NULL,
+                       path TEXT,
+                       branch TEXT,
+                       mode TEXT NOT NULL DEFAULT 'auto',
+                       plan_pending INTEGER NOT NULL DEFAULT 0,
+                       created_at INTEGER NOT NULL,
+                       repos TEXT,
+                       plan_file TEXT,
+                       theseus TEXT
+                   )"""
+            )
+            raw.execute(
+                "INSERT INTO project_sessions (session_id, project_id, repo_root, path, branch,"
+                " mode, plan_pending, created_at)"
+                " VALUES ('s1', 'p1', '/r', '/w', 'hermes/x', 'auto', 0, 1)"
+            )
+            raw.execute("DROP TABLE project_sessions_future")
+            raw.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+            raw.commit()
+        finally:
+            raw.close()
+
+        found = sessions.read(path, "s1")
+        self.assertEqual(found["session_id"], "s1")
+        sessions.set_mode(path, "s1", "plan")
+        self.assertEqual(sessions.read(path, "s1")["mode"], "plan")
 
 
 if __name__ == "__main__":

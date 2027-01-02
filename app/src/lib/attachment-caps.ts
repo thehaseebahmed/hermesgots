@@ -206,7 +206,8 @@ export function fresh<T extends CappedFile>(
 
 /**
  * The files a paste carried: the clipboard's `files`, then each file `item`, in arrival order.
- * Browsers put the same file in both lists, so one key keeps it once.
+ * Browsers put the same file in both lists. Each list holds its own `File` objects whose timestamps
+ * can differ by a millisecond, so one copy is kept by name, size and type rather than by timestamp.
  */
 export function pastedFiles<T extends CappedFile>(
   data:
@@ -218,11 +219,18 @@ export function pastedFiles<T extends CappedFile>(
     | undefined,
 ): T[] {
   const taken: T[] = []
-  for (const file of Array.from(data?.files ?? [])) taken.push(file)
+  const seen = new Set<string>()
+  const add = (file: T) => {
+    const key = `${file.name}:${file.size}:${file.type}`
+    if (seen.has(key)) return
+    seen.add(key)
+    taken.push(file)
+  }
+  for (const file of Array.from(data?.files ?? [])) add(file)
   for (const item of Array.from(data?.items ?? [])) {
     if (item.kind !== "file") continue
     const file = item.getAsFile()
-    if (file) taken.push(file)
+    if (file) add(file)
   }
-  return fresh(taken, new Map(), 0)
+  return taken
 }

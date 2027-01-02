@@ -248,8 +248,13 @@ class FakeWeb:
             return self.body
 
     @staticmethod
-    def json_response(payload: Any, status: int = 200) -> Dict[str, Any]:
-        return {"status": status, "payload": payload}
+    def json_response(
+        payload: Any, status: int = 200, headers: Optional[Dict[str, str]] = None
+    ) -> Dict[str, Any]:
+        answer = {"status": status, "payload": payload}
+        if headers is not None:
+            answer["headers"] = headers
+        return answer
 
 
 class Router:
@@ -314,6 +319,7 @@ class RouteAdapter:
     def __init__(self) -> None:
         self.denied: Any = None
         self.session_db: Any = None
+        self._cors_origins: tuple = ()
 
     def _check_auth(self, request: Any) -> Any:
         return self.denied

@@ -6,10 +6,12 @@
 import { ArchiveIcon, CheckCheckIcon, CodeXmlIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 
+import { stepsOf } from "@/chat-next/todos"
 import type { Bot } from "@/components/bots"
 import { allAway, LineupPage, LineupSub, liveParts, useFaceChoice } from "@/components/lineup-parts"
 import { PageTitle, SectionHead } from "@/components/page-frame"
 import { CodeArchiveConfirm } from "@/components/code-archive-confirm"
+import { WorkingRow } from "@/components/code-parts"
 import { BarButton, SelectionBar, SelectionScope, useSelection } from "@/components/selection"
 import { NearRows } from "@/components/near-rows"
 import { ThreadRow } from "@/components/thread-row"
@@ -22,16 +24,17 @@ import { hostOriginUrl } from "@/lib/host-url"
 import { chosenRepos, readCodeStart, saveCodeStart, toggleRepo } from "@/lib/code-start-choice"
 import { NO_RUNS } from "@/lib/live-runs"
 import { unreadOf } from "@/lib/attention"
-import { dayWords, prsIn, sessionRepos, startable, type HostProject } from "@/lib/project-board"
+import { prsIn, sessionRepos, startable, type HostProject } from "@/lib/project-board"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { branchOf } from "@/lib/session-host"
 import {
+  atWork,
   codeBoardOf,
   DONE_FIRST,
   DONE_PAGE,
-  needWords,
   startsCode,
+  workingStep,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
@@ -39,13 +42,18 @@ import { byBot, pickKey, refusedWords } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isThread, titleOf, whenOf } from "@/lib/threads"
-import { jobWords } from "@/lib/words"
 import { readLocal, writeLocal } from "@/lib/local"
 import { useMinute } from "@/lib/use-minute"
 import type { LineupWork } from "@/lib/use-lineup-work"
-import { useProjectList, useSessionPrsGroups } from "@/screens/host-reads"
+import {
+  keptProjectList,
+  useProjectList,
+  useSessionPrsGroups,
+  useWorkingTodos,
+} from "@/screens/host-reads"
 
 const PROJECT_KEY = "lineup-project"
+const FILTER_KEY = "lineup-code-project-filter"
 
 /** One project as Lineup's picker has it: two bots on one host share it, so it names both. */
 interface LineupProject {
@@ -89,7 +97,14 @@ export function useLineupCode(
   },
 ) {
   const now = useMinute()
-  const [reads, setReads] = useState<Record<string, ProjectsRead>>({})
+  const [reads, setReads] = useState<Record<string, ProjectsRead>>(() => {
+    const seeded: Record<string, ProjectsRead> = {}
+    for (const p of profiles) {
+      const projects = keptProjectList({ baseUrl: p.baseUrl, apiKey: p.apiKey }, `code:${p.id}`)
+      if (projects) seeded[p.id] = { projects, failed: false, prs: false, starts: false }
+    }
+    return seeded
+  })
   const onRead = useCallback((id: string, read: ProjectsRead) => {
     setReads((was) => (equal(was[id], read) ? was : { ...was, [id]: read }))
   }, [])
@@ -118,6 +133,19 @@ export function useLineupCode(
     [onScreen, profiles, reads, sessions],
   )
   const prs = useSessionPrsGroups(groups, onScreen, now)
+  const todos = useWorkingTodos(
+    onScreen
+      ? profiles
+          .filter((p) => bots.find((b) => b.id === p.id)?.presence !== "offline")
+          .map((p) => ({
+            host: { baseUrl: p.baseUrl, apiKey: p.apiKey },
+            sessions: sessions
+              .filter((c) => c.profileId === p.id)
+              .map((c) => c.hermesSessionId)
+              .filter((id) => atWork(work.runs.get(p.id) ?? NO_RUNS, id)),
+          }))
+      : [],
+  )
 
   const projects = useMemo(() => {
     const all = new Map<string, LineupProject>()
@@ -148,20 +176,20 @@ export function useLineupCode(
       at: c.updatedAt,
       resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
       wait: away ? undefined : runs.waiting[session],
-      running: !away && (runs.running.has(session) || helpers > 0 || jobs > 0),
+      running: !away && atWork(runs, session),
       unread: unreadOf(c, runs),
       helpers,
       jobs: away ? undefined : jobs,
       prs: prs.held[session] ?? prsIn(c.prs),
+      steps: stepsOf(todos[session]),
     }
   })
-  const [chip, setChip] = useState("all")
+  const [chip, setChip] = useState(() => readLocal(FILTER_KEY) ?? "all")
   const chips = [...new Set(cards.map((c) => c.project))].sort()
   const chosen = chips.includes(chip) ? chip : "all"
   const board = codeBoardOf(
     cards.filter((c) => chosen === "all" || c.project === chosen),
     now,
-    (at) => dayWords(at, now),
   )
   const [doneShown, setDoneShown] = useState(DONE_FIRST)
 
@@ -182,7 +210,6 @@ export function useLineupCode(
       when: whenOf(card.at, now),
       day: 0,
       state,
-      project: card.where,
       unread: card.unread,
       bot: bots.find((b) => b.id === chat.profileId),
     }
@@ -193,6 +220,27 @@ export function useLineupCode(
         onOpen={() => onOpen(chat)}
         pickKey={pickKey(chat.profileId, chat.id)}
       />
+    )
+  }
+
+  const workingRow = (card: CodeCard) => {
+    const chat = byId.get(card.id)
+    return (
+      chat && (
+        <WorkingRow
+          key={card.id}
+          title={card.title}
+          project={card.project}
+          step={workingStep(card)}
+          steps={card.steps}
+          helpers={card.helpers}
+          when={whenOf(card.at, now)}
+          unread={card.unread}
+          bot={bots.find((b) => b.id === chat.profileId)}
+          onOpen={() => onOpen(chat)}
+          pickKey={pickKey(chat.profileId, chat.id)}
+        />
+      )
     )
   }
 
@@ -341,6 +389,7 @@ export function useLineupCode(
             value={chosen}
             onChange={(next) => {
               setChip(next)
+              writeLocal(FILTER_KEY, next)
               setDoneShown(DONE_FIRST)
             }}
             items={[{ key: "all", name: "All" }, ...chips.map((name) => ({ key: name, name }))]}
@@ -352,35 +401,25 @@ export function useLineupCode(
           </EmptyState>
         )}
         <Band name="Needs you" dot="bg-info" count={board.needs.length}>
-          {board.needs.map((c) => row(c, "waiting", needWords(c)))}
+          {board.needs.map((c) => row(c, "waiting", c.where))}
         </Band>
         <Band name="Working" dot={GREEN_FILL} count={board.working.length}>
-          {board.working.map((c) =>
-            row(
-              c,
-              "working",
-              c.helpers
-                ? `${c.helpers} ${c.helpers === 1 ? "sub-agent" : "sub-agents"} at work`
-                : c.jobs
-                  ? jobWords(c.jobs)
-                  : "Working",
-            ),
-          )}
+          {board.working.map(workingRow)}
         </Band>
         <Band name="Ready" dot={GREEN_FILL} count={board.ready.length}>
-          {board.ready.map((c) => row(c, "ready", c.sub ?? ""))}
+          {board.ready.map((c) => row(c, "ready", c.where))}
         </Band>
         <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
           <NearRows
             rows={board.resting}
-            row={(c) => row(c, undefined, c.sub ?? "")}
-            height={() => threadRowHeight({ project: "of one" })}
+            row={(c) => row(c, undefined, c.where)}
+            height={() => threadRowHeight({})}
             gap={2}
             className="flex flex-col gap-0.5"
           />
         </Band>
         <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
-          {board.resolved.slice(0, doneShown).map((c) => row(c, undefined, c.sub ?? ""))}
+          {board.resolved.slice(0, doneShown).map((c) => row(c, undefined, c.where))}
           {doneMore && (
             <button
               type="button"

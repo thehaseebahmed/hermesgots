@@ -31,7 +31,15 @@ fn show_main(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // First, so a second launch ends before any other plugin starts. A `gots://` link on Windows is
+    // one such launch: the deep-link feature hands its address to the open app, and the window comes
+    // forward. macOS gives a link to the running app itself.
+    #[cfg(target_os = "windows")]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        show_main(app)
+    }));
+    let builder = builder
         // A link in a chat or on a code row opens outside the app: a Tauri webview draws no new
         // window of its own, so `window.open` in the page reaches this plugin instead.
         .plugin(tauri_plugin_opener::init())
@@ -100,6 +108,7 @@ pub fn run() {
             dictation::hold_deliver,
             update::update_channel,
             update::set_update_channel,
+            update::set_update_developer,
             update::check_for_update,
             local_host::local_host_state,
             local_host::local_host_setup,

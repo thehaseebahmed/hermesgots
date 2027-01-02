@@ -48,10 +48,11 @@ import type { HubPlaceId } from "./places"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { GotsHead } from "./mark"
-import { SidebarFoot, ThreadGroups } from "./sidebar"
+import { SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
 import { EffortPicker } from "./thinking-meter"
 import { FaceBar } from "./thread-bar"
+import { WorkingRow } from "./code-parts"
 import { ThreadRow } from "./thread-row"
 import { THREADS, dateGroup, type Thread } from "./threads-data"
 import { LeadParts } from "./work-marks"
@@ -239,7 +240,12 @@ export function LineupChats({
           {open && (
             <PhoneMenuDrawer onClose={() => setOpen(false)}>
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-                <GotsHead />
+                <div className="flex items-start justify-end gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col gap-3">
+                    <GotsHead />
+                  </div>
+                  <SearchGhost className="my-1.5" onClick={() => undefined} />
+                </div>
                 <ThreadGroups groups={TODAY} superAgent />
               </div>
               <SidebarFoot />
@@ -479,6 +485,22 @@ export function LineupCode({
       }
     >
       <div className="flex flex-col gap-0.5">
+        <WorkingRow
+          title="Storybook for the redesign"
+          project="Gots app"
+          step="Write the Atoms stories"
+          steps={{ done: 3, total: 5 }}
+          helpers={2}
+          when="14:24"
+          bot={botById("hermes")}
+        />
+        <WorkingRow
+          title="Move the backups"
+          project="Homelab"
+          step="Working"
+          when="14:20"
+          bot={botById("homelab")}
+        />
         {CODE_ROWS.map((t, i) => (
           <ThreadRow key={t.id} thread={t} bot={botById(CODE_WHO[i])} />
         ))}

@@ -14,13 +14,13 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-function DuneDemo({ dots = false }: { dots?: boolean }) {
+function DuneDemo() {
   const tokens = useDuneTokens()
   return (
     <div className="w-[358px]">
       <DictationDune
         demo
-        look={dots ? "dots" : "glyphs"}
+        look="dots"
         color={tokens.color}
         muted={tokens.muted}
         surface={tokens.surface}
@@ -48,14 +48,9 @@ function StreamingDemo() {
   )
 }
 
-/** The shared component plays its own demo dictation, with the app's tokens. */
+/** The shared component plays its own demo dictation over the dot mound, with the app's tokens. */
 export const Streaming: Story = {
   render: () => <DuneDemo />,
-}
-
-/** The same mound built from dots rather than glyphs. */
-export const Dots: Story = {
-  render: () => <DuneDemo dots />,
 }
 
 /** The composer's panel with words already streaming in. */
@@ -106,6 +101,22 @@ export const CloudStreaming: Story = {
         hosted
         words={["Let's", "move", "the", "meeting", "to", "Friday"]}
         levels={[0.35, 0.6]}
+        onCancel={() => undefined}
+        onStop={() => undefined}
+        onSend={() => undefined}
+      />
+    </div>
+  ),
+}
+
+/** While the host tidies a live cloud take, the corner names that wait and the words stay. */
+export const CloudTidying: Story = {
+  render: () => (
+    <div className="w-full max-w-[500px]">
+      <LocalVoiceBar
+        state="hearing"
+        hosted
+        words={["Let's", "move", "the", "meeting", "to", "Friday"]}
         onCancel={() => undefined}
         onStop={() => undefined}
         onSend={() => undefined}

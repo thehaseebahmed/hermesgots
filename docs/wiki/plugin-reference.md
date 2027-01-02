@@ -1,6 +1,6 @@
 # Plugin reference
 
-The Gots plugin adds web addresses, called **routes**, to your Hermes host. The app uses them, and your own scripts can too. This page lists what's there. [ROUTES.md](../../plugin/ROUTES.md) has the exact details of each.
+The Gots plugin adds web addresses, called **routes**, to your Hermes host. The app uses them, and your own scripts can too. This page lists what's there. [ROUTES.md](../../plugin/ROUTES.md) has the exact details of each. For the tools a bot gets, see [Plugin tools](plugin-tools.md).
 
 ## Try one
 
@@ -56,7 +56,7 @@ It answers with the plugin's version and a list of the features this host offers
 
 | Route | What it's for |
 | --- | --- |
-| `projects`, `github`, `prs`, `closes` | Code projects, repositories and pull requests |
+| `projects`, `github`, `prs`, `closes` | Code projects, repositories, their ready issues and pull requests |
 | `research` | Research jobs, from the brief to the result |
 | `canvases`, `gallery` | Canvases, their versions and data, and ready-made ones |
 | `cron/runs`, `cron/jobs` | Routines and their history |
@@ -86,7 +86,6 @@ It answers with the plugin's version and a list of the features this host offers
 
 | Route | What it's for |
 | --- | --- |
-| `projects/…/afk`, `afk`, `projects/…/tasks` | Working through a project's GitHub issues while you're away |
 | `charm`, `talk` | Gots Charm, a hardware gadget that was dropped |
 
 ## Settings the plugin reads

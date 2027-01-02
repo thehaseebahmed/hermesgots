@@ -421,7 +421,7 @@ test("Usage greys the providers still to set up and opens Providers on a tap", a
   })
 })
 
-test("the phone menu opens Usage beside Settings", async () => {
+test("the phone menu opens Usage before Settings", async () => {
   await db.profiles.put(profile)
   await db.conversations.put(mainChat)
   host()
@@ -436,8 +436,8 @@ test("the phone menu opens Usage beside Settings", async () => {
       ) ?? null
     await until(() => usage() !== null, "the menu offers Usage")
     assert.ok(
-      usage()?.previousElementSibling?.getAttribute("aria-label") === "Settings",
-      "Usage stands beside Settings",
+      usage()?.nextElementSibling?.getAttribute("aria-label") === "Settings",
+      "Usage stands before Settings",
     )
     await click(usage())
     await until(

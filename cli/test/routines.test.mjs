@@ -611,10 +611,83 @@ async function putChats(rt, chats) {
   assert.equal(res.status, 200)
 }
 
-test("R10: a routine's answer lands in the bot's main chat as its own message, and the next turn hears it", async () => {
+test("a chat list with no Main is answered with the host's own", async () => {
+  const rt = await createRuntime()
+  const list = async (init) => (await apiJson(rt, "/api/plugins/gots/chats", init)).body.chats
+  const merge = (chats) => list({ method: "POST", body: JSON.stringify({ chats }) })
+  const mainsOf = (chats) => Object.entries(chats).filter(([, entry]) => entry.value?.main)
+  try {
+    const first = mainsOf(await merge({}))
+    assert.equal(first.length, 1, "the app's first merge is answered with a Main")
+    const [id, made] = first[0]
+    assert.deepEqual(mainsOf(await list()), [[id, made]], "a read answers the same Main")
+    assert.deepEqual(mainsOf(await merge({})), [[id, made]], "and a second merge mints no other")
+
+    // A device's removal, dated ahead of this host's clock, does not leave the bot with none.
+    const removed = Date.now() + 60_000
+    const [[again, back]] = mainsOf(await merge({ [id]: { at: removed, deleted: true } }))
+    assert.equal(again, id)
+    assert.ok(back.at > removed, "dated past the removal, so every device takes it back")
+
+    // A record that lost its flag gets it back with everything else it held.
+    const bare = { ...back.value, main: undefined, thinking: "high" }
+    const [[, kept]] = mainsOf(await merge({ [id]: { at: back.at + 1, value: bare } }))
+    assert.equal(kept.value.thinking, "high")
+  } finally {
+    await rt.cleanup()
+  }
+})
+
+test("a Main an older host named by its profile alone is given an id of this host's", async () => {
   const rt = await createRuntime()
   try {
-    // A chat the device made, which the app's Chat opens when nothing is flagged Main.
+    // v0.1.0-beta's id for a "default" profile, the same on every host.
+    const session = "gots-main-7505d64a54e0"
+    const old = `main-default-${session}`
+    const at = Date.now() + 60_000
+    const value = { title: "Main", hermesSessionId: session, main: true, thinking: "high" }
+    const send = async (chats) =>
+      (
+        await apiJson(rt, "/api/plugins/gots/chats", {
+          method: "POST",
+          body: JSON.stringify({ chats }),
+        })
+      ).body.chats
+    const chats = await send({ [old]: { at, value } })
+    assert.equal(chats[old].deleted, true, "the shared id goes")
+    assert.ok(chats[old].at > at, "past the clock every device holds it at")
+    const mains = Object.entries(chats).filter(([, entry]) => entry.value?.main)
+    assert.equal(mains.length, 1)
+    assert.notEqual(mains[0][0], old)
+    assert.deepEqual(mains[0][1].value, value, "with its words and everything it held")
+    assert.deepEqual(
+      await send({ [old]: { at, value } }),
+      chats,
+      "a device's old copy changes nothing",
+    )
+  } finally {
+    await rt.cleanup()
+  }
+})
+
+test("a chat list that names a Main is given no other", async () => {
+  const rt = await createRuntime()
+  try {
+    const main = { at: 2, value: { title: "Main", hermesSessionId: "s-main", main: true } }
+    const res = await apiJson(rt, "/api/plugins/gots/chats", {
+      method: "POST",
+      body: JSON.stringify({ chats: { mine: main } }),
+    })
+    assert.deepEqual(res.body.chats, { mine: main })
+  } finally {
+    await rt.cleanup()
+  }
+})
+
+test("R10: a routine's answer lands in the bot's main chat, minted when none is flagged, and the next turn hears it", async () => {
+  const rt = await createRuntime()
+  try {
+    // Chats the device made, none flagged Main: the host mints its own Main for the routine.
     await chatTurn(rt, "gots-chat-a", "hello")
     await putChats(rt, {
       older: { at: 1, value: { title: "Older", hermesSessionId: "gots-chat-old", updatedAt: 1 } },
@@ -638,7 +711,11 @@ test("R10: a routine's answer lands in the bot's main chat as its own message, a
     await apiJson(rt, `/api/jobs/${jobId}/run`, { method: "POST", body: JSON.stringify({}) })
     await rt.server.waitForRoutines()
 
-    const rows = await readTranscript(rt.connection, "gots-chat-a")
+    const chats = (await apiJson(rt, "/api/plugins/gots/chats")).body.chats
+    const mains = Object.entries(chats).filter(([, entry]) => entry.value?.main)
+    assert.equal(mains.length, 1, "the host made the bot's Main")
+    const mainSession = mains[0][1].value.hermesSessionId
+    const rows = await readTranscript(rt.connection, mainSession)
     const marked = rows.filter((row) => row.display_kind === "routine_message")
     assert.equal(marked.length, 1)
     // The run's last message, not the words it said between tool calls.
@@ -656,26 +733,25 @@ test("R10: a routine's answer lands in the bot's main chat as its own message, a
       .body
     assert.equal(rawRuns.jobs[jobId][0].delivery_outcome, "delivered")
 
-    // The chat moves to the top of the list on every device.
-    const chats = (await apiJson(rt, "/api/plugins/gots/chats")).body.chats
-    assert.ok(chats.chatA.at > 5)
-    assert.ok(chats.chatA.value.updatedAt > 5)
+    // The chats the device made stay as they were: no other chat stands in for a missing Main.
+    assert.equal(chats.chatA.at, 5)
     assert.equal(chats.older.at, 1)
+    assert.equal(chats.code.at, 9)
 
     // A second delivery of the same run writes no second message.
     await rt.server.tickRoutines()
-    const again = await readTranscript(rt.connection, "gots-chat-a")
+    const again = await readTranscript(rt.connection, mainSession)
     assert.equal(again.filter((row) => row.display_kind === "routine_message").length, 1)
 
     // The next turn's agent hears the answer; the transcript keeps the user's words alone.
-    await chatTurn(rt, "gots-chat-a", "tell me more")
+    await chatTurn(rt, mainSession, "tell me more")
     assert.match(rt.fake.lastRequest.prompt, /"Morning news" posted this message/)
     assert.match(rt.fake.lastRequest.prompt, /Echo: News please[\s\S]*tell me more$/)
-    const after = await readTranscript(rt.connection, "gots-chat-a")
+    const after = await readTranscript(rt.connection, mainSession)
     assert.equal(after.filter((row) => row.role === "user").at(-1).content, "tell me more")
 
     // Only once: the turn after that carries nothing.
-    await chatTurn(rt, "gots-chat-a", "thanks")
+    await chatTurn(rt, mainSession, "thanks")
     assert.equal(rt.fake.lastRequest.prompt, "thanks")
   } finally {
     await rt.cleanup()

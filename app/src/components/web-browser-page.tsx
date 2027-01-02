@@ -1,5 +1,5 @@
 /**
- * The bot's Browser page, from What it can use: which browser it browses with (the built-in one on
+ * The bot's Browser page, from the Devices tab: which browser it browses with (the built-in one on
  * its host, your own Chrome beside it, or your Chrome alone). It reaches your Chrome through browse,
  * whose state shows, with a chat to set it up in. Kimi WebBridge is the other way, for a bot already
  * on it or with Developer's switch on: an address, how its daemon answered and whether page scripts
@@ -33,6 +33,8 @@ import {
   BROWSER_MODES,
   daemonLine,
   modeShort,
+  shownBridge,
+  shownMode,
   usesChrome,
   type WebBridgeChange,
   type WebBridgeMode,
@@ -122,12 +124,10 @@ export function WebBrowserPage({
     return <Banner action={<Retry onRetry={async () => browse.again()} />}>{browse.failed}</Banner>
   const value = bridge.read.value
   const tabs = browse.record
-  const through: Bridge =
-    tabs && (tabs.mode !== "builtin" || !usesChrome(value.mode)) ? "browse" : "webbridge"
+  const through: Bridge = shownBridge(value.mode, tabs?.mode)
   // A bot already on WebBridge keeps its rows with the switch off, or there'd be no way to leave it.
   const bridged = switchOn || (usesChrome(value.mode) && through === "webbridge")
-  const mode: WebBridgeMode =
-    tabs?.mode === "browse" ? "webbridge" : tabs && tabs.mode !== "builtin" ? tabs.mode : value.mode
+  const mode = shownMode(value.mode, tabs?.mode)
   const write = async (fields: WebBridgeChange) => {
     setSaving(true)
     try {

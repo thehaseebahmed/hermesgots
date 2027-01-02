@@ -28,8 +28,8 @@ const ROW_ESTIMATE = () => window.innerHeight / 12
 const noop = () => undefined
 
 /** A chat of `TURNS` turns, whose rows the test can add a sent message or an older page to. */
-function chat() {
-  let rows: Row[] = Array.from({ length: TURNS }, (_, at): Row[] => [
+function chat(turns = TURNS) {
+  let rows: Row[] = Array.from({ length: turns }, (_, at): Row[] => [
     {
       id: at * 2 + 1,
       role: "user",
@@ -158,7 +158,8 @@ test("a sent message lands at the bottom of a long chat", async () => {
     await until(() => sent("A new message"), "the sent message is drawn")
     const last = rowsDrawn().at(-1)
     assert.match(last?.textContent ?? "", /A new message/, "the sent message is the last row drawn")
-    assert.ok(rowsDrawn().length <= BUDGET, "the log still draws only its near rows")
+    // The message starts a run of its own, beside the two the budget covers.
+    assert.ok(rowsDrawn().length <= BUDGET + 1, "the log still draws only its near rows")
   })
 })
 
@@ -187,6 +188,20 @@ test("a reader keeps their row when older pages land above the stand-ins", async
       Math.abs(top - (500 + moved)) < 0.01,
       `the reader's row moved by the rows that landed above it: ${top} for ${500 + moved}`,
     )
+  })
+})
+
+test("an older page from the same day leaves the first rows mounted", async () => {
+  watching = watchBoxes()
+  // One turn fewer than the rest, so the day line shares its run with the rows under it.
+  const driver = chat(TURNS - 1)
+  await mountLog(driver as unknown as ChatDriver, async () => {
+    await watching!.see((at) => at === 0)
+    const before = rowsDrawn().filter((row) => !row.dataset.row!.endsWith("-day"))
+    assert.ok(says(1), "the reader is at the top")
+    await act(async () => driver.older(50))
+    const gone = before.filter((row) => !row.isConnected).map((row) => row.dataset.row)
+    assert.deepEqual(gone, [])
   })
 })
 

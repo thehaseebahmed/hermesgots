@@ -1030,7 +1030,7 @@ class SessionTest(unittest.TestCase):
 
     def test_a_canvas_session_cannot_ship_or_file_anything(self) -> None:
         with mock.patch.object(canvases, "_session_canvas", return_value=self.canvas["id"]):
-            for tool in ("pull_request", "library_add", "afk_gate"):
+            for tool in ("pull_request", "library_add"):
                 self.assertEqual(canvases.before_tool(tool_name=tool, session_id=self.session)["action"], "block")
             self.assertIsNone(canvases.before_tool(tool_name="read_file", session_id=self.session))
         with mock.patch.object(canvases, "_session_canvas", return_value=None):

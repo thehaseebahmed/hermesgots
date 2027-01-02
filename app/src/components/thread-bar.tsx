@@ -2,14 +2,16 @@
  * An open thread's header, the same for a chat thread and a coding session on every screen: three
  * floating pieces over a fade, as the hub's own header floats, so the log scrolls up under them.
  * Back on the left, the bot's coin and the thread's title in the middle, the thread's menu on the
- * right. A coding session's progress ring wraps its coin; on a phone the pill is a button that
- * opens the work sheet and its line says what is happening.
+ * right. Where the surface hands it `onProfile`, the coin is a button that opens the bot's profile
+ * with the face morph (`data-bot-face`). A coding session's progress ring wraps its coin; on a
+ * phone the pill's title and line are a button that opens the work sheet and its line says what is
+ * happening.
  */
 import { ArrowLeftIcon, EllipsisIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { useCoinFlying } from "@/lib/motion"
+import { reducedMotion, useCoinFlying } from "@/lib/motion"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
@@ -40,6 +42,47 @@ const LINE_TONE: Record<ThreadProgress["lineTone"], string> = {
 /** The line's colour and weight for a progress tone, shared with the Screens prototype. */
 // oxlint-disable-next-line react/only-export-components
 export const progressLineClass = (tone: ThreadProgress["lineTone"]) => LINE_TONE[tone]
+
+/** How long the pill takes to glide to its new width: `--dur-short4` in `src/index.css`. */
+export const PILL_RESIZE_MS = 200
+
+/**
+ * The header pill keeps its own width, sized to its coin, title and line. When a new title, line or
+ * progress line changes that width, it glides from the old width to the new one on the standard
+ * curve instead of snapping, and reduced motion snaps.
+ */
+function usePillResize(key: string) {
+  const pill = useRef<HTMLElement | null>(null)
+  const last = useRef<{ el: HTMLElement; key: string; width: number } | null>(null)
+  const running = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    const el = pill.current
+    if (!el) return
+    const before = last.current
+    if (!before || before.el !== el) {
+      running.current?.cancel()
+      running.current = null
+      last.current = { el, key, width: el.getBoundingClientRect().width }
+      return
+    }
+    if (before.key === key) return
+    running.current?.cancel()
+    running.current = null
+    const width = el.getBoundingClientRect().width
+    last.current = { el, key, width }
+    if (width === before.width || reducedMotion() || typeof el.animate !== "function") return
+    const easing =
+      getComputedStyle(document.documentElement).getPropertyValue("--ease-standard").trim() ||
+      "cubic-bezier(0.2, 0, 0, 1)"
+    running.current = el.animate(
+      [{ width: `${before.width}px` }, { width: `${width}px` }],
+      { duration: PILL_RESIZE_MS, easing },
+    )
+  }, [key])
+  return useCallback((el: HTMLElement | null) => {
+    pill.current = el
+  }, [])
+}
 
 /** The 36px progress ring round a 28px coin, and the dot that says how a pull request's checks stand. */
 export function ProgressRing({
@@ -96,6 +139,39 @@ export function ProgressRing({
   )
 }
 
+/**
+ * The title side of a phone header pill: its box fills the pill's height and rounded right end, so
+ * the press layer lights the whole title side out to the pill's border. `offset` carries the
+ * negative margin and matching padding that reach the coin's press edge without moving the words.
+ */
+export function PillTitleButton({
+  label,
+  onClick,
+  offset,
+  children,
+}: {
+  /** Read out as the button's accessible name. */
+  label: string
+  onClick: () => void
+  /** The classes that join the box to the coin's press edge. */
+  offset: string
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "flex h-12 min-w-0 flex-1 items-center rounded-r-full py-1.5 pr-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        offset,
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
 export function ThreadBar({
   bot,
   title,
@@ -106,6 +182,7 @@ export function ThreadBar({
   onBack,
   elsewhere = 0,
   onMenu,
+  onProfile,
   phone,
   children,
 }: {
@@ -124,60 +201,68 @@ export function ThreadBar({
   elsewhere?: number
   /** Opens the thread's menu from its … button; left out, the button isn't drawn. */
   onMenu?: (button: HTMLElement) => void
+  /** Opens the bot's profile from its coin; left out where the header cannot. */
+  onProfile?: () => void
   /** A phone's bar stands below the status bar and camera. */
   phone?: boolean
   children?: ReactNode
 }) {
-  // While the start's coin flies into this header, the pill stays one element so the coin the
-  // transition is travelling to is never swapped out from under it.
+  // While the start's coin flies into this header, the pill hides the work button so the header
+  // arriving around the named coin keeps its shape while the coin lands.
   const flying = useCoinFlying()
+  const widthKey = `${title}\u0000${line ?? ""}\u0000${phone && progress ? progress.line : ""}\u0000${phone ? "phone" : "wide"}`
+  const pillRef = usePillResize(widthKey)
+  // A phone's title is a button when it does something: the work sheet on a code session, the
+  // bot's profile on a thread, a session or a run with nothing more to open. Its own box owns the
+  // pill's right end, so the press layer lights the whole title side up to the border.
+  const titleButton = Boolean(phone && !flying && (progress || onProfile))
   const pill = cn(
-    "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md",
-    phone && progress && "text-left",
+    "pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md",
+    titleButton ? "pl-1.5" : "py-1.5 pr-4 pl-1.5",
   )
-  const inner = (
-    <>
-      <span data-thread-coin className="inline-flex shrink-0">
-        {progress ? (
-          <ProgressRing progress={progress} bot={bot} />
-        ) : (
-          <CoinFace coin={bot} size={36} />
-        )}
-      </span>
-      <div className="min-w-0">
-        <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
-        {phone && progress ? (
-          <p className={cn("truncate text-xs leading-tight", LINE_TONE[progress.lineTone])}>
-            {(() => {
-              const parts = /^(.*?)( \+\d+)$/.exec(progress.line)
-              return parts ? (
-                <>
-                  <span>{parts[1]}</span>
-                  <span className="font-normal text-muted-foreground">{parts[2]}</span>
-                </>
-              ) : (
-                progress.line
-              )
-            })()}
+  const text = (
+    <div className="min-w-0">
+      <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
+      {phone && progress ? (
+        <p className={cn("truncate text-xs leading-tight", LINE_TONE[progress.lineTone])}>
+          {(() => {
+            const parts = /^(.*?)( \+\d+)$/.exec(progress.line)
+            return parts ? (
+              <>
+                <span>{parts[1]}</span>
+                <span className="font-normal text-muted-foreground">{parts[2]}</span>
+              </>
+            ) : (
+              progress.line
+            )
+          })()}
+        </p>
+      ) : (
+        line && (
+          <p
+            className={cn(
+              "truncate text-xs leading-tight",
+              lineTone === "mono"
+                ? "text-muted-foreground font-mono"
+                : lineTone === "muted"
+                  ? "text-muted-foreground"
+                  : LINE_TONE[lineTone],
+            )}
+          >
+            {line}
           </p>
-        ) : (
-          line && (
-            <p
-              className={cn(
-                "truncate text-xs leading-tight",
-                lineTone === "mono"
-                  ? "text-muted-foreground font-mono"
-                  : lineTone === "muted"
-                    ? "text-muted-foreground"
-                    : LINE_TONE[lineTone],
-              )}
-            >
-              {line}
-            </p>
-          )
-        )}
-      </div>
-    </>
+        )
+      )}
+    </div>
+  )
+  const coin = (
+    <CoinButton bot={bot} onProfile={onProfile} hit="size-9 before:-inset-1">
+      {progress ? (
+        <ProgressRing progress={progress} bot={bot} />
+      ) : (
+        <CoinFace coin={bot} size={36} />
+      )}
+    </CoinButton>
   )
   return (
     <div data-thread-head className="relative pb-2">
@@ -205,12 +290,28 @@ export function ThreadBar({
             </span>
           )}
         </span>
-        {phone && progress && !flying ? (
-          <button type="button" aria-label={progress.label} onClick={progress.open} className={pill}>
-            {inner}
-          </button>
+        {titleButton ? (
+          <div ref={pillRef} data-thread-pill="" className={pill}>
+            {coin}
+            {progress ? (
+              <PillTitleButton label={progress.label} onClick={progress.open} offset="-ml-1 pl-1">
+                {text}
+              </PillTitleButton>
+            ) : (
+              <PillTitleButton
+                label={`${title}. Open ${bot.name}’s profile`}
+                onClick={onProfile!}
+                offset="-ml-1 pl-1"
+              >
+                {text}
+              </PillTitleButton>
+            )}
+          </div>
         ) : (
-          <div className={pill}>{inner}</div>
+          <div ref={pillRef} data-thread-pill="" className={pill}>
+            {coin}
+            {text}
+          </div>
         )}
         {onMenu ? (
           <FloatButton
@@ -317,12 +418,56 @@ export function FaceBar({
 
 /**
  * A place's page header coin: where a start page's coin lands when its first send opens the page
- * (`morphCoin`), as a new thread's lands in `ThreadBar`.
+ * (`morphCoin`), as a new thread's lands in `ThreadBar`. With `onProfile` it is a button that
+ * opens the bot's profile with the face morph (`data-bot-face`).
  */
-export function HeadCoin({ bot, size = 36 }: { bot: Bot; size?: number }) {
+export function HeadCoin({
+  bot,
+  size = 36,
+  onProfile,
+}: {
+  bot: Bot
+  size?: number
+  /** Opens the bot's profile from the coin; left out where the page header cannot. */
+  onProfile?: () => void
+}) {
   return (
-    <span data-thread-coin className="inline-flex shrink-0">
+    <CoinButton bot={bot} onProfile={onProfile} hit="before:-inset-1.5">
       <CoinFace coin={bot} size={size} />
+    </CoinButton>
+  )
+}
+
+/** The header's coin, marked as the face morph's source and wrapped in its profile press. */
+function CoinButton({
+  bot,
+  onProfile,
+  hit,
+  children,
+}: {
+  bot: Bot
+  onProfile?: () => void
+  /** The press's outward reach, so a small coin still meets the 44 px floor. */
+  hit: string
+  children: ReactNode
+}) {
+  const face = (
+    <span data-bot-face data-thread-coin className="inline-flex shrink-0">
+      {children}
     </span>
+  )
+  if (!onProfile) return face
+  return (
+    <button
+      type="button"
+      aria-label={`${bot.name}’s profile`}
+      onClick={onProfile}
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center rounded-full before:absolute before:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        hit,
+      )}
+    >
+      {face}
+    </button>
   )
 }

@@ -1,14 +1,17 @@
 /**
  * The sidebar the chat-first app draws: Pinned and Today with idle and done folded into
- * one row, waits with their time left, no All threads row, a foot pairing New chat with Settings, and the Threads page that the tile opens.
+ * one row, waits with their time left, no All threads row, a foot with New on the left and Usage
+ * and Settings on the right, Search beside Edit places, and the Threads page that the tile opens.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
 import { useState } from "react"
 
+import { BOTS } from "@/components/bots"
 import { DeviceProvider } from "@/components/responsive"
-import { NewChatButton, SidebarFoot } from "@/components/sidebar"
+import { NewChatButton, PlaceList, Rail, SidebarFoot } from "@/components/sidebar"
+import { BotCard } from "@/components/sidebar"
 import { SidebarThreads, ThreadSideList } from "@/components/sidebar-threads"
 import { ThreadsScreen } from "@/components/threads-screen"
 import type { Thread } from "@/components/threads-data"
@@ -141,6 +144,60 @@ for (const device of ["desktop", "phone"] as const)
     )
   })
 
+test("Search sits beside Edit places in the sidebar header", async () => {
+  const did: string[] = []
+  await mount(
+    <PlaceList
+      head={<BotCard bot={BOTS[0]} />}
+      onSearch={() => did.push("search")}
+      onEditPlaces={() => did.push("edit")}
+    />,
+    async () => {
+      const controls = [
+        ...(find('button[aria-label="Edit places"]')?.parentElement?.querySelectorAll(
+          'button[aria-label="Search"], button[aria-label="Edit places"]',
+        ) ?? []),
+      ].map((one) => one.getAttribute("aria-label"))
+      assert.deepEqual(controls, ["Search", "Edit places"], "Search stands next to Edit places")
+      await click(find('button[aria-label="Search"]'))
+      assert.deepEqual(did, ["search"])
+    },
+  )
+})
+
+test("the rail stacks Edit places, Search, New, Usage and Settings", async () => {
+  await mount(
+    <DeviceProvider device="tablet">
+      <Rail
+        bot={BOTS[0]}
+        onSearch={() => undefined}
+        onEditPlaces={() => undefined}
+        usage={{ onOpen: () => undefined }}
+        onSettings={() => undefined}
+      />
+    </DeviceProvider>,
+    async () => {
+      const edit = find('button[aria-label="Edit places"]')
+      const search = find('button[aria-label="Search"]')
+      assert.ok(edit && search, "the rail shows both ghost buttons")
+      assert.equal(edit.nextElementSibling, search, "Search sits next to Edit places")
+      const foot = find('button[aria-label="Settings"]')?.parentElement
+      const labels = [...(foot?.querySelectorAll("button") ?? [])].map((one) =>
+        one.getAttribute("aria-label"),
+      )
+      assert.deepEqual(
+        labels,
+        ["Edit places", "Search", "New thread or code session", "Usage", "Settings"],
+        "Edit places and Search, then New, Usage and Settings",
+      )
+      const start = find('button[aria-label="New thread or code session"]')
+      assert.equal(start?.textContent?.trim(), "", "the rail keeps New as its plus circle")
+      assert.ok(start?.querySelector("svg"))
+      assert.equal(start?.className.includes("size-11"), true)
+    },
+  )
+})
+
 test("the sidebar lists no All threads row", async () => {
   await mount(<SidebarThreads rows={rows} onOpen={() => undefined} />, async () => {
     assert.equal(find('button[aria-label="All threads"]'), null, "no row opens a separate list")
@@ -148,15 +205,15 @@ test("the sidebar lists no All threads row", async () => {
   })
 })
 
-test("the foot is one row: Settings, the search field, then the plus", async () => {
+test("the foot is one row: New, then Usage and Settings", async () => {
   const went: string[] = []
   await mount(
     <DeviceProvider device="desktop">
       <SidebarFoot
+        usage={{ onOpen: () => went.push("usage") }}
         onNewThread={() => went.push("thread")}
         onNewCode={() => went.push("code")}
         onSettings={() => went.push("settings")}
-        onSearch={() => went.push("search")}
       />
     </DeviceProvider>,
     async () => {
@@ -166,8 +223,21 @@ test("the foot is one row: Settings, the search field, then the plus", async () 
       )
       assert.deepEqual(
         labels,
-        ["Settings", "Search", "New thread or code session"],
-        "Settings first, the search field in the middle, the plus at the end",
+        ["New thread or code session", "Usage", "Settings"],
+        "New first, then Usage and Settings on the right",
+      )
+      const start = find('button[aria-label="New thread or code session"]')
+      assert.match(start?.textContent ?? "", /New/, "New carries its word")
+      assert.ok(start?.querySelector("svg"), "and its plus")
+      assert.equal(
+        start?.className.includes("flex-1"),
+        true,
+        "and fills the row's left side",
+      )
+      assert.equal(
+        find('button[aria-label="Search"]'),
+        null,
+        "no search in the foot",
       )
       assert.equal(find('button[aria-label="Open the sidebar"]'), null, "nothing opens or folds")
       assert.equal(

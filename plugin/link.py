@@ -47,7 +47,8 @@ DEFAULT_PROFILE_ONLY = (
 # `useHttpsScheme` defaults to false (ADR 0347). A host that allows one of these windows must allow
 # all of them.
 SHELL_ORIGINS = ("https://localhost", "tauri://localhost", "http://tauri.localhost")
-APP_ORIGINS = ("https://app.hermesgots.dev", *SHELL_ORIGINS)
+WEB_APP_ORIGIN = "https://app.hermesgots.dev"
+APP_ORIGINS = (WEB_APP_ORIGIN, *SHELL_ORIGINS)
 DEEP_LINK = "gots://link"
 TIMEOUT_SECONDS = 15
 RESTART_HINT = "Restart the gateway to apply the changes: hermes gateway restart"
@@ -122,8 +123,8 @@ def authorization(home: Path) -> Optional[str]:
     """The key this home's own runs are posted with, or None to let ``outbox`` resolve its own.
 
     Read from the home's own ``.env``, the same read ``record`` publishes a bot's key from, rather
-    than through Hermes's credential helper: the plugin posts runs from the gateway's loop — a wake
-    or an AFK run — where no request's profile scope is set, so the helper would answer the launch
+    than through Hermes's credential helper: the plugin posts runs from the gateway's loop — a wake,
+    say — where no request's profile scope is set, so the helper would answer the launch
     profile's key for every home a multiplexed process serves.
     """
     key = env_value(home, "API_SERVER_KEY")
@@ -228,11 +229,10 @@ def _ask(question: str, default: str, assume: bool) -> str:
     return answer or default
 
 
-def _confirm(question: str, assume: bool) -> bool:
-    if assume:
-        return True
+def _confirm(question: str, default: bool = True) -> bool:
     try:
-        return input(f"{question} [Y/n]: ").strip().lower() in ("", "y", "yes")
+        answer = input(f"{question} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
+        return answer in ("y", "yes") if answer else default
     except EOFError:
         return False
 def set_url(home: Path, state: Dict[str, Any], url: str) -> str:
@@ -242,6 +242,15 @@ def set_url(home: Path, state: Dict[str, Any], url: str) -> str:
     state["url"] = url
     save_state(home, state)
     return url
+
+
+def adopt_url(home: Path, url: str) -> bool:
+    """Saves ``url`` as this host's address where none is saved; whether it did."""
+    state = load_state(home)
+    if state.get("url"):
+        return False
+    set_url(home, state, url)
+    return True
 
 
 def base_address(value: Any, *, exact: bool = False) -> Optional[str]:
@@ -341,10 +350,12 @@ def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
             print(f"Armed {', '.join(summary['changed'])} with Gots{tail}.")
         for name, reason in summary["failed"].items():
             print(f"Couldn't arm {name}: {reason}")
-        print(RESTART_HINT)
+        from . import link_sign_in
+
         warning = http_warning(url)
         if warning:
             print(f"Note: {warning}")
+        print(link_sign_in.offer(home, url, assume))
         return 0
     except LinkError as error:
         print(str(error))

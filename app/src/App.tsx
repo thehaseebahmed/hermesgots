@@ -13,10 +13,12 @@ import { isDesktop } from "@/lib/desktop"
 import { completeLocalHostMigration, localHostState } from "@/lib/desktop-local-host"
 import { noteHistoryLocation } from "@/lib/history-motion"
 import { layoutNow } from "@/lib/layout-choice"
-import { parseHostLink } from "@/lib/link-host"
+import { LINK_RETURN_PATH, receiveSignInReturn } from "@/lib/hermes-sign-in"
+import { linkErrorText, parseHostLink } from "@/lib/link-host"
 import { linkHostFromEntry, linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
 import { RETURN_PATH, handedOver } from "@/lib/mcp-access"
 import { onAppLink } from "@/lib/native"
+import { isNative } from "@/lib/platform"
 import { onOpenPush } from "@/lib/push"
 import { useAllProfiles } from "@/lib/shared-records"
 import { listenForShares, receiveShare } from "@/lib/share"
@@ -34,6 +36,9 @@ const ShareScreen = lazy(() =>
 )
 
 const McpReturn = lazy(() => import("@/screens/mcp-return").then((m) => ({ default: m.McpReturn })))
+const HermesReturn = lazy(() =>
+  import("@/screens/hermes-return").then((m) => ({ default: m.HermesReturn })),
+)
 
 /** Addresses from links made by earlier versions, which pushes still carry, each answered here. */
 const LEGACY = [
@@ -95,7 +100,13 @@ function Arrivals() {
       receiveShare(share)
       void navigate("/share")
     })
-    onAppLink((url) => {
+    const stopLinks = onAppLink((url) => {
+      // Ahead of the host link: a link with a code never takes the path that asks nothing.
+      if (receiveSignInReturn(url)) {
+        if (isNative()) void Browser.close().catch(() => undefined)
+        void navigate(LINK_RETURN_PATH, { replace: true })
+        return true
+      }
       if (parseHostLink(url)) {
         void linkHostFromLink(url)
           .then(({ bot }) => {
@@ -103,7 +114,7 @@ function Arrivals() {
             void navigate("/")
           })
           .catch((error: unknown) => {
-            tell.error(error instanceof Error ? error.message : "Couldn’t link the host.")
+            tell.error(linkErrorText(error))
           })
         return true
       }
@@ -119,6 +130,7 @@ function Arrivals() {
     return () => {
       stopPushes()
       stopShares()
+      stopLinks?.()
     }
   }, [navigate])
   return null
@@ -189,6 +201,15 @@ export default function App() {
           element={
             <Suspense fallback={<Mark />}>
               <McpReturn />
+            </Suspense>
+          }
+        />
+        <Route
+          path={LINK_RETURN_PATH}
+          element={
+            <Suspense fallback={<Mark />}>
+              {/* A second return can arrive while the first one's screen still stands. */}
+              <HermesReturn key={location.key} />
             </Suspense>
           }
         />

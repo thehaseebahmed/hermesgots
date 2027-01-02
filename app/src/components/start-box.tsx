@@ -27,6 +27,7 @@ import { type Draft, useDraftWords } from "@/lib/draft"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
 import { ComposerBox, PromptForm, type FieldMark } from "./composer"
+import type { DictationField } from "@/chat-next/composer-dictation"
 import {
   CompactComposerLauncher,
   type CompactComposerPlus,
@@ -184,6 +185,8 @@ export interface StartBoxProps {
   micOff?: boolean
   /** Takes the form's place inside the box while you talk: the voice bar or local Dune panel. */
   voice?: ReactNode
+  /** Keeps the words field while a take runs on words already there, tinting those old words. */
+  voiceField?: DictationField
   /** What sits on the box's top edge, above the box: a note this place has for you. */
   edge?: ReactNode
   /** The end button, told whether there are words. */
@@ -233,6 +236,7 @@ function StartBoxBase({
   onTalkPress,
   micOff,
   voice,
+  voiceField,
   edge,
   children,
   ready,
@@ -499,8 +503,9 @@ function StartBoxBase({
           )}
         </Presence>
         {children ??
-          voice ??
-          (launcher ? (
+          (voice && !voiceField?.keep ? (
+            voice
+          ) : launcher ? (
             <div data-place-launcher="" className="contents">
               <CompactComposerLauncher
                 text={text}
@@ -559,6 +564,9 @@ function StartBoxBase({
               autoFocus={autoFocus}
               ready={ready}
               marks={marks}
+              voiceBar={voice && voiceField?.keep ? voice : undefined}
+              oldWords={voiceField?.keep ? voiceField.old : undefined}
+              readOnly={Boolean(voice && voiceField?.keep)}
               label={placeholder}
               ariaLabel={label}
               before={

@@ -76,6 +76,10 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     (("hermes_cli/auth.py",), "def resolve_provider("),
     # The run table the gate check reads, in whichever module holds it.
     (("gateway/platforms/api_server.py", "gateway/platforms/api_server_runs.py"), "_run_statuses"),
+    # The peer key variable the plugin reads and writes, which Hermes's own `hermes peer` tools read
+    # too (`plugin/peers.py`): Hermes keeps dots in the name and turns '-' into '_'. A rename or a
+    # rule change here would leave a dotted peer's key in another variable than Hermes wrote it to.
+    (("hermes_cli/subcommands/peer.py",), "def _peer_key_env"),
     # A delivered turn: the cause and everything `plugin/bot_chat.py` reads to publish it onto the
     # run the app follows (ADR 0253). A Bot Chat's `/v1/runs` turn goes to the session's FIFO
     # (`admit_peer_turn`) and the run is driven from its receipt; the plugin relays the turn's own

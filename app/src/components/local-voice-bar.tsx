@@ -30,6 +30,8 @@ export function LocalVoiceBar({
   state,
   ariaLabel = "Talking to the bot",
   words,
+  beforeWords,
+  afterWords,
   levels,
   cleaning = false,
   hosted = false,
@@ -43,6 +45,10 @@ export function LocalVoiceBar({
   state: Exclude<VoiceState, "failed">
   /** The recognised words so far, in order. */
   words: string[]
+  /** Words already in the box before the caret: drawn muted before the take's words. */
+  beforeWords?: string[]
+  /** Words already in the box after the caret: drawn muted after the take's words. */
+  afterWords?: string[]
   levels?: number[]
   /** Whether the Smart cleanup model is cleaning the finished words up. */
   cleaning?: boolean
@@ -128,14 +134,16 @@ export function LocalVoiceBar({
       >
         <div className="w-full">
           <DictationDune
-            look="glyphs"
+            look="dots"
             words={words}
+            beforeWords={beforeWords}
+            afterWords={afterWords}
             listening={!hearing}
             processing={hearing}
             level={level}
             placeholder="Go ahead…"
             listeningLabel={hosted ? "Live transcription" : "Go ahead…"}
-            processingLabel={cleaning ? "Tidying" : "Writing"}
+            processingLabel={cleaning || hosted ? "Tidying" : "Writing"}
             ariaLabel={hosted ? "Live cloud dictation" : "Local dictation"}
             showButton={false}
             footerInset={DICTATION_FOOTER_INSET}

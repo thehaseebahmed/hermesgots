@@ -12,7 +12,7 @@ import {
   EllipsisIcon,
   FileIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { RoomRow as LogRow } from "@/lib/room-log"
 import { cn } from "@/lib/utils"
@@ -26,6 +26,7 @@ import { Markdown } from "./markdown"
 import { useDevice } from "./responsive"
 import { PICKED, usePick } from "./selection"
 import { BottomSheet, SheetHead } from "./sheets"
+import { useSendLift } from "./use-send-lift"
 
 /**
  * A room's picture: its members' coins two by two, filling the square a row's picture takes, with the
@@ -608,28 +609,42 @@ export function SeatSheet({
  * the Host's notices as one line each, and who is answering at the end.
  */
 export function RoomTranscript({
+  room,
   rows,
   faceOf,
   answering,
   onOpenFile,
 }: {
+  /** The room's id, which its box keeps a send under for the message to lift from. */
+  room?: string
   rows: LogRow[]
   /** The bot a member is on this device, by member id; a member it holds none for is drawn plain. */
   faceOf: (memberId?: string) => Bot | undefined
   answering?: { faces: Bot[]; line: string }
   onOpenFile?: (row: LogRow, at: number) => void
 }) {
+  const log = useRef<HTMLDivElement>(null)
+  const sent = useMemo(
+    () =>
+      rows.flatMap((row) =>
+        row.kind === "user" ? [{ id: String(row.seq), words: row.text }] : [],
+      ),
+    [rows],
+  )
+  useSendLift({ chat: room, log, sent })
   return (
-    <div data-room-log className="flex flex-col gap-4 pb-2">
+    <div ref={log} data-room-log className="flex flex-col gap-4 pb-2">
       {rows.map((row, at) => {
         const files = row.attachments?.map((file) => ({ key: file.attachmentId, name: file.name }))
         const open = onOpenFile && ((index: number) => onOpenFile(row, index))
         if (row.kind === "notice") return <RoomNotice key={row.seq}>{row.text}</RoomNotice>
         if (row.kind === "user")
           return (
-            <div key={row.seq} className="flex flex-col items-end gap-1.5">
-              {row.text.trim() && <MyBubble text={row.text} botName="the room" />}
-              {files && <MyFiles files={files} onOpen={open} />}
+            <div key={row.seq} data-row={row.seq} className="contents">
+              <div className="flex flex-col items-end gap-1.5">
+                {row.text.trim() && <MyBubble text={row.text} botName="the room" />}
+                {files && <MyFiles files={files} onOpen={open} />}
+              </div>
             </div>
           )
         const before = rows[at - 1]

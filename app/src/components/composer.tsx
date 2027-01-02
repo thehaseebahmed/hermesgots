@@ -1,7 +1,7 @@
 /**
  * The box at the bottom of a chat, and what sits on its top edge. Every composer in the app shares
  * `ComposerBox`. The full writer uses two rows inside `rounded-[26px] bg-muted` — the words on top,
- * the controls under them — with any attached files standing as the topmost row inside the box.
+ * the controls under them — with any attached files above the words.
  * `CompactComposerLauncher` presents the separate 52px resting phone row. In the full writer the
  * mic stays beside one action button: Send (muted until there is something to send, the bot's colour once there is)
  * and Stop while the bot works with an empty box. While the bot is busy and you type, the edge asks
@@ -23,6 +23,7 @@ import {
 } from "react"
 
 import { type Draft, useDraftWords } from "@/lib/draft"
+import type { DictationField, TextSpan } from "@/chat-next/composer-dictation"
 import { pastedFiles } from "@/lib/attachment-caps"
 import { afterPageMoves } from "@/lib/motion"
 import { cn } from "@/lib/utils"
@@ -75,9 +76,12 @@ interface ComposerProps {
   fieldGuideAnchor?: string
   /** Takes the form's place inside the box while you talk: the voice bar or local Dune panel. */
   voice?: ReactNode
+  /** Keeps the words field while a voice take runs, with the bar under it and the old words tinted. */
+  voiceField?: DictationField
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, or a note the app has for you. */
   edge?: ReactNode
+  header?: ReactNode
   /**
    * What a message carries, inside the box above the words: the staged files and the host files it
    * quotes. A chip stands on the box's own top edge rather than a row above it, so the surface that
@@ -116,24 +120,24 @@ export interface FieldMark {
 }
 
 /**
- * The shared outer shell of every composer across the app: `rounded-[26px] bg-muted` with any
- * attached files standing as the topmost row inside it, above the words or voice surface.
+ * The shared outer shell of every composer: a header if present, then files, then the words or voice surface.
  */
 /** Shared geometry inside `ComposerBox`: single-row (52 px) and two-row (40 px + 50 px = 90 px). */
 export const COMPOSER_SINGLE_ROW = "flex min-h-[52px] items-center gap-2 py-1 pr-1.5 pl-4"
 export const COMPOSER_FIELD_ROW = "px-4 pt-3 pb-1"
-export const COMPOSER_STATUS_ROW = "flex min-h-[40px] items-center gap-2 px-4 pt-3 pb-1"
 export const COMPOSER_CONTROLS_PAD = "pt-0.5 pr-1.5 pb-1 pl-1"
 export const COMPOSER_CONTROLS_ROW = `flex min-h-[50px] items-center gap-1 ${COMPOSER_CONTROLS_PAD}`
 export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50
 
 export function ComposerBox({
+  header,
   files,
   backdrop,
   className,
   guideAnchor,
   children,
 }: {
+  header?: ReactNode
   files?: ReactNode
   /** A canvas over the plate and behind the words, in place of the home screen's own weather. */
   backdrop?: ReactNode
@@ -146,17 +150,16 @@ export function ComposerBox({
       data-slot="composer-box"
       data-setup-anchor={guideAnchor}
       className={cn(
-        "flex flex-col rounded-[26px] bg-muted",
-        // A box holding files pads its top so the chips sit on its own edge, not on its rim.
-        files && "pt-2",
+        "flex flex-col rounded-[26px] bg-muted has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/60 has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/60",
         // Its own stacking context, so a negative `z-index` lands on the plate, not under it.
         "has-[>canvas]:relative has-[>canvas]:isolate",
         className,
       )}
     >
       {backdrop ?? <PlaceWeather />}
+      {header}
       {files && (
-        <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3">
+        <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3 pt-2">
           {files}
         </div>
       )}
@@ -194,6 +197,9 @@ export function PromptForm({
   fieldGuideAnchor,
   marks,
   onPasteFiles,
+  voiceBar,
+  oldWords,
+  readOnly,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -246,6 +252,12 @@ export function PromptForm({
   multiline?: boolean
   /** The `/skill` and `@reference` ranges to accent in the words. */
   marks?: FieldMark[]
+  /** The voice bar drawn under the words while a take runs, in place of the box's own controls. */
+  voiceBar?: ReactNode
+  /** Ranges of the words to tint muted: the words that were there before the take. */
+  oldWords?: TextSpan[]
+  /** The words are being heard, not typed: the field takes no edits while a take runs. */
+  readOnly?: boolean
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   // The words leave on the press, so that is when they sound; a caller that kept them says so.
@@ -258,7 +270,8 @@ export function PromptForm({
   const [wrapped, setWrapped] = useState(false)
   const wrappedAt = useRef(Infinity)
   const lastEscape = useRef(-Infinity)
-  const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
+  const twoRow =
+    Boolean(voiceBar) || !compact || (value.length > 0 && (value.includes("\n") || wrapped))
   const pasted = (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     if (!onPasteFiles) return
     const files = pastedFiles(event.clipboardData)
@@ -324,8 +337,8 @@ export function PromptForm({
     watch.observe(el)
     return () => watch.disconnect()
   }, [multiline, syncWrap])
-  const pieces = splitMarks(value, marks)
-  const marked = pieces.some((one) => one.mark)
+  const pieces = splitRanges(value, marks, oldWords)
+  const styled = pieces.some((one) => one.tone)
   if (multiline)
     return (
       <form
@@ -351,6 +364,7 @@ export function PromptForm({
               ref={attachBox}
               rows={1}
               value={value}
+              readOnly={readOnly}
               onChange={(e) => onChange?.(e.target.value, e.target.selectionStart)}
               onSelect={(e) =>
                 onCaret?.(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)
@@ -386,11 +400,11 @@ export function PromptForm({
               aria-label={ariaLabel ?? label}
               className={cn(
                 "block max-h-[192px] w-full min-w-0 resize-none overflow-hidden bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
-                marked && "text-transparent caret-foreground",
+                styled && "text-transparent caret-foreground",
                 inputClassName,
               )}
             />
-            {marked && (
+            {styled && (
               <div
                 ref={attachMirror}
                 aria-hidden="true"
@@ -400,28 +414,42 @@ export function PromptForm({
                   inputClassName,
                 )}
               >
-                {pieces.map((one, i) =>
-                  one.mark ? (
-                    <span key={i} data-pick="" className="text-(--hub-fg)">
-                      {one.text}
-                    </span>
-                  ) : (
-                    one.text
-                  ),
-                )}
+                {pieces.map((one, i) => {
+                  if (one.tone === "pick")
+                    return (
+                      <span key={i} data-pick="" className="text-(--hub-fg)">
+                        {one.text}
+                      </span>
+                    )
+                  if (one.tone === "old")
+                    return (
+                      <span key={i} data-old-words="" className="text-muted-foreground">
+                        {one.text}
+                      </span>
+                    )
+                  return one.text
+                })}
               </div>
             )}
           </div>
         </div>
-        <div
-          data-slot="composer-controls"
-          className={twoRow ? COMPOSER_CONTROLS_ROW : "flex shrink-0 items-center gap-0.5"}
-        >
-          {twoRow && before}
-          <span className={cn("flex shrink-0 items-center gap-0.5", twoRow && "ml-auto")}>
-            {after(typed)}
-          </span>
-        </div>
+        {voiceBar ? (
+          <div data-slot="composer-voice" className="contents">
+            {voiceBar}
+          </div>
+        ) : (
+          <div
+            data-slot="composer-controls"
+            className={
+              twoRow ? cn(COMPOSER_CONTROLS_ROW, "flex-wrap") : "flex shrink-0 items-center gap-0.5"
+            }
+          >
+            {twoRow && before}
+            <span className={cn("flex shrink-0 items-center gap-0.5", twoRow && "ml-auto")}>
+              {after(typed)}
+            </span>
+          </div>
+        )}
       </form>
     )
   return (
@@ -477,17 +505,41 @@ function fitBox(el: HTMLTextAreaElement) {
   el.style.overflowY = height > MAX_BOX ? "auto" : "hidden"
 }
 
-/** Splits the field's words at the marked ranges, so the mirror can accent just those words. */
-function splitMarks(value: string, marks: FieldMark[] = []) {
-  const pieces: { text: string; mark: boolean }[] = []
-  let at = 0
+/** Splits the field's words at the marked and old-word ranges, so the mirror can style them. */
+function splitRanges(
+  value: string,
+  marks: FieldMark[] = [],
+  oldWords: TextSpan[] = [],
+): { text: string; tone?: "pick" | "old" }[] {
+  const bounds = new Set<number>([0, value.length])
+  const valid = <T extends TextSpan>(span: T) =>
+    span.start >= 0 && span.end > span.start && span.end <= value.length
   for (const mark of marks) {
-    if (mark.start < at || mark.end <= mark.start || mark.end > value.length) continue
-    if (mark.start > at) pieces.push({ text: value.slice(at, mark.start), mark: false })
-    pieces.push({ text: value.slice(mark.start, mark.end), mark: true })
-    at = mark.end
+    if (!valid(mark)) continue
+    bounds.add(mark.start)
+    bounds.add(mark.end)
   }
-  if (at < value.length) pieces.push({ text: value.slice(at), mark: false })
+  for (const span of oldWords) {
+    if (!valid(span)) continue
+    bounds.add(span.start)
+    bounds.add(span.end)
+  }
+  const points = [...bounds].sort((a, b) => a - b)
+  const pieces: { text: string; tone?: "pick" | "old" }[] = []
+  for (let i = 0; i < points.length - 1; i++) {
+    const start = points[i]
+    const end = points[i + 1]
+    if (end <= start) continue
+    const tone = marks.some((one) => one.start <= start && one.end >= end)
+      ? "pick"
+      : oldWords.some((one) => one.start <= start && one.end >= end)
+        ? "old"
+        : undefined
+    const text = value.slice(start, end)
+    const last = pieces[pieces.length - 1]
+    if (last && last.tone === tone) last.text += text
+    else pieces.push({ text, tone })
+  }
   return pieces
 }
 
@@ -544,8 +596,10 @@ export function Composer({
   draftGuideAnchor,
   fieldGuideAnchor,
   voice,
+  voiceField,
   placeholder,
   edge,
+  header,
   files,
   tools,
   mode,
@@ -559,6 +613,7 @@ export function Composer({
   onPasteFiles,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
+  const keepField = Boolean(voice) && Boolean(voiceField?.keep)
   const voiceControl =
     "inline-flex size-11 shrink-0 items-center justify-center rounded-full select-none"
   const idleVoice = "text-muted-foreground hover:bg-accent"
@@ -592,6 +647,7 @@ export function Composer({
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       {edge}
       <ComposerBox
+        header={header}
         files={files}
         backdrop={backdrop}
         className="relative"
@@ -604,7 +660,9 @@ export function Composer({
             </Layer>
           )}
         </Presence>
-        {voice ?? (
+        {voice && !keepField ? (
+          voice
+        ) : (
           <PromptForm
             multiline
             fieldRef={fieldRef}
@@ -616,6 +674,9 @@ export function Composer({
             onSend={onSend}
             ready={ready}
             marks={marks}
+            voiceBar={keepField ? voice : undefined}
+            oldWords={keepField ? voiceField?.old : undefined}
+            readOnly={keepField}
             onPasteFiles={onPasteFiles}
             autoFocus={autoFocus}
             onEscape={(typed) => {

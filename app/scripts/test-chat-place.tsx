@@ -4,6 +4,7 @@
  * can't take stays in the thread as not sent, and Try again sends it.
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
@@ -12,9 +13,12 @@ import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { forgetModelMenus } from "@/lib/use-model-menu"
 import { refreshRuns } from "@/lib/live-runs"
+import { forgetReach, noteAnswer } from "@/lib/reach"
+import { LIFT_MS } from "@/lib/send-lift"
+import { REDUCED_FADE_MS } from "@/lib/motion"
 import { DAY_PARTS, dayPartGreetings } from "@/lib/start-greeting"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, leave, mount, paste, settle } from "./component-kit"
+import { click, find, leave, mount, paste, settle, watchLifts } from "./component-kit"
 
 const HOST = "https://h.invalid"
 
@@ -27,6 +31,7 @@ const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
 const realAudio = (globalThis as { Audio?: unknown }).Audio
 afterEach(async () => {
   globalThis.fetch = realFetch
+  forgetReach()
   await db.settings.clear()
   forgetModelMenus()
   if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
@@ -47,10 +52,18 @@ const profile: Profile = {
   updatedAt: 1,
 }
 
+type ChatRecord = { at: number; value?: { main?: boolean } }
+/** The Main a host names for a device that holds none. */
+const HOST_MAIN = {
+  at: 1,
+  value: { title: "Main", hermesSessionId: "gots-main", createdAt: 1, updatedAt: 1, main: true },
+}
+
 /** The host: answers the reads, takes a run, and streams it when the test says. */
 function host({
   liveDictation = false,
   liveStart,
+  holdFinish = false,
   refuse = false,
   refuseSteer = false,
   delivered = false,
@@ -66,6 +79,8 @@ function host({
 }: {
   liveDictation?: boolean
   liveStart?: () => Promise<boolean>
+  /** Hold the live finish answer until the test lets it go, so the tidying wait can be read. */
+  holdFinish?: boolean
   refuse?: boolean
   refuseSteer?: boolean
   delivered?: boolean
@@ -94,6 +109,7 @@ function host({
   let end: (() => void) | undefined
   let releaseHeld: (() => void) | undefined
   let releaseRun: (() => void) | undefined
+  let releaseFinish: (() => void) | undefined
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -101,6 +117,12 @@ function host({
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
+    // A real host's list always holds a Main: the device's own where it has one, else the host's.
+    if (method === "POST" && url.endsWith("/api/plugins/gots/chats")) {
+      const { chats } = JSON.parse(String(init?.body)) as { chats: Record<string, ChatRecord> }
+      const held = Object.values(chats).some((one) => one.value?.main)
+      return json({ chats: held ? chats : { ...chats, "main-p1": HOST_MAIN } })
+    }
     if (url.endsWith("/info"))
       return json({
         dictation: {
@@ -131,7 +153,8 @@ function host({
         index: Number(new URL(url).searchParams.get("index")),
         text: "turn the heating",
       })
-    if (method === "POST" && url.endsWith("/live/finish"))
+    if (method === "POST" && url.endsWith("/live/finish")) {
+      if (holdFinish) await new Promise<void>((resolve) => (releaseFinish = resolve))
       return json({
         text: "turn the heating down",
         heard: "turn the heating down",
@@ -141,6 +164,7 @@ function host({
         level: "none",
         cleaned: false,
       })
+    }
     if (method === "POST" && /\/dictation\/[^/]+\/piece\?/.test(url)) return json({ ok: true })
     if (method === "POST" && /\/dictation\/[^/]+\/confirm$/.test(url)) {
       bodies.confirm = JSON.parse(String(init?.body))
@@ -271,6 +295,10 @@ function host({
       releaseRun?.()
       releaseRun = undefined
     },
+    releaseFinish: () => {
+      releaseFinish?.()
+      releaseFinish = undefined
+    },
     event: async (event: Record<string, unknown>) => {
       await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
       await settle()
@@ -321,10 +349,11 @@ const atRoute = (path: string) => (
 )
 
 /** Waits for the chat a first send makes. */
+const chatsMade = () => db.conversations.filter((chat) => !chat.main).toArray()
 async function madeChats(): Promise<Conversation[]> {
   let rows: Conversation[] = []
   for (let tries = 0; tries < 300; tries++) {
-    rows = await db.conversations.toArray()
+    rows = await chatsMade()
     if (rows.length) break
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
   }
@@ -490,6 +519,7 @@ test("sends a message, streams the reply, and settles on the host's transcript",
       0,
       "the empty chat offers no starter suggestions",
     )
+    assert.equal(find('button[aria-label$="steps done"]'), null, "no Steps in an empty chat")
     await type("Is the backup done?")
     await submit()
     assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
@@ -601,15 +631,26 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
     await submit()
     assert.match(log(), /Turn the heating down/)
     assert.match(log(), /Not sent/)
+    assert.match(
+      find('[role="log"] button[aria-label="Try again"] svg')?.getAttribute("class") ?? "",
+      /lucide-play/,
+      "Try again is a play symbol",
+    )
+    assert.match(
+      find('[role="log"] button[aria-label="Remove"] svg')?.getAttribute("class") ?? "",
+      /lucide-trash-2/,
+      "Remove is a trash symbol",
+    )
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       fake.seen.push(`${init?.method ?? "GET"} ${String(input).replace(HOST, "")}`)
       return new Promise(() => undefined)
     }) as typeof fetch
-    const again = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent === "Try again",
+    await click(find('[role="log"] button[aria-label="Try again"]'))
+    assert.equal(
+      fake.seen.filter((line) => line === "POST /v1/runs").length,
+      3,
+      "the send, its one replay with the same key, and Try again",
     )
-    await click(again ?? null)
-    assert.equal(fake.seen.filter((line) => line === "POST /v1/runs").length, 2)
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -625,6 +666,7 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Move",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -635,36 +677,72 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
       { id: "2", content: "Move", status: "in_progress" },
     ],
   }
-  const fake = host({
-    rows: [
-      { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
-      {
-        id: 2,
-        role: "assistant",
-        content: "",
-        timestamp: 2,
-        tool_calls: [
-          {
-            id: "c1",
-            type: "function",
-            function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
-          },
-        ],
-      },
-      {
-        id: 3,
-        role: "tool",
-        content: JSON.stringify(todo),
-        tool_call_id: "c1",
-        tool_name: "todo_list",
-        timestamp: 3,
-      },
-      { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
-    ],
-  })
+  const rowsWithTodos = (list: typeof todo) => [
+    { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
+    {
+      id: 2,
+      role: "assistant",
+      content: "",
+      timestamp: 2,
+      tool_calls: [
+        {
+          id: "c1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos: list.todos }) },
+        },
+      ],
+    },
+    {
+      id: 3,
+      role: "tool",
+      content: JSON.stringify(list),
+      tool_call_id: "c1",
+      tool_name: "todo_list",
+      timestamp: 3,
+    },
+    { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
+  ]
+  const fake = host({ rows: rowsWithTodos(todo) })
   await mount(screen, async () => {
     await settle()
-    assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/)
+    const steps = find('button[aria-label="1 of 2 steps done"]')
+    assert.ok(steps, "the phone composer shows the Steps count from the transcript")
+    assert.ok(steps.closest('[data-slot="composer-box"]')?.querySelector("textarea"))
+    assert.match(steps.textContent ?? "", /^Steps\s*1\/2$/, "show the count once, after Steps")
+    assert.equal(steps.getAttribute("aria-expanded"), "false")
+    const list = () => document.getElementById(steps.getAttribute("aria-controls")!)
+    assert.ok(list()?.hidden, "the tasks start folded")
+    await click(steps)
+    assert.equal(steps.getAttribute("aria-expanded"), "true")
+    assert.equal(list()?.hidden, false)
+    assert.deepEqual(
+      [...(list()?.querySelectorAll("li") ?? [])].map((row) => row.lastElementChild?.textContent),
+      todo.todos.map((item) => item.content),
+    )
+    assert.equal(find('[role="dialog"]'), null, "Steps expands inline, not in the activity sheet")
+    await type("Keep going")
+    await submit()
+    assert.ok(
+      list()?.querySelector('[role="img"][aria-label="In progress"]'),
+      "the active task has a status that assistive technology can read",
+    )
+    fake.setRows(
+      rowsWithTodos({
+        revision: 3,
+        todos: todo.todos.map((item) => ({ ...item, status: "completed" })),
+      }),
+    )
+    await fake.event({ event: "tool.completed", seq: 0, tool: "todo_list", tool_call_id: "next" })
+    await until(
+      () => steps.getAttribute("aria-label") === "2 of 2 steps done",
+      "the Steps row updates after the host writes the new list",
+      400,
+    )
+    assert.equal(steps.getAttribute("aria-expanded"), "true", "updates keep the list expanded")
+    await click(steps)
+    assert.ok(list()?.hidden)
+    await fake.event({ event: "run.completed", seq: 1 })
+    await fake.end()
     assert.ok(!fake.seen.some((line) => line.includes("/todos")), "the plugin route is not read")
   })
   await db.conversations.clear()
@@ -678,6 +756,7 @@ test("a side thread's turn carries the todo_list hint, and a queued one does", a
     profileId: "p1",
     hermesSessionId: "gots-car",
     title: "Car insurance renewal",
+    main: true,
     createdAt: 1,
     updatedAt: 2,
     changedAt: 1,
@@ -822,6 +901,7 @@ test("a question whose wait ran out sends its question and the answer as a messa
     profileId: "p1",
     hermesSessionId: "s1",
     title: "GIF",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -878,8 +958,8 @@ test("a question whose wait ran out sends its question and the answer as a messa
     const run = fake.bodies.run as { input?: { role: string; content: string }[] } | undefined
     assert.deepEqual(
       run?.input,
-      [{ role: "user", content: `${question}\nYes` }],
-      "the answer goes to the bot as a text of the question and the answer",
+      [{ role: "user", content: `Q1. ${question}\nA1. Yes` }],
+      "the answer goes to the bot as a numbered pair of the question and the answer",
     )
     assert.match(log(), /Open the PR/)
     assert.match(
@@ -908,6 +988,16 @@ test("a message sent while the bot works waits as next, or goes into the reply r
       { role: "user", content: "And the videos" },
     ])
     assert.match(log(), /Next up, after Hermes finishes/, "it waits as next")
+    assert.match(
+      find('[role="log"] button[aria-label="Send now"] svg')?.getAttribute("class") ?? "",
+      /lucide-play/,
+      "Send now is a play symbol",
+    )
+    assert.match(
+      find('[role="log"] button[aria-label="Remove"] svg')?.getAttribute("class") ?? "",
+      /lucide-trash-2/,
+      "Remove is a trash symbol",
+    )
     await type("Skip the screenshots")
     await click(button("Right now"))
     assert.ok(find('[aria-label="Send now"]'))
@@ -969,6 +1059,7 @@ test("a picked @ thread is accented in the message text", async () => {
     profileId: "p1",
     hermesSessionId: "gots-home",
     title: "Home",
+    main: true,
     createdAt: 1,
     updatedAt: 3,
     changedAt: 1,
@@ -1108,6 +1199,7 @@ test("a chat's stored pick names the model while the switch is on", async () => 
     profileId: "p1",
     hermesSessionId: "gots-pick-on",
     title: "Pick",
+    main: true,
     modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
     createdAt: 1,
     updatedAt: 2,
@@ -1146,6 +1238,7 @@ test("the Developer switch shows the composer's model pill, and a pick rides the
     profileId: "p1",
     hermesSessionId: "gots-choose",
     title: "Choose",
+    main: true,
     createdAt: 1,
     updatedAt: 2,
     changedAt: 1,
@@ -1207,6 +1300,7 @@ test("choosing the bot's own model clears this chat's pick to the empty marker",
     profileId: "p1",
     hermesSessionId: "gots-own",
     title: "Own",
+    main: true,
     modelChoice: { provider: "anthropic", model: "claude-opus-4-5" },
     createdAt: 1,
     updatedAt: 2,
@@ -1281,22 +1375,22 @@ test("the model selector hides the effort meter and carries the thinking levels"
       "the model pill starts with the model's provider mark",
     )
     assert.equal(
-      /BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
+      /LLMBenchmark|BenchLM|score/i.test(pill()?.getAttribute("aria-label") ?? ""),
       false,
       "and the pill names no score",
     )
-    assert.doesNotMatch(pill()?.textContent ?? "", /BenchLM|50/, "nor shows a score")
+    assert.doesNotMatch(pill()?.textContent ?? "", /LLMBenchmark|BenchLM|50/, "nor shows a score")
     await click(pill())
     const sheet = () => find('[role="dialog"][aria-label="Model"]')
     await until(() => sheet() !== null, "the model chooser sheet opens")
     assert.equal(
-      /BenchLM/.test(sheet()?.textContent ?? ""),
+      /LLMBenchmark|BenchLM/.test(sheet()?.textContent ?? ""),
       false,
       "no model scores in the chooser",
     )
     assert.equal(
       [...sheet()!.querySelectorAll("[aria-label]")].some((one) =>
-        /BenchLM/.test(one.getAttribute("aria-label") ?? ""),
+        /LLMBenchmark|BenchLM/.test(one.getAttribute("aria-label") ?? ""),
       ),
       false,
       "nor in any model row's name",
@@ -1451,12 +1545,7 @@ test("a new chat's own row keeps the empty marker when its first send makes the 
       await click(own ?? null)
       await type("Check the backup")
       await submit()
-      let rows: Conversation[] = []
-      for (let tries = 0; tries < 100; tries++) {
-        rows = await db.conversations.toArray()
-        if (rows.length) break
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
-      }
+      const rows = await madeChats()
       assert.equal(rows.length, 1, "the first send made the chat")
       assert.deepEqual(
         rows[0].modelChoice,
@@ -1651,6 +1740,7 @@ test("a reply ends on Copy, Read it aloud and Make it a thread, then how long ag
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1710,6 +1800,7 @@ test("on a Gots CLI host a reply ends on Copy and Make it a thread, with no Read
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1750,6 +1841,7 @@ test("on a Gots CLI host that lists speak a reply offers Read it aloud", async (
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1790,6 +1882,7 @@ test("your own message ends on its age, Read it aloud and Copy, and offers no th
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1882,6 +1975,7 @@ test("a reply block copies and reads aloud its words through the host's voice", 
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -1922,6 +2016,7 @@ test("reading a second reply aloud speaks it while the first is still playing", 
     profileId: "p1",
     hermesSessionId: "s1",
     title: "Backup",
+    main: true,
     createdAt: 1,
     updatedAt: 1,
   })
@@ -2004,6 +2099,55 @@ function mic() {
     }
   }
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+}
+
+/** The audio context a live take reads samples from, with one frame the test can feed. */
+function liveAudio() {
+  const realAudio = globalThis.AudioContext
+  const realGetContext = window.HTMLCanvasElement.prototype.getContext
+  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  })
+  let capture: ((event: unknown) => void) | undefined
+  class FakeAudio {
+    sampleRate = 16000
+    destination = {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      return {
+        connect() {},
+        disconnect() {},
+        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
+          capture = fn
+        },
+      }
+    }
+    createAnalyser() {
+      return { fftSize: 512, getByteTimeDomainData() {} }
+    }
+    async close() {}
+    async resume() {}
+  }
+  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  const push = async (level: number, samples = 4096) => {
+    await act(async () => {
+      capture?.({ inputBuffer: { getChannelData: () => new Float32Array(samples).fill(level) } })
+    })
+    await settle()
+  }
+  return {
+    feed: () => push(0.1, 4000),
+    speak: () => push(0.1),
+    push: (level: number) => push(level),
+    restore: () => {
+      globalThis.AudioContext = realAudio
+      window.HTMLCanvasElement.prototype.getContext = realGetContext
+    },
+  }
 }
 
 const voiceBar = () => find('[role="group"][aria-label="Talking to the bot"]')
@@ -2173,36 +2317,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
     },
   })
   mic()
-  const realAudio = globalThis.AudioContext
-  const realGetContext = window.HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
-    configurable: true,
-    writable: true,
-    value: () => null,
-  })
-  let capture: ((event: unknown) => void) | undefined
-  class FakeAudio {
-    sampleRate = 16000
-    destination = {}
-    createMediaStreamSource() {
-      return { connect() {}, disconnect() {} }
-    }
-    createScriptProcessor() {
-      return {
-        connect() {},
-        disconnect() {},
-        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
-          capture = fn
-        },
-      }
-    }
-    createAnalyser() {
-      return { fftSize: 512, getByteTimeDomainData() {} }
-    }
-    async close() {}
-    async resume() {}
-  }
-  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  const audio = liveAudio()
   try {
     await mount(screen, async () => {
       await settle()
@@ -2212,12 +2327,12 @@ test("selected live cloud provider uses the real Dune and immediately permits an
         find('[data-slot="local-dictation"]'),
         "cloud gets the Dune before the remote session answers",
       )
-      assert.ok(fake.seen.some((line) => /\/live\/start$/.test(line)))
+      assert.ok(
+        fake.seen.some((line) => /\/live\/start$/.test(line)),
+        fake.seen.join("; "),
+      )
       await act(async () => allowLive())
-      await act(async () => {
-        capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
-      })
-      await settle()
+      await audio.feed()
       assert.ok(
         voiceBar()?.textContent?.includes("heating"),
         "partial transcript appears before Stop",
@@ -2227,10 +2342,23 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
       await click(find('[aria-label="Talk"]'))
       await settle()
-      assert.ok(find('[data-slot="local-dictation"]'))
+      assert.ok(
+        find('[data-slot="local-dictation"]'),
+        "the live take uses Dune on words already in the box",
+      )
+      assert.equal(
+        find('[aria-label="Transcript"]')?.textContent,
+        "turn the heating down",
+        "the landed words show muted in Dune",
+      )
       await click(inBar("Cancel"))
       await settle()
       assert.equal(voiceBar(), null)
+      assert.equal(
+        (find("form textarea") as HTMLTextAreaElement).value,
+        "turn the heating down",
+        "Cancel keeps the landed words",
+      )
       assert.equal(fake.seen.filter((line) => /\/live\/start$/.test(line)).length, 2)
       assert.equal(fake.seen.filter((line) => /\/live\/finish$/.test(line)).length, 1)
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 1)
@@ -2254,8 +2382,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 2)
     })
   } finally {
-    globalThis.AudioContext = realAudio
-    window.HTMLCanvasElement.prototype.getContext = realGetContext
+    audio.restore()
     await db.conversations.clear()
     await db.profiles.clear()
   }
@@ -2275,7 +2402,16 @@ test("words in the box keep the mic beside Send, and Stop lands them at the care
     field.setSelectionRange(7, 7)
     await click(find('[aria-label="Talk"]'))
     await settle()
-    assert.ok(voiceBar(), "the voice bar takes the box's place")
+    const kept = find("form textarea") as HTMLTextAreaElement | null
+    assert.ok(kept, "the words field stays in the box while the take runs")
+    assert.equal(kept.value, "Before after", "the old words stay visible")
+    assert.ok(voiceBar(), "the voice bar sits under the field")
+    const bar = voiceBar() as HTMLElement
+    assert.ok(bar.className.includes("min-h-[50px]"), "the bar takes only the controls row")
+    const row = [...(bar.firstElementChild?.children ?? [])]
+    assert.equal(row.length, 3, "Cancel, the waveform/status, and stop/send share one row")
+    assert.equal(row[1]?.getAttribute("aria-live"), "polite", "the waveform sits between them")
+    assert.ok(bar.textContent?.includes("0:0"), "the elapsed clock sits beside the waveform")
     await click(inBar("Stop"))
     await settle()
     assert.equal(voiceBar(), null, "the box comes back")
@@ -2290,6 +2426,165 @@ test("words in the box keep the mic beside Send, and Stop lands them at the care
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("a live take draws the old words muted in Dune and lands the new words at the caret", async () => {
+  await db.profiles.put(profile)
+  host({ liveDictation: true })
+  mic()
+  const audio = liveAudio()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Before after")
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(7, 7)
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      assert.ok(find('[data-slot="local-dictation"]'), "the live take uses Dune")
+      assert.equal(find("form textarea"), null, "Dune stands in the box while the live take runs")
+      assert.equal(
+        find('[aria-label="Transcript"]')?.textContent,
+        "Before after",
+        "the old words show before any new words arrive",
+      )
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before", "after"],
+        "the words that were there are muted in Dune",
+      )
+      await audio.speak()
+      await until(
+        () => find('[aria-label="Transcript"]')?.textContent?.includes("turn the heating") ?? false,
+        "streamed words land in the Dune transcript",
+      )
+      const transcript = find('[aria-label="Transcript"]')?.textContent ?? ""
+      assert.ok(transcript.includes("Before turn the heating after"), transcript)
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before", "after"],
+        "only the old words are muted",
+      )
+      await click(inBar("Stop"))
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value ===
+          "Before turn the heating down after",
+        "the final words land at the caret",
+      )
+      assert.equal(find("[data-old-words]"), null, "the words return to normal once the take lands")
+    })
+  } finally {
+    audio.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("cancelling a take on existing words puts them back where they stood", async () => {
+  await db.profiles.put(profile)
+  host({ liveDictation: true })
+  mic()
+  const audio = liveAudio()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Before after")
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(7, 7)
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      await audio.speak()
+      await until(
+        () => find('[aria-label="Transcript"]')?.textContent?.includes("turn the heating") ?? false,
+        "the take streamed into Dune",
+      )
+      await click(inBar("Cancel"))
+      await settle()
+      assert.equal(voiceBar(), null)
+      const kept = find("form textarea") as HTMLTextAreaElement
+      assert.equal(kept.value, "Before after", "the old words are back as they were")
+      assert.equal(kept.selectionStart, 7, "and the caret is back where the take started")
+      assert.equal(find("[data-old-words]"), null)
+    })
+  } finally {
+    audio.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a local take shows old words in Dune and lands the phone’s words at the caret", async () => {
+  await db.profiles.put(profile)
+  host()
+  mic()
+  const audio = liveAudio()
+  const globalShell = globalThis as { __TAURI_INTERNALS__?: unknown }
+  const realShell = globalShell.__TAURI_INTERNALS__
+  let asks = 0
+  globalShell.__TAURI_INTERNALS__ = {
+    invoke: async (command: string) => {
+      if (command === "dictation_state")
+        return {
+          recommended: "lite",
+          selected: "lite",
+          models: [
+            { id: "lite", phase: "ready" },
+            { id: "smart", phase: "missing" },
+          ],
+          cleanup: "normal",
+        }
+      if (command === "hold_settings")
+        return { enabled: false, key: ["AltRight"], look: "dune", localTranscription: true }
+      if (command === "dictation_transcribe")
+        return { text: asks++ === 0 ? "turn the heating" : "" }
+      if (command === "dictation_set_smart_switch") return undefined
+      throw new Error(command)
+    },
+  }
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Before after")
+      const field = find("form textarea") as HTMLTextAreaElement
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(7, 7)
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      assert.ok(find('[data-slot="local-dictation"]'), "the local take uses Dune")
+      assert.equal(find("form textarea"), null, "Dune stands in the box while the take runs")
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before", "after"],
+        "the words already in the box are muted in Dune",
+      )
+      for (let i = 0; i < 5; i++) await audio.push(0.1)
+      await audio.push(0)
+      await until(
+        () => find('[aria-label="Transcript"]')?.textContent === "Before turn the heating after",
+        "the phone’s words stream between the old words in Dune",
+      )
+      assert.deepEqual(
+        [...document.querySelectorAll("[data-old-words]")].map((one) => one.textContent),
+        ["Before", "after"],
+      )
+      await click(inBar("Stop"))
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value ===
+          "Before turn the heating after",
+        "the final words land at the caret",
+      )
+      assert.equal(find("[data-old-words]"), null)
+    })
+  } finally {
+    audio.restore()
+    globalShell.__TAURI_INTERNALS__ = realShell
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("Send on the voice bar sends the words straight to the bot", async () => {
@@ -2310,6 +2605,37 @@ test("Send on the voice bar sends the words straight to the bot", async () => {
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("the host tidies a live take and the corner reads Tidying", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ liveDictation: true, holdFinish: true })
+  mic()
+  const audio = liveAudio()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      await audio.feed()
+      assert.ok(voiceBar()?.textContent?.includes("heating"), "the streamed words are on screen")
+      await click(inBar("Send"))
+      await until(() => fake.seen.some((line) => /\/live\/finish$/.test(line)), "the host tidies the take")
+      const box = find('[data-slot="local-dictation"]')
+      const stage = box?.querySelector('[data-status="stage"]')
+      assert.equal(stage?.getAttribute("data-on"), "1")
+      assert.equal(stage?.textContent?.trim(), "Tidying", "the wait names the tidy")
+      assert.match(box?.textContent ?? "", /heating/, "the streamed words stay")
+      await act(async () => fake.releaseFinish())
+      await settle()
+      await until(() => fake.seen.some((line) => line === "POST /v1/runs"), "the words went as a message")
+      assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
+    })
+  } finally {
+    audio.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("Cancel drops the take on the host and asks it for no words", async () => {
@@ -2441,6 +2767,7 @@ async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
     profileId: "p1",
     title: "Backups",
     hermesSessionId: "s1",
+    main: true,
     createdAt: 1,
     updatedAt: 2,
     changedAt: 2,
@@ -2459,8 +2786,8 @@ async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
 const longChat = (fake: ReturnType<typeof host>) => pagedChat(fake)
 
 /** Waits until `ok` holds, giving the page's own async reads time to land. */
-async function until(ok: () => boolean, words = "the condition held") {
-  for (let i = 0; i < 100 && !ok(); i += 1) await settle()
+async function until(ok: () => boolean, words = "the condition held", attempts = 100) {
+  for (let i = 0; i < attempts && !ok(); i += 1) await settle()
   assert.ok(ok(), words)
 }
 
@@ -3377,7 +3704,7 @@ test("a new thread opened with a send on its way draws its header at once, even 
         false,
         "and nothing was sent with no words or files",
       )
-      assert.equal(await db.conversations.count(), 0, "nor was a session written")
+      assert.equal((await chatsMade()).length, 0, "nor was a session written")
     },
   )
   await db.conversations.clear()
@@ -3645,4 +3972,192 @@ test("a place's box keeps the app's column on a tablet's 768 px", async () => {
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("a bot's Chat with no Main says it couldn't open while the bot is offline, and opens when the host answers", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "Hi", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Hello there", timestamp: 2, finish_reason: "stop" },
+  ])
+  const answer = globalThis.fetch
+  let down = true
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (down) throw new TypeError("Failed to fetch")
+    if (String(input).endsWith("/api/plugins/gots/chats")) {
+      return new Response(
+        JSON.stringify({
+          chats: {
+            "main-hermes-s-main": {
+              at: 1,
+              value: {
+                title: "Bot Chat",
+                hermesSessionId: "s-main",
+                createdAt: 1,
+                updatedAt: 2,
+                changedAt: 1,
+                main: true,
+              },
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    }
+    return answer(input, init)
+  }) as typeof fetch
+  const text = () => document.body.textContent ?? ""
+  const card = () => text().includes("Chat couldn’t be opened because the bot is offline.")
+  try {
+    await mount(screen, async () => {
+      await until(() => card(), "the Chat says it couldn't open because the bot is offline")
+      assert.equal(find("form textarea"), null, "no field: there is nothing to send into")
+      assert.equal(text().includes("isn’t on your device yet"), false, "no endless skeleton")
+      // A press asks again, and the screen stays up while the host still cannot answer.
+      const again = [...document.querySelectorAll("button")].find(
+        (one) => one.textContent === "Try again",
+      )
+      assert.ok(again, "Try again is offered")
+      await click(again)
+      await until(() => card() && text().includes("Try again"), "the same screen stands")
+
+      // The host answers: its list mints the Main and the Chat opens it on its own.
+      down = false
+      await act(async () => noteAnswer({ baseUrl: `${HOST}/v1` }))
+      await until(() => text().includes("Hello there"), "the Main opens")
+      assert.equal(card(), false, "the card goes once the chat is open")
+      assert.ok(find("form textarea"), "the box is back")
+      const main = (await db.conversations.where("profileId").equals("p1").toArray()).find(
+        (one) => one.main,
+      )
+      assert.equal(main?.hermesSessionId, "s-main", "the Chat opened the host's Main")
+    })
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a sent message lifts from the box once", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  const watch = watchLifts()
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Is the backup done?")
+      await submit()
+      assert.deepEqual(watch.lifts, [{ words: "Is the backup done?", ms: LIFT_MS }])
+      await type("And the videos")
+      await submit()
+      assert.equal(watch.lifts.length, 2, "a message queued behind the reply lifts too")
+      assert.equal(watch.lifts[1].words, "And the videos")
+      await fake.event({ event: "message.delta", seq: 0, delta: "Yes, at 3:12." })
+      fake.setRows([
+        { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+        { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+      ])
+      await fake.event({ event: "run.completed", seq: 1 })
+      await fake.end()
+      assert.equal(watch.lifts.length, 2, "the host's copy takes its place without moving")
+    })
+  } finally {
+    watch.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a sent message only fades in under reduced motion", async () => {
+  await db.profiles.put(profile)
+  host()
+  const watch = watchLifts()
+  const env = globalThis as { __reducedMotion?: boolean }
+  env.__reducedMotion = true
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await type("Is the backup done?")
+      await submit()
+      assert.deepEqual(watch.lifts, [{ words: "Is the backup done?", ms: REDUCED_FADE_MS }])
+    })
+  } finally {
+    delete env.__reducedMotion
+    watch.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("history and other devices' messages stay still", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Bot Chat",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+  } as Conversation)
+  host({
+    rows: [
+      { id: 1, role: "user", content: "Sent from the laptop", timestamp: 1 },
+      { id: 2, role: "assistant", content: "Done.", finish_reason: "stop", timestamp: 2 },
+    ],
+  })
+  const watch = watchLifts()
+  try {
+    await mount(screen, async () => {
+      await until(() => log().includes("Sent from the laptop"), "the history is drawn")
+      assert.deepEqual(watch.lifts, [])
+      await type("Sent from here")
+      await submit()
+      assert.deepEqual(watch.lifts, [{ words: "Sent from here", ms: LIFT_MS }])
+    })
+  } finally {
+    watch.restore()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("the first message travels with the coin", async () => {
+  await db.profiles.put(profile)
+  host()
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  const names = /([^{}]*)\{\s*view-transition-name:\s*sent-words;/.exec(css)?.[1]
+  const selector = names?.replace(/\/\*[\s\S]*?\*\//g, "").trim()
+  const named = () =>
+    selector ? [...document.querySelectorAll<HTMLElement>(selector)].map((one) => one.dataset.slot) : []
+  const doc = document as Document & { startViewTransition?: unknown }
+  const snapshots: (string | undefined)[][] = []
+  doc.startViewTransition = (update: () => void | Promise<void>) => {
+    snapshots.push(named())
+    void update()
+    snapshots.push(named())
+    return { finished: new Promise<void>(() => undefined) }
+  }
+  const watch = watchLifts()
+  try {
+    await mount(atRoute("/bot/p1/threads/new"), async () => {
+      await settle()
+      await type("Is the backup done?")
+      await submit()
+      assert.deepEqual(
+        snapshots,
+        [["composer-box"], ["my-bubble"]],
+        "the box is the message's start and its bubble the end, one of each",
+      )
+      assert.match(log(), /Is the backup done\?/)
+      assert.deepEqual(watch.lifts, [], "the page change carries it, so the row doesn't lift as well")
+    })
+  } finally {
+    watch.restore()
+    delete doc.startViewTransition
+    delete document.documentElement.dataset.morph
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })

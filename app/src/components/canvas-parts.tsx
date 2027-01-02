@@ -36,7 +36,7 @@ import type { Face } from "@/lib/face"
 import { tick, type Corner } from "@/lib/corners"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
-import { HeadCoin } from "./thread-bar"
+import { HeadCoin, PillTitleButton } from "./thread-bar"
 import {
   TILE_PX,
   cardLine,
@@ -82,7 +82,7 @@ export function CanvasMark({
     <span
       aria-hidden
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[30%] bg-(--cv-pale) text-(--cv-ink)",
+        "pointer-events-none inline-flex shrink-0 items-center justify-center rounded-[30%] bg-(--cv-pale) text-(--cv-ink)",
         CANVAS_HUE_CLASS,
         className,
       )}
@@ -798,6 +798,7 @@ export function CanvasHead({
   hue,
   backLabel,
   onBack,
+  onProfile,
   onWidget,
   historyOpen,
   onHistory,
@@ -813,6 +814,8 @@ export function CanvasHead({
   hue: number
   backLabel?: string
   onBack?: () => void
+  /** Opens the bot's profile from its coin. */
+  onProfile?: () => void
   /** Left out where the host has no widgets; a phone keeps Widget in the menu. */
   onWidget?: () => void
   historyOpen?: boolean
@@ -823,7 +826,7 @@ export function CanvasHead({
   const headMark = (coin: number, solo: number, corner: number) =>
     bot ? (
       <span className="relative inline-flex shrink-0">
-        <HeadCoin bot={bot} size={coin} />
+        <HeadCoin bot={bot} size={coin} onProfile={onProfile} />
         <CanvasMark
           mark={mark}
           hue={hue}
@@ -834,18 +837,37 @@ export function CanvasHead({
     ) : (
       <CanvasMark mark={mark} hue={hue} size={solo} />
     )
+  const text = (
+    <div className="min-w-0">
+      <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
+      {line && <p className="truncate text-xs leading-tight text-muted-foreground">{line}</p>}
+    </div>
+  )
+  const titleOpensProfile = Boolean(bot && onProfile)
   if (useDevice() === "phone")
     return (
       <header className="grid shrink-0 grid-cols-[48px_minmax(0,1fr)_48px_48px] items-center gap-2 px-3 py-2">
         <FloatButton aria-label={`Back to ${back}`} onClick={onBack}>
           <ArrowLeftIcon aria-hidden />
         </FloatButton>
-        <div className="flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-2 shadow-sm ring-1 ring-border backdrop-blur-md">
+        <div
+          className={cn(
+            "flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md",
+            titleOpensProfile ? "pl-2" : "py-1.5 pr-4 pl-2",
+          )}
+        >
           {headMark(32, 32, 18)}
-          <div className="min-w-0">
-            <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
-            {line && <p className="truncate text-xs leading-tight text-muted-foreground">{line}</p>}
-          </div>
+          {titleOpensProfile ? (
+            <PillTitleButton
+              label={`${title}. Open ${bot!.name}’s profile`}
+              onClick={onProfile!}
+              offset="-ml-0.5 pl-0.5"
+            >
+              {text}
+            </PillTitleButton>
+          ) : (
+            text
+          )}
         </div>
         <FloatButton aria-label="History" onClick={onHistory}>
           <HistoryIcon aria-hidden />

@@ -16,6 +16,7 @@ import { absent, click, find, leave, mount, settle } from "./component-kit"
 setLayout("spotlight")
 
 const T = Date.now()
+const MONTH = new Date(T).toLocaleDateString("en-US", { month: "short", year: "numeric" })
 const profile = (base: string): Profile => ({
   id: "p1",
   name: "Hermes",
@@ -127,7 +128,7 @@ function host(
   }) as typeof fetch
 }
 
-const ALL = ["projects", "prs_batch", "afk", "library", "project_usage", "project_repos", "github"]
+const ALL = ["projects", "prs_batch", "project_tasks", "library", "project_usage", "project_repos", "github"]
 
 /** Projects at an address with this host and these sessions; the host and rows go when it ends. */
 async function onProjects(
@@ -281,7 +282,7 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
         "the label colour from the task record reaches the card dot",
       )
       assert.ok(find('[data-label-color="#d73a4a"]'))
-      assert.match(needs, /Updated Dec 2026/)
+      assert.ok(needs.includes(`Updated ${MONTH}`), needs)
       assert.ok(
         find('button[aria-label="Pull requests: Roster on tablet"]'),
         "the card's PR icon replaces the old action pill",
@@ -291,7 +292,7 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       assert.doesNotMatch(needs, /ready to merge/i)
       assert.match(
         find('section[aria-label="Working"]')?.textContent ?? "",
-        /SessionSmoother drawerUpdated Dec 2026/,
+        new RegExp(`SessionSmoother drawerUpdated ${MONTH}`),
       )
       assert.match(
         find('section[aria-label="To do"]')?.textContent ?? "",
@@ -316,13 +317,30 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
   )
 })
 
+test("the ready issues lane draws when the host advertises project_tasks", async () => {
+  await onProjects(
+    "/bot/p1/projects/gots",
+    {
+      features: ALL,
+      sessions: [session("ready", "Roster on tablet")],
+    },
+    async () => {
+      assert.match(
+        find('section[aria-label="To do"]')?.textContent ?? "",
+        /#231Dark mode for Canvas/,
+        "the project's ready issues draw in the To do lane",
+      )
+    },
+  )
+})
+
 test("a project's board draws no Merge even where the host offers session_merge", async () => {
   await onProjects(
     "/bot/p1/projects/gots",
     { sessions: [session("ready", "Roster on tablet")], features: [...ALL, "session_merge"] },
     async (wrote) => {
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-      assert.match(needs, /Roster on tablet1\/3Updated Dec 2026/)
+      assert.match(needs, new RegExp(`Roster on tablet1/3Updated ${MONTH}`))
       assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act anywhere on the board")
       assert.equal(
         [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge")).length,

@@ -12,7 +12,7 @@ import { NO_RUNS, useLiveRuns, type LiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { seatingBots } from "@/lib/rooms"
 import { laterRuns, useBotsJobs } from "@/lib/routines-today"
-import { botChat } from "@/lib/chats"
+import { botChat, botWords } from "@/lib/chats"
 import { NO_MESSAGES } from "@/lib/words"
 import { fillLines, legacyTitle, lineClock } from "@/lib/thread-lines"
 import { isArchived, isThread, threadOf, waitOf, whenOf } from "@/lib/threads"
@@ -91,9 +91,12 @@ export function useLineupWork(
   const mains = useMemo(
     () =>
       bots
-        .map((bot) => ({ bot, chat: botChat(groups.get(bot.id) ?? [], bot.id) }))
+        .map((bot) => {
+          const own = groups.get(bot.id) ?? []
+          return { bot, chat: botChat(own, bot.id), words: botWords(own, bot.id) }
+        })
         .sort((a, b) => (b.chat?.updatedAt ?? 0) - (a.chat?.updatedAt ?? 0))
-        .map(({ bot, chat }) => mainRow(bot, chat, runs.get(bot.id) ?? NO_RUNS, now)),
+        .map(({ bot, chat, words }) => mainRow(bot, chat, words, runs.get(bot.id) ?? NO_RUNS, now)),
     [bots, groups, runs, now],
   )
 
@@ -150,16 +153,22 @@ function asLeft(row: Thread, bot: Bot): Thread {
 }
 
 /**
- * One bot's chat as a row titled with the bot: the chat its Chat opens (`botChat`), so the row's words
- * are the ones pressing it leads to.
+ * One bot's chat as a row titled with the bot: it opens the bot's Main (`botChat`), and its line is
+ * the bot's newest words (`botWords`) — the Main's own when it has any.
  */
-function mainRow(bot: Bot, chat: Conversation | undefined, runs: LiveRuns, now: number): Thread {
+function mainRow(
+  bot: Bot,
+  chat: Conversation | undefined,
+  words: string | undefined,
+  runs: LiveRuns,
+  now: number,
+): Thread {
   if (!chat)
     return {
       id: bot.id,
       kind: "chat",
       title: bot.name,
-      line: NO_MESSAGES,
+      line: words ?? NO_MESSAGES,
       when: "",
       day: Number.MAX_SAFE_INTEGER,
       bot,
@@ -176,7 +185,7 @@ function mainRow(bot: Bot, chat: Conversation | undefined, runs: LiveRuns, now: 
       id: bot.id,
       kind: "chat",
       title: bot.name,
-      line: working ? "Working" : (chat.lastLine as string | undefined) || NO_MESSAGES,
+      line: working ? "Working" : (words ?? NO_MESSAGES),
       when: whenOf(chat.updatedAt, now),
       day: daysBefore(chat.updatedAt, now),
       state: wait ? "waiting" : working ? "working" : undefined,

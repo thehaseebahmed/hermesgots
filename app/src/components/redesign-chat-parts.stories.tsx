@@ -67,6 +67,14 @@ export const SendStates: Story = {
         onAgain={() => {}}
         onRemove={() => {}}
       />
+      <MyBubble
+        text="Waits for an update"
+        state="failed"
+        todo="Update gots on box.example.com to use this chat."
+        botName="Hermes"
+        onAgain={() => {}}
+        onRemove={() => {}}
+      />
     </>
   ),
 }
@@ -206,25 +214,22 @@ const WORK: ActivityWork = {
   done: true,
 }
 
-/** A simple chat's finished reply: prose, with its steps out of the stream until it is tapped. */
+/** A simple chat's last finished reply: prose, with the work pill under its actions row. */
 export const CalmReply: Story = {
   render: () => (
-    <ActivityReveal work={WORK}>
+    <ActivityReveal work={WORK} latest>
       <BotText text="Tonight’s backup finished at 3:12 with no errors." at={Date.now() - 300_000} />
     </ActivityReveal>
   ),
 }
 
-/** The same reply tapped: one pill, which opens the activity. */
-export const CalmReplyOpen: Story = {
+/** An older reply: prose alone until it is tapped, when its own work pill appears under it. */
+export const OlderReply: Story = {
   render: () => (
     <ActivityReveal work={WORK}>
       <BotText text="Tonight’s backup finished at 3:12 with no errors." at={Date.now() - 300_000} />
     </ActivityReveal>
   ),
-  play: async ({ canvasElement }) => {
-    canvasElement.querySelector<HTMLElement>("[data-reveal] p")?.click()
-  },
 }
 
 /** The activity the pill opens: its heading, the step count, then the timeline. */

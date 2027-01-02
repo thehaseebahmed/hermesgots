@@ -67,9 +67,11 @@ with no row fails the gates.
 | `src/lib/dictations-host.ts` | cached | History's rows keep their last answer, so the page opens with the host away (step 5). |
 | `src/lib/host-agents.ts` | cached | Peers, external agents and the mention roster keep their last answer (step 5). |
 | `src/lib/host-config.ts` | cached | A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5). |
+| `src/lib/hermes-sign-in.ts` | online-only | Signing in with Hermes is an exchange with the host that has to answer; with no host the form says it could not reach it, and nothing is queued. |
 | `src/lib/job-output.ts` | online-only | A running job's output is the host's answer now; the view says it could not read the job when the host is away. |
 | `src/lib/link-host-runtime.ts` | online-only | Linking is one exchange with a host that has to answer; there is nothing to keep. |
 | `src/lib/live-runs.ts` | online-only | What a run is doing now is the host's answer and nobody else's; a poll that cannot land says nothing rather than the last thing it said. |
+| `src/lib/llm-accounts-host.ts` | online-only | The Accounts section's rows and the sign-in are the host's answers now; with the host away the read fails and the section draws no rows. |
 | `src/lib/mcp-host.ts` | cached | The tool servers a bot has keep their last answer; connecting one is a write and is refused (step 5). |
 | `src/lib/meetings-host.ts` | cached | The list and a meeting's notes keep their last answer; the recording and every step that makes one are online-only (step 5). |
 | `src/lib/plugin-info.ts` | cached | What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5). |

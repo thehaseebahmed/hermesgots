@@ -1098,8 +1098,11 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
   await db.conversations.bulkPut([
     session("ask", "Add the drawer"),
     session("run", "Smoother drawer"),
-    session("ready", "Roster on tablet"),
-    session("rest", "Dark mode", { updatedAt: T - 86_400_000 * 2 }),
+    session("ready", "Roster on tablet", { worktree: { branch: "feat/roster-tablet" } }),
+    session("rest", "Dark mode", {
+      updatedAt: T - 86_400_000 * 2,
+      worktree: { branch: "feat/dark-mode" },
+    }),
     session("plain", "Not a project chat", { projectId: undefined }),
   ])
   await onCode(async () => {
@@ -1112,9 +1115,17 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     assert.match(find('section[aria-label="Working"]')?.textContent ?? "", /Smoother drawer/)
     assert.match(
       find('section[aria-label="Ready"]')?.textContent ?? "",
-      /Roster on tablet.*#212 checks passed/,
+      /Roster on tablet.*Gots - feat\/roster-tablet/,
     )
-    assert.match(find('section[aria-label="Idle"]')?.textContent ?? "", /Dark mode/)
+    assert.doesNotMatch(
+      find('section[aria-label="Ready"]')?.textContent ?? "",
+      /checks passed/,
+      "the Ready row names its worktree, not the checks line",
+    )
+    assert.match(
+      find('section[aria-label="Idle"]')?.textContent ?? "",
+      /Dark mode.*Gots - feat\/dark-mode/,
+    )
     assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
     assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act, even where the host offers session_merge")
     assert.doesNotMatch(main(), /ready to merge/i, "a green pull request says Checks passed")
@@ -1395,7 +1406,59 @@ test("a Code working tile shows steps from the transcript", async () => {
   }
 })
 
-test("a Code working row draws its step under the project and worktree, on the phone too", async () => {
+test("a Code working row keeps its step ring while a sub-agent still runs", async () => {
+  const realFetch = globalThis.fetch
+  const todo = {
+    revision: 1,
+    todos: [
+      { id: "1", content: "Open the drawer", status: "completed" },
+      { id: "2", content: "Compare the cover", status: "in_progress" },
+    ],
+  }
+  const rows = [
+    {
+      id: 1,
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        {
+          id: "c1",
+          type: "function",
+          function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+        },
+      ],
+    },
+    { id: 2, role: "tool", content: JSON.stringify(todo), tool_call_id: "c1", tool_name: "todo_list" },
+  ]
+  const base = host(FEATURES, PROJECTS, [], rows)
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/runs/live"))
+      return new Response(JSON.stringify({ sessions: {}, subagents: { "s-solo": 1 } }))
+    return base(input, init)
+  }) as typeof fetch
+  try {
+    await db.conversations.clear()
+    await db.profiles.bulkPut([profile("solo")])
+    await db.conversations.bulkPut([session("solo", "Only a helper")])
+    await onCode(async () => {
+      await until(
+        () =>
+          Boolean(
+            find('section[aria-label="Working"] [role="img"][aria-label="1 of 2 steps done"]'),
+          ),
+        "the working row keeps its step ring while a sub-agent runs",
+      )
+      const row = find('section[aria-label="Working"] button[aria-label^="Coding session"]')
+      assert.equal(row?.querySelector("[data-code-line]")?.textContent, "Gots - Compare the cover")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a Code working row reads its project and step on one line, on the phone too", async () => {
   const realFetch = globalThis.fetch
   const todo = {
     revision: 1,
@@ -1427,25 +1490,22 @@ test("a Code working row draws its step under the project and worktree, on the p
     )
     await onCode(async () => {
       await until(
-        () => (find('[data-code-line="step"]')?.textContent ?? "").includes("Compare the cover"),
+        () => (find('[data-code-line="line"]')?.textContent ?? "").includes("Compare the cover"),
         "the row says the step it is on",
       )
       const lines = [...(find('section[aria-label="Working"] button[aria-label^="Coding session"]')
         ?.querySelectorAll("[data-code-line]") ?? [])].map((one) => one.textContent)
-      assert.deepEqual(
-        lines,
-        ["Gots · feat/smoother-drawer", "Compare the cover"],
-        "where it runs on the second line, then the step it is on",
+      assert.deepEqual(lines, ["Gots - Compare the cover"], "project and the step share one line")
+      assert.equal(
+        find('section[aria-label="Working"] button[aria-label^="Coding session"]')
+          ?.textContent?.includes("feat/smoother-drawer"),
+        false,
+        "the working row names its status, not the worktree",
       )
       assert.doesNotMatch(
-        find('[data-code-line="step"]')?.innerHTML ?? "",
+        find('[data-code-line="line"]')?.innerHTML ?? "",
         /\bhidden\b/,
-        "the step is drawn at a phone's width, not only past a breakpoint",
-      )
-      assert.doesNotMatch(
-        find('[data-code-line="where"]')?.textContent ?? "",
-        /Compare the cover/,
-        "the step no longer rides the project's line",
+        "the line is drawn at a phone's width, not only past a breakpoint",
       )
     })
   } finally {
@@ -2128,7 +2188,7 @@ test("on a desktop New code session's project chip opens the same dropdown at th
   }
 })
 
-test("on a phone a side thread keeps its to-dos on the box, with nothing beside it", async () => {
+test("on a phone a side thread shows Steps in the composer, with nothing beside it", async () => {
   const realFetch = globalThis.fetch
   const todos = [
     { id: "1", content: "Read both quotes", status: "completed" },
@@ -2173,12 +2233,7 @@ test("on a phone a side thread keeps its to-dos on the box, with nothing beside 
         await settle()
         await settle()
         absent('aside[aria-label="The work"]', "no panel beside it on a phone")
-        await until(() => /1 of 2 to-dos done/.test(document.body.textContent ?? ""), "the box keeps the to-do control")
-        assert.match(
-          document.body.textContent ?? "",
-          /1 of 2 to-dos done/,
-          "the pill stays on the box",
-        )
+        await until(() => Boolean(find('[data-slot="composer-box"] button[aria-label="1 of 2 steps done"]')))
       },
     )
   } finally {
@@ -2314,7 +2369,7 @@ const progressRows = (() => {
   ]
 })()
 
-test("a phone code session's pill carries the ring and line, opens the work sheet, and draws no strip", async () => {
+test("a phone code session has composer Steps and still opens the work sheet from the header", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, PROJECTS, [], progressRows)
   try {
@@ -2345,16 +2400,43 @@ test("a phone code session's pill carries the ring and line, opens the work shee
           pill.getAttribute("aria-label"),
           "Smoother drawer. 5 of 7 steps done. Now: Compare the cover. Open the work.",
         )
-        assert.ok(pill.querySelector('svg[viewBox="0 0 36 36"]'), "the ring wraps the coin")
+        assert.ok(
+          head.querySelector('[data-thread-pill] svg[viewBox="0 0 36 36"]'),
+          "the ring wraps the coin",
+        )
+        assert.ok(
+          head.querySelector('button[aria-label="Hermes’s profile"] svg[viewBox="0 0 36 36"]'),
+          "the ring stays on the coin button",
+        )
+        const steps = find('button[aria-label="5 of 7 steps done"]')
+        assert.ok(steps, "the phone composer shows Steps in a code session")
+        await click(steps)
+        assert.equal(steps.getAttribute("aria-expanded"), "true")
+        assert.equal(find('[role="dialog"][aria-label="The work"]'), null)
         await click(pill)
         const sheet = find('[role="dialog"][aria-label="The work"]')
-        assert.ok(sheet, "a tap anywhere on the pill opens the work sheet")
+        assert.ok(sheet, "a tap on the pill's text opens the work sheet")
         assert.equal(sheet.querySelector("h2")?.textContent, "The work")
         const sub = sheet.querySelector("header p")
         assert.equal(sub?.textContent, "Gots · feat/smoother-drawer")
         assert.match(sub?.getAttribute("class") ?? "", /font-mono/, "project and branch in mono")
         assert.match(sheet.textContent ?? "", /Steps.*5 of 7/)
       },
+    )
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          const pane = () => find('aside[aria-label="The work"]')
+          await until(() => (pane()?.textContent ?? "").includes("Compare the cover"))
+          assert.match(pane()?.textContent ?? "", /Steps.*5 of 7/)
+          assert.equal(find('button[aria-label="5 of 7 steps done"]'), null)
+        },
+      ),
     )
   } finally {
     globalThis.fetch = realFetch

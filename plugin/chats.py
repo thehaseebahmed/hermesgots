@@ -21,11 +21,11 @@ when the reader archives (``sessions.set_archived``), writes the field onto the 
 (``set_archived``), and lays the flag back over every list answer (``carrying_archive``) so an
 archive made on the Dashboard hides the row here — and an unarchive there brings it back (ADR 0159).
 
-One record of a bot's list is its **Main**: the permanent conversation Hermes Bot Mode keeps for the
-profile, which the Desktop shows as the bot's own chat. It is Hermes's session, so the plugin only
-ever lays it over the answer (``carrying_main``) — the record already bound to that session, else one
-minted under an id naming the bot and the session — and where a host has no such chat it falls back to
-a Gots chat of the bot's own, minted once into this store (``own_main``).
+One record of a bot's list is its **Main**: the permanent conversation the bot lives in, which Gots
+owns as a chat of its own. It is minted once into this store (``own_main``) under an id derived from
+the bot and the session, and every list answer lays exactly one record flagged ``main`` over it
+(``carrying_main``). A Main an earlier build bound to Hermes's Bot Chat keeps its history as a side
+chat when the flag moves.
 """
 
 from __future__ import annotations
@@ -264,7 +264,7 @@ def main_id(bot: str, session_id: str) -> str:
 def carrying_main(
     records: Dict[str, Dict[str, Any]], session: Optional[Dict[str, Any]], bot: str
 ) -> Dict[str, Dict[str, Any]]:
-    """Every record, with exactly one of them Main: the session ``sessions.bot_chat`` names.
+    """Every record, with exactly one of them Main: the bot's own session (``own_main``).
 
     Shaped like ``carrying_archive``: a projection over one list answer, and nothing written — so a
     device that never asks keeps what it holds, and asking twice says the same thing but for the clock
@@ -276,22 +276,15 @@ def carrying_main(
     wiped clean mints the very same one again, and two bots over one profile never key one record
     between them. Every other record carrying the flag loses it, keeps everything else, and is dated
     past the record it was, so the retraction reaches a device that had already synced the older Main;
-    a Main an older build wrote then stays a side chat with its history (G10).
+    a Main an older build bound to Hermes's Bot Chat then stays a side chat with its history (G10).
 
-    The record it flags is dated past the record it was where the flag is **new** to it: the gateway
-    can retitle a Gots chat `Bot Chat`, and that record is on every device already, dated later than
-    the session began — an undated flag would be a record the merge drops in silence, and no device
-    would ever learn Main. A record already carrying the flag keeps its clock, bar one thing: the
-    session's newest activity. Main is Hermes's own conversation and the Desktop and the TUI write it
-    too, so a record left at the session's start would never move again — and the app re-reads a row's
-    words only when the row's clock does (`lineClock`), so Main's words would stand stale while the
-    conversation went on. Its `updatedAt` takes the session's clock when that is later, and its change
-    clock moves with it, so every device reads the new words. A record already ahead of the session
-    keeps its own clock.
+    The record it flags is dated past the record it was where the flag is **new** to it: a record on
+    every device already, dated later than the session began, would drop an undated flag in silence
+    and no device would ever learn Main. A record already carrying the flag keeps its clock.
 
-    It runs after ``carrying_archive`` and drops the archive from the record it flags: a Bot Chat
-    archived on the Dashboard is a *retired* Main and never an archived one, and G2 forbids an
-    archived Main while the app has one flag to read (G9).
+    It runs after ``carrying_archive`` and drops the archive from the record it flags: a record put
+    away on the Dashboard is a *retired* Main and never an archived one, and G2 forbids an archived
+    Main while the app has one flag to read (G9).
     """
     session_id = session.get("id") if isinstance(session, dict) else None
     if not isinstance(session_id, str) or not session_id:
@@ -312,15 +305,7 @@ def carrying_main(
             # on, unless the record already names it.
             flagged.setdefault("hermesSessionId", session_id)
             adopted = {**record, "value": {**flagged, MAIN: True}}
-            # A Main is dated at its session's newest activity. Hermes's own Desktop and TUI write
-            # that session too, so a record left at the session's start would never move again: the
-            # app re-reads a row's words only when the row's clock does, and Main's words would stand
-            # stale while the conversation went on. A record ahead of the session keeps its clock.
-            last = session.get("last") if isinstance(session, dict) else 0
-            moved = isinstance(last, int) and last > int(value.get("updatedAt") or 0)
-            if moved:
-                adopted["value"]["updatedAt"] = last
-            if moved or not value.get(MAIN):
+            if not value.get(MAIN):
                 adopted["at"] = _ahead(record)
             laid[chat_id] = adopted
         elif value.get(MAIN):
@@ -351,16 +336,15 @@ def own_main_id(path: Path) -> str:
 
 
 def own_main(records: Dict[str, Dict[str, Any]], path: Path, now: int, bot: str) -> Dict[str, Any]:
-    """A Gots chat of this bot's own for Main, for a host that can neither name nor mint one.
+    """The bot's Main, a Gots chat of its own, minted once into this store.
 
-    The fallback G9 asks for where the gateway cannot be asked: the plugin is Main's only writer, so
-    the one conversation it may make is its own. Its session id is derived from the bot and not from
-    the clock, so a store wiped clean mints the same one again, and it starts with the app's own id
-    prefix, so every reader already knows it for a chat's session. The record is keyed by
-    ``main_id``, the id a minted Main is always keyed by, so the first answer that made it and every
-    answer after it name one chat. It is minted *once*: an answer after it finds the record and writes
-    nothing, and a host that names a Bot Chat later takes the flag off it, leaving it a side chat with
-    everything it had.
+    The plugin owns Main, so the one conversation it makes is its own: the record is minted here and
+    nowhere else. Its session id is derived from the store's path and not from the clock, so a store
+    wiped clean mints the same one again, and it starts with the app's own id prefix, so every reader
+    already knows it for a chat's session. The record is keyed by ``main_id``, so the first answer
+    that made it and every answer after it name one chat. It is minted *once*: an answer after it
+    finds the record and writes nothing, and a Main an earlier build bound to Hermes's Bot Chat is
+    retracted by ``carrying_main`` and stays a side chat with everything it had.
 
     ``now`` is this host's clock, which is the record's change clock and the date its row draws.
 
@@ -497,9 +481,9 @@ def one(path: Path, chat_id: str) -> Optional[Dict[str, Any]]:
 def by_session(path: Path, session_id: str) -> Optional[Dict[str, Any]]:
     """A chat's record, read by the Hermes session it is about; None when no open chat is that one.
 
-    Two keys exist and a caller holding only a session id can't tell which it has: AFK's record is
-    keyed by the session id itself, and one the app made is keyed by the chat id with the session in
-    its ``hermesSessionId``. So the cheap read comes first, and the value-keyed one after it — a
+    Two keys exist and a caller holding only a session id can't tell which it has: a record keyed by
+    the session id itself (``gots-…``), and one the app made, keyed by the chat id with the session
+    in its ``hermesSessionId``. So the cheap read comes first, and the value-keyed one after it — a
     single query against ``chat_session``, SQLite's own reader of the JSON, rather than a walk of
     the whole list, because the delegation sweep asks this per conversation on every look. A closed
     record is no chat: a resolved or archived session is over, and nothing posts a run of it.
@@ -572,8 +556,8 @@ def choice(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
     """The model a chat is pinned to — ``{"provider", "model"}`` — or None when it pins none.
 
     The app writes the user's pick as ``modelChoice``, and so does a thread's first message: it is
-    the one place a session's model is kept, which is what lets a run of that session — AFK's, or a
-    subagent's wake — name it instead of taking whatever the profile's Default model is today. A
+    the one place a session's model is kept, which is what lets a run of that session — a wake, or a
+    queued message — name it instead of taking whatever the profile's Default model is today. A
     half-written pick pins nothing: a run told a model with no provider is refused, not guessed at.
     """
     value = entry.get("value") if isinstance(entry, dict) else None
@@ -604,9 +588,9 @@ def pin_fields(pinned: Optional[Dict[str, str]], *, choice: bool = False) -> Dic
     """A session's pick as the dict it rides on, or nothing when the session keeps none.
 
     A run names it ``model`` and ``provider``; a chat record names the pick itself as
-    ``modelChoice``. Three seams write that conditional spread otherwise — a run's body in ``afk``,
-    a wake's in ``delegation``, and the record ``afk.publish`` makes — and a key they spell
-    differently is a pin that never reaches the run it was read for.
+    ``modelChoice``. Two seams write that conditional spread otherwise — a run's body in ``builds``
+    and ``outbox`` — and the record carries the pick itself. A key they spell differently is a pin
+    that never reaches the run it was read for.
     """
     if not pinned:
         return {}
@@ -724,7 +708,7 @@ def closed(entry: Optional[Dict[str, Any]]) -> bool:
 
     The app writes those marks and the chat list carries them to every device, which is why they are
     the answer to "is this session over" for anything running on the host: a merge resolves a session
-    by the same reading, and AFK gives a closed session's task back by it. An archive is one of them
+    by the same reading. An archive is one of them
     — a session put away is over as far as the host is concerned, and a legacy ``discardedAt`` (the
     mark the app wrote before a session's archive was the same archive a chat has) reads the same.
     """

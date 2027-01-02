@@ -240,7 +240,7 @@ export function useThreadStart({
     const extra: ThreadsSend = {
       ...(files.length ? { files } : {}),
       ...(named.length ? { mentions: named } : {}),
-      ...pickExtra(),
+      ...pickExtra(!to || to.id === botId),
     }
     if (codeOn) {
       if (!code?.project) {
@@ -349,20 +349,14 @@ export function useThreadStart({
       setTalkTo({ id: to.id })
       return
     }
-    // Its own repositories may not be the ones the chip showed, so they are seen before they're used.
+    // Its own repositories may not be the ones the chip showed, so the pick only switches the bot and
+    // the chip: they are seen before a second press sends.
     if (codeOn && code?.repos?.sameFor?.(to) === false) {
-      tell(`Now ${to.name}. Check the repositories, then send.`, "info")
       if (take.listening) take.onStopTake()
       return
     }
     if (take.listening) return take.onSendTake()
-    // A model or a skill picked for the last bot may not be this one's, so a second tap sends it.
-    const words = draft.get()
-    if (botId && to.id !== botId && (modelPick?.used || marksFor(words).length > 0)) {
-      tell(`Now ${to.name}. Check the model and skills, then send.`, "info")
-      return
-    }
-    send(words, to)
+    send(draft.get(), to)
   }
   const addFiles = (picked: File[]) => {
     setPlus(false)
@@ -410,10 +404,11 @@ export function useThreadStart({
         }}
       />
     ) : null
-  const pickExtra = (): ThreadsSend | undefined => {
+  /** The model and thinking level belong to the bot they were picked on, never the next one. */
+  const pickExtra = (ownBot = true): ThreadsSend | undefined => {
     const extra: ThreadsSend = {
-      ...(modelPick?.used ? { modelChoice: storedPick(modelPick.pick) } : {}),
-      ...(thinkingPick ? { thinking: thinkingPick } : {}),
+      ...(ownBot && modelPick?.used ? { modelChoice: storedPick(modelPick.pick) } : {}),
+      ...(ownBot && thinkingPick ? { thinking: thinkingPick } : {}),
     }
     return Object.keys(extra).length ? extra : undefined
   }
@@ -483,27 +478,31 @@ export function useThreadStart({
       : "Start a new thread"
   const voice =
     talkInPlace && take.voice && faces ? (
-      // The face stands over the bar rather than in it: the local bar clips its own edges, and the
-      // fan reaches far past them.
-      <form
-        className="relative"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (take.listening) take.onSendTake()
-        }}
-      >
-        {take.voice}
-        {take.listening && (
-          <div
-            className={cn(
-              "pointer-events-none absolute inset-0 z-10 flex items-end justify-end",
-              COMPOSER_CONTROLS_PAD,
-            )}
-          >
-            <span className="pointer-events-auto inline-flex">{sendFace.face(true, onFace)}</span>
-          </div>
-        )}
-      </form>
+      take.field?.keep ? (
+        take.voice
+      ) : (
+        // The face stands over the bar rather than in it: the local bar clips its own edges, and the
+        // fan reaches far past them.
+        <form
+          className="relative"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (take.listening) take.onSendTake()
+          }}
+        >
+          {take.voice}
+          {take.listening && (
+            <div
+              className={cn(
+                "pointer-events-none absolute inset-0 z-10 flex items-end justify-end",
+                COMPOSER_CONTROLS_PAD,
+              )}
+            >
+              <span className="pointer-events-auto inline-flex">{sendFace.face(true, onFace)}</span>
+            </div>
+          )}
+        </form>
+      )
     ) : talkInPlace ? (
       take.voice
     ) : undefined
@@ -722,6 +721,7 @@ export function useThreadStart({
       onTalkPress={talkInPlace && (!faces || connection) ? take.onTalkPress : undefined}
       micOff={talkInPlace ? take.micOff : undefined}
       voice={voice}
+      voiceField={take.field}
       edge={talkInPlace && take.note ? <EdgeNote>{take.note}</EdgeNote> : sendFace.edge}
       after={sendTyped}
     />

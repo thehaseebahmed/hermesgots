@@ -88,6 +88,21 @@ export function installViewTransitions() {
   }
 }
 
+/** The words of every message bubble the page animated, and for how long, oldest first. */
+export function watchLifts() {
+  const real = HTMLElement.prototype.animate
+  const lifts: { words: string; ms: number }[] = []
+  HTMLElement.prototype.animate = function (this: HTMLElement, frames, options) {
+    if (this.dataset.slot === "my-bubble")
+      lifts.push({
+        words: this.textContent ?? "",
+        ms: Number(typeof options === "number" ? options : options?.duration),
+      })
+    return real.call(this, frames, options)
+  }
+  return { lifts, restore: () => void (HTMLElement.prototype.animate = real) }
+}
+
 /** A finger going down on a control, as a touch device sends it: what a held press starts from. */
 export async function pressDown(element: Element | null | undefined) {
   assert.ok(element, "the control is on screen")

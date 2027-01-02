@@ -25,13 +25,14 @@ import re
 import secrets
 import sqlite3
 import subprocess
+import threading
 import time
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
-from . import approvals, chats, events, projectstore, push
+from . import approvals, chats, events, host_sessions, projectstore, push
 from .store import DEFAULT_MODE, connect
 
 logger = logging.getLogger(__name__)
@@ -51,7 +52,6 @@ FIELDS = (
     "repos",
     "plan_file",
     "files_dir",
-    "task",
 )
 REPO_FIELDS = ("name", "repo_root", "path", "branch")
 MAX_PARENT_HOPS = 5
@@ -149,7 +149,6 @@ def _record(row: Any) -> Dict[str, Any]:
     record["repos"] = [
         {field: repo.get(field) for field in REPO_FIELDS} for repo in repos if isinstance(repo, dict)
     ]
-    record["task"] = _json(record["task"], None)
     # A row from before repos were kept: the one tree it has.
     if not record["repos"] and record["path"]:
         record["repos"] = [
@@ -181,25 +180,6 @@ def read(path: Path, session_id: str) -> Optional[Dict[str, Any]]:
     finally:
         conn.close()
     return _record(row) if row else None
-
-
-def set_task(path: Path, session_id: str, task: Dict[str, Any]) -> None:
-    """Records the issue AFK started this session for, so its pull request closes it."""
-    _set_json(path, session_id, "task", task)
-
-
-def _set_json(path: Path, session_id: str, column: str, value: Any) -> None:
-    """Writes one JSON column on a session's row, warning when there is no row to write it on."""
-    conn = connect(path)
-    try:
-        cursor = conn.execute(
-            f"UPDATE project_sessions SET {column} = ? WHERE session_id = ?",
-            (json.dumps(value, separators=(",", ":")) if value else None, session_id),
-        )
-        if cursor.rowcount == 0:
-            logger.warning("gots: no session row for %s to write its %s on", session_id, column)
-    finally:
-        conn.close()
 
 
 def _open_state(home: Path, timeout: float = 2) -> Optional[sqlite3.Connection]:
@@ -276,7 +256,7 @@ def record_for_call(
     return None
 
 
-def slug(task: Any = None) -> str:
+def slug() -> str:
     """A worktree name of two random words and a few hex digits, so two never clash."""
     return f"{secrets.choice(ADJECTIVES)}-{secrets.choice(NOUNS)}-{secrets.token_hex(2)}"
 
@@ -458,7 +438,6 @@ def ensure(
     hermes_home: Path,
     session_id: str,
     project_id: Any,
-    task: Any,
     mode: Any,
     repos: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
@@ -475,8 +454,6 @@ def ensure(
             mode = LEGACY_MODES.get(mode, mode)
         if mode not in MODES:
             raise ValueError("mode must be accept_edits, auto or plan.")
-    if task is not None and not isinstance(task, str):
-        raise ValueError("task must be a string.")
     chosen: Optional[List[str]] = None
     if repos is not None:
         if not isinstance(repos, list) or not all(
@@ -518,7 +495,7 @@ def ensure(
         return _fill_library_folder(path, record, project)
     # One branch name across the repos; a later repo joins the name the first one got.
     name = next((repo["branch"].split("/", 1)[1] for repo in existing.values() if repo.get("branch")), None)
-    name = name or slug(task)
+    name = name or slug()
     # Resolve the token once: the host's GitHub credential is the same for every repo.
     auth: Optional[str] = None
     try:
@@ -657,8 +634,24 @@ def _clear_cwd(session_id: str) -> None:
 
 def stamp(db: Any, record: Dict[str, Any]) -> bool:
     """Writes the worktree onto the Hermes session row, so Hermes groups it under the project too."""
+    if not record.get("path"):
+        return False
+    update = getattr(db, "update_cwd", None)
+    if callable(update):
+        try:
+            return bool(
+                update(
+                    record["session_id"],
+                    record["path"],
+                    git_branch=record["branch"],
+                    git_repo_root=record["repo_root"],
+                )
+            )
+        except Exception:
+            logger.debug("gots: couldn't stamp the worktree on %s", record["session_id"], exc_info=True)
+            return False
     write = getattr(db, "_execute_write", None)
-    if not callable(write) or not record.get("path"):
+    if not callable(write):
         return False
 
     def run(conn):
@@ -1093,303 +1086,57 @@ def set_pinned(home: Path, session_id: str, pinned: bool) -> Optional[str]:
 
 
 class ListState(NamedTuple):
-    """What one list answer reads out of a profile's ``state.db``.
-
-    Hermes's archive and pin flags for every session the store holds, and the row it calls its Bot
-    Chat — what ``chats.carrying_archive``, ``chats.carrying_pin`` and ``chats.carrying_main`` lay
-    over the answer. All three come off one pass in one connection: the flags used to cost a scan of
-    their own and the title a second one after it.
-    """
+    """Hermes's archive and pin flags for every session the store holds, read in one pass."""
 
     archived: Dict[str, bool]
     pinned: Dict[str, bool]
-    bot_chat: Optional[Dict[str, Any]]
 
 
-# The columns one pass can use, in the order it asks for them: every session's id and title, the
-# archive and the pin Hermes holds for it, and what dates, hides and owns the one row titled as the
-# Bot Chat. A store from before any of them answers the ones it has rather than failing the read.
-_LIST_COLUMNS = (
-    "id",
-    "title",
-    "archived",
-    "pinned",
-    "started_at",
-    "last_activity_at",
-    "hidden",
-    "user_id",
-)
+# The columns one pass can use, in the order it asks for them: every session's id, the archive and
+# the pin Hermes holds for it. A store from before either answers the ones it has rather than
+# failing the read.
+_LIST_COLUMNS = ("id", "archived", "pinned")
 
 
 def list_state(home: Path) -> ListState:
-    """Hermes's archive and pin flags and its Bot Chat, read together in one pass over this store.
+    """Hermes's archive and pin flags, read together in one pass over this store.
 
-    One read for one list answer, and all three readings ride it: an archive made on the Dashboard
-    hides the row in Gots and an unarchive there brings it back (ADR 0159), a pin made there stands
-    the row in Gots's pinned group (ADR 0204), and the row titled ``"Bot Chat"`` is Main (ADR 0160).
-    Empty and None where this Hermes has no store, no ``sessions`` table, no ``archived`` column or no
-    such row — a host that can't say keeps every row as the device holds it, and names no Main for
-    the projection to fall back from.
+    One read for one list answer, and both readings ride it: an archive made on the Dashboard hides
+    the row in Gots and an unarchive there brings it back (ADR 0159), and a pin made there stands the
+    row in Gots's pinned group (ADR 0204). Empty where this Hermes has no store, no ``sessions``
+    table or no ``archived`` column — a host that can't say keeps every row as the device holds it.
 
-    Read-only, and never retitles anything: a store another writer holds answers nothing.
+    Read-only, and never writes anything: a store another writer holds answers nothing.
     """
     conn = _open_state(home)
     if conn is None:
-        return ListState({}, {}, None)
+        return ListState({}, {})
     try:
         with closing(conn):
             columns = _columns(conn)
             if "id" not in columns:
-                return ListState({}, {}, None)
+                return ListState({}, {})
             asked = [name for name in _LIST_COLUMNS if name in columns]
             rows = conn.execute(f"SELECT {', '.join(asked)} FROM sessions").fetchall()
     except sqlite3.Error:
         logger.debug("gots: couldn't read %s's list state", home / "state.db", exc_info=True)
-        return ListState({}, {}, None)
+        return ListState({}, {})
     archived = (
         {row["id"]: bool(row["archived"]) for row in rows} if "archived" in columns else {}
     )
     pinned = (
         {row["id"]: bool(row["pinned"]) for row in rows} if "pinned" in columns else {}
     )
-    return ListState(archived, pinned, _bot_chat_row(rows, columns))
-
-
-def _bot_chat_row(rows: List[sqlite3.Row], columns: Set[str]) -> Optional[Dict[str, Any]]:
-    """The canonical Bot Chat among one pass's rows: the earliest row titled so that is not archived.
-
-    Hermes titles one conversation per profile this way and lists a chat by its newest row, so the
-    earliest is the one the others compacted from — the id Main is, and the id an ancestry is walked
-    to for a turn in Main (``is_chat``). Both questions ask this one rule, which is why neither needs
-    a schema of its own. A store from before ``archived`` answers as unarchived, which is all it can
-    say; one from before ``started_at`` dates the chat at zero.
-    """
-    if "title" not in columns:
-        return None
-    candidates = [
-        row
-        for row in rows
-        if row["id"]
-        and row["title"] == chats.BOT_CHAT_TITLE
-        and ("archived" not in columns or not row["archived"])
-    ]
-    if not candidates:
-        return None
-    dated = "started_at" in columns
-    row = min(candidates, key=lambda held: float(held["started_at"] or 0)) if dated else candidates[0]
-    return {
-        "id": row["id"],
-        "hidden": bool(row["hidden"]) if "hidden" in columns else False,
-        "at": int(float(row["started_at"] or 0) * 1000) if dated else 0,
-        # When the conversation last moved, which is the clock a Main's record is dated at: the
-        # Desktop and the TUI write this session too, so its start says nothing about whether it has
-        # spoken since a device last read it.
-        "last": (
-            int(float(row["last_activity_at"]) * 1000)
-            if "last_activity_at" in columns and row["last_activity_at"]
-            else 0
-        ),
-        "owner": row["user_id"] if "user_id" in columns else None,
-    }
-
-
-def bot_chat(home: Path) -> Optional[Dict[str, Any]]:
-    """The profile's canonical Bot Chat: the unarchived session Hermes keeps titled ``"Bot Chat"``.
-
-    Main is that conversation (Bot Mode's, shared with the Desktop), so it is read out of the one
-    store that holds it rather than invented: ``{"id", "hidden", "at", "owner"}`` — the session,
-    whether Hermes holds it hidden (its own canonical chat is), when it began in the app's millis,
-    which is the clock a record minted for it carries, and the subject Hermes stamped as its owner
-    (``reown_bot_chat`` reads it) — or None where this profile has none.
-
-    None is an answer, not a failure: no store, no ``sessions`` table, no row titled so, and a row
-    that has been **archived** — which is a retired Bot Chat, not a Main to draw, since the reader
-    put it away on the Dashboard and G2 forbids an archived Main.
-
-    It is ``list_state``'s own answer (one pass, kept in one place), so the route that refuses to
-    archive Main and the projection that lays it over the list cannot disagree about which row it is.
-    """
-    return list_state(home).bot_chat
-
-
-def _session_actor() -> Optional[type]:
-    """The session actor Hermes's own creation is handed, under the name that host gives it.
-
-    ``gateway.session_contract`` held this class as ``Principal`` and calls it ``SessionActor`` now:
-    the fields never moved — ``subject``, ``profile_id``, ``capabilities``, ``transport_id``, in that
-    order — so this is a name to find, not a shape to guess. None where the host names neither, which
-    is a Hermes this plugin cannot mint on.
-    """
-    from gateway import session_contract
-
-    for name in ("SessionActor", "Principal"):
-        found = getattr(session_contract, name, None)
-        if isinstance(found, type):
-            return found
-    return None
-
-
-# The subject an earlier build minted the Bot Chat as, and the transport label the mint still sends.
-# Hermes stamps the subject that mints a local session as its owner and refuses every write into it
-# from anyone else, so a chat stamped so is refused (``permission_denied``) to the Desktop, the TUI
-# and the Dashboard. The mint acts as the host owner instead (ADR 0252).
-GOTS_MINT_SUBJECT = "gots-main"
-
-
-def _owner_subject() -> Optional[str]:
-    """The host owner's subject, as Hermes names it: the identity the Desktop's own mint carries.
-
-    ``gateway.owner_identity.host_owner_subject`` on a current host, and the managed worker's
-    ``owner_worker_subject`` it wraps on one from before that module. None where the host names
-    neither, which is a Hermes this plugin cannot mint on as the owner.
-    """
-    try:
-        from gateway.owner_identity import host_owner_subject
-
-        return host_owner_subject()
-    except ImportError:
-        pass
-    try:
-        from gateway.session_worker_reservation import owner_worker_subject
-
-        return owner_worker_subject()
-    except ImportError:
-        return None
-
-
-async def mint_bot_chat(home: Path) -> Optional[str]:
-    """Asks the gateway to mint this profile's canonical Bot Chat, and answers its session.
-
-    The chat is Hermes's, so Hermes makes it: this is the gateway's own creation
-    (``gateway.session_bot._create_bot_chat``), the call the Desktop's Bots roster and a Bot Mode
-    delivery make — a local session the gateway's FIFO owns, never a row of this plugin's making.
-    That creation looks the title up under the authority's titled-create lock before it writes, so a
-    "Bot Chat" another surface already holds is *deferred to*: it mints nothing, answers nothing, and
-    this plugin does not fight the title (``reown_bot_chat`` moves only a chat this plugin stamped).
-    `sessions.title` is the identity of the canonical chat, and a squatter is how a profile ends up
-    with a bot whose chat never resolves.
-
-    The chat is minted as the host owner (``_owner_subject``), never as ``GOTS_MINT_SUBJECT``: a host
-    that names no owner is one this cannot mint on, and answers None.
-
-    A host that cannot answer answers None, plainly: no API server wired, no authority serving this
-    home, no such call (a Hermes from before it), or a refusal (an owner draining, a store that would
-    not take it). That is the capability answer the caller falls back on, never an exception across a
-    list read. Nothing here spends a turn: the creation writes the row and stops.
-    """
-    owner = _bot_chat_authority(home)
-    if owner is None:
-        return None
-    try:
-        from gateway.session_bot import _create_bot_chat
-        from gateway.session_runtime_workers import track_mutation
-    except ImportError:
-        logger.debug("gots: this Hermes has no Bot Chat creation to ask")
-        return None
-    actor_class = _session_actor()
-    if actor_class is None:
-        logger.debug("gots: this Hermes names no session actor to hand that creation")
-        return None
-    subject = _owner_subject()
-    if subject is None:
-        logger.debug("gots: this Hermes names no owner to mint its Bot Chat as")
-        return None
-    actor = actor_class(
-        subject,
-        owner.profile_id,
-        frozenset({"session:create", "session:read", "session:submit"}),
-        GOTS_MINT_SUBJECT,
-    )
-    try:
-        open_for_work = getattr(owner, "_require_admission_open", None)
-        if callable(open_for_work):
-            open_for_work()
-        ref = await asyncio.shield(track_mutation(owner, _create_bot_chat(owner, actor)))
-    except Exception:
-        logger.debug("gots: this host wouldn't mint a Bot Chat", exc_info=True)
-        return None
-    session_id = getattr(ref, "session_id", None)
-    return session_id if isinstance(session_id, str) and session_id else None
-
-
-def is_misowned(chat: Optional[Dict[str, Any]]) -> bool:
-    """Whether ``bot_chat``'s answer is one an earlier build minted as ``GOTS_MINT_SUBJECT``."""
-    return chat is not None and chat.get("owner") == GOTS_MINT_SUBJECT
-
-
-def reowned_title(session_id: str) -> str:
-    """The name a misowned Bot Chat keeps its history under, shaped and cut as Hermes's own
-    ``_displace_bot_chat`` does (``Bot Chat (<source> <id>)``, ``MAX_TITLE_LENGTH`` 100)."""
-    name = f"Bot Chat (Gots {session_id})"
-    return name if len(name) <= 100 else name[:98] + "…)"
-
-
-async def reown_bot_chat(home: Path, chat: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Moves a misowned Bot Chat aside, mints the owner's own, and answers the profile's Bot Chat now.
-
-    Hermes never moves a local chat off the title (``displaceable_bot_chat`` answers None for every
-    ``local-`` row), so a chat minted as ``GOTS_MINT_SUBJECT`` stays refused to the owner unless this
-    frees it. The move is Hermes's own write, ``retitle_canonical_bot_chat``, under the authority's
-    titled-create lock; the chat keeps its id and history, unhidden, under ``reowned_title``.
-
-    A host that cannot move a title, or will not, is left as it was and answers the chat it was
-    given. The answer is read back from the store whatever the mint did: another surface may have
-    minted first, and the caller needs the row Main is now, or None where there is none.
-    """
-    owner = _bot_chat_authority(home)
-    try:
-        from gateway.session_persistence import authority_persistence
-        from gateway.session_runtime_workers import tracked_write
-    except ImportError:
-        owner = None
-    retitle = None
-    if owner is not None:
-        retitle = getattr(getattr(authority_persistence(owner), "sessions", None), "retitle_canonical_bot_chat", None)
-    if not callable(retitle):
-        logger.debug("gots: this host cannot move a Bot Chat off its title")
-        return chat
-    lock = getattr(owner, "_titled_create_lock", None)
-    if lock is None:
-        lock = owner._titled_create_lock = asyncio.Lock()
-    session_id = chat["id"]
-    try:
-        async with lock:
-            moved = await tracked_write(owner, lambda: retitle(session_id, reowned_title(session_id)))
-    except Exception:
-        logger.debug("gots: this host wouldn't move its Bot Chat aside", exc_info=True)
-        return chat
-    if moved:
-        logger.info("gots: moved Bot Chat %s aside, it was minted as %s", session_id, GOTS_MINT_SUBJECT)
-    await mint_bot_chat(home)
-    return (await asyncio.to_thread(list_state, home)).bot_chat
-
-
-def _bot_chat_authority(home: Path) -> Any:
-    """The session authority serving this profile, or None — the one lookup the mint needs.
-
-    The same resolver ``pending.authority`` makes: the API server the plugin is wired into holds the
-    gateway runner, and the runner answers which authority owns this home (a multiplexed gateway
-    serves several). One copy because a host seam that moves should have one place to move it.
-    """
-    from . import pending
-
-    return pending.authority(adapter, home)
+    return ListState(archived, pinned)
 
 
 def is_chat(home: Path, session_id: str) -> bool:
-    """Whether a session is a Gots chat's: the app minted its id, one of its ancestors' — or it is
-    a turn in the profile's own Main. ``chat_kind`` says which, and this is whether it is either.
-    """
+    """Whether a session is a Gots chat's: the app minted its id or one of its ancestors'."""
     return chat_kind(home, session_id) is not None
 
 
 def chat_kind(home: Path, session_id: str) -> Optional[str]:
-    """``"app"`` for a chat the app minted (the id or one of its ancestors'), ``"main"`` for a turn
-    in the profile's own Main, None for a session that is no Gots chat's.
-
-    Main is told apart because its turns come from another surface: a Bot Chat is a local session
-    the gateway's owner runs, so a turn the app sent there ends as ``desktop``'s (or the TUI's), never
-    as ``api_server``'s, and a hook that only listens to the API server would miss every one.
+    """``"app"`` for a chat the app minted (the id or one of its ancestors'), else None.
 
     An app-minted id is answered before the store is opened, so the common path — every call in a
     Gots chat's own session — costs no read; only an id with no ``ID_PREFIXES`` prefix is walked.
@@ -1399,24 +1146,13 @@ def chat_kind(home: Path, session_id: str) -> Optional[str]:
     honours its mute, and ``alerts.turn_finished`` counts its subagents as the chat's own work. A
     delegation child of a session the app never minted is still nobody's.
 
-    Main is the profile's canonical Bot Chat (``bot_chat``), which Hermes made and so carries no
-    prefix of the app's: a turn there is the bot's own news like any other chat's (G2), and a
-    compaction of it or a subagent forked off it reaches it on the same ancestry this already walks.
-    That question is asked only after the prefix search came up empty, of ``_bot_chat_row`` — the one
-    rule ``bot_chat`` itself answers with — over the rows of that ancestry, so no predicate is written
-    out again here and a store from before a column (`archived` came after the Bot Chat did) answers
-    Main rather than raising: as a bare ``archived = 0`` it failed closed, and every turn in Main went
-    unpushed. An archived Bot Chat, a retired Main, is no Bot Chat there, exactly as it is no Main to
-    draw.
-
     One read-only query over the whole ancestry, bounded by ``COMPRESSION_DEPTH``, on a connection
     that waits no longer than ``LINEAGE_TIMEOUT_S``: this is asked inside Hermes's hooks, on a
     push's thread, so a store another writer holds has to answer quickly or not at all.
 
     None when the store can't answer — missing, empty, corrupt or locked — as well as when no row
-    on the ancestry carries an ``ID_PREFIXES`` prefix and none of them is the profile's Bot Chat.
-    Fail closed: a push for another surface's session is a nuisance, while one for a session that
-    isn't a chat's is the leak this stops.
+    on the ancestry carries an ``ID_PREFIXES`` prefix. Fail closed: a push for another surface's
+    session is a nuisance, while one for a session that isn't a chat's is the leak this stops.
     """
     if session_id.startswith(ID_PREFIXES):
         return "app"
@@ -1441,24 +1177,10 @@ def chat_kind(home: Path, session_id: str) -> Optional[str]:
             ids = [row["id"] for row in rows if isinstance(row["id"], str)]
             if any(one.startswith(ID_PREFIXES) for one in ids):
                 return "app"
-            if not ids:
-                return None
-            # Which columns this store has, asked of the statement it compiles: one prepared
-            # statement, no row read, and the same read `list_state` makes of its own store.
-            columns = {held[0] for held in conn.execute("SELECT * FROM sessions LIMIT 0").description}
-            asked = [name for name in _LIST_COLUMNS if name in columns]
-            walked = conn.execute(
-                "SELECT %s FROM sessions WHERE id IN (%s)"
-                % (", ".join(asked), ", ".join("?" * len(ids))),
-                ids,
-            ).fetchall()
     except sqlite3.Error:
         logger.debug("gots: couldn't read a session's ancestry", exc_info=True)
         return None
-    # Main's rule, not a copy of it: `bot_chat` answers off this very function, so a column the store
-    # lacks is one both readings skip together, and a Bot Chat an ancestry holds is Main however the
-    # store spells its archive.
-    return "main" if _bot_chat_row(walked, columns) is not None else None
+    return None
 
 
 def chat_root(home: Path, session_id: str) -> str:
@@ -1469,9 +1191,8 @@ def chat_root(home: Path, session_id: str) -> str:
     it by design), so a turn ending in a subagent's own session would be filed under a session no
     chat has. Everything the app reads a chat by — its record's ``hermesSessionId``, the run maps of
     ``runs/live`` — is the id the chat started as, which is an ancestor's with one of ``ID_PREFIXES``
-    on it. Main has no prefix (Hermes made it), so a walk that finds none answers the oldest
-    ancestor it can see: for a fork off Main that is Main, and for a session with no ancestry it is
-    itself. One read, bounded, and read-only like `is_chat`'s.
+    on it. A walk that finds none answers the oldest ancestor it can see, and for a session with no
+    ancestry it is itself. One read, bounded, and read-only like `is_chat`'s.
     """
     root = chat_session(home, session_id)
     conn = _open_state(home, timeout=LINEAGE_TIMEOUT_S)
@@ -1496,8 +1217,8 @@ def chat_root(home: Path, session_id: str) -> str:
             for one in lineage:
                 if one.startswith(ID_PREFIXES):
                     return one
-            # No prefixed ancestor: Main's family, where the oldest session the walk reaches is the
-            # id the chat began as — a fork off Main has no other name for itself.
+            # No prefixed ancestor: the oldest session the walk reaches is the id the chat began
+            # as — a session with no other name for itself.
             if lineage:
                 return lineage[-1]
     except sqlite3.Error:
@@ -1804,10 +1525,36 @@ def before_llm(**kwargs: Any) -> None:
     try:
         path, home = _paths()
         record = path.exists() and record_for(path, home, kwargs.get("session_id") or "")
-        if record and record["plan_pending"]:
+        if not record:
+            return
+        if record["plan_pending"]:
             set_plan_pending(path, record["session_id"], False)
+        db = host_sessions.open_sync(adapter)
+        if db is not None:
+            _stamp_once(db, record)
     except Exception:
         logger.debug("gots: pre_llm_call failed", exc_info=True)
+
+
+# The rows this process already stamped at a turn's start: `pre_llm_call` fires before every model
+# call, and the host's write bumps the git metadata generation on each one.
+_stamped_once: Set[Tuple[str, str, str, str]] = set()
+_stamped_lock = threading.Lock()
+
+
+def _stamp_once(db: Any, record: Dict[str, Any]) -> None:
+    key = (
+        str(record.get("session_id")),
+        str(record.get("path")),
+        str(record.get("branch")),
+        str(record.get("repo_root")),
+    )
+    with _stamped_lock:
+        if key in _stamped_once:
+            return
+    if stamp(db, record):
+        with _stamped_lock:
+            _stamped_once.add(key)
 
 
 def after_llm(**kwargs: Any) -> None:
@@ -1858,7 +1605,7 @@ def after_run(**kwargs: Any) -> None:
             return
         if record["mode"] == "plan" and outcome(**kwargs).finished:
             set_plan_pending(path, record["session_id"], True)
-        db = getattr(adapter, "_session_db", None)
+        db = host_sessions.open_sync(adapter)
         if db is not None:
             stamp(db, record)
     except Exception:

@@ -13,7 +13,7 @@ export type Presence = "idle" | "busy" | "waiting" | "stuck" | "offline"
 export interface News {
   /** Non-archived side chats and rooms whose last run ended unread. */
   threads: number
-  /** Non-archived coding sessions whose last run ended unread. */
+  /** Coding sessions, neither archived nor resolved, whose last run ended unread. */
   code: number
   /** Every unread row: side chats, rooms and coding sessions. */
   unread: number
@@ -39,14 +39,15 @@ export function ranOutOf(chat: Conversation, runs: Pick<LiveRuns, "ranOut" | "wa
 
 /**
  * How many rows of one bot hold unread finished runs. Archived chats, the bot's own Main and the
- * records the app keeps for itself are left out, as the sidebar leaves them out.
+ * records the app keeps for itself are left out, as the sidebar leaves them out. So is a resolved
+ * session, whose run can end after the reader has closed it: only its row's dot says so.
  */
 export function newsOf(chats: Conversation[], runs: Pick<LiveRuns, "ended">): News {
   let threads = 0
   let code = 0
   let unread = 0
   for (const chat of chats) {
-    if (!isThread(chat) || isArchived(chat)) continue
+    if (!isThread(chat) || isArchived(chat) || chat.resolvedAt) continue
     if (!unreadOf(chat, runs)) continue
     unread += 1
     if (kindOf(chat) === "session") code += 1

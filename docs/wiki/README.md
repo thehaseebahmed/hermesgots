@@ -55,4 +55,5 @@ Everything you need to set up Gots, use it, and fix it when something goes wrong
 - [Where things live](repo-map.md): a map of this repository.
 - [How releases work](releases.md): from a change to your screen.
 - [Plugin reference](plugin-reference.md): the addresses the plugin answers.
+- [Plugin tools](plugin-tools.md): the tools a bot gets, and when it has them.
 - [Roadmap](roadmap.md): what we'd like to build next.

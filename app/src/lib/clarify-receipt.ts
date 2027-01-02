@@ -32,18 +32,35 @@ export interface Receipt {
   questions: ReceiptQuestion[]
 }
 
+/** One question a timed-out card answered: its place in the set and what the reader gave. */
+export interface AnswerEntry {
+  /** The question's place in the card, from zero, so "1 of 2" and "Q1." name the same question. */
+  at: number
+  question: string
+  answers: string[]
+  words?: string
+}
+
 /**
- * What a question left without an answer sends when the reader answers it anyway: the question, then
- * the answer on its own line, so a bot reading a new turn knows what was asked without the dead call.
- * Several picks read as one line in the order they were picked, and words of the reader's own go on a
- * line after them — nothing they gave is dropped. Nothing to say is no message.
+ * What a timed-out card sends when the reader answers its questions anyway: a numbered "Q1." line
+ * for each answered question and a numbered "A1." line under it, with a blank line between pairs, so
+ * a bot reading a new turn knows which question each answer belongs to without the dead call.
+ * Several picks read as one line in the order they were picked, and words of the reader's own go on
+ * a line after them — nothing they gave is dropped. Nothing to say is no message.
  */
-export function answerText(question: string, answers: string[], words?: string): string {
-  const picks = answers.map((one) => one.trim()).filter(Boolean)
-  const own = words?.trim() ?? ""
-  const said = [picks.length ? picks.join(", ") : "", own].filter(Boolean)
-  if (!said.length) return ""
-  return [question.trim(), ...said].filter(Boolean).join("\n")
+export function answerText(entries: AnswerEntry[]): string {
+  return entries
+    .map((entry) => {
+      const picks = entry.answers.map((one) => one.trim()).filter(Boolean)
+      const own = entry.words?.trim() ?? ""
+      const said = [picks.length ? picks.join(", ") : "", own].filter(Boolean).join("\n")
+      const question = entry.question.trim()
+      if (!question || !said) return ""
+      const number = entry.at + 1
+      return `Q${number}. ${question}\nA${number}. ${said}`
+    })
+    .filter(Boolean)
+    .join("\n\n")
 }
 
 export interface ClarifyCall {
@@ -101,9 +118,13 @@ function stateOf(
   skipWord: boolean,
 ): ReceiptState {
   const status = typeof raw.status === "string" ? raw.status : undefined
+  // A response answered before the call's wait ran out stays answered: the outcome grades only the
+  // questions nothing answered, so a later question's timeout never erases an earlier pick.
+  if (skipWord) return "skipped"
+  if (status === "answered") return "answered"
   if ((outcome !== undefined && outcome !== "submitted") || status === "unanswered")
     return "unanswered"
-  if (status === "skipped" || skipWord) return "skipped"
+  if (status === "skipped") return "skipped"
   return "answered"
 }
 

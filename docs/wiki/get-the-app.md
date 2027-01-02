@@ -42,7 +42,7 @@ Needs Android 7 or newer. The Android app can do a few things a browser can't:
 
 To install it, open the release page on your phone and tap the file that ends in `android.apk`. Your phone may block an app from outside the Play Store. It then offers a setting to allow it for the browser you used.
 
-To update, download the newest one and open it. It installs over the old one. Testers invited to Firebase App Tester get the same build there.
+After that, it updates itself. **Settings › Updates** picks **Stable** (each release) or **Latest** (every change). Android's installer asks before replacing it and may ask you to allow installs from Gots once. Testers invited to Firebase App Tester get the same build there.
 
 ## Mac
 

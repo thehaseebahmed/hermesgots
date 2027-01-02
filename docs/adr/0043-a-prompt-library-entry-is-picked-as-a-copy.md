@@ -1,5 +1,7 @@
 # A prompt library entry is picked as a copy
 
+**Superseded by ADR 0362** ([AFK is removed](0362-afk-is-removed.md)): AFK and its prompt library are gone from the plugin.
+
 Prompts lived only on the host, one per project, so a good one had to be retyped into every project
 and every bot that wanted it. The library is the account's, not the host's: a `prompts` document in
 the same encrypted sync store the bots live in, entries of a name, optional tags and body text, read

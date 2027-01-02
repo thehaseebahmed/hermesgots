@@ -77,6 +77,37 @@ export function isDefaultProfile(bot: { baseUrl: string; hermesProfile?: string 
   return profileSlugOf(bot).toLowerCase() === "default"
 }
 
+/** Whether a URL's host name is this device itself, as a browser on https still calls over http. */
+export function isLoopbackHost(hostname: string) {
+  const name = hostname.toLowerCase().replace(/\.$/, "")
+  return (
+    name === "localhost" ||
+    name.endsWith(".localhost") ||
+    name === "[::1]" ||
+    /^127\.\d+\.\d+\.\d+$/.test(name)
+  )
+}
+
+/** Whether a URL's host name is on this device, its own network or a tailnet. */
+export function isLocalHost(hostname: string) {
+  const name = hostname.toLowerCase().replace(/\.$/, "")
+  if (isLoopbackHost(name)) return true
+  // Unique local and link-local IPv6; Tailscale's addresses are among the former.
+  if (name.startsWith("[")) return /^\[(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(name)
+  const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(name)
+  if (ip) {
+    const [first, second] = [Number(ip[1]), Number(ip[2])]
+    return (
+      first === 10 ||
+      (first === 192 && second === 168) ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 100 && second >= 64 && second <= 127)
+    )
+  }
+  // "homelab" is a name on this network; "com." is the public one, spelled out.
+  return !hostname.includes(".") || /\.(local|lan|home\.arpa|ts\.net)$/.test(name)
+}
+
 /**
  * A web address as this app stores one: scheme (https where none is typed), host and port, any
  * path under it, no trailing slash and no `/v1` API suffix; or undefined where it names no http(s)
@@ -84,7 +115,8 @@ export function isDefaultProfile(bot: { baseUrl: string; hermesProfile?: string 
  */
 export function normalizeWebAddress(value: string): string | undefined {
   const typed = value.trim()
-  if (!typed) return undefined
+  // "http//box" and "https:box" are a mistyped scheme, never a host by that name.
+  if (!typed || (!schemeOf(typed) && /^https?[:/]/i.test(typed))) return undefined
   let url: URL
   try {
     url = new URL(schemeOf(typed) ? typed : `https://${typed}`)

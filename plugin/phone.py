@@ -494,14 +494,14 @@ def parse(result: Dict[str, Any]) -> Result:
         if isinstance(found, dict):
             data, rest = found, after
     failed = result.get("isError") is True or bool(data.get("error_code"))
-    if data.get("error_code") == OWNER or data.get("owner_control") is True and failed:
+    if data.get("error_code") == OWNER or data.get("owner_control") is True:
         raise Refused("The owner is using the phone through DroidPod's Take Control.", OWNER)
     return Result(data, rest, image, failed)
 
 
 def owner_link(path: Path, home: Path) -> str:
     """DroidPod's Take Control page for this bot, which the owner opens in a browser."""
-    found = call(path, home, "phone_request_control", {})
+    found = call(path, home, "request_control", {"target": "phone"})
     url = found.data.get("url")
     origin = settings(path).get("origin") or ""
     if found.failed or not isinstance(url, str) or not url.startswith(origin + "/"):

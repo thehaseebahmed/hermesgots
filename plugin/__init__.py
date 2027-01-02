@@ -30,7 +30,6 @@ from . import (
     process,
     clarify_answers,
     agents,
-    afk,
     alerts,
     answers,
     approvals,
@@ -79,10 +78,13 @@ from . import (
     general,
     github,
     host_account,
+    host_env,
     host_model,
+    host_sessions,
     hermes_media,
     library,
     link,
+    llm_accounts,
     llm_providers,
     market,
     mcp,
@@ -122,6 +124,7 @@ from . import (
     push,
     shelf,
     ship,
+    signin,
     stream,
     sync,
     talk,
@@ -146,26 +149,6 @@ PREFIX = "/api/plugins/gots"
 PRS_BATCH_DEADLINE_S = 8.0
 # The resolve passes a batch starts, held here so nothing collects a future still running.
 _resolving: Set[Any] = set()
-# How long "this profile names no Bot Chat" is trusted before the gateway is asked again. Seconds and
-# not minutes: the answer costs a list read nothing, but the mint that follows it runs on this loop
-# and takes the gateway's titled-create lock, so a profile whose store holds no record — and every
-# archived Bot Chat, or one whose title an unownable row holds — must not re-ask on every request. A
-# host that gains Bot Mode writes its own Bot Chat, which the read sees at once; this is only the
-# window a mint is retried in.
-MAIN_ABSENT_TTL_S = 30.0
-_main_absent: Dict[Path, float] = {}
-
-
-def _may_mint(home: Path) -> bool:
-    """Whether the gateway may be asked again for this profile's Main: the last "none" has aged out.
-
-    The mint runs on the API server's loop and takes the gateway's titled-create lock, so a list read
-    asks once and remembers the answer for ``MAIN_ABSENT_TTL_S`` rather than on every request.
-    """
-    asked = _main_absent.get(home)
-    return asked is None or time.monotonic() - asked >= MAIN_ABSENT_TTL_S
-
-
 # The workers a batch's pull-request chains run on: a slot here is a thread, and a read still queued
 # when the batch answers is a future that never starts, where `to_thread` could only be abandoned
 # running. Sized from `github.MAX_OUTBOUND`, made on first use so a test can patch the limit.
@@ -200,15 +183,6 @@ DEFAULT_PER_JOB = 24
 MAX_PER_JOB = 200
 # What one of a canvas's free host reads answers with, at most: a page draws a list, not a store.
 CANVAS_READS_MAX = 50
-# What each shape a project AFK write names is written with: one writer per shape, named once, so
-# `afk.write_from`'s answer is handed to the writer that takes it and no shape can fall through to
-# another (`afk.py`). `on` also takes the project's folders and whether it is archived, which the
-# route adds — it is the one write that has to ask whether the project can be left to work at all.
-AFK_WRITES = {
-    "on": afk.set_on,
-    "prompt": afk.set_prompt,
-    "pick_count": afk.set_pick_count,
-}
 
 
 def _version() -> str:
@@ -656,6 +630,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # The host's shelf: what its bots save, read and answer from; see shelf.py.
     shelf.wire(adapter)
     takes.wire(adapter)
+    # A host nobody ran `hermes gots link` on still answers the app; see signin.py.
+    signin.allow_app_origins(adapter)
 
     def automation_bots() -> Dict[str, Path]:
         """The bots an automation's steps may run as: every profile this host serves, by name."""
@@ -737,9 +713,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             *[asyncio.ensure_future(community.run(served)) for served in served_homes],
             # A host's automations are its main profile's; see automations.py.
             *([asyncio.ensure_future(automations.run(adapter, home, automation_bots))] if link.profile_name(home) == "default" else []),
-            # Projects left to work their own tasks are swept for work while the host runs; see
-            # afk.py. A sweep is woken when one is turned on and when a session finishes.
-            asyncio.ensure_future(afk.run(adapter)),
             # A finished subagent wakes its bot with its result; see delegation.py.
             asyncio.ensure_future(delegation.run(adapter)),
             # A room that starts waiting on the user is pushed once; see rooms.py.
@@ -755,8 +728,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             tasks.append(asyncio.ensure_future(retry_labelled_sources(failed)))
         # A chat's title lands after the turn that caused it, sometimes long after the app was put
         # away; it is noted for every device, listening or not; see stream.py.
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        title_db = await open_db() if callable(open_db) else None
+        title_db = await host_sessions.open_async(adapter)
         if title_db is not None:
             # The reader hands back its task, so the shutdown below cancels it with the rest.
             tasks.append(stream.watch_titles(store_path(), title_db, home))
@@ -840,6 +812,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # ever shown as the mask that Hermes makes of it; a host with neither withholds the page
         # (llm_providers.py's gate), so an older plugin keeps the settings list it has.
         llm_features = await asyncio.to_thread(_advertised, llm_providers.FEATURES)
+        # The provider accounts the LLM Providers page signs in to, read through this Hermes's own
+        # dashboard OAuth catalog (llm_accounts.py): advertised apart from `llm_providers`, since a
+        # host that lists API-key providers may have no OAuth catalog to sign in with.
+        accounts_features = await asyncio.to_thread(_advertised, llm_accounts.FEATURES)
         # The session's own queue is read through Hermes's admission ledger and cleared through the
         # authority that owns it; a host with either missing offers no card at all, rather than an
         # empty one that reads as "nothing is waiting" (pending.available says which moved).
@@ -922,6 +898,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     *rooms_features,
                     *general_features,
                     *llm_features,
+                    *accounts_features,
                     "draft_text",
                     # A room's own pin and archive, kept in this plugin's chat store and laid over
                     # the room it projects (rooms.carrying_marks, ADR 0157). An app older than this
@@ -1004,20 +981,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # while the user holds it, and `phone_handoff` (`phone`, phone_view.py).
                     phone.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
-                    "afk",
-                    # Whether that project is left to work them: AFK's switch, the project's own
-                    # setting on the host (afk.py). Advertised apart from the read, so a plugin that
-                    # can list a project's tasks but never switch AFK on offers no switch at all.
-                    "afk_switch",
-                    # The project's own Prompt, written on its AFK row and told to every run it
-                    # starts: an app that predates it draws the sheet it has rather than a field the
-                    # host would refuse (afk.py, prompt_builder.py).
-                    "afk_prompt",
-                    # How many of its tasks a project holds at once, and the read that answers every
-                    # hold rather than one: the sheet's pick stepper and its Working rows are drawn
-                    # only where a host says it holds more than one, so a host that predates picks
-                    # shows the screen it always did (afk.py, ADR 0025).
-                    "afk_picks",
+                    "project_tasks",
                     "clarify",
                     "todo_tool",
                     "agents",
@@ -1337,7 +1301,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        files = await asyncio.to_thread(profile_files.read, hermes_home())
+        try:
+            files = await asyncio.to_thread(profile_files.read, hermes_home())
+        except profile_files.Refused as why:
+            return _error(web, str(why), 400)
         return web.json_response({"object": "gots.profile-files", "files": files})
 
     async def post_profile_file(request: "web.Request") -> "web.Response":
@@ -1354,7 +1321,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             )
         except profile_files.Refused as why:
             return _error(web, str(why), 400)
-        files = await asyncio.to_thread(profile_files.read, hermes_home())
+        try:
+            files = await asyncio.to_thread(profile_files.read, hermes_home())
+        except profile_files.Refused as why:
+            return _error(web, str(why), 400)
         return web.json_response({"object": "gots.profile-files", "files": files})
 
     async def delete_profile_file(request: "web.Request") -> "web.Response":
@@ -1378,14 +1348,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         whose real work (a canvas's record, a delete's rows) is already done, and a Hermes from
         before the store was reachable this way is no reason to refuse either.
         """
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        if not callable(open_db):
-            return None
-        try:
-            return await open_db()
-        except Exception:
-            logger.debug("gots: couldn't open Hermes's session store", exc_info=True)
-            return None
+        return await host_sessions.open_async(adapter)
 
     def mcp_route(
         call: Any,
@@ -2045,48 +2008,14 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         """
         return _request_profile() or link.profile_name(profile_home())
 
-    async def main_session(
-        records: Dict[str, Dict[str, Any]], found: Optional[Dict[str, Any]]
-    ) -> Optional[Dict[str, Any]]:
-        """Which session this bot's Main is, from the store's own answer and, failing that, a mint.
+    async def main_session(records: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+        """This bot's Main: a Gots chat of the bot's own, minted once into this store.
 
-        ``found`` is the profile's canonical Bot Chat as one pass over the store answered it
-        (``sessions.list_state``). Where this host names none — no Bot Mode, nothing minted yet — the
-        gateway is asked to mint one, through its own creation and never a row of this plugin's
-        making; a mint that named a chat is read back, since a "Bot Chat" another surface already
-        holds is deferred to rather than fought over the title. Where the host cannot answer at all,
-        Main is a Gots chat of the bot's own (``chats.own_main``), which is the one this plugin may
-        make.
-
-        A Bot Chat an earlier build minted as Gots's own subject is moved aside and the owner's minted
-        in its place (``sessions.reown_bot_chat``, ADR 0252), paced by the same window as a mint.
-
-        A read never retries the mint on every request, which is what it did while this was asked on
-        the loop: the answer that named nothing is remembered per profile for ``MAIN_ABSENT_TTL_S``.
-        The window alone paces it — a bot holding a Main of its own is asked again when the window
-        opens, because a refusal is a moment's (an owner draining, a writer holding the title) and not
-        a state: skipped for holding one, a single refusal left the bot on a Gots Main for ever, and
-        a host that answered on the next window was never adopted. The one write the fallback makes
-        stays one (``chats.own_main``).
+        Main is one conversation the bot lives in for its whole life, so it is this plugin's own
+        chat (``chats.own_main``), not Hermes's canonical Bot Chat: the record is minted once, keyed
+        by the bot and a session id derived from the store's path, and every answer after it names
+        the same chat. Hermes's Bot Chat is never resolved, minted, re-owned or adopted for Main.
         """
-        home = profile_home()
-        misowned = sessions.is_misowned(found)
-        if misowned and _may_mint(home):
-            found = await sessions.reown_bot_chat(home, found)
-            misowned = sessions.is_misowned(found)
-            if misowned or found is None:
-                _main_absent[home] = time.monotonic()
-        if found is not None:
-            if not misowned:
-                _main_absent.pop(home, None)
-            return found
-        if _may_mint(home):
-            if await sessions.mint_bot_chat(home) is not None:
-                found = (await asyncio.to_thread(sessions.list_state, home)).bot_chat
-            if found is not None:
-                _main_absent.pop(home, None)
-                return found
-            _main_absent[home] = time.monotonic()
         return await asyncio.to_thread(
             chats.own_main, records, store_path(), int(time.time() * 1000), bot_name()
         )
@@ -2108,10 +2037,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         this list's pinned group, and a pin made here is already Hermes's (chats.carrying_pin, ADR
         0204). It is laid in one way only, so a device's own pin is never taken off it.
 
-        Main is laid over that, last and on top: exactly one record flagged ``main``, the profile's
-        canonical Bot Chat (chats.carrying_main, G9), keyed by the bot and the session. It runs after
-        the archive, since a Bot Chat archived on the Dashboard is a retired Main rather than an
-        archived one.
+        Main is laid over that, last and on top: exactly one record flagged ``main`` (chats.carrying_main,
+        G9), the bot's own chat from ``chats.own_main``, keyed by the bot and the session. It runs
+        after the archive, since a retired Main record keeps its host archive off the row it is.
 
         The store is read in one pass (a session's flags and its title together, ``sessions.
         list_state``) beside the Host's rooms, which are a projection and not a read of this store:
@@ -2132,7 +2060,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             ),
             state.pinned,
         )
-        return chats.carrying_main(carried, await main_session(records, state.bot_chat), bot_name())
+        return chats.carrying_main(carried, await main_session(records), bot_name())
 
     async def list_chats(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -2199,24 +2127,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.reads", "reads": held})
 
-    async def is_main_session(session_id: str, main: Any = ...) -> bool:
-        """Whether this chat's session is the bot's Main — the resolvers the projection asks.
+    async def is_main_session(session_id: str) -> bool:
+        """Whether this chat's session is the bot's Main: the session ``chats.own_main_id`` names.
 
-        The record's own copy of a flag is projection-only until a device merges it back, so it is no
-        answer here: the host's Bot Chat, through the chat's lineage so a compaction of Main is Main,
-        else the Gots chat this bot's Main of its own is (G2). Read off the record, a flag's absence
-        let the archive route put the bot's canonical chat away with a 200 and retire Main.
-
-        ``main`` is the host's Bot Chat where a caller asking for many rows of one profile has read it
-        once already; left out, it is read here.
+        The record's own copy of the flag is projection-only until a device merges it back, so it is
+        no answer here: Main is the bot's own chat (G2), and its session — or the session a
+        compaction moved it to — is the one the store's Main record carries.
         """
         home = profile_home()
-        if main is ...:
-            main = await asyncio.to_thread(sessions.bot_chat, home)
-        if isinstance(main, dict) and main.get("id"):
-            resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
-            return resolved == main["id"]
-        return session_id == chats.own_main_id(store_path())
+        resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
+        return resolved == chats.own_main_id(store_path())
 
     async def archive_chat(request: "web.Request") -> "web.Response":
         """A chat set aside, or brought back: Hermes's own archive flag, and the chat's record.
@@ -2253,19 +2173,18 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             {"object": "gots.chat.archived", "archived": archived, "host": host}
         )
 
-    async def archive_one(chat_id: str, archived: bool, main: Any = ...) -> bool:
+    async def archive_one(chat_id: str, archived: bool) -> bool:
         """One chat's archive, as the route and a batch both write it: whether Hermes's own session
         took the flag (``False`` on a store without one, where the record's mark is the archive), or an
-        ``ArchiveRefused`` with the status and the words the refusal answers with. ``main`` is passed
-        through to ``is_main_session``."""
+        ``ArchiveRefused`` with the status and the words the refusal answers with."""
         record = await asyncio.to_thread(chats.one, store_path(), chat_id)
         value = (record or {}).get("value")
         session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
         home = profile_home()
         # Main is the bot's permanent conversation: not archivable, not deletable, and offered no mark
-        # by any surface (G2), so the route asks the resolvers the projection asks (``is_main_session``).
+        # by any surface (G2), so the route asks the resolver the projection asks (``is_main_session``).
         if isinstance(session_id, str) and session_id and archived:
-            if await is_main_session(session_id, main):
+            if await is_main_session(session_id):
                 raise ArchiveRefused(409, "Main can't be archived.")
         if not isinstance(session_id, str) or not session_id:
             # A room and a chat nothing has been said in have no session of their own: a room keeps
@@ -2292,7 +2211,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if row["kind"] == "session" and row.get("session"):
             await asyncio.to_thread(closes.start, ctx["path"], ctx["home"], row["session"])
         try:
-            await archive_one(row["id"], True, ctx["main"])
+            await archive_one(row["id"], True)
         except ArchiveRefused as refused:
             # No session on this host for the chat — one nothing was said in — is not a refusal: the
             # device's mark, carried by the merge, is the whole of its archive.
@@ -2322,9 +2241,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     async def work_batch(ctx: Dict[str, Any], verb: str, rows: List[Dict[str, str]]) -> None:
         act = batch_acts[verb]
         try:
-            # Main is one answer for the whole profile, so it is read once for every row.
-            if verb == "archive":
-                ctx["main"] = await asyncio.to_thread(sessions.bot_chat, ctx["profile"])
             for row in rows:
                 try:
                     refusal = await asyncio.wait_for(act(row, ctx), batch.ROW_TIMEOUT_S)
@@ -2362,7 +2278,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "path": path,
                 "home": hermes_home(),
                 "profile": profile_home(),
-                "main": None,
             }
             task = asyncio.get_running_loop().create_task(work_batch(ctx, verb, rows))
             batch_tasks.add(task)
@@ -2781,8 +2696,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         asked_id = request.match_info["session_id"]
         session_id = asked_id
         path = store_path()
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        db = await open_db() if callable(open_db) else None
+        db = await host_sessions.open_async(adapter)
         resolve = getattr(db, "resolve_resume_session_id", None)
         if callable(resolve):
             # Compression moves a chat to a child session; its newest calls are recorded there.
@@ -2897,8 +2811,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         session_id = request.match_info["session_id"]
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        db = await open_db() if callable(open_db) else None
+        db = await host_sessions.open_async(adapter)
         found = None
         if db is not None:
             resolve = getattr(db, "resolve_resume_session_id", None)
@@ -2932,8 +2845,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         # Resolved here for the same reason as store_path().
         home = Path(get_hermes_home())
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        session_db = await open_db() if callable(open_db) else None
+        session_db = await host_sessions.open_async(adapter)
         return await asyncio.to_thread(list_with_clones, home, session_db)
 
     async def list_projects(request: "web.Request") -> "web.Response":
@@ -3364,105 +3276,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status)
         return web.json_response({"object": "gots.tasks", "project_id": project_id, **found})
 
-    async def project_afk(request: "web.Request") -> "web.Response":
-        """Whether the project is left to work its own tasks, and why it can't be."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        project_id = request.match_info["project_id"]
-        # A project still being cloned has no checkout to leave to work, and never offers the switch.
-        if clones.is_pending_id(project_id):
-            return _error(web, "The project is still being created.", 409)
-        project, refused = await resolve_project(project_id)
-        if refused is not None:
-            return refused
-        found = await asyncio.to_thread(
-            afk.read,
-            hermes_home(),
-            project_id,
-            project.folders,
-            bool(getattr(project, "archived", False)),
-        )
-        return web.json_response({"object": "gots.afk", "project_id": project_id, **found})
-
-    async def post_project_afk(request: "web.Request") -> "web.Response":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        project_id = request.match_info["project_id"]
-        if clones.is_pending_id(project_id):
-            return _error(web, "The project is still being created.", 409)
-        body = await json_body(request) or {}
-        try:
-            kind, payload = afk.write_from(body)
-        except ValueError as why:
-            return _error(web, str(why), 400)
-        project, refused = await resolve_project(project_id)
-        if refused is not None:
-            return refused
-        writer = AFK_WRITES.get(kind)
-        if writer is None:
-            return _error(web, "That isn't a write this host takes.", 400)
-        if kind == "on":
-            with_project = {
-                **payload,
-                "folders": project.folders,
-                "archived": bool(getattr(project, "archived", False)),
-            }
-            try:
-                found = await asyncio.to_thread(
-                    writer, hermes_home(), project_id, **with_project
-                )
-            except afk.Refused as why:
-                # The project can't be left to work: its reason is the answer, and nothing is written.
-                return _error(web, str(why), 409)
-        else:
-            try:
-                await asyncio.to_thread(writer, hermes_home(), project_id, **payload)
-            except ValueError as why:
-                return _error(web, str(why), 400)
-            found = await asyncio.to_thread(
-                afk.read,
-                hermes_home(),
-                project_id,
-                project.folders,
-                bool(getattr(project, "archived", False)),
-            )
-        return web.json_response({"object": "gots.afk", "project_id": project_id, **found})
-
-    async def bot_afk(request: "web.Request") -> "web.Response":
-        """The bot's own AFK numbers: the pick budget, how much of it is held, and the usage threshold.
-
-        Bot-level, so there is no project to resolve and no project id to answer: the budget is one
-        number on this bot's own store, the threshold beside it, and the holds it is counted against
-        are every project's (ADR 0042, ADR 0026).
-        """
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        return await bot_afk_answer()
-
-    async def post_bot_afk(request: "web.Request") -> "web.Response":
-        """Writes what the body names of the bot's pick budget and usage threshold, answering the read."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        body = await json_body(request) or {}
-        try:
-            writes = afk.bot_writes(body)
-        except ValueError as why:
-            return _error(web, str(why), 400)
-        await asyncio.to_thread(afk.write_bot, hermes_home(), writes)
-        return await bot_afk_answer()
-
-    async def bot_afk_answer() -> "web.Response":
-        """The one answer both of the bot's writes and its read carry."""
-        found = await asyncio.to_thread(afk.bot_read, hermes_home())
-        return web.json_response({"object": "gots.afk.bot", **found})
-
     async def session_db():
-        open_db = getattr(adapter, "_ensure_session_db_async", None)
-        return await open_db() if callable(open_db) else None
+        return await host_sessions.open_async(adapter)
 
     async def workspace_response(record: Dict[str, Any] | None):
         return web.json_response(
@@ -3490,7 +3305,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 home,
                 session_id,
                 body.get("project_id"),
-                body.get("task"),
                 body.get("mode"),
                 body.get("repos"),
             )
@@ -3802,13 +3616,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except Exception:
             logger.debug("gots: reading waiting sessions failed", exc_info=True)
             waiting = {}
-        try:
-            host_side = await asyncio.to_thread(afk.stalled, home, live)
-        except Exception:
-            logger.debug("gots: reading stalled AFK sessions failed", exc_info=True)
-            host_side = {}
-        for session_id, reason in host_side.items():
-            waiting.setdefault(session_id, reason)
         try:
             # A canvas chat whose build waits on a plan: a build session is outside the chat lists,
             # so the read the app draws Waiting for input from is told from the canvas side.
@@ -4418,6 +4225,56 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return sync_refusal(error)
         return web.json_response({"members": members})
 
+    def keyless(answer: Callable[["web.Request", Path], Any]):
+        """A sign-in route, which takes no key since the app has none yet: the default profile's
+        alone, never cached and never mirrored under ``/p/<profile>``."""
+
+        async def handle(request: "web.Request") -> "web.Response":
+            try:
+                home = profile_home()
+                signin.require_default_profile(home)
+                body = await answer(request, home)
+            except signin.Refused as refusal:
+                return _error(web, str(refusal), refusal.status, refusal.code)
+            return web.json_response(body, headers={"Cache-Control": "no-store"})
+
+        setattr(handle, "gots_mirror", False)
+        return handle
+
+    refused_trades = signin.Refusals()
+
+    async def set_up_host(home: Path, url: str) -> None:
+        """What ``hermes gots link`` would have done that needs no question (ADR 0365)."""
+        try:
+            if await asyncio.to_thread(link.adopt_url, home, url):
+                await asyncio.to_thread(host_env.enable_platform, home, unless_off=True)
+                await arm_served_profiles(adapter)
+        except Exception:
+            logger.warning("gots: signed in, but couldn't set this host up", exc_info=True)
+
+    async def trade_sign_in(request: "web.Request", home: Path) -> Dict[str, str]:
+        # The code and its secret are what let a request in.
+        try:
+            raw = await signin.receive_body(request)
+            own_key = str(getattr(adapter, "_api_key", "") or "")
+            key, adopt = await asyncio.to_thread(signin.trade, home, raw, own_key)
+        except signin.Refused:
+            refused_trades.count(request.remote or "")
+            raise
+        if adopt:
+            await set_up_host(home, adopt)
+        return {"key": key}
+
+    app.router.add_post(f"{PREFIX}/signin/trade", keyless(trade_sign_in))
+
+    webapp = signin.Webapp()
+
+    async def sign_in_webapp(request: "web.Request", home: Path) -> Dict[str, str]:
+        # It names the Webapp's address or one reason, and nothing else.
+        return await webapp.address(home, request.headers.get("Host", ""))
+
+    app.router.add_get(f"{PREFIX}/signin/webapp", keyless(sign_in_webapp))
+
     app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", sync_guarded(sync_guard)(read_sync_doc))
     for method in ("POST", "PUT"):
         app.router.add_route(
@@ -4516,13 +4373,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/projects/{{project_id}}/usage", project_usage)
     app.router.add_get(f"{PREFIX}/projects/{{project_id}}/library", project_library)
     app.router.add_get(f"{PREFIX}/projects/{{project_id}}/tasks", project_tasks)
-    app.router.add_get(f"{PREFIX}/projects/{{project_id}}/afk", project_afk)
-    app.router.add_post(f"{PREFIX}/projects/{{project_id}}/afk", post_project_afk)
-    # The bot's own AFK numbers, beside the project's: a pick budget is one number over every
-    # project, so it has no project segment, and the profile mirror below serves it per bot with
-    # the rest (ADR 0042).
-    app.router.add_get(f"{PREFIX}/afk", bot_afk)
-    app.router.add_post(f"{PREFIX}/afk", post_bot_afk)
     app.router.add_post(f"{PREFIX}/model", set_host_model)
     app.router.add_get(f"{PREFIX}/fallbacks", get_fallbacks)
     app.router.add_get(f"{PREFIX}/delegation", get_delegation)
@@ -5482,6 +5332,139 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             logged="gots: couldn't remove this bot's custom endpoint",
         ),
     )
+
+    # The bot's provider accounts, the model providers its Hermes signs in to (llm_accounts.py):
+    # the host's own dashboard OAuth catalog filtered to the device-code flows, each row carrying
+    # its login state and its disconnect hint. The read answers the whole block from this profile's
+    # scope; a host without the catalog answers 501 and advertises no `llm_accounts` feature.
+    async def accounts_read(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        scope = profile_scope()
+
+        def run() -> Dict[str, Any]:
+            with scope():
+                return llm_accounts.read()
+
+        try:
+            payload = await asyncio.to_thread(run)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't read this bot's provider accounts", exc_info=True)
+            return _error(web, "The host couldn't list its provider accounts.", 502)
+        return web.json_response({"object": "gots.llm_accounts", "accounts": payload["accounts"]})
+
+    app.router.add_get(f"{PREFIX}/llm-providers/accounts", accounts_read)
+
+    async def accounts_start(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = str(request.match_info.get("target") or "").strip()
+        scope = profile_scope()
+
+        async def run() -> Dict[str, Any]:
+            # The host's starter spawns its poller on a copy of this context, so the sign-in lands
+            # in the profile the request named.
+            with scope():
+                return await llm_accounts.start(target)
+
+        try:
+            session = await run()
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't start a provider account sign-in", exc_info=True)
+            return _error(web, "The host couldn't start that sign-in.", 502)
+        return web.json_response({"object": "gots.llm_accounts.session", "session": session})
+
+    async def accounts_poll(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = str(request.match_info.get("target") or "").strip()
+        session_id = str(request.match_info.get("session") or "").strip()
+        try:
+            wait = max(0.0, float(request.query.get("wait") or 0))
+        except (TypeError, ValueError):
+            wait = 0.0
+        scope = profile_scope()
+
+        async def run() -> Dict[str, Any]:
+            with scope():
+                return await llm_accounts.poll(target, session_id, wait)
+
+        try:
+            answer = await run()
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't read a provider account sign-in", exc_info=True)
+            return _error(web, "The host couldn't read that sign-in.", 502)
+        return web.json_response({"object": "gots.llm_accounts.session", "session": answer})
+
+    async def accounts_cancel(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        session_id = str(request.match_info.get("session") or "").strip()
+        scope = profile_scope()
+
+        def run() -> bool:
+            with scope():
+                return llm_accounts.cancel(session_id)
+
+        try:
+            cancelled = await asyncio.to_thread(run)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't cancel a provider account sign-in", exc_info=True)
+            return _error(web, "The host couldn't cancel that sign-in.", 502)
+        return web.json_response({"object": "gots.llm_accounts.session", "ok": cancelled})
+
+    app.router.add_post(f"{PREFIX}/llm-providers/accounts/{{target}}/start", accounts_start)
+    app.router.add_get(
+        f"{PREFIX}/llm-providers/accounts/{{target}}/poll/{{session}}", accounts_poll
+    )
+    app.router.add_delete(
+        f"{PREFIX}/llm-providers/accounts/sessions/{{session}}", accounts_cancel
+    )
+
+    # One provider account signed out through the host's own rules: a login the host says cannot
+    # be disconnected from here answers its hint sentence as the 400, and a cleared login answers
+    # the fresh block so the page draws the row as the host now reads it.
+    async def accounts_disconnect(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = str(request.match_info.get("target") or "").strip()
+        scope = profile_scope()
+
+        def run() -> Dict[str, Any]:
+            with scope():
+                return llm_accounts.disconnect(target)
+
+        try:
+            payload = await asyncio.to_thread(run)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't sign in to provider accounts.", 501)
+        except Exception:
+            logger.warning("gots: couldn't disconnect a provider account", exc_info=True)
+            return _error(web, "The host couldn't disconnect that account.", 502)
+        return web.json_response({"object": "gots.llm_accounts", "accounts": payload["accounts"]})
+
+    app.router.add_delete(f"{PREFIX}/llm-providers/accounts/{{target}}", accounts_disconnect)
 
     async def queue_response(session_id: str, path: Path) -> "web.Response":
         found = await asyncio.to_thread(outbox.read, path, session_id)
@@ -7333,8 +7316,6 @@ def _register(ctx) -> None:
         register_hook("on_session_end", events.on_turn_end)
         # The run is over, so a queued message can go now rather than at the next tick.
         register_hook("on_session_end", lambda **_kwargs: outbox.wake())
-        # And AFK looks for the next task now when a project session ends; see afk.py.
-        register_hook("on_session_end", afk.after_run)
         # A subagent's own session id and core's, so a card's Stop can name the live child it stops;
         # see delegation.py. Its end is also the moment there is a wake to post, so the watcher looks
         # again rather than waiting out its tick.

@@ -275,7 +275,7 @@ components:
     textColor: "{colors.sidebar-foreground}"
     width: "{spacing.rail}"
   bubble-mine:
-    backgroundColor: "{colors.muted}"
+    backgroundColor: "var(--hub-soft)"
     textColor: "{colors.foreground}"
     typography: "{typography.body-lg}"
     rounded: "{rounded.bubble}"
@@ -474,8 +474,9 @@ Three rules carry most of it.
   `{colors.primary}` everywhere else.
 - **Motion answers "is something happening".** A bot's coin moves with what the bot is doing and
   keeps still when it is idle. A sheet, the menu, Roster or a page moves as it comes and goes, so
-  you see where it came from. Nothing else animates for show, but for the weather a place's home
-  screen has now and then (**Weather**, under Chat).
+  you see where it came from, and a message you send leaves the box for its place in the chat. Nothing
+  else animates for show, but for the weather a place's home
+  screen has now and then (**Weather**, under Chat) and the threads behind setup (**Setup**).
 - **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
   interface.
 
@@ -536,8 +537,11 @@ either palette beside the one in use.
 - **Routine line:** a routine's answer in a chat wears `{colors.routine-ink}` on its name, icon and
   focus ring — a darker violet than `{colors.chart-4}` so 13px text keeps contrast — and
   `{colors.routine-soft}` while pressed.
-- **Muted and accent:** the plate of a field, a bubble you sent and a row at rest
-  (`{colors.muted}`), and the fill of the row that is open (`{colors.accent}`).
+- **Muted and accent:** the plate of a field and a row at rest (`{colors.muted}`), and the fill of
+  the row that is open (`{colors.accent}`).
+- **Your bubble:** a message you sent wears the bot's soft wash (`--hub-soft`), so it is tinted with
+  the bot's own colour in every theme and mode and stands apart from a reply on the page. Its ink is
+  `{colors.foreground}`, and a code span inside it is a chip on `{colors.background}`.
 - **Sidebar:** the sidebar and the tablet rail have their own set, a step off the page
   (`{colors.sidebar}`), with their own current row and hairline.
 - **Border, input and ring:** hairlines. `{colors.border}` divides cards and edges the floating
@@ -561,9 +565,9 @@ nearest accent on the palette. Leaf, which sits between the palette's green and 
 mixed swatch (four fifths Green, one fifth Yellow). `hubStyle` and `HUB_CLASS` in
 `src/components/coin.ts` set the variables on a bot's surfaces, for both modes: `--hub` is the bot's
 main colour (rings, the send button, a selected place), `--hub-fg` its text on the page, `--hub-soft`
-the wash behind a selected row, and `--coin-*` the coin's own fills. A bot whose host is away is
-drawn in the palette's greys. Read a bot's colour from those variables, never from a literal. The
-app mark keeps its colour sweep; a bot is always one colour.
+the wash behind a selected row and the fill of your message bubble, and `--coin-*` the coin's own
+fills. A bot whose host is away is drawn in the palette's greys. Read a bot's colour from those
+variables, never from a literal. The app mark keeps its colour sweep; a bot is always one colour.
 
 ## Typography
 
@@ -612,10 +616,10 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
-   The edit control for the places stands beside it. The places themselves carry no heading.
+   Search and the edit control for the places stand beside it as ghost buttons. The places themselves carry no heading.
 2. Two to four Places shortcuts and More, defaulting to four, or all destinations when five or fewer fit by default. On rail and desktop, More reveals the remaining places above itself and becomes Less. More puts items that need attention first. The current unpinned place remains visible immediately above More when collapsed on wide layouts.
 3. The current bot's thread list, with pinned and Today groups.
-4. Account actions, Settings, Usage, Search and New thread or New code session.
+4. Account actions: New on the left, a full-width button with the plus and its word, then Usage and Settings on the right in that order. The rail stacks Edit places, Search, the plus circle, Usage and Settings at its foot.
 
 In Lineup, the layout that shows every bot at once, the word Gots stands
 where the bot card does and the list holds every bot's threads ([lineup.md](docs/lineup.md)).
@@ -779,6 +783,8 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Settings to an option, and Back to the list | Forward and backward | Have | `openSettings` and `leaveSettings` in `bot-hub.tsx` use `changePage(..., "settings", dir)`. The list and each option are real routes under one stationary sidebar; `:root[data-page="settings"]` slides the page 48px by `--page-dir`, old out on `--dur-short4` accelerate and new in on `--dur-medium2` decelerate. Back from the list to the hub is top level again. |
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and an opaque `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`; the incoming page slides over the outgoing page without a fade of its own. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
+| Header face or header coin to Profile | Container transform | Have | `morphFace` in `src/lib/motion.ts` sets `data-morph="face"`: `[data-bot-face]` is the one shared element, growing from the main chat's face or a non-main-chat header's bot coin to the profile's 104 px face over `--dur-medium2` on `--ease-standard`, while the page fades through and the sidebar holds still. `scripts/test-thread-bar.tsx` pins the coin button, and `scripts/test-bot-hub.tsx`, `scripts/test-code-place.tsx`, `scripts/test-routines-place.tsx`, `scripts/test-canvas-place.tsx`, `scripts/test-research-place.tsx`, `scripts/test-shelf-place.tsx` and `scripts/test-meetings-place.tsx` pin the flag, direction and shared face. |
+| Setup to the first chat | Container transform | Have | `finish` in `src/components/setup/setup.tsx` calls `morphFace`; the coin in the middle and the chat's header face share `[data-bot-face]`, and the change resolves once the header has drawn. |
 | Bot switch, sidebar list and page | Top level | Have | `swapBot` sets `data-swap="bot"` with no direction. `:root[data-swap="bot"]` names `hub-side` and `hub-page` and stills their groups; `m-page-top-out` (`--dur-short3`, accelerate) fades the old list and page out, then `m-page-top-in` (`--dur-short3`, decelerate, `--dur-short3` delay) fades the new ones in. Roster is unmounted at the tap (a fresh `Presence` key) rather than shrinking over the swap, and the new page's empty chat no longer runs a mount fade. |
 | Threads filter pills inside All | Lateral | Have | `pickPill` in `src/components/threads-screen.tsx` calls `swapTabsAcross` over `PILLS`, setting `data-swap="tabs"` and `--swap-dir`; the named body fades/slides 64px. |
 | Profile tabs | Lateral | Have | `ProfileTabs` in `src/components/profile-parts.tsx` calls `swapTabsAcross` over `PROFILE_TABS`; `bot-hub.tsx` passes the tab body ref and the page suppresses its own animation during the swap. |
@@ -786,9 +792,10 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Canvas, Shelf, Projects, Research, Meetings and Routines card to detail | Forward slide | Have | The six boards' `onOpen`s use one `boardOpener` factory calling `changePage(..., "forward", 1)`; Back calls `changePage(..., "back", -1)`. Cards are plain buttons. |
 | Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. The change waits for the chat to draw: `useHoldPage` in `chat-place.tsx` (until its device copy or first page is drawn) and `code-session.tsx` (until its row answers), capped by `HOLD_MS`; `useHeight` in `hub.tsx` reads the box's height as the page commits so the log is padded for its own box before the snapshot. |
 | Sidebar thread or session to its chat | Fade (no gap) | Have | `sidebarThread` in `bot-hub.tsx` calls `changePage(..., "fade")`: `:root[data-page="fade"]` fades the old page out and the new, opaque, in on `--dur-short3` at the same time. |
+| Lineup's working Code row, once its to-do list is read | State change (trade places) | Have | `WorkMark` in `src/components/code-parts.tsx` flips `data-work-mark` from `coin` to `ring` and marks a trade with `data-work-trade="ring"`: `.work-mark` moves the spinner from the corner to the full 44px as the bot's coin shrinks to 20px in its place, on `--dur-medium2` with `--ease-standard`, while the spinner fades into the step ring on that same token. A row that draws already holding its list (returning from the session) shows the ring at once, with no trade and no fade. The ring then fills on the same token as steps finish. Reduced motion only fades the ring in on `--dur-short2`. `scripts/test-lineup.tsx` pins the change on one element, and `scripts/test-motion.tsx` pins the trade-only fade. |
 | Work panel with its page, and on its own | Enter and exit (beyond: slide from the right) | Have | `WorkAside` in `code-parts.tsx` is `.m-aside`, named `hub-aside`: `::view-transition-new(hub-aside):only-child` runs `m-aside-in` (from `translateX(100%)`) on `--dur-medium2` decelerate, the old one `m-aside-out` on `--dur-short4` accelerate; mounted outside a page change it carries `data-arrives` and grows (`m-aside-grow`, min and max width from 0). Its groups that come later wrap in `.m-arrive`. |
 | Threads or Code list's box to its blank start, and Back to the list | Container transform | Have | `boxPage` in `bot-hub.tsx` runs `morphBox` (`src/lib/motion.ts`), setting `data-morph="box"` before the snapshot; a header or system Back between `threads` ↔ `threads/new` and `code` ↔ `code/new` is a history pop that `popMotionFor` gives `{ kind: "box" }`, and a start opened elsewhere goes Back with the page pattern. The composer box (`hub-box`) and the start's chip row (`hub-box-row`) glide on `--dur-medium2` with `--ease-standard`; the words (`hub-box-words`) fade through, the old out on `--dur-short2`, the new in on `--dur-short4` after a `--dur-short2` delay; the header, row of places and page fade with the root, old out on `--dur-short3`, new in on `--dur-short4` after `--dur-short2`; the sidebar holds still. The list's box raises no keyboard (`inputmode="none"`) and the start's field focuses through `afterPageMoves`, since a keyboard resizing the window mid-transition cuts it short. `scripts/test-motion.tsx`, `scripts/test-composer.tsx` and `scripts/test-thread-start.tsx` pin the flag, the pops, the CSS and the focus timing. |
-| New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |
+| New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx`, `scripts/test-chat-place.tsx` and `scripts/test-lineup.tsx` pin the flag, the naming and both sends, including Lineup's New thread and New code session starts, whose dialog closes inside the one coin transition. |
 | Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. As a face-opened Roster opens, the status pill folds up and fades on `--dur-short4` decelerate (`.status-pill-away`) and the Roster drop closes 24px on the same token (114→90 phone, 118→94 wide), reversing as it closes. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
 | Wide centred sheets and `AskOnce` cards | Enter and exit (within: short fade) | Have | `SheetFrame` selects `.m-card` on a wide screen: `m-fade-in` on `--dur-short4` decelerate and `[data-closing] .m-card` `m-fade-out` on `--dur-short3` accelerate, no scale; `AskOnce` uses the same fade classes. |
@@ -798,11 +805,12 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Phone drawer (menu) | Enter and exit (beyond: slide) | Have | `.m-drawer` runs `m-slide-in` on `--dur-medium2` decelerate and `m-slide-out` on `--dur-short4` accelerate from the left. |
 | Previewer panel | Enter and exit (beyond: slide from the right) | Have | `.m-panel` runs `m-panel-in` on `--dur-medium2` decelerate and `m-panel-out` on `--dur-short4` accelerate from the right; a phone uses `.m-sheet`. |
 | Lists and details that wait on a host read | Skeleton loaders | Have | `Skeleton` in `src/components/skeleton.tsx` draws rows or cards that pulse from top left to bottom right on the M3 tokens and stay still under reduced motion; content fades in when the read lands. Used in profile tabs and subpages, the model picker, meeting notes, a routine run, the sub-agent sheet, Shelf, Canvas, the Previewer and the project picker. |
+| A sent message, from the box into the chat | Container transform | Have | `keepPress` in `src/lib/send-lift.ts` keeps where the box stood, `useSendLift` (`src/components/use-send-lift.ts`) claims it once for the row the send draws, and `liftRow` runs it on `LIFT_MS` (`--dur-medium2`) with the Web Animations API, gliding the log by however far its scroller jumps. `scripts/test-chat-place.tsx` pins that it runs once and that history keeps still. |
 | Inline action spinners and the boot mark | State motion | Have, left alone | `Spinner` and `LoaderCircleIcon` use `motion-safe:animate-spin`. `bot-hub.tsx` draws `<Mark />` until the bot list loads. |
 | Reduced motion | All patterns | Have | `transition()` starts a view transition even under reduced motion; CSS plays a 100ms standard fade on `.m-*` layers and view transitions (including same-element `[data-closing].m-scrim`/`.m-roster`), and stops the group transforms. The status pill snaps away and back, and the Roster drop snaps rather than transitions. `Presence` waits the fade duration, and coins, rings, carets and spinners keep still. |
 | Motion tokens | All patterns | Have | `:root` in `src/index.css` sets the M3 legacy duration and easing tokens; `EXIT_MS` matches `--dur-short4`. |
 | Every tap | Pressed state layer | Have | `watchPresses` in `src/lib/press.ts` sets `data-pressed` on the closest control under the finger; `[data-pressed]` in `src/index.css` draws `currentColor` at `--press-alpha` 10% as a background image, and the release animates `--press-alpha` to 0 over 375ms (100ms under reduced motion). The control's `scale` animates from its own to that times `sinkScale` (longer sides 3px in, floor 0.94) and back, composing with its own `transform`; the curves are read from the easing tokens. `scripts/test-press.tsx` pins the timings and what never lights. |
-| Places row pill, Roster row under the finger, coins, ring and caret | State motion | Out of scope | The pill uses 200ms `transition-transform`; the Roster row uses `transition-transform` with `motion-reduce:transition-none`; coins use the `.bc-*` loops. These are not screen transitions. |
+| Places row pill, Roster row under the finger, thread header pill, coins, ring and caret | State motion | Out of scope | The pill uses 200ms `transition-transform`; the Roster row uses `transition-transform` with `motion-reduce:transition-none`; the thread header pill's width glides from its old to its new width over `--dur-short4` on `--ease-standard` when a title or line resizes it (`PILL_RESIZE_MS` in `src/components/thread-bar.tsx`, pinned by `scripts/test-thread-bar.tsx`), snapping under reduced motion; coins use the `.bc-*` loops. These are not screen transitions. |
 
 - **Every tap lights what it pressed.** The control under the finger takes Material 3's pressed
   state layer, its own ink at 10% over its surface (`[data-pressed]`, drawn by `watchPresses` in
@@ -818,11 +826,17 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   carries the row's padding and rounded corners itself, never a wrapper around it, and stands 2px
   clear of the hairlines between rows; a tappable head inside a padded card reaches into the
   card's padding (`-m-2 p-2 rounded-2xl`), so the layer lights a rounded box rather than the bare
-  lines of text.
+  lines of text. A phone header pill's title side follows the same rule: its button owns the pill's
+  right padding and rounded right end, so the layer lights the whole title side out to the border.
 - **Hold is 450ms** (`HOLD_MS` in `src/lib/press-hold.ts`). Hold the face for Roster; hold a message
   for its menu. A ring sweeps linearly while you hold.
 - **Roster grows** from the face in 200ms, rows following 24ms apart, while the status pill under the face folds away and Roster closes 24px to sit under the coin. The row under a sliding finger lifts to 102% in 140ms.
 - **The rail peeks** in after 350ms and takes 75ms to appear.
+- **The thread header pill resizes smoothly.** When a thread's title, progress line or project line
+  changes the pill's width, it glides from the old width to the new over `--dur-short4` (200ms) on
+  `--ease-standard` instead of snapping; the coin, ring and words stay put. A pill that swaps between
+  a div and a button while the start's coin flies starts from its own width, and reduced motion
+  snaps it.
 - **Layers enter and leave.** A sheet, scrim, drawer, panel and Roster enter on `--dur-medium2`
   (300ms) with `--ease-emphasized-decelerate` and leave on `--dur-short4` (200ms) with
   `--ease-emphasized-accelerate`; Roster grows from the face in 200ms and its rows follow 24ms
@@ -834,6 +848,14 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   left. Each goes the way it came. The motion is in `src/index.css` under `.m-*`, and `Presence`
   (`src/components/presence.tsx`) keeps a layer drawn while it leaves (`EXIT_MS` in
   `src/lib/motion.ts`).
+- **A sent message lifts out of the box.** Pressing Send moves the words from the box into the chat as
+  one thing: the bubble starts at the box's place and width and narrows into its own over
+  `--dur-medium2` with `--ease-emphasized-decelerate`, its words never wrapping afresh on the way, while
+  the older rows glide up by the room it takes. It passes behind the box, which stands over the page's
+  end. Only a message sent from this box moves, and once: history, another device's message and the
+  host's copy of yours take their places still. A message waiting in the queue lifts when the
+  host has it. A reader who scrolls takes over at once, and reduced motion only fades the bubble in
+  (`src/lib/send-lift.ts`).
 - **A work row folds its steps.** When the reply's words come or a tap closes the row, the steps
   collapse into the header over `--dur-short4` with `--ease-emphasized-accelerate` and unfold over
   `--dur-medium2` with `--ease-emphasized-decelerate`, fading and blurring as the panel's track
@@ -844,15 +866,15 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   into the row over `--dur-medium4` with `--ease-emphasized-accelerate`: the track and the log's gap
   above it close while the picture shrinks toward the row's head and fades. The motion is
   `.browse-live` in `src/index.css`; reduced motion only fades it in (ADR 0338).
-- **The bot's face grows into its profile.** Opening the profile from the face is Material's
+- **The bot's face grows into its profile.** Opening the profile from the face, or from any non-main-chat header's bot coin — a thread's, routine run's or routine page's header, a canvas, research mission, shelf item or answer or meeting page — is Material's
   container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
   persists, growing from the header to its 104 px place over `--dur-medium2` on the standard curve
   (`--ease-standard`). The face snapshot stays continuously visible: the old one is dropped and the
   new one is drawn from the first frame. Forward, the destination page fades in over
-  `--dur-short3` with `--ease-emphasized-decelerate` while the face travels; Back holds the chat
+  `--dur-short3` with `--ease-emphasized-decelerate` while the face travels; Back holds the source
   page until the face has shrunk into its header, because the chat's own greeting face would
-  otherwise double under the moving one; the chat greeting itself waits until the face has landed.
-  Forward, the source page stays under the profile until the profile has faded in, then leaves. The
+  otherwise double under the moving one on the main chat; the chat greeting itself waits until the
+  face has landed. Forward, the source page stays under the profile until the profile has faded in, then leaves. The
   desktop sidebar and its active row are separate shared elements: the sidebar stays still while the
   active-row highlight fades out, and Back fades it in again. The rule is `data-morph="face"` with
   `data-morph-dir` in `src/index.css`; it is the one page move that does not follow the page pattern
@@ -865,10 +887,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   field takes focus only once the box has landed, so a phone's keyboard rises after the glide rather
   than resizing the window under it, which would cut the transition short.
 - **The start's coin flies into the thread header.** The first send of a new session — from a blank
-  thread page or the blank New code session page — is Material's container transform (`morphCoin` in
-  `src/lib/motion.ts`): the start page's own 96 px coin is the one element that persists and lands in
-  the thread header's 36 px coin over `--dur-long2` on the standard curve, while the page behind
-  fades through — the old page out on `--dur-short4` with `--ease-emphasized-accelerate`, then the
+  thread page, the blank New code session page, or Lineup's New thread or New code session start — is
+  Material's container transform (`morphCoin` in `src/lib/motion.ts`): the start page's own 96 px
+  coin is the one element that persists and lands in the thread header's 36 px coin over `--dur-long2`
+  on the standard curve, while the page behind fades through — the old page out on `--dur-short4`
+  with `--ease-emphasized-accelerate`, then the
   new page, header and all, in on `--dur-medium2` with `--ease-emphasized-decelerate` after a
   `--dur-short4` delay, so the header is created around the coin while it lands after half a second.
   The start's coin is named only while the page holds no thread header (`data-morph="coin"` in
@@ -876,7 +899,10 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   phone thread header keeps its pill one element (`useCoinFlying` in `src/lib/motion.ts`) whatever
   progress state arrives: swapping the pill for a button removes the named coin from the DOM and
   the browser skips the transition, which read as a 90 ms cut. It replaces the forward slide for
-  that first send.
+  that first send. From Lineup's start dialog, the dialog closes inside the same transition
+  (`leaveOverlays(true)`), so its box morph cannot take the snapshot instead. The first message goes
+  with the coin on the same tokens (`sent-words` in `src/index.css`): the start's box narrows into the
+  message's bubble as it rises to its place, so the two are one move and the bubble does not lift again.
 
 ## Sound
 
@@ -990,8 +1016,9 @@ stands over content. Don't put words in a floating button.
 
 ### Chat
 
-Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
-wide on a phone and 448px wider, with 22px corners. The composer is one box in one of two shapes,
+Bot text runs in the column at 16px. Your messages are bubbles in the bot's soft wash
+(`--hub-soft`), at most 290px wide on a phone and 448px wider, with 22px corners. The composer is
+one box in one of two shapes,
 16px from the sides, growing with the words to eight lines and then scrolling: two rows, at least
 90px tall, when it carries leading controls (`+`, the thinking chip, the crosshair) — the words
 full width on top and the controls on the row under them; one 52px row when it carries only a
@@ -1049,6 +1076,15 @@ On three days of each week the box on a place's home screen has weather: a sun r
 phone while the row glides into the full box. It never takes a tap, keeps the box's words above
 4.5:1, and is a still picture under reduced motion. No other box has it. Its colours are the `--wx-*`
 tokens in `src/components/composer-weather.css`. Six more weathers wait in Storybook.
+
+### Setup
+
+First run has threads behind it: lines that run into the app mark, gather into a cable while a host
+is linked and ring the bots that joined, in the first bot's colour (ADR 0361). They say where the link
+stands, so no words or drawing repeat it. `--thread-from`, `--thread-mid` and `--thread-to` are the app
+mark's sweep, lighter in dark mode, and `--thread-light` is what runs along them; no other screen uses
+these. Every control works from its first frame, and reduced motion draws one still picture a step.
+See [`docs/specs/setup.md`](docs/specs/setup.md).
 
 ### Rows, cards, sheets and fields
 

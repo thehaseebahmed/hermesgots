@@ -68,8 +68,11 @@ Windows row naming it (ADR 0347).
 
 `gots://` links come the other way. `tauri.conf.json` registers the scheme, and `onDesktopLink` hands
 each address to `onAppLink` (`app/src/lib/native.ts`), the one listener the Android app uses too. A
-server's sign-in comes back through one (ADR 0324). macOS reads the scheme from the installed bundle,
-so `desktop:dev` never receives one.
+server's sign-in comes back through one (ADR 0324), and so does a Hermes sign-in (ADR 0365). macOS
+reads the scheme from the installed bundle, so `desktop:dev` never receives one; it hands a link to
+the app already running. Windows starts a second process for a link, so `tauri-plugin-single-instance`,
+registered first and on Windows alone, hands it to the open window and brings that forward. The NSIS
+installer registers the scheme from `tauri.conf.json`.
 
 `isNative()` stays false in the shell, so every Capacitor path keeps its browser fallback; a change
 that needs a *Mac* native call is a new line in `desktop.ts` and a command in `app/src-tauri/src/lib.rs`.
@@ -218,10 +221,13 @@ The app updates itself from the repository's GitHub releases, without the App St
 checks its channel's feed thirty seconds after launch, every six hours and when the channel
 changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
 dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
-`update_channel`, `set_update_channel` and `check_for_update` commands) picks the channel, and its
-check button checks and installs at once: **Stable**, the newest
-release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
-merge's `macos.yml` run replaces.
+`update_channel`, `set_update_channel`, `set_update_developer` and `check_for_update` commands) picks
+the channel while Developer settings is on (ADR 0367), and its check button checks and installs at
+once: **Stable**, the newest release, or **Dev** (stored as `latest`), `mac.json` on the rolling
+`latest` pre-release, whose Mac files every merge's `macos.yml` run replaces. Off Developer settings
+the updater follows Stable while `update-channel` stays stored, and `useUpdatesMirror` keeps the
+shell's `update-developer` flag in step. The Android app shares the same row and two channels, through
+`src/lib/updates.ts` and its own `android.json` feeds (ADR 0360).
 
 `macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches
 it, or for an earlier release when it is run with `-f tag=v0.1.0-beta`; `app/scripts/mac-updates.mjs`

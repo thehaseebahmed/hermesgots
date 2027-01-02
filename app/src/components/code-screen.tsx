@@ -69,7 +69,7 @@ import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { ProgressRing, progressLineClass, StartBack } from "./thread-bar"
 import { SubAgentChat, SubAgentPane } from "@/screens/sub-agent-sheet"
-import { subagentWords, type WorkListHelper } from "@/lib/session-work"
+import { codeLine, subagentWords, type WorkListHelper } from "@/lib/session-work"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -157,7 +157,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     setSessions((all) => all.map((s) => (s.id === id ? { ...s, ...more, state } : s)))
   const resolve = (id: string) => {
     const gone = sessions.find((s) => s.id === id)
-    if (gone) setDone([{ id: gone.id, title: gone.title, project: gone.project }, ...done])
+    if (gone) setDone([{ id: gone.id, title: gone.title, project: gone.project, branch: gone.branch }, ...done])
     setSessions((all) => all.filter((s) => s.id !== id))
   }
   const add = (id: string, m: Said) => setExtra({ ...extra, [id]: [...(extra[id] ?? []), m] })
@@ -304,7 +304,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 key={s.id}
                 ready
                 title={s.title}
-                sub={`#${s.pr?.n} · Checks passed · ${s.project}`}
+                sub={codeLine(s.project, s.branch)}
                 onOpen={() => go(s.id)}
                 pickKey={s.id}
                 acts={[
@@ -323,7 +323,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 <SessionRow
                   key={s.id}
                   title={s.title}
-                  sub={`${s.since} · ${s.project}`}
+                  sub={codeLine(s.project, s.branch)}
                   onOpen={() => go(s.id)}
                   pickKey={s.id}
                 />
@@ -336,7 +336,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 <SessionRow
                   key={d.id}
                   title={d.title}
-                  sub={`Resolved this week · ${d.project}`}
+                  sub={codeLine(d.project, d.branch)}
                   onOpen={() => say(`Opens ${d.title}`)}
                   pickKey={d.id}
                 />
@@ -499,7 +499,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 answer(s.id, text.trim())
                 setText("")
               }}
-              className="flex h-12 items-center gap-1.5 rounded-3xl bg-muted pr-1 pl-4"
+              className="flex h-12 items-center gap-1.5 rounded-3xl bg-muted pr-1 pl-4 has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/60"
               after={(typed) => <SendButton typed={typed} label="Send the answer" />}
             />
           </SlotCard>
@@ -905,7 +905,7 @@ function SessionPage({
           )}
         >
           <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
-            <p className="max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5">{s.ask}</p>
+            <p className="max-w-[85%] self-end rounded-[22px] bg-(--hub-soft) px-4 py-2.5">{s.ask}</p>
             {s.said && <p className="leading-relaxed">{s.said}</p>}
             {s.tools.length > 0 && (
               <div className="flex flex-col">
@@ -920,7 +920,7 @@ function SessionPage({
                 key={i}
                 className={cn(
                   "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
-                  m.me ? "max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5" : "",
+                  m.me ? "max-w-[85%] self-end rounded-[22px] bg-(--hub-soft) px-4 py-2.5" : "",
                 )}
               >
                 {m.t}

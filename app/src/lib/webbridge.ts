@@ -1,9 +1,11 @@
 /**
  * How a bot browses, as its host's Gots plugin answers it (`/webbridge`): the built-in browser
  * alone, Kimi WebBridge (your own Chrome) beside it, or WebBridge alone, with WebBridge's address,
- * whether page scripts may run, and how its daemon answered. Import-free so a unit test can drive it;
- * the record is `app/src/lib/hermes.ts`'s.
+ * whether page scripts may run, and how its daemon answered. No runtime imports, so a unit test can
+ * drive it; the record is `app/src/lib/hermes.ts`'s.
  */
+import type { BrowseMode } from "./browse"
+
 export const WEBBRIDGE_FEATURE = "webbridge"
 
 export type WebBridgeMode = "builtin" | "alongside" | "webbridge"
@@ -61,26 +63,44 @@ export const BROWSER_MODES: { id: WebBridgeMode; label: string; short: string; d
   [
     {
       id: "builtin",
-      label: "Built-in browser",
-      short: "Built-in",
+      label: "Hermes’s browser",
+      short: "Hermes",
       detail: "A headless browser on its host",
     },
     {
       id: "alongside",
-      label: "Your Chrome and built-in",
-      short: "Your Chrome and built-in",
-      detail: "Your Chrome for sign-ins, built-in for the rest",
+      label: "Hermes & Your Chrome",
+      short: "Hermes & Your Chrome",
+      detail: "Your Chrome for sign-ins, Hermes for the rest",
     },
     {
       id: "webbridge",
       label: "Your Chrome only",
       short: "Your Chrome",
-      detail: "Built-in browser tools off",
+      detail: "Hermes’s browser tools off",
     },
   ]
 
 export const modeShort = (mode: WebBridgeMode) =>
-  BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Built-in"
+  BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Hermes"
+
+/** The words the Devices tab's Browser row gives the mode it is set to. */
+export const modeLabel = (mode: WebBridgeMode) =>
+  BROWSER_MODES.find((one) => one.id === mode)?.label ?? "Hermes’s browser"
+
+/** The mode a bot shows, from its WebBridge setting and browse's view of it. */
+export function shownMode(webBridge: WebBridgeMode, browse?: BrowseMode): WebBridgeMode {
+  if (browse === "browse") return "webbridge"
+  if (browse && browse !== "builtin") return browse
+  return webBridge
+}
+
+/** Which way it reaches your Chrome: browse, or Kimi WebBridge. */
+export function shownBridge(webBridge: WebBridgeMode, browse?: BrowseMode): "browse" | "webbridge" {
+  return browse !== undefined && (browse !== "builtin" || !usesChrome(webBridge))
+    ? "browse"
+    : "webbridge"
+}
 
 export const usesChrome = (mode: WebBridgeMode) => mode !== "builtin"
 

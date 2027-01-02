@@ -15,7 +15,10 @@ import {
   type ApprovalEffect,
 } from "@/lib/approval-context"
 import { cn } from "@/lib/utils"
+import { spoken } from "@/lib/words"
+import { rowLine, type PendingRow } from "@/chat-next/pending"
 import { Layer, Presence } from "./presence"
+import { Said } from "./said"
 import { BottomSheet, SheetHead } from "./sheets"
 
 export type ApprovalAnswer = "no" | "once" | "chat" | "always"
@@ -36,19 +39,6 @@ interface ApprovalCardProps {
   /** What a connector call will do: action, recipients, account and whether it can be undone. */
   effect?: ApprovalEffect
   onAnswer?: (answer: ApprovalAnswer) => void
-}
-
-/** A why sentence with its backticked rule names drawn as code. */
-function withCode(sentence: string) {
-  return sentence.split("`").map((part, at) =>
-    at % 2 ? (
-      <code key={at} className="font-mono text-[0.95em] text-foreground">
-        {part}
-      </code>
-    ) : (
-      part
-    ),
-  )
 }
 
 export function ApprovalCard({
@@ -175,7 +165,7 @@ export function ApprovalCard({
                     className="px-1 text-sm leading-relaxed break-words text-muted-foreground"
                     data-slot="approval-why"
                   >
-                    {withCode(whyText)}
+                    <Said codeClassName="text-[0.95em] text-foreground">{whyText}</Said>
                   </p>
                 )}
                 {facts.length > 0 && (
@@ -317,6 +307,82 @@ export function QuestionCard({
           </button>
         )}
       </div>
+    </section>
+  )
+}
+
+/**
+ * In place of the composer while Hermes holds this session's queue behind a turn a restart lost
+ * (`pending.ts`, `plugin/pending.py`, ADR 0108): the held messages are named, and one button
+ * acknowledges the lost turn so the messages behind it run — the TUI's `/discard`, from the phone.
+ * The composer is not drawn beside it, because everything typed there would queue behind the same
+ * lost turn and never start.
+ */
+export function QueuePausedCard({
+  rows,
+  stale = false,
+  onDiscard,
+}: {
+  rows: PendingRow[]
+  /** The host stopped answering: the queue may still be held, so the card stays, saying why. */
+  stale?: boolean
+  /** Acknowledges the lost turn, refusing by throwing: the card says the host's words where asked. */
+  onDiscard: () => Promise<unknown>
+}) {
+  const [discarding, setDiscarding] = useState(false)
+  const [said, setSaid] = useState<string>()
+  const press = () => {
+    setDiscarding(true)
+    setSaid(undefined)
+    void Promise.resolve()
+      .then(onDiscard)
+      .catch((error: unknown) => setSaid(spoken(error, "Couldn’t discard the lost turn.")))
+      .finally(() => setDiscarding(false))
+  }
+  return (
+    <section
+      aria-label="This session’s queue is paused."
+      className="mx-3 flex flex-col rounded-3xl bg-popover p-4 shadow-lg ring-1 ring-border"
+    >
+      <h3 className="font-semibold">This session’s queue is paused.</h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        A turn didn’t finish when the server restarted, and nothing behind it runs until it’s
+        discarded.
+      </p>
+      <ul className="mt-3 flex flex-col gap-1.5">
+        {rows.map((row) => (
+          <li key={row.id} className="rounded-2xl bg-muted px-3 py-2 text-sm">
+            <p className={cn("break-words", row.lost && "text-muted-foreground")}>
+              {rowLine(row.text)}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {row.lost ? "Lost when the server restarted" : "Waiting"}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {said && (
+        <p
+          role="alert"
+          className="mt-3 text-xs leading-relaxed font-medium break-words text-destructive-ink"
+        >
+          {said}
+        </p>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        {stale
+          ? "The host didn’t answer, so the queue can’t be cleared right now."
+          : "The lost message stays in the transcript."}
+      </p>
+      <button
+        type="button"
+        data-discard-lost
+        onClick={press}
+        disabled={discarding || stale}
+        className="mt-3 h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
+      >
+        Discard lost turn
+      </button>
     </section>
   )
 }

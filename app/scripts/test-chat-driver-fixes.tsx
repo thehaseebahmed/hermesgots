@@ -4,8 +4,10 @@ import test from "node:test"
 
 import { ChatDriver } from "@/chat-next/driver"
 import { db } from "@/lib/db"
+import { forgetReach } from "@/lib/reach"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { events as recordedEvents, recorded } from "./chat-next-fixtures.ts"
+import { holdMain } from "./hold-main"
 
 const HOST = "https://h.invalid"
 
@@ -32,6 +34,7 @@ test("a stop the host refused leaves the turn as it was; one it took marks it st
   await db.conversations.clear()
   let status = 500
   host(() => status)
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   await wait()
@@ -81,6 +84,7 @@ test("Stop pressed while the send is still on its way stops the run once the hos
       })
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   const sending = driver.send("Go")
   await wait()
@@ -111,6 +115,7 @@ test("the chat stays busy until the ended turn's transcript lands", async () => 
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   for (let i = 0; i < 20 && !asked; i++) await wait()
@@ -145,6 +150,7 @@ test("a delegate_task call reads the helpers while the turn is still going", asy
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   for (let i = 0; i < 60 && !reads; i++) await wait()
@@ -207,6 +213,7 @@ test("a bridged todo write refreshes the list from the transcript", async () => 
     }
     return json({}, 404)
   }) as typeof fetch
+  await holdMain()
   const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
   await driver.send("Go")
   for (let i = 0; i < 120 && !reads; i++) await wait()
@@ -535,4 +542,40 @@ test("waking the app reopens the stream the chat was following", async () => {
     await db.conversations.clear()
     await db.profiles.clear()
   }
+})
+
+test("a chat closed while opening opens again when it is opened a second time", async () => {
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put({
+    id: "p1",
+    name: "Ada",
+    baseUrl: `${HOST}/v1`,
+    apiKey: "k",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes("/api/plugins/gots/chats")) {
+      await gate
+      return json({ chats: {} })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
+  const first = driver.open()
+  driver.close()
+  const second = driver.open()
+  release()
+  await Promise.all([first, second])
+  assert.equal(driver.get().thread.status, "ready", "the second open finishes the read")
+  assert.equal(driver.get().noMain, true, "a bot with no Main says so")
+  driver.close()
+  forgetReach()
+  await db.profiles.clear()
 })

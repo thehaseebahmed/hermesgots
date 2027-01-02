@@ -682,3 +682,21 @@ test("the box glides between a list and its start while the rest fades behind it
     "the new page arrives as the old one goes",
   )
 })
+
+test("the work mark fades its ring only on a trade", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8")
+  assert.ok(
+    !/\.work-mark \[data-work-part="ring"\]\s*\{\s*animation:/.test(css),
+    "a mark that mounts with its steps draws the ring without a fade",
+  )
+  assert.match(
+    css,
+    /\.work-mark\[data-work-trade="ring"\] \[data-work-part="ring"\]\s*\{\s*animation:\s*m-fade-in\s+var\(--dur-medium2\)\s+var\(--ease-standard\)/,
+    "the trade fades the ring in",
+  )
+  assert.match(
+    css,
+    /\.work-mark\[data-work-trade="ring"\] \[data-work-part="ring"\]\s*\{\s*animation:\s*m-fade-in\s+var\(--dur-short2\)\s+var\(--ease-standard\)\s+both\s+!important;/,
+    "reduced motion keeps the trade's shorter fade",
+  )
+})

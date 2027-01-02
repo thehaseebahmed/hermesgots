@@ -252,22 +252,24 @@ test("a chat this device never opened draws the chat skeleton", async () => {
   })
 })
 
-test("a visited chat reopens when its host is held away, and asks it nothing", async () => {
+test("a visited chat reopens and asks its host once even when it was held away", async () => {
   await seed(chat("c5", "s-c5"))
   await openOnline("c5", "s-c5")
-  let asked = 0
   forgetReach()
   noteAway({ baseUrl: BASE })
-  globalThis.fetch = (async () => {
-    asked += 1
-    throw new TypeError("Failed to fetch")
-  }) as typeof fetch
+  const host = answeringHost([
+    ...TWO_ROWS,
+    { id: 3, role: "assistant", content: "New reply.", finish_reason: "stop", timestamp: 3 },
+  ])
   const reopened = new ChatDriver("p1", { server: BASE, key: "k" }, "c5")
   await reopened.open()
   try {
-    assert.equal(reopened.get().thread.rows.length, 2, "the kept transcript stands")
-    assert.equal(reopened.get().away, true)
-    assert.equal(asked, 0, "a host held away was not asked")
+    assert.ok(host.asked.length > 0, "a user-opened chat asks the host once")
+    await untilAsync(
+      async () => reopened.get().thread.rows.length === 3,
+      "the host's answer replaces the kept rows",
+    )
+    assert.equal(reopened.get().away, false, "and the answer clears the away state")
   } finally {
     reopened.close()
   }

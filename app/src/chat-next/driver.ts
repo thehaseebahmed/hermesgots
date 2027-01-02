@@ -7,6 +7,7 @@
 import { createChat, mainChat, touchChat } from "@/lib/chats"
 import { sameSummaryRows, summaryRowsOf } from "@/lib/compaction-seam"
 import { equal } from "@/lib/equal"
+import { hostLabel } from "@/lib/host-url"
 import { ensureWorkspace, keepWorkspace } from "@/lib/session-host"
 import { modeOf, PLAN_HINT, startReposOf } from "@/lib/session-work"
 import { markChat, syncChats } from "@/lib/chat-sync"
@@ -21,12 +22,13 @@ import {
 } from "@/lib/db"
 import { heldChat } from "@/lib/shared-records"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
-import { PluginRefused } from "@/lib/plugin-info"
+import { hasFeature, pluginInfo, PluginRefused, updateTarget } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { awayHolds, awaySince, deviceHasNoNetwork, onReconnect } from "@/lib/reach"
 import { retryText } from "@/lib/retry-message"
 import { promptOf } from "@/lib/run-prompt"
 import { getSettings } from "@/lib/device-settings"
+import { CHAT_IDLE_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { composerModelPickerShown } from "@/lib/developer-settings"
 import { thinkingBody, thinkingOf, type Thinking } from "@/lib/thinking-level"
 import { TODO_TOOLS } from "@/lib/tool-preview"
@@ -38,17 +40,20 @@ import {
   followRun,
   HostAway,
   ARCHIVE_PAGE,
+  HostOutdated,
   HostRefused,
   actOnQueued,
+  discardPending,
   postRun,
   queueMessage,
   readAgents,
+  readPending,
   readLiveRun,
   readLiveWork,
   readNewest,
   readPage,
+  readPrompt,
   readQueue,
-  readRun,
   readRunState,
   readSessionCompactions,
   readSessionFailure,
@@ -65,6 +70,7 @@ import {
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
 import { sentFileOf, uncoveredKey, type Turn } from "./fold"
+import type { PendingQueue } from "./pending"
 import { originOf, PAGE } from "./pages"
 import type { AnswerMark } from "./rows"
 import { saveFile, type Staged } from "./attach"
@@ -81,7 +87,7 @@ import {
   type Waiting,
 } from "./state"
 import { sendOf, startSend } from "./sends"
-import { SessionCopy } from "./session-store"
+import { keepMainless, landMainless, readMainless, SessionCopy } from "./session-store"
 import { todosOf, type SessionTodos } from "./todos"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
@@ -108,6 +114,11 @@ export interface ChatSnapshot {
   origin: number
   /** The host could not be reached on the last try. */
   away: boolean
+  /**
+   * The bot's Chat has no Main on this device yet: the chat list was asked and its host did not
+   * answer with one (ADR 0361). The Chat opens no other chat and shows what to do about it.
+   */
+  noMain: boolean
   /** This device has a copy of this chat's thread, even when it holds no rows of it yet. */
   hasCopy: boolean
   /**
@@ -122,6 +133,13 @@ export interface ChatSnapshot {
   thinking?: Thinking
   /** What you answered the bot's prompts with on this page, under the turn that asked. */
   answers: AnswerNote[]
+  /**
+   * The queue Hermes itself keeps for the session: the inputs in line and the turn a restart lost
+   * (`plugin/pending.py`, ADR 0108). Undefined until the host answers that this plugin has the route.
+   */
+  pending?: PendingQueue
+  /** Two reads in a row did not answer: the card stays, saying why it can't act. */
+  pendingStale?: boolean
 }
 
 /** The quiet line a prompt's answer leaves in the log: "You allowed it once". */
@@ -175,6 +193,14 @@ const BEHIND_READS = [1000, 2000, 4000, 8000]
 const STATUS_CHECK_MS = 2_000
 /** A followed run this quiet, with no prompt on screen, may be waiting on one it never heard. */
 const QUIET_RUN_MS = 1_500
+/** How often a prompt on screen is checked against the run's status, which a wait answered or expired drops. */
+const PROMPT_VERIFY_MS = 5_000
+/** How long the next question of a call is chased on the host after one is answered. */
+const NEXT_QUESTION_MS = 5_000
+/** How often the status is read while chasing that next question: fast enough not to read as done. */
+const NEXT_QUESTION_POLL_MS = 350
+/** How many times the rows are read for the call's questions while a prompt waits. */
+const WAITING_ROWS_TRIES = 3
 /**
  * A run's start and its transcript rows share the host's clock, with a second of room for a row
  * whose timestamp a host rounds down below the start.
@@ -222,12 +248,22 @@ export class ChatDriver {
   private chatId?: string
   private todoTimers: number[] = []
   private agentsTimer?: number
+  /** The idle-pace re-read of the host's own pending queue while this chat is open. */
+  private pendingTimer?: number
+  /** Reads of the pending queue that went unanswered in a row. */
+  private pendingMisses = 0
   /** When the followed run last said anything, so a quiet one has its status read. */
   private lastEvent = 0
   /** One status read at a time while the followed run is quiet. */
   private quietReading = false
   /** The quiet-run status timer, live for one follow call. */
   private statusTimer?: number
+  /** When the prompt on screen was last confirmed against the run's status. */
+  private promptVerifiedAt = 0
+  /** Which next-question chase is newest, so an older one cannot land a prompt. */
+  private chasing = 0
+  /** One shot at the prompt's stamped deadline, which may fall between the status ticks. */
+  private deadlineTimer?: number
   /** Stop was pressed while the send was still on its way: settled once the run's id is known. */
   private stopWanted?: (stopped: boolean) => void
   /** This page's copy of its session's thread on the device. */
@@ -313,6 +349,7 @@ export class ChatDriver {
       stopped: new Set<number>(),
       origin: 0,
       away: false,
+      noMain: false,
       hasCopy: false,
       answers: [],
     }
@@ -489,9 +526,9 @@ export class ChatDriver {
     const { thread } = this.snap
     const asks = this.live.waiting[session] || this.live.approval.has(session)
     try {
-      const [read, waiting] = await Promise.all([
+      const [read, prompt] = await Promise.all([
         readNewest(this.connection, session, signal, thread.rows),
-        asks ? readRun(this.connection, run, signal) : undefined,
+        asks ? readPrompt(this.connection, run, signal) : undefined,
       ])
       if (signal.aborted || this.unstreamed() !== run || this.following) return
       const { rows } = this.snap.thread
@@ -501,7 +538,9 @@ export class ChatDriver {
         const todos = todosOf(this.snap.thread.rows)
         if (todos) this.set({ todos })
       }
-      if (waiting) this.apply({ type: "waiting", waiting })
+      if (prompt?.state === "prompt") this.applyWaiting(prompt.waiting)
+      else if (prompt?.state === "none" && this.snap.thread.waiting?.run === run)
+        this.apply({ type: "prompt-gone", run })
     } catch {
       // The next poll reads it.
     }
@@ -602,19 +641,107 @@ export class ChatDriver {
       return
     }
     const waiting = promptOf(held, run)
-    if (!signal.aborted && waiting && this.following === run)
-      this.apply({ type: "waiting", waiting })
+    if (!signal.aborted && waiting && this.following === run) this.applyWaiting(waiting)
   }
 
   /**
    * Reads the prompt an already-joined run waits on, since a stream only replays events to whoever
-   * followed when they were sent.
+   * followed when they were sent. A landed "none" settles a wait this page still draws, whatever
+   * ended it — an answer elsewhere, a window that ran out.
    */
   private async readWaiting(run: string) {
     const { signal } = this.alive
-    const waiting = await readRun(this.connection, run, signal)
-    if (waiting && !signal.aborted && this.following === run)
-      this.apply({ type: "waiting", waiting })
+    const read = await readPrompt(this.connection, run, signal)
+    if (signal.aborted || this.following !== run) return
+    if (read.state === "prompt") this.applyWaiting(read.waiting)
+    else if (read.state === "none" && this.snap.thread.waiting?.run === run)
+      this.apply({ type: "prompt-gone", run })
+  }
+
+  /** Draws a prompt the host still waits on, and reads this turn's rows for the call's question set. */
+  private applyWaiting(waiting: Waiting) {
+    this.apply({ type: "waiting", waiting })
+    this.promptVerifiedAt = Date.now()
+    this.armDeadline()
+    if (waiting.kind === "question") void this.readWaitingRows(waiting.promptId)
+  }
+
+  /** Asks the run's status just after the prompt's deadline, when the host stamped one. */
+  private armDeadline() {
+    if (this.deadlineTimer !== undefined) window.clearTimeout(this.deadlineTimer)
+    this.deadlineTimer = undefined
+    const endsAt = this.snap.thread.waiting?.endsAt
+    if (endsAt === undefined || this.following === undefined) return
+    this.deadlineTimer = window.setTimeout(
+      () => void this.readQuietPrompt(),
+      Math.max(0, endsAt + 250 - Date.now()),
+    )
+  }
+
+  /**
+   * Reads the newest rows while a question waits, so the call's own row — which carries every
+   * question of the set — lands in the thread: the card's "1 of N" and the call holding its place
+   * between prompts both come from it. Tried a few times, since the host writes the row a beat
+   * after the prompt.
+   */
+  private async readWaitingRows(promptId: string) {
+    const session = this.session
+    if (!session) return
+    for (let tries = 0; tries < WAITING_ROWS_TRIES; tries++) {
+      if (this.alive.signal.aborted) return
+      const waiting = this.snap.thread.waiting
+      if (!waiting || waiting.promptId !== promptId || this.snap.thread.questionSet) return
+      try {
+        const read = await readNewest(
+          this.connection,
+          session,
+          this.alive.signal,
+          this.snap.thread.rows,
+        )
+        if (this.alive.signal.aborted) return
+        const now = this.snap.thread.waiting
+        if (!now || now.promptId !== promptId) return
+        this.apply({
+          type: "transcript",
+          rows: read.rows,
+          more: read.more,
+          joined: read.joined,
+          unsure: true,
+        })
+        if (this.snap.thread.questionSet) return
+      } catch {
+        if (this.alive.signal.aborted) return
+      }
+      await new Promise((done) => setTimeout(done, 400 * (tries + 1)))
+    }
+  }
+
+  /**
+   * Chases the next question of a call on the run's status after an answer. Hermes raises the next
+   * prompt as the previous answer lands, and on hosts that do not stream it the card would
+   * otherwise wait out the quiet-run interval or never come back at all. Stops on the first
+   * different prompt, or when the run ends or another chase starts.
+   */
+  private async chaseNextQuestion(run: string, answered: string) {
+    const mine = ++this.chasing
+    const until = Date.now() + NEXT_QUESTION_MS
+    while (this.chasing === mine && Date.now() < until) {
+      await new Promise((done) => setTimeout(done, NEXT_QUESTION_POLL_MS))
+      if (this.alive.signal.aborted || this.chasing !== mine || this.following !== run) return
+      if (this.snap.thread.waiting) return
+      const read = await readPrompt(this.connection, run, this.alive.signal)
+      if (this.alive.signal.aborted || this.chasing !== mine || this.following !== run) return
+      if (this.snap.thread.waiting) return
+      if (read.state === "prompt" && read.waiting.promptId !== answered) {
+        this.applyWaiting(read.waiting)
+        return
+      }
+    }
+  }
+
+  /** The held card's place lapsed with no next question: the composer takes its place back. */
+  lapseBetween() {
+    this.apply({ type: "between-lapsed" })
   }
 
   /** Follows a run this page started, once: a poll that named it first already joined it. */
@@ -625,20 +752,38 @@ export class ChatDriver {
   }
 
   /**
-   * Reads the prompt a quiet followed run waits on. A host sends a prompt's request only to the
-   * subscribers it has at the time, so a call's next question, raised as the previous one is
-   * answered, lives only on the run's status until the chat is opened again. Reads only with no
-   * prompt on screen and the run quiet past `QUIET_RUN_MS`.
+   * Reads the prompt a followed run waits on, or confirms the one on screen still waits. A host
+   * sends a prompt's request only to the subscribers it has at the time, so a call's next question,
+   * raised as the previous one is answered, lives only on the run's status until the chat is opened
+   * again. With no prompt on screen it reads only once the run is quiet past `QUIET_RUN_MS`; with
+   * one, it verifies it at the prompt's stamped deadline and every `PROMPT_VERIFY_MS` after, and a
+   * landed "none" settles the wait, so an expired or elsewhere-answered prompt dismisses itself.
    */
   private async readQuietPrompt() {
     const run = this.following
-    if (!run || this.snap.thread.waiting || this.quietReading) return
-    if (Date.now() - this.lastEvent < QUIET_RUN_MS) return
+    if (!run || this.quietReading) return
+    const waiting = this.snap.thread.waiting
+    const now = Date.now()
+    if (waiting) {
+      if (waiting.run !== run) return
+      const due = waiting.endsAt !== undefined && now + 250 >= waiting.endsAt
+      const overdue = now - this.promptVerifiedAt >= PROMPT_VERIFY_MS
+      if (!due && !overdue) return
+    } else if (now - this.lastEvent < QUIET_RUN_MS) return
     this.quietReading = true
     try {
-      const waiting = await readRun(this.connection, run, this.alive.signal)
-      if (waiting && !this.alive.signal.aborted && this.following === run)
-        this.apply({ type: "waiting", waiting })
+      const read = await readPrompt(this.connection, run, this.alive.signal)
+      if (this.alive.signal.aborted || this.following !== run) return
+      const held = this.snap.thread.waiting
+      if (read.state === "prompt") {
+        if (held?.promptId === read.waiting.promptId) {
+          this.promptVerifiedAt = Date.now()
+          return
+        }
+        this.applyWaiting(read.waiting)
+      } else if (read.state === "none" && held?.run === run) {
+        this.apply({ type: "prompt-gone", run })
+      }
     } finally {
       this.quietReading = false
     }
@@ -652,6 +797,8 @@ export class ChatDriver {
   private stopQuietCheck() {
     if (this.statusTimer !== undefined) window.clearInterval(this.statusTimer)
     this.statusTimer = undefined
+    if (this.deadlineTimer !== undefined) window.clearTimeout(this.deadlineTimer)
+    this.deadlineTimer = undefined
   }
 
   private pendingDeltas: ThreadEvent[] = []
@@ -718,19 +865,43 @@ export class ChatDriver {
     return !deviceHasNoNetwork() && !awayHolds(awaySince(host), Date.now())
   }
 
+  /** Whether a user's own ask may be sent: a hold from an earlier timeout never refuses it. */
+  private canAskNow() {
+    return !deviceHasNoNetwork()
+  }
+
   /** Keeps what this page says now in the device's copy of its session. */
   private keep(throttle = false) {
     this.copy?.keep(this.snap.thread, throttle)
   }
 
-  /** Draws the session's kept copy before any host read, so a visited chat opens without one. */
-  private adopt(state: ThreadState, hasCopy: boolean) {
+  /** Unsent rows this page sent or removed, which a copy read meanwhile may still hold. */
+  private settledRows = new Set<string>()
+
+  /**
+   * Draws the session's kept copy before any host read, so a visited chat opens without one. A
+   * message being sent stays drawn over it: it is newer than the copy.
+   */
+  private adopt(held: ThreadState, hasCopy: boolean) {
+    const now = this.snap.thread
+    const sending = this.starting || now.running
+    // This page's own thread already holds what the copy does, and the turn at work besides.
+    if (sending && this.snap.hasCopy) return
+    const kept = held.unsent?.filter((row) => !this.settledRows.has(row.id)) ?? []
+    const ids = new Set(kept.map((row) => row.id))
+    const unsent = [...kept, ...(now.unsent ?? []).filter((row) => !ids.has(row.id))]
+    const state: ThreadState = {
+      ...held,
+      ...(sending ? { live: now.live ?? held.live, running: now.running } : {}),
+      unsent: unsent.length ? unsent : undefined,
+    }
     this.show(this.snapshotOf(state, { todos: todosOf(state.rows) ?? undefined, hasCopy }))
   }
 
   /**
    * The chat this opens, as `opens` names it. A thread or Main not here yet (a first load, or an
-   * address opened before the list has merged) waits once on the host's list.
+   * address opened before the list has merged) waits once on the host's list — which mints the
+   * bot's Main for a bot that has none.
    */
   private async chatToOpen() {
     if (this.opens === null) return undefined
@@ -742,7 +913,7 @@ export class ChatDriver {
       return db.conversations.get(this.opens)
     }
     const main = await mainChat(this.profileId)
-    if (main?.main) return main
+    if (main) return main
     await syncChats([this.profileId])
     return mainChat(this.profileId)
   }
@@ -752,6 +923,11 @@ export class ChatDriver {
 
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
+    // An open already under way is doing this same work: a retry press and the host's answer can
+    // both ask at once, and one read answers for both. An open whose page was closed is not: it
+    // gives way, so a mount that closed its driver and opened it again (a strict double render)
+    // still opens the chat.
+    if (this.opening && !this.alive.signal.aborted) return
     this.opening += 1
     try {
       await this.readChat()
@@ -761,6 +937,7 @@ export class ChatDriver {
   }
 
   private async readChat() {
+    this.stopPending()
     this.alive = new AbortController()
     this.reconciled = undefined
     this.answered = undefined
@@ -770,15 +947,28 @@ export class ChatDriver {
       this.stopReconnect = onReconnect(() => {
         if (!this.alive.signal.aborted) void this.open()
       })
-    const chat = await this.chatToOpen()
+    const found = await this.chatToOpen()
+    if (signal.aborted) return
+    const chat = found && (await this.landed(found))
     if (signal.aborted) return
     if (!chat) {
+      if (this.opens === undefined) {
+        const unsent = await readMainless(this.profileId)
+        if (signal.aborted) return
+        if (unsent.length) this.adopt({ ...this.snap.thread, unsent }, false)
+      }
+      // The list was asked just now: a hold on it means the host did not answer it.
       if (!this.canAsk() && this.opens !== null) this.set({ away: true, hasCopy: false })
-      this.set({ read: true })
+      this.set({ read: true, noMain: this.opens === undefined })
       return this.apply({ type: "transcript", rows: [], more: false })
     }
+    this.set({ noMain: false })
     this.chatId = chat.id
+    const wasSession = this.session
     this.session = chat.hermesSessionId
+    if (wasSession !== undefined && wasSession !== this.session)
+      this.set({ pending: undefined, pendingStale: false })
+    this.pendingMisses = 0
     this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
     this.picked = chat.modelChoice !== undefined
     this.set({ pick: this.pick })
@@ -795,7 +985,7 @@ export class ChatDriver {
     }
     if (signal.aborted) return
     if (held?.hasCopy) this.adopt(held.state, true)
-    if (!this.canAsk()) {
+    if (!this.canAskNow()) {
       this.set({ away: true, read: true })
       this.apply({ type: "read-failed" })
       return
@@ -839,6 +1029,8 @@ export class ChatDriver {
     void this.readBeside()
     void this.readFailure()
     void this.readCompactions()
+    void this.readPendingQueue()
+    this.startPending()
     const { run, ended } = (await live) ?? {}
     if (
       run &&
@@ -873,11 +1065,13 @@ export class ChatDriver {
     this.cancelFlush()
     this.pendingDeltas = []
     this.stopQuietCheck()
+    this.chasing++
     if (this.earlier === "reading") this.earlier = "idle"
     for (const timer of this.todoTimers) window.clearTimeout(timer)
     this.todoTimers = []
     window.clearTimeout(this.agentsTimer)
     this.agentsTimer = undefined
+    this.stopPending()
     this.stopWanted?.(false)
     this.stopWanted = undefined
   }
@@ -1013,14 +1207,41 @@ export class ChatDriver {
       const said = retry ? retryText(words) : mentionText(words, mentions)
       // Read before the body is built: the level this device holds rides this turn.
       await this.readRunOptions()
-      run = await postRun(
-        this.connection,
-        this.body(session, attachmentsText(said, saved), instructions),
-        id,
-      )
+      const body = this.body(session, attachmentsText(said, saved), instructions)
+      try {
+        run = await postRun(this.connection, body, id)
+      } catch (error) {
+        if (!(error instanceof HostAway) || this.alive.signal.aborted) throw error
+        // The host may have started the turn before its answer was lost. Asking again with the
+        // same key replays the run it already has and starts no second one.
+        run = await postRun(this.connection, body, id)
+      }
       settle(run)
     } catch (error) {
       settle?.()
+      const row: Unsent = {
+        id,
+        text: words,
+        at,
+        ...(error instanceof HostOutdated ? { todo: error.message } : {}),
+        attachments: [
+          ...held,
+          ...files.map(({ id: file, file: blob }) => ({
+            id: file,
+            name: blob.name,
+            type: blob.type,
+            size: blob.size,
+            image: isPhoto(blob.type),
+            blob,
+          })),
+        ],
+      }
+      // With no Main there is no copy to hold it, whether or not the page is still open.
+      if (this.opens === undefined && !this.session)
+        await keepMainless(this.profileId, (rows) => [
+          ...rows.filter((one) => one.id !== id),
+          row,
+        ]).catch(() => undefined)
       this.starting = false
       // Nothing reached the host, so a stop pressed meanwhile has nothing left to stop.
       this.stopWanted?.(true)
@@ -1029,22 +1250,7 @@ export class ChatDriver {
       this.set({ away: error instanceof HostAway })
       this.apply({
         type: "unsent",
-        row: {
-          id,
-          text: words,
-          at,
-          attachments: [
-            ...held,
-            ...files.map(({ id: file, file: blob }) => ({
-              id: file,
-              name: blob.name,
-              type: blob.type,
-              size: blob.size,
-              image: isPhoto(blob.type),
-              blob,
-            })),
-          ],
-        },
+        row,
         error:
           error instanceof HostAway
             ? NOT_TAKEN
@@ -1055,7 +1261,10 @@ export class ChatDriver {
       return false
     }
     this.starting = false
-    if (resend) this.apply({ ...drawn, replaces: resend.id })
+    if (resend) {
+      this.settledRows.add(resend.id)
+      this.apply({ ...drawn, replaces: resend.id })
+    }
     this.set({ away: false })
     if (this.chatId) touchChat(this.chatId).catch(() => undefined)
     if (this.alive.signal.aborted) return true
@@ -1262,6 +1471,9 @@ export class ChatDriver {
           }
         : undefined
     this.apply({ type: "answered", promptId: waiting.promptId, ...(answer ? { answer } : {}) })
+    // A question's call may ask its next one as this answer lands; chase it instead of waiting
+    // out the quiet-run interval.
+    if (waiting.kind === "question") void this.chaseNextQuestion(waiting.run, waiting.promptId)
     const index = Math.max(0, this.snap.turns.length - 1)
     // Its place in the thread, which holds as older turns are read in above.
     const turn = this.snap.origin + index
@@ -1276,7 +1488,12 @@ export class ChatDriver {
 
   /** Takes a message that didn't go out of the thread. */
   remove(id: string) {
+    this.settledRows.add(id)
     this.apply({ type: "cancelled", id })
+    if (this.opens === undefined && !this.session)
+      void keepMainless(this.profileId, (rows) => rows.filter((row) => row.id !== id)).catch(
+        () => undefined,
+      )
   }
 
   /** Stops the run at work. The turn keeps what it wrote, and the next message starts fresh. */
@@ -1345,8 +1562,59 @@ export class ChatDriver {
     return [PLAN_HINT, instructions].filter(Boolean).join("\n")
   }
 
+  /**
+   * The bot's Main for a first message sent before this device held one: the list is asked, which
+   * mints it. The app makes no chat in its place (ADR 0361), so with none the message is refused.
+   */
+  private async mainToSend(): Promise<Conversation> {
+    const held = await mainChat(this.profileId)
+    if (held) return held
+    const listed = await syncChats([this.profileId], READ_TIMEOUT_MS)
+    const main = await mainChat(this.profileId)
+    if (main) return main
+    if (!this.canAskNow() || !listed) throw new HostAway()
+    const info = listed
+      ? await pluginInfo({ baseUrl: this.connection.server, apiKey: this.connection.key })
+      : undefined
+    // A Gots CLI host that answers a list with no Main is from before it made one.
+    if (info?.runtime)
+      throw new HostOutdated(
+        `Update ${updateTarget(info)} on ${hostLabel(this.connection.server)} to use this chat.`,
+      )
+    throw new HostRefused(NOT_TAKEN)
+  }
+
+  /** The Main taking what this page held before it came, once for the send and the open alike. */
+  private landing?: Promise<void>
+
+  /** The Main as its record says once that has landed in it. */
+  private async landed(chat: Conversation): Promise<Conversation> {
+    if (this.opens !== undefined) return chat
+    this.landing ??= this.land(chat)
+    await this.landing
+    return (await db.conversations.get(chat.id)) ?? chat
+  }
+
+  /** Puts the model and thinking level picked here, and the messages that waited, in the Main. */
+  private async land(chat: Conversation) {
+    const picks = {
+      ...(this.picked ? { modelChoice: storedPick(this.pick) } : {}),
+      ...(this.thinking ? { thinking: this.thinking } : {}),
+    }
+    this.chatId = chat.id
+    if (Object.keys(picks).length) await markChat(chat.id, picks)
+    await landMainless(this.profileId, chat.hermesSessionId)
+  }
+
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
+    if (this.opens === undefined) {
+      const main = await this.landed(await this.mainToSend())
+      this.session = main.hermesSessionId
+      // The page opened on no Main, so what this one already holds is read now, beside the send.
+      if (this.snap.noMain && !this.alive.signal.aborted) void this.open()
+      return this.session
+    }
     // The first send makes the chat: it takes the chooser's pick, the own-model marker included.
     const pick = this.picked ? storedPick(this.pick) : undefined
     const chat = await createChat(this.profileId, pick, {
@@ -1354,7 +1622,11 @@ export class ChatDriver {
       ...(this.thinking ? { thinking: this.thinking } : {}),
     })
     this.chatId = chat.id
+    const wasSession = this.session
     this.session = chat.hermesSessionId
+    if (wasSession !== undefined && wasSession !== this.session)
+      this.set({ pending: undefined, pendingStale: false })
+    this.pendingMisses = 0
     this.copy = new SessionCopy(this.session)
     await this.copy.load()
     this.copy.confirm()
@@ -1405,6 +1677,16 @@ export class ChatDriver {
               event.tool === DELEGATE
             )
               this.readAgentsSoon(AGENTS_SOON)
+            // A prompt the stream just raised: read the turn's rows so the card names the call's
+            // own set, and stamp the moment it was last checked against the status.
+            if (event.event === "clarify.request" || event.event === "approval.request") {
+              const raised = this.snap.thread.waiting
+              if (raised) {
+                this.promptVerifiedAt = Date.now()
+                this.armDeadline()
+                if (raised.kind === "question") void this.readWaitingRows(raised.promptId)
+              }
+            }
           },
           AbortSignal.any([signal, woken.signal]),
           undefined,
@@ -1469,6 +1751,7 @@ export class ChatDriver {
       break
     }
     this.stopQuietCheck()
+    this.chasing++
     if (signal.aborted) return
     this.apply({ type: "ended" })
     // Whatever the stream said, the host's transcript is what the turn was. The chat stays busy until
@@ -1569,6 +1852,60 @@ export class ChatDriver {
     if (signal.aborted) return
     if (agents) this.landAgents(agents)
     if (queue) this.apply({ type: "queue", ...queue })
+  }
+
+  /**
+   * Reads the queue Hermes itself keeps for this chat (`plugin/pending.py`, ADR 0108) when the plugin
+   * advertises `pending`: a turn a restart lost and the messages fenced behind it. A read the host
+   * didn't answer twice in a row marks the card stale, so its control is not promised to work.
+   */
+  private async readPendingQueue() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    const host = { baseUrl: this.connection.server, apiKey: this.connection.key }
+    if (!(await hasFeature(host, "pending"))) return
+    const next = await readPending(this.connection, session, signal)
+    if (signal.aborted) return
+    if (next === undefined) {
+      this.pendingMisses += 1
+      if (this.pendingMisses >= 2 && !this.snap.pendingStale) this.set({ pendingStale: true })
+      return
+    }
+    this.pendingMisses = 0
+    const stale = Boolean(this.snap.pendingStale)
+    if (!equal(this.snap.pending, next) || stale) this.set({ pending: next, pendingStale: false })
+  }
+
+  /** Re-reads the pending queue at the chat's idle pace while this chat is open and in view. */
+  private startPending() {
+    this.stopPending()
+    const tick = () => {
+      this.pendingTimer = window.setTimeout(() => {
+        const visible = typeof document === "undefined" || document.visibilityState === "visible"
+        if (!this.alive.signal.aborted && visible && !this.snap.busy) void this.readPendingQueue()
+        tick()
+      }, CHAT_IDLE_MS)
+    }
+    tick()
+  }
+
+  private stopPending() {
+    if (this.pendingTimer !== undefined) window.clearTimeout(this.pendingTimer)
+    this.pendingTimer = undefined
+  }
+
+  /**
+   * Acknowledges the lost turn the host named, so the messages behind it run, and takes what the
+   * host answers now. Throws with the host's own words on a refusal, which the card draws.
+   */
+  async discardLost(admissionId: string): Promise<boolean> {
+    const session = this.session
+    if (!session) return false
+    const next = await discardPending(this.connection, session, admissionId)
+    this.pendingMisses = 0
+    this.set({ pending: next, pendingStale: false })
+    return true
   }
 }
 

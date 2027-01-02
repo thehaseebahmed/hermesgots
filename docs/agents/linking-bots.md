@@ -13,16 +13,18 @@ same sync group as a bot host. The old `<code> --site <url>` link is refused, an
 gets a registry link any more (ADR 0281).
 
 **Where it starts:** setup's link step on a device that holds nothing yet
-(`app/src/components/setup/setup.tsx`, steps `welcome`, `link`, `found`, `meet`, ending with
+(`app/src/components/setup/setup.tsx`, steps `welcome`, `link`, `meet`, ending with
 `setupDone`), the Hosts page's **Link a host** row
 (`app/src/screens/settings-place.tsx`), the New bot sheet's **Link a host** panel when it has
 no linked host or through its **Link another host** button
 (`app/src/screens/new-bot-sheet.tsx`), and a `gots://link` arrival. In the Mac app, first run's
 **Use this Mac** step and the Hosts page's **This Mac** group install, link and start the gots CLI on
 that Mac and run the same link with the address and key it answers (ADR 0345, `docs/agents/desktop.md`). The link step shows
-`hermes gots link` and the inline **Host address** and **API key** fields (`LinkHostForm` in
-`app/src/components/link-host-form.tsx`), which run the same link flow as the QR deep link; no
-sheet stands in front of them. A `gots://link` arrival is handled in `app/src/App.tsx` beside
+**Host address** and **Sign in with Hermes** inline (`LinkHostForm` in
+`app/src/components/link-host-form.tsx`), and behind **Sign in with API key instead** (shown after five taps on the disabled **Sign in with Hermes** button) the
+`hermes gots link` command and the **API key** field, which runs the same link flow as the QR deep
+link; no sheet stands in front of them, and the whole `gots://link` address pasted in either field
+fills both. A `gots://link` arrival is handled in `app/src/App.tsx` beside
 the canvas link, and Android's manifest declares the `gots`/`link` intent filter. Settings has a
 **Hosts** page listing every linked host and its bots, marking the host that matches the stored sync
 server with a **Sync server** badge, and holding **Forget this device**.
@@ -49,11 +51,34 @@ named profile with `Only the default profile links to Gots.` (exit 2), leaving i
   `plugins.enabled`, `platforms.gots.enabled` and `GOTS_HOME_CHANNEL`. A profile that lists `gots`
   in `plugins.disabled` is left alone, and the profiles it armed are printed above the restart
   hint, which is what loads them.
+- On Hermes 1.0 or newer it then looks at the host's Hermes sign-in (`plugin/link_sign_in.py`, ADR 0364).
+  With no password set it asks to set one, default Yes, or No where another login exists, and runs
+  `hermes webapp password`, so Gots never reads the password. With a sign-in and the Webapp off or
+  loopback-only it asks, default No, to run `hermes webapp`, which opens the Webapp to the network and
+  restarts the gateway. `--yes` and a run without a terminal ask nothing and print the commands; inside
+  the gateway it never offers the restart. Nothing here can fail a link that already worked.
 
 New bot rows from creation, discovery or later host links reserve an unused drawn coin type against all device profiles (including hidden and legacy fallback faces), inside the same database transaction. The face is synced with the row. Pulling a known face never reallocates it; the first link leaves the initial onboarding choice available. Concurrent creations across devices use each device's observed synced roster; a local reservation does not impose a new server-side global lock.
 
+**Linking with a Hermes sign-in** (ADR 0364, ADR 0365; routes in `plugin/ROUTES.md`). Nobody runs
+`hermes gots link` for it: `_wire_api_server` adds `APP_ORIGINS` to the running API server's allowed
+origins without writing configuration, and the first traded code saves the address and turns the Gots
+platform on. **Sign in with Hermes** on `LinkHostForm` asks the typed host `GET signin/webapp`, keeps
+one pending sign-in on the device for 15 minutes (`app/src/lib/hermes-sign-in.ts`), and opens Hermes'
+login page at once, in this tab on the web and in the system browser from the apps. The plugin's page
+on the Webapp sends a one-use code back to `/link/return`, or to `gots://link` for the Android, Mac
+and Windows apps, with no press where ADR 0365 allows. The app takes only a return whose `state` it
+kept, asks first when the host names another address than the one typed (ports count), and trades the
+code at the typed address for the API key. From there it is the link below. The device holds the same
+key a QR code gives, so ending its access means changing the key. A Gots CLI host has no Hermes
+sign-in, and a Nous-hosted instance (`*.agents.nousresearch.com`) is refused before any request.
+What a sign-in still needs from the host: the plugin, a running API server the device reaches, and a
+Webapp with a login the device reaches; the app tries the sign-in page before it opens a tab and
+says Hermes' own message when it does not answer.
+
 **What the app does with a link.** `linkHost` (`app/src/lib/link-host.ts`) normalizes the
-address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`) and
+address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`; a local,
+private or tailnet address https doesn't answer is tried over http where the app may, `reachedAddress`) and
 `parseHostLink` reads `gots://link?url=…&key=…`; `hostBotId` gives a host the stable id
 `host:<address>`. It calls `GET /info` with the host's Bearer key and refuses a host whose profile
 is not `default` (`not_default_profile`) or that does not advertise `sync_host`
@@ -121,8 +146,8 @@ through `GET /profiles` and the sync pass above. The Netlify registry function s
 config and per-profile 256-bit keys under `~/.gots/` (`0700`/`0600`), and serves `GET /info` with
 `sync_host`, `profiles_list`, `profiles_rename`, `push`, `push_ntfy` (and `registry_push` once the account gives it a
 host credential) and an optional `runtime` (`"claude"` or `"codex"`; absent means
-Hermes). Setup's link step shows `hermes gots link`, and shows `gots link` beside it once
-`SHOW_GOTS_CLI_LINK` (`components/setup/setup.tsx`) is turned on after the first npm release;
+Hermes). Setup's link step shows `hermes gots link` on its API key side, and shows `gots link` beside it once
+`SHOW_GOTS_CLI_LINK` (`components/link-step.tsx`) is turned on after the first npm release;
 `linkHost` falls back to `Claude`, `Codex` or `Hermes` when `display_name` is absent. `gots link --name [profile=]name` calls each bot the link adds — bare for the default bot, `profile=` for another it serves — and `POST profiles/rename` renames one afterwards, which is what the app's own rename posts to; both write the display name alone, so a bot's address, key and chats stay where they are (ADR 0348). `gots status` reports the host URL,
 health, detected agents and whether each one's config was found, live runs and next routine without
 printing API keys.

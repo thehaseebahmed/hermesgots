@@ -7,6 +7,7 @@ is [lineup.md](../lineup.md).
 
 | Screen | Spec | Storybook |
 | --- | --- | --- |
+| Setup | [setup.md](setup.md) | `Redesign/Screens/Setup` |
 | Header and Roster | [header.md](header.md) | `Redesign/Screens/Header and Roster` |
 | Chat | [chat.md](chat.md) | `Redesign/Screens/Chat` |
 | Threads | [threads.md](threads.md) | `Redesign/Screens/Threads` |

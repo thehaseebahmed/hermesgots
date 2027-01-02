@@ -218,13 +218,14 @@ def enable_plugin(home: Path, name: str = PLUGIN_NAME) -> bool:
     return True
 
 
-def enable_platform(home: Path) -> bool:
+def enable_platform(home: Path, *, unless_off: bool = False) -> bool:
     """Turns the Gots platform on in the profile's ``config.yaml``; True when the file changed.
 
     Without it a routine's delivery fails with Hermes's own "platform 'gots' not configured/enabled"
     rather than arriving in a chat, so linking a bot is when it is turned on. The key is written
     alone, so the rest of the file and its comments stay as the user wrote them; a profile that
-    already has it on is left alone and needs no restart for this.
+    already has it on is left alone and needs no restart for this. ``unless_off`` leaves it off where
+    the owner turned it off, for a caller that nobody asked to turn it on.
     """
     path = home / "config.yaml"
     try:
@@ -240,7 +241,7 @@ def enable_platform(home: Path) -> bool:
         held = section if isinstance(section, dict) else {}
     except Exception:
         logger.debug("gots: couldn't read %s", path, exc_info=True)
-    if held.get("enabled") is True:
+    if held.get("enabled") is True or (unless_off and held.get("enabled") is False):
         return False
     try:
         atomic_roundtrip_yaml_update(path, PLATFORM_KEY, True)

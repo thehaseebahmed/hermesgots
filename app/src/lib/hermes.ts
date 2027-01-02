@@ -84,6 +84,31 @@ export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
 }
 
 /**
+ * Whether this bot answers: an authenticated read that proves the host and its key, falling back to
+ * the keyless `/health` for a host with no Gots plugin route.
+ */
+export async function checkBot(config: HermesConfig, signal?: AbortSignal) {
+  const response = await hostRequest(config, `${pluginRoot(config.baseUrl)}/info`, {
+    headers: headers(config),
+    signal,
+  })
+  if (response.ok) return
+  if (response.status === 404) return checkHealth(config, signal)
+  let message: string | undefined
+  try {
+    const body = await response.json()
+    message = typeof body?.error === "string" ? body.error : (body?.error?.message ?? body?.message)
+  } catch {
+    // Not JSON.
+  }
+  if (!message && response.status === 401) message = "Hermes rejected the API key."
+  throw new HermesError(
+    message ? String(message) : `Hermes returned ${response.status}`,
+    response.status,
+  )
+}
+
+/**
  * The profile a bot is, and whether it is its host's default one: both live in `host-url.ts`, where
  * the address rules are, so a reader that cannot import this module — the unit tier's own rules —
  * answers with the same words. Re-exported here because this is where callers have always found them.

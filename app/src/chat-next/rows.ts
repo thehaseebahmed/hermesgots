@@ -350,7 +350,7 @@ export function chatRows({
             })
           after = call.id
           const tool = toolOf(call, text, turnAt, { running: live, tail })
-          // The to-do list is shown in the work panel (and the phone's pill), so its calls stay out.
+          // The to-do list is shown in the work panel (and the phone's composer), so its calls stay out.
           if (onlyTodoCall(call)) return
           gather(key, {
             step: callStep(call, tool, wordsOf(tool)),
@@ -719,6 +719,11 @@ export function settledWork(work: WorkRowForChat): WorkRowForChat {
   }
 }
 
+/**
+ * Pairs a simple chat's work rows with the reply they made. Every finished reply carries the work
+ * it took; the chat draws only the last reply's pill by default and an older reply raises its own
+ * on a tap.
+ */
 export function withWork(rows: ChatRow[]) {
   const shown: { row: ChatRow; work?: WorkRowForChat }[] = []
   let pending: WorkRowForChat | undefined

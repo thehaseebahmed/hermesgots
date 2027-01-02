@@ -35,7 +35,7 @@ import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import { ShelfScreen } from "./shelf-screen"
 import { UpdateChannelRow } from "./update-channel-row"
-import { BotCard, DockedSidebar, Rail, SidebarFoot, ThreadGroups } from "./sidebar"
+import { BotCard, DockedSidebar, Rail, SearchGhost, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type MenuStart =
   | "closed"
@@ -56,7 +56,7 @@ export type MenuStart =
   | "phone-super"
 
 const hermes = BOTS[0]
-/** Offers Usage beside Settings. */
+/** Offers Usage before Settings. */
 const USAGE = {}
 
 /** The chat behind every frame, so the menu is seen over the place it opens from. */
@@ -123,7 +123,7 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />
-    if (moment === "settings-mac") return <PhoneSettings mac />
+    if (moment === "settings-mac") return <PhoneSettings updates />
     if (moment === "signin") return <PhoneSignIn />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
@@ -147,7 +147,12 @@ function PhoneMenu({ start }: { start: MenuStart }) {
           {open && (
             <PhoneMenuDrawer onClose={() => setOpen(false)}>
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-                <BotCard bot={hermes} others={1} superAgent={superAgent} />
+                <div className="flex items-start justify-end gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col gap-3">
+                    <BotCard bot={hermes} others={1} superAgent={superAgent} />
+                  </div>
+                  <SearchGhost className="my-1.5" onClick={() => undefined} />
+                </div>
                 <ThreadGroups groups={TODAY} superAgent={superAgent} />
               </div>
               <SidebarFoot usage={USAGE} />
@@ -162,12 +167,12 @@ function PhoneMenu({ start }: { start: MenuStart }) {
 }
 
 /** Settings as its own screen on a phone: a bare hub page with a back header and its groups. */
-/** The Mac shell's answers, for the Updates row the Mac app adds (ADR 0311). */
+/** The Mac shell's and Android bridge's answers, for the Updates row the native apps add. */
 const readStable = async () => "stable" as const
 const writeNothing = async () => undefined
 const upToDate = async () => undefined
 
-function PhoneSettings({ mac = false }: { mac?: boolean }) {
+function PhoneSettings({ updates = false }: { updates?: boolean }) {
   const [tour, setTour] = useState(false)
   const account = [
     { icon: UserIcon, title: "Account", sub: "ada@example.com" },
@@ -202,7 +207,9 @@ function PhoneSettings({ mac = false }: { mac?: boolean }) {
         </div>
         <SettingsSection title="This device">
           {rows(device)}
-          {mac && <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />}
+          {updates && (
+            <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />
+          )}
         </SettingsSection>
         <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />
         <SettingsSection title="Account">{rows(account)}</SettingsSection>
@@ -323,6 +330,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         roster={roster && <CardRoster current={bot} />}
         place={place}
         usage={USAGE}
+        onSearch={() => undefined}
         lines={offline ? AWAY_LINES : PLACE_LINES}
         onGo={setPlace}
         initialPlaces={start === "edit" ? "edit" : start === "push" ? "more" : undefined}
@@ -387,6 +395,7 @@ function TabletRail({ start }: { start: MenuStart }) {
           bot={bot}
           {...chrome.list}
           usage={USAGE}
+          onSearch={() => undefined}
           face={
             superAgent ? (
               <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />

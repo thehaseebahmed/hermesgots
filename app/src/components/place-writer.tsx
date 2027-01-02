@@ -9,6 +9,7 @@ import { Dialog } from "@base-ui/react/dialog"
 import { useRef, useState, useEffect, type ReactNode } from "react"
 import { useWide } from "@/lib/media"
 import { afterPageMoves, morphBox } from "@/lib/motion"
+import { overlayClosingStill } from "@/lib/overlay-back"
 import type { Bot } from "./bots"
 import { HubScope } from "./hub-scope"
 import { InSlot, type Slots } from "./lineup-gather"
@@ -122,7 +123,10 @@ export function usePlaceWriter(options: PlaceWriterOptions) {
     morphBox(() => setOpened(scope))
   }
   const close = () => {
-    morphBox(() => setOpened(undefined))
+    // A start whose send flies the coin into the page it opens closes the dialog inside that
+    // transition, so its own box morph would skip the coin's view transition.
+    if (overlayClosingStill()) setOpened(undefined)
+    else morphBox(() => setOpened(undefined))
     afterPageMoves(() => opener.current?.focus({ preventScroll: true }))
   }
   useOverlayLayer(showing, close)

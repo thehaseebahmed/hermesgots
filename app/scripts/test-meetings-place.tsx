@@ -12,7 +12,7 @@ import { act } from "react"
 import { startOfDay } from "@/lib/days"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, mount, settle, until } from "./component-kit"
+import { click, find, installViewTransitions, mount, settle, until } from "./component-kit"
 
 const T = Date.now()
 // An hour ago, but never before today, so it lands in This week even early on a Monday.
@@ -359,6 +359,31 @@ test("a meeting's page leads with its summary, and asks about it", async () => {
       })
     })
   })
+})
+
+test("a meeting header's coin opens the bot profile with the face morph", async () => {
+  const vt = installViewTransitions()
+  try {
+    await withHost("coin", ["meetings"], async () => {
+      for (const path of ["/bot/p1/meetings/m1", "/bot/p1/meetings/m2"]) {
+        await on(path, async () => {
+          await settled()
+          const coin = find('button[aria-label="Hermes’s profile"]')
+          assert.ok(coin, `${path}: the meeting header's coin is a profile button`)
+          assert.ok(coin.querySelector("[data-bot-face]"), `${path}: the coin is the face morph source`)
+          await click(coin)
+          await settle()
+          assert.ok(find('[aria-label="Profile sections"]'), `${path}: the profile opens`)
+          assert.equal(document.documentElement.dataset.morph, "face", `${path}: the move is a face morph`)
+          assert.equal(document.documentElement.dataset.morphDir, "forward", `${path}: forward opens it`)
+          await vt.endAll()
+          assert.equal(document.documentElement.dataset.morph, undefined, `${path}: the flag clears`)
+        })
+      }
+    })
+  } finally {
+    vt.restore()
+  }
 })
 
 test("a meeting whose notes couldn't be read says so instead of staying on the skeleton", async () => {

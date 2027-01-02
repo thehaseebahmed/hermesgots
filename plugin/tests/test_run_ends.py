@@ -184,38 +184,21 @@ class EndedTest(unittest.TestCase):
         self.assertEqual(list(alerts.ended_runs(self.home)), ["gots-1"])
 
     def test_a_subagents_turn_off_main_is_filed_under_main(self) -> None:
-        # Main's id is the host's own, with no prefix on it, so a fork off Main has no prefixed
-        # ancestor to walk to: the end must still land on Main, the session that chat began as,
-        # rather than on the fork's id, which no chat's record names.
+        # A fork off Main walks to the prefixed ancestor Main began as, so the end lands on Main's
+        # session rather than on the fork's id, which no chat's record names.
         main_state_db(
             self.home,
-            [("main-abc", None, None, "api_server"), ("kid2", "main-abc", None, "subagent")],
+            [("gots-main", None, None, "api_server"), ("kid2", "gots-main", None, "subagent")],
         )
         self.start("kid2")
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             self.end("kid2", completed=True)
-        self.assertEqual(list(alerts.ended_runs(self.home)), ["main-abc"])
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["gots-main"])
 
-    def test_a_turn_in_main_ends_on_the_gateways_own_surface(self) -> None:
-        """Main is the host's Bot Chat, a local session the gateway's owner runs: a turn the app sent
-        there ends as ``desktop``'s, not ``api_server``'s, and its end and its news are still Main's.
-
-        Listening only to the API server left Main with no end at all, so Lineup's Bots list and the
-        sidebar never dotted a bot whose Main had a reply waiting (seen on a real host 2026-12-24).
-        """
-        main_state_db(self.home, [("main-abc", None, None, "desktop")])
-        alerts.turn_started(session_id="main-abc", platform="desktop")
-        alerts.after_llm(session_id="main-abc", platform="desktop", assistant_response="All done.")
-        at_rest, waking = self.at_rest()
-        with at_rest, waking:
-            alerts.turn_finished(session_id="main-abc", platform="desktop", completed=True)
-        self.assertEqual(list(alerts.ended_runs(self.home)), ["main-abc"])
-        self.assertEqual(self.told, [("run_done", "main-abc", "All done.")])
-
-    def test_another_surfaces_turn_is_not_a_chats_unless_it_is_mains(self) -> None:
+    def test_another_surfaces_turn_is_not_a_chats(self) -> None:
         # A session the app minted runs on the API server; the same id ended by another surface,
-        # and a session that is no chat's at all, stay out — only Main is let in from elsewhere.
+        # and a session that is no chat's at all, stay out.
         main_state_db(self.home, [("main-abc", None, None, "desktop"), ("cli-1", None, None, "cli")])
         at_rest, waking = self.at_rest()
         with at_rest, waking:

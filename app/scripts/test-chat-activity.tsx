@@ -1,6 +1,6 @@
 /**
- * A simple chat keeps its steps out of the stream: each reply carries the stretch of work that made
- * it, and a tap on the reply reveals it. The rail it opens is the same WorkRow a code session shows
+ * A simple chat keeps its steps out of the stream: its last reply carries a pill for the stretch of
+ * work that made it, and the pill opens the rail. The rail is the same WorkRow a code session shows
  * inline.
  */
 import assert from "node:assert/strict"
@@ -8,7 +8,7 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
   ActivityRail,
@@ -21,6 +21,7 @@ import type { ChatRow } from "@/chat-next/rows"
 import { DeviceProvider } from "@/components/responsive"
 import { WorkAside } from "@/components/code-parts"
 import { click, find, mount, settle, until } from "./component-kit"
+import { holdMain } from "./hold-main"
 
 const work: ActivityWork = {
   k: "work",
@@ -32,39 +33,47 @@ const work: ActivityWork = {
   done: true,
 }
 
-test("a finished reply keeps its work until it is tapped, then offers one pill", async () => {
+test("the last reply shows its work pill and the pill opens the activity", async () => {
   const opened: ActivityWork[] = []
   await mount(
-    <ActivityReveal work={work} onOpen={(one) => opened.push(one)}>
+    <ActivityReveal work={work} latest onOpen={(one) => opened.push(one)}>
       <p>Tonight’s backup finished at 3:12 with no errors.</p>
     </ActivityReveal>,
     async () => {
-      const pills = () => [...document.querySelectorAll("button")].filter((one) => /Worked for/.test(one.textContent ?? ""))
-      assert.equal(pills().length, 0, "no pill until the reply is tapped")
-      const reply = find("[data-reveal]")
-      assert.ok(reply, "the reply's words take the tap")
-      assert.equal(reply.getAttribute("role"), null, "but the reply is not itself a button: it holds real ones")
-      const key = find('button[aria-expanded]')
-      assert.equal(key?.textContent, "Show how it worked", "a keyboard reaches the same pill by its own button")
-      await click(reply)
-      assert.equal(key?.getAttribute("aria-expanded"), "true")
-      const pill = pills()[0]
+      const pill = [...document.querySelectorAll("button")].find((one) =>
+        /Worked for/.test(one.textContent ?? ""),
+      )
+      assert.ok(pill, "the folded pill stands under the reply without a tap")
       assert.equal(
-        pill?.textContent?.trim(),
+        pill.textContent?.trim(),
         "Worked for 9s - 1 step",
         "the pill says how long it worked and what it took",
       )
+      assert.match(
+        pill.getAttribute("aria-label") ?? "",
+        /Show how it worked/,
+        "its name says what the press does",
+      )
+      for (const token of ["h-11", "focus-visible:ring-2"])
+        assert.ok(
+          pill.classList.contains(token),
+          `the pill keeps a 44 px press and focus ring (${token})`,
+        )
+      await click(find("p"))
+      assert.ok(pill.isConnected, "a tap on the prose leaves the pill in place")
       await click(pill)
       assert.deepEqual(opened, [work], "the pill opens the steps it names")
     },
   )
 })
 
-test("a simple chat pairs each reply with the work above it, and leaves the work out", () => {
+test("a simple chat pairs every reply with the work that made it", () => {
+  const other = { ...work, id: "w2", title: "Worked for 3s" }
   const rows: ChatRow[] = [
-    { k: "bot", id: "b1", t: "Good morning." },
     work,
-    { k: "bot", id: "b2", t: "Backup finished." },
+    { k: "bot", id: "b1", t: "Backup finished." },
+    other,
+    { k: "bot", id: "b2", t: "All clean." },
     { k: "day", id: "d2", t: "Today" },
   ]
   const shown = withWork(rows)
@@ -73,8 +82,88 @@ test("a simple chat pairs each reply with the work above it, and leaves the work
     ["b1", "b2", "d2"],
     "no work row is drawn in the stream",
   )
-  assert.equal(shown[0].work, undefined, "a reply with no work above it carries none")
-  assert.deepEqual(shown[1].work, work, "the reply after it carries the work")
+  assert.deepEqual(shown[0].work, work, "an older reply carries the work that made it")
+  assert.deepEqual(shown[1].work, other, "the last reply carries its work")
+  const plain = withWork([
+    work,
+    { k: "bot", id: "p1", t: "One." },
+    { k: "bot", id: "p2", t: "Two." },
+  ])
+  assert.deepEqual(plain[0].work, work, "a reply carries the work above it")
+  assert.equal(plain[1].work, undefined, "a last reply with no work above it carries none")
+})
+
+test("an older reply reveals its pill on a tap, never a hold, and a tap outside hides it", async () => {
+  const realNow = Date.now
+  let now = 1_000
+  Date.now = () => now
+  try {
+    await mount(
+      <div>
+        <ActivityReveal work={work}>
+          <p>An older reply.</p>
+        </ActivityReveal>
+        <p data-outside>Elsewhere</p>
+      </div>,
+      async () => {
+        const pill = () =>
+          [...document.querySelectorAll("button")].find((one) =>
+            /Worked for/.test(one.textContent ?? ""),
+          )
+        const words = find("p")!
+        const touch = async (type: "pointerdown" | "pointerup") => {
+          await act(async () => {
+            words.dispatchEvent(
+              new window.PointerEvent(type, {
+                bubbles: true,
+                pointerType: "touch",
+                clientX: 2,
+                clientY: 2,
+              }),
+            )
+          })
+        }
+        assert.equal(pill(), undefined, "an older reply hides its pill until it is tapped")
+
+        await touch("pointerdown")
+        now += 450
+        await touch("pointerup")
+        await click(words)
+        assert.equal(pill(), undefined, "a finger held on the reply reveals nothing")
+
+        await act(async () => {
+          words.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })
+        await click(words)
+        assert.equal(pill(), undefined, "a long-press or right-click menu reveals nothing")
+
+        await touch("pointerdown")
+        now += 100
+        await touch("pointerup")
+        await click(words)
+        assert.ok(pill(), "a quick tap on the words shows its pill")
+
+        await touch("pointerdown")
+        now += 450
+        await touch("pointerup")
+        await click(words)
+        assert.ok(pill(), "holding the reply leaves its shown pill where it is")
+
+        await click(find("[data-outside]"))
+        assert.equal(pill(), undefined, "a tap anywhere outside puts the pill away")
+
+        await click(words)
+        assert.ok(pill(), "the reply shows its pill again")
+        const hide = [...document.querySelectorAll("button")].find(
+          (one) => one.textContent?.trim() === "Hide how it worked",
+        )
+        await click(hide ?? null)
+        assert.equal(pill(), undefined, "the keyboard toggle closes it too")
+      },
+    )
+  } finally {
+    Date.now = realNow
+  }
 })
 
 
@@ -137,82 +226,26 @@ test("the activity panel takes the work panel's width and responsive floors", as
   }
 })
 
-test("a tap on a reply's own buttons leaves the work hidden", async () => {
+test("a reply keeps its pill when its own buttons and prose are pressed", async () => {
   const copied: string[] = []
   await mount(
-    <ActivityReveal work={work}>
+    <ActivityReveal work={work} latest>
       <p>Done.</p>
       <div data-slot="reply-actions">
         <button type="button" aria-label="Copy this text" onClick={() => copied.push("Done.")} />
       </div>
     </ActivityReveal>,
     async () => {
-      await click(find('button[aria-label="Copy this text"]'))
-      assert.deepEqual(copied, ["Done."], "Copy still copies")
-      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), null, "and the pill stays away")
-      await click(find('[data-slot="reply-actions"]'))
-      assert.equal(
-        find("[data-reveal]")?.getAttribute("data-open"),
-        null,
-        "a tap on the actions row itself does not reveal it",
-      )
-      await click(find("p"))
-      assert.equal(find("[data-reveal]")?.getAttribute("data-open"), "true", "a tap on the words reveals it")
-    },
-  )
-})
-
-test("a tap on the words inside the reply's markdown reveals the pill", async () => {
-  await mount(
-    <ActivityReveal work={work}>
-      <div data-slot="markdown">
-        <p>Done.</p>
-      </div>
-    </ActivityReveal>,
-    async () => {
-      await click(find("p"))
-      assert.equal(
-        find("[data-reveal]")?.getAttribute("data-open"),
-        "true",
-        "the prose itself takes the tap, not only the padding around it",
-      )
-      await click(find("p"))
-      assert.equal(
-        find("[data-reveal]")?.getAttribute("data-open"),
-        null,
-        "and a second tap hides it",
-      )
-    },
-  )
-})
-
-test("a tap anywhere outside a reply puts it back to normal", async () => {
-  await mount(
-    <>
-      <ActivityReveal work={work}>
-        <p data-first="">The first reply.</p>
-      </ActivityReveal>
-      <ActivityReveal work={work}>
-        <p data-second="">The second reply.</p>
-      </ActivityReveal>
-      <p data-outside="">Somewhere else</p>
-    </>,
-    async () => {
-      const open = () =>
-        [...document.querySelectorAll("[data-reveal]")].map((one) => one.hasAttribute("data-open"))
       const pill = () =>
         [...document.querySelectorAll("button")].find((one) =>
           /Worked for/.test(one.textContent ?? ""),
-        ) ?? null
-      await click(find("[data-first]"))
-      assert.deepEqual(open(), [true, false])
-      await click(pill())
-      assert.deepEqual(open(), [true, false], "its own pill is part of it")
-      await click(find("[data-second]"))
-      assert.deepEqual(open(), [false, true], "a tap on another reply opens that one alone")
-      await click(find("[data-outside]"))
-      assert.deepEqual(open(), [false, false])
-      assert.equal(pill(), null, "and its pill goes")
+        )
+      assert.ok(pill(), "the pill is drawn under the reply's actions row")
+      await click(find('button[aria-label="Copy this text"]'))
+      assert.deepEqual(copied, ["Done."], "Copy still copies")
+      await click(find('[data-slot="reply-actions"]'))
+      await click(find("p"))
+      assert.ok(pill(), "and the pill stays through a press on the actions row or the words")
     },
   )
 })
@@ -252,10 +285,151 @@ test("a reply with no steps is just its words", async () => {
       <p>Hi</p>
     </ActivityReveal>,
     async () => {
-      assert.equal(find("[data-reveal]"), null, "nothing to tap")
-      assert.equal(find("button"), null, "and no button to reach it")
+      assert.equal(find("button"), null, "no pill and no hidden button to reach it")
+      assert.equal(find("p")?.textContent, "Hi", "just the words")
     },
   )
+})
+
+test("a thread's revealed work pill opens the activity panel beside it", async () => {
+  const realFetch = globalThis.fetch
+  const profile: Profile = {
+    id: "p1",
+    name: "Hermes",
+    baseUrl: "https://h.invalid/v1",
+    apiKey: "k",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  const thread: Conversation = {
+    id: "other",
+    profileId: "p1",
+    hermesSessionId: "s-other",
+    title: "Other",
+    createdAt: 1,
+    updatedAt: 1,
+    changedAt: 1,
+  }
+  const rows = [
+    { id: 1, role: "user", content: "Check the build", timestamp: 1 },
+    {
+      id: 2,
+      role: "assistant",
+      content: "",
+      timestamp: 2,
+      tool_calls: [
+        { id: "c1", function: { name: "terminal", arguments: '{"command":"pnpm lint"}' } },
+      ],
+    },
+    { id: 3, role: "tool", tool_call_id: "c1", content: "ok", timestamp: 3 },
+    { id: 4, role: "assistant", content: "All green.", finish_reason: "stop", timestamp: 4 },
+    { id: 5, role: "user", content: "Run tests", timestamp: 5 },
+    {
+      id: 6,
+      role: "assistant",
+      content: "",
+      timestamp: 6,
+      tool_calls: [
+        { id: "c2", function: { name: "terminal", arguments: '{"command":"pnpm test"}' } },
+      ],
+    },
+    { id: 7, role: "tool", tool_call_id: "c2", content: "ok", timestamp: 7 },
+    { id: 8, role: "assistant", content: "All tests pass.", finish_reason: "stop", timestamp: 8 },
+  ]
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/info")) return json({ features: [] })
+    if (url.endsWith("/runs/live")) return json({ sessions: {}, run_ids: {} })
+    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.endsWith("/context") || url.endsWith("/failure") || url.endsWith("/v1/capabilities"))
+      return json({})
+    if (url.includes("/api/plugins/gots/info")) return json({ features: [] })
+    if (url.includes("/api/plugins/gots/general")) return json({})
+    if (url.includes("/api/jobs")) return json({ jobs: [] })
+    if (init?.method === "POST") return json({})
+    return json({}, 404)
+  }) as typeof fetch
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+  await db.profiles.clear()
+  await db.conversations.clear()
+  await db.sessionRows.clear()
+  await db.sessionStates.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(thread)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/other"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(
+          () => /All tests pass/.test(find('[role="log"]')?.textContent ?? ""),
+          "the thread is read",
+        )
+        const pillList = () =>
+          [...document.querySelectorAll("button")].filter((one) =>
+            /Worked for/.test(one.textContent ?? ""),
+          )
+        assert.equal(pillList().length, 1, "only the last reply shows a work pill by default")
+        const lastText = [...(find('[role="log"]')?.querySelectorAll("p") ?? [])].find((p) =>
+          /All tests pass/.test(p.textContent ?? ""),
+        )
+        assert.ok(lastText, "the last reply is drawn")
+        assert.equal(
+          lastText.compareDocumentPosition(pillList()[0]) & 4,
+          4,
+          "the pill stands under the last reply",
+        )
+        const olderText = [...(find('[role="log"]')?.querySelectorAll("p") ?? [])].find((p) =>
+          /All green/.test(p.textContent ?? ""),
+        )
+        assert.ok(olderText, "the older reply is drawn")
+        await act(async () => {
+          olderText.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })
+        await click(olderText)
+        assert.equal(pillList().length, 1, "a hold on an older reply reveals no pill")
+        await click(olderText)
+        assert.equal(pillList().length, 2, "a tap on an older reply shows its own pill")
+        assert.ok(
+          pillList().some((one) => olderText.compareDocumentPosition(one) & 4),
+          "the revealed pill stands under the older reply",
+        )
+        await click(find('[role="log"]'))
+        assert.equal(pillList().length, 1, "a tap outside puts the older pill away")
+        await click(olderText)
+        const olderPill = pillList().find((one) => olderText.compareDocumentPosition(one) & 4)
+        await click(olderPill ?? null)
+        const panel = find('aside[aria-label="Activity"]')
+        assert.ok(panel, "the activity panel opens beside the thread")
+        assert.match(
+          panel.textContent ?? "",
+          /pnpm lint|Ran a command/,
+          "it shows the older reply's work",
+        )
+        await click(find('[aria-label="Close activity"]'))
+        assert.equal(find('aside[aria-label="Activity"]'), null, "closing it leaves the panel")
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    await db.sessionRows.clear()
+    await db.sessionStates.clear()
+  }
 })
 
 test("a running turn's activity lists its steps as they arrive", async () => {
@@ -302,6 +476,7 @@ test("a running turn's activity lists its steps as they arrive", async () => {
     await settle()
   }
   await db.profiles.put(profile)
+  await holdMain()
   try {
     await mount(
       <MemoryRouter initialEntries={["/bot/p1/chat"]}>

@@ -187,6 +187,8 @@ export interface CanvasPlaceOptions extends PlaceStartOptions {
   backTo?: string
   onBack: () => void
   onSearch: () => void
+  /** Opens the bot's profile from a detail header's coin. */
+  onProfile?: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
   /** A canvas opened from its home-screen shortcut: the page alone, and back arms the exit. */
@@ -219,7 +221,7 @@ export const CANVAS_CHOICES = [
 ]
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
-  const { onScreen, open, onOpen, backTo, onBack, onSearch, homeRow, standalone, lineup } = options
+  const { onScreen, open, onOpen, backTo, onBack, onSearch, onProfile, homeRow, standalone, lineup } = options
   const { inPlaces, onPlaces } = options
   const startPage = useLiveStart(options)
   const device = useDevice()
@@ -881,6 +883,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             historyOpen={phone ? historySheet : paneOpen}
             backLabel={backTo}
             onBack={() => onOpen(undefined)}
+            onProfile={onProfile}
             onWidget={widgetsOffered && record.widget ? () => setSheet("widget") : undefined}
             onHistory={() => (phone ? setHistorySheet(true) : setPaneChoice(!paneOpen))}
             onMore={(button) => {

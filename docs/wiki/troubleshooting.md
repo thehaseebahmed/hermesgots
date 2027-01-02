@@ -29,6 +29,24 @@ hermes gots status
 | "This host is synced with another server" | You linked this host from somewhere else first. On this device, link the host that was linked first there. |
 | No QR code, only an address and a key | Your terminal can't draw one. Type the two into the app instead. |
 
+## Signing in with Hermes
+
+| What you see | What to do |
+| --- | --- |
+| "Signing in needs Hermes 1.0 or newer" | Run `hermes update` on the host, or link with the key. |
+| "This host has no Hermes sign-in" | Run `hermes gots link` on the host and set a password, then run `hermes gateway restart`. |
+| "Hermes' web interface is off or private" | Run `hermes gots link` on the host, or set it up [over Tailscale](reach-your-host.md#sign-in-with-hermes-over-tailscale). |
+| "Couldn’t open the sign-in page" | Check that this device has a connection, and that the host's sign-in page loads in its browser. If it doesn't, correct `hermes config set webapp.public_url` on the host, then run `hermes gateway restart`. |
+| "This host cannot sign in with Hermes" | Run `hermes plugins update gots`, then `hermes gateway restart`. A Gots CLI host has no Hermes sign-in, so use its key. |
+| "This device couldn’t keep the sign-in" | The browser's storage is full or blocked. Free it, or link with the QR code or key. |
+| "Couldn’t reach the host. Check the address, and that Gots is installed on it." | Open the address in your device's browser. If it loads, install or update the plugin, then restart the gateway. A web app you host yourself also needs `hermes gots link --origin`. |
+| "Hosts on Nous Portal can’t be linked yet." | Nous Portal runs only Hermes' web interface for you, which Gots can't use yet. Link a Hermes on a computer you run. |
+| "Run `hermes gots link` on this host, then try again." | The address you typed and the sign-in page's address have different names. Type the host's address with the same name, or run `hermes gots link` on the host. |
+| The sign-in page never loads | The host's sign-in address is wrong or out of reach. Correct it with `hermes config set webapp.public_url`, then restart the gateway. |
+| The page stays open after you sign in | Tap **Open Gots**. |
+| "Gots can't link from this Hermes page" | This Hermes page can't give a sign-in code. Link with the QR code or API key. |
+| "Start the sign-in again on this device" | The sign-in was started somewhere else, or took too long. Start it again here. On an iPhone, a Gots you added to the Home Screen may not get the sign-in back: use the key. |
+
 ## A bot is offline
 
 Its face turns grey. Your messages aren't lost, but nothing runs until the host is back.

@@ -75,6 +75,15 @@
   --band-vault: oklch(0.945 0.022 201.1);
   --band-board: oklch(0.945 0.025 262.09);
   --band-link: oklch(0.935 0.012 271.2);
+  /* First run's threads run through the app mark's own sweep; the light is what travels along them. */
+  --thread-from: #00873f;
+  --thread-mid: #1d6fd1;
+  --thread-to: #c93da8;
+  --thread-light: oklch(0.99 0.03 90);
+  /* The mark keeps its colours in either mode, as its files do. */
+  --thread-mark-from: #00873f;
+  --thread-mark-mid: #1d6fd1;
+  --thread-mark-to: #c93da8;
   /* A terminal stays dark in both themes, as a host's own does (Mocha's Crust, Text and Green). */
   --terminal: oklch(0.1828 0.0204 284.2);
   --terminal-foreground: oklch(0.8787 0.0426 272.28);
@@ -152,6 +161,10 @@
   --band-vault: oklch(0.27 0.025 182.75);
   --band-board: oklch(0.27 0.03 259.88);
   --band-link: oklch(0.26 0.015 280.15);
+  --thread-from: oklch(0.75 0.158 151);
+  --thread-mid: oklch(0.75 0.15 256);
+  --thread-to: oklch(0.78 0.2 338);
+  --thread-light: oklch(1 0 0);
 
   --usage-input: oklch(0.7664 0.1113 259.88);
   --usage-output: oklch(0.8237 0.1015 52.63);
@@ -610,47 +623,74 @@
   }
 }
 
-/* Setup's art (components/setup): the onboarding board's entrances and floats. */
-.setup-fade {
-  animation: setup-fade 200ms ease both;
-}
-.setup-rise {
-  animation: setup-rise 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-.setup-pop {
-  animation: setup-pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
-}
-.setup-float1 {
-  animation: setup-float 5s ease-in-out infinite;
-}
-.setup-float2 {
-  animation: setup-float 6s ease-in-out -2s infinite;
-}
-.setup-float3 {
-  animation: setup-float 7s ease-in-out -4s infinite;
-}
-.setup-spin {
-  animation: setup-spin 1.2s linear infinite;
-  transform-origin: 50% 50%;
-}
+/* First run (components/setup), and the boot mark's pulse. First run is the one place
+   that moves for its own sake (DESIGN.md, First run). Every control answers from the first frame:
+   these only bring in what is drawn, and nothing waits for them. */
 .setup-pulse {
   animation: setup-pulse 1.6s ease-in-out infinite;
+}
+.setup-card {
+  animation: setup-card var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+.setup-line {
+  animation: setup-line 700ms var(--ease-emphasized-decelerate) both;
+}
+/* The mark, and the first bot out of the cable, once its lines are on their way round it. */
+.setup-grow {
+  animation: setup-grow 620ms cubic-bezier(0.25, 1.35, 0.45, 1) both;
+}
+[data-setup="meet"] .setup-grow {
+  animation-delay: 300ms;
+}
+.setup-turn {
+  animation: setup-turn 420ms var(--ease-emphasized-decelerate) both;
+}
+.setup-join {
+  animation: setup-pop 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+[data-setup="meet"] .setup-late {
+  animation: setup-fade var(--dur-medium2) 560ms var(--ease-standard) both;
+}
+.setup-tick path {
+  stroke-dasharray: 24;
+  animation: setup-tick var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+}
+/* Eyes follow the pointer: `threads-canvas.tsx` says how far, in the coin's own units. */
+[data-setup] [data-threads] .bc-look {
+  translate: var(--look-x, 0) var(--look-y, 0);
+  transition: translate var(--dur-short4) var(--ease-standard);
+}
+@keyframes setup-card {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@keyframes setup-line {
+  from {
+    transform: translateY(105%) rotate(4deg);
+  }
+}
+@keyframes setup-grow {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes setup-turn {
+  from {
+    transform: perspective(900px) rotateY(180deg) scale(0.9);
+  }
+}
+@keyframes setup-tick {
+  from {
+    stroke-dashoffset: 24;
+  }
 }
 @keyframes setup-fade {
   from {
     opacity: 0;
   }
   to {
-    opacity: 1;
-  }
-}
-@keyframes setup-rise {
-  from {
-    transform: translateY(18px);
-    opacity: 0;
-  }
-  to {
-    transform: none;
     opacity: 1;
   }
 }
@@ -664,20 +704,6 @@
     opacity: 1;
   }
 }
-@keyframes setup-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-@keyframes setup-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes setup-pulse {
   0%,
   100% {
@@ -688,15 +714,17 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .setup-fade,
-  .setup-rise,
-  .setup-pop,
-  .setup-float1,
-  .setup-float2,
-  .setup-float3,
-  .setup-spin,
-  .setup-pulse {
+  .setup-pulse,
+  .setup-line,
+  .setup-grow,
+  .setup-turn,
+  .setup-join,
+  [data-setup="meet"] .setup-late,
+  .setup-tick path {
     animation: none;
+  }
+  .setup-card {
+    animation: setup-fade var(--dur-short2) var(--ease-standard) both;
   }
 }
 
@@ -965,6 +993,44 @@
   /* Clipped for the unfold, with room for the rows' shading, which reaches past the group's sides. */
   overflow: clip;
   overflow-clip-margin: 0.5rem;
+}
+/* A working Code row's picture in Lineup (`WorkMark`): the bot's coin and the working spinner trade
+ * places once a to-do list is read. The one in the corner is the 44px one at 20px, 4px past the edge;
+ * the spinner grows out of it into the step ring as the coin shrinks into it. */
+.work-mark {
+  --corner: translate(16px, 16px) scale(calc(20 / 44));
+}
+/* The spinner stays in front while it starts to grow; the coin passes it part way to the corner. */
+.work-mark > * {
+  z-index: 0;
+  transition:
+    transform var(--dur-medium2) var(--ease-standard),
+    background-color var(--dur-medium2) var(--ease-standard),
+    box-shadow var(--dur-medium2) var(--ease-standard),
+    z-index var(--dur-short3) linear;
+}
+/* Whichever sits in the corner is cut out of the one behind it, by 2px once it is scaled. */
+.work-mark[data-work-mark="coin"] > [data-work-part="loader"],
+.work-mark[data-work-mark="ring"] > [data-work-part="coin"] {
+  z-index: 1;
+  transform: var(--corner);
+  background-color: var(--background);
+  box-shadow: 0 0 0 4.4px var(--background);
+}
+.work-mark [data-slot="spinner"] {
+  transition:
+    opacity var(--dur-short4) var(--ease-standard),
+    visibility var(--dur-short4);
+}
+.work-mark[data-work-mark="ring"] [data-slot="spinner"] {
+  opacity: 0;
+  visibility: hidden;
+}
+.work-mark[data-work-trade="ring"] [data-work-part="ring"] {
+  animation: m-fade-in var(--dur-medium2) var(--ease-standard) both;
+}
+.work-mark [data-step-arc] {
+  transition: stroke-dasharray var(--dur-medium2) var(--ease-standard);
 }
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
@@ -1415,6 +1481,38 @@
   opacity: 1;
 }
 
+/* The first message goes with the coin: its box is one end of `sent-words` and the bubble the other,
+ * named only once no box is, so the two never share it in one snapshot. The bubble's
+ * plate narrows from the box's width, and the words keep to its left edge at their own size. */
+:root[data-morph="coin"] [data-sent-from],
+:root[data-morph="coin"]:not(:has([data-sent-from])) [data-row="t0-me"] [data-slot="my-bubble"] {
+  view-transition-name: sent-words;
+}
+:root[data-morph="coin"]::view-transition-group(sent-words) {
+  animation-duration: var(--dur-long2);
+  animation-timing-function: var(--ease-standard);
+}
+:root[data-morph="coin"]::view-transition-old(sent-words) {
+  animation: none;
+  opacity: 0;
+}
+:root[data-morph="coin"]::view-transition-new(sent-words) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+  overflow: clip;
+  border-radius: 22px;
+  background: var(--muted);
+  animation: none;
+  opacity: 1;
+}
+/* A start that draws no message, such as a canvas's: its box leaves with the page. */
+:root[data-morph="coin"]::view-transition-old(sent-words):only-child {
+  animation: m-fade-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
+  opacity: 1;
+}
+
 /* A place's start opened from the box at the foot of its list, and Back to the list: the box is
  * the one thing that persists (`hub-box`), gliding from its place over the row of places down to
  * the foot or back, while the header, the row and the page fade behind it, the new page arriving
@@ -1501,6 +1599,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .work-mark[data-work-trade="ring"] [data-work-part="ring"] {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
+  }
   .m-scrim,
   .m-fade,
   .m-sheet,

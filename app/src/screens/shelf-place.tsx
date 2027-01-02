@@ -103,6 +103,8 @@ export interface ShelfPlaceOptions extends PlaceStartOptions {
   onResearch: (words: string) => void
   onBack: () => void
   onSearch: () => void
+  /** Opens the bot's profile from an item or answer header's coin. */
+  onProfile?: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
   /**
@@ -135,7 +137,7 @@ const ASK_MISSES = 10
 const WEEK_MS = 7 * DAY_MS
 
 export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
-  const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, backTo, onBack, onSearch, homeRow, lineup } = options
+  const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, onProfile, backTo, onBack, onSearch, homeRow, lineup } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useProfile(bot.id)
@@ -493,7 +495,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const itemPage = current && host && (
     <>
-      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot}>
+      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot} onProfile={onProfile}>
         <HeadAction icon={Trash2Icon} danger onClick={() => setSheet("remove")}>
           Remove
         </HeadAction>
@@ -535,7 +537,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const answerPage = answer && (
     <>
-      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot} />
+      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot} onProfile={onProfile} />
       <AnswerPage
         answer={answer}
         waiting={asking?.state === "asking"}
@@ -550,7 +552,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const body =
     itemPage ||
     answerPage ||
-    (answerId ? <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot} /> : home)
+    (answerId ? <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot} onProfile={onProfile} /> : home)
 
   const writer = usePlaceWriter({ enabled: Boolean(onScreen && body === home && host && offered && !missing && !loadingShelf && !lineup), scope: bot.id, title: "Shelf", bot, focus: choice !== "upload", route: placeRoute(options) })
   const startBox =

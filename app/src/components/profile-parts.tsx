@@ -132,7 +132,7 @@ export type { ProfileTab }
 const TAB_LABELS: Record<ProfileTab, string> = {
   profile: "Profile",
   upcoming: "Upcoming",
-  browser: "Browser",
+  devices: "Devices",
 }
 
 /**
@@ -307,7 +307,8 @@ interface SettingsRowProps {
   accent?: boolean
   /**
    * A control at the row's end that acts in place, on a row that doesn't drill in. Only the
-   * update channel's dropdown takes it (exception E13); a value that is picked from drills in.
+   * update channel's picker trigger takes it (a bottom sheet on a phone, a dropdown on wider
+   * screens, exception E13); a value that is picked from drills in.
    */
   end?: ReactNode
 }

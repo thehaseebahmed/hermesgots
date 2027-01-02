@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Link your host</title>
+<style>
+  /* The app's first run: its AMOLED theme, card and controls (`app/src/index.css`). */
+  @font-face {
+    font-family: 'Figtree Variable';
+    font-weight: 300 900;
+    font-display: swap;
+    src: url('figtree-latin.woff2') format('woff2');
+  }
+  :root {
+    color-scheme: light dark;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --muted: oklch(0.955 0 0);
+    --muted-foreground: oklch(0.44 0 0);
+    --primary: oklch(0.625 0.1772 140.44);
+    --primary-foreground: oklch(0.1828 0.0204 284.2);
+    --destructive: oklch(0.5505 0.2155 19.81);
+    --border: oklch(0.88 0 0);
+    --input: oklch(0.82 0 0);
+    --ring: oklch(0.6638 0.1751 273.13);
+    --thread-from: #00873f;
+    --thread-mid: #1d6fd1;
+    --thread-to: #c93da8;
+    --thread-light: oklch(0.99 0.03 90);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: oklch(0 0 0);
+      --foreground: oklch(0.985 0 0);
+      --muted: oklch(0.2 0 0);
+      --muted-foreground: oklch(0.78 0 0);
+      --primary: oklch(0.8577 0.1092 142.72);
+      --destructive: oklch(0.7556 0.1297 2.76);
+      --border: oklch(1 0 0 / 12%);
+      --input: oklch(1 0 0 / 18%);
+      --ring: oklch(0.8166 0.091 277.31);
+      --thread-from: oklch(0.75 0.158 151);
+      --thread-mid: oklch(0.75 0.15 256);
+      --thread-to: oklch(0.78 0.2 338);
+      --thread-light: oklch(1 0 0);
+    }
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 100dvh;
+    margin: 0;
+    padding-top: 200px;
+    overflow-x: clip;
+    background: var(--background);
+    color: var(--foreground);
+    font: 15px/1.5 'Figtree Variable', system-ui, sans-serif;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 20px max(24px, env(safe-area-inset-bottom));
+    border-radius: 28px 28px 0 0;
+    background: var(--background);
+    animation: card 300ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+  }
+  @keyframes card {
+    from {
+      transform: translateY(40px);
+      opacity: 0;
+    }
+  }
+  @media (min-width: 768px) {
+    main {
+      width: 460px;
+      margin: 0 auto 32px;
+      padding: 24px;
+      border-radius: 24px;
+      box-shadow: 0 0 0 1px var(--border);
+    }
+  }
+  @media (min-width: 1024px) {
+    body {
+      justify-content: center;
+      padding-top: 0;
+    }
+    main {
+      margin-bottom: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    main {
+      animation: none;
+    }
+  }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 36px;
+    letter-spacing: -0.02em;
+  }
+  dl {
+    margin: 0;
+    border-radius: 18px;
+    background: var(--muted);
+    font-size: 16px;
+  }
+  dl div {
+    display: flex;
+    align-items: baseline;
+    min-height: 48px;
+    padding: 12px 16px;
+  }
+  dl div + div {
+    border-top: 1px solid var(--border);
+  }
+  dt {
+    flex: none;
+    width: 78px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  p {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  #status {
+    color: var(--destructive);
+    font-weight: 500;
+  }
+  code {
+    font: 13px ui-monospace, monospace;
+  }
+  #status:empty {
+    display: none;
+  }
+  button {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font: 600 16px 'Figtree Variable', system-ui, sans-serif;
+    cursor: pointer;
+  }
+  button:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:disabled {
+    background: var(--muted);
+    color: var(--muted-foreground);
+    cursor: default;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>
+<canvas id="threads" aria-hidden="true"></canvas>
+<main id="card" data-link="linking">
+  <h1 id="title">Linking your host</h1>
+  <dl id="destination" hidden>
+    <div><dt>Host</dt><dd id="host"></dd></div>
+    <div><dt>Link to</dt><dd id="return-to"></dd></div>
+  </dl>
+  <p id="note" hidden>Only link if you started this in Gots.</p>
+  <p id="status" role="alert"></p>
+  <button id="link" type="button" hidden>Link</button>
+  <button id="open" type="button" hidden>Open Gots</button>
+</main>
+<script>
+  const api = '../../api/plugins/gots/signin/grant'
+  const card = document.getElementById('card')
+  const title = document.getElementById('title')
+  const destination = document.getElementById('destination')
+  const note = document.getElementById('note')
+  const status = document.getElementById('status')
+  const link = document.getElementById('link')
+  const open = document.getElementById('open')
+
+  const failed = 'Couldn’t link. Reload and try again.'
+  // What the server checked and the page shows. The press posts this, never the address bar's.
+  let checked = null
+
+  // Answers null when Hermes wants a sign-in first, which brings the person back here. Throws only
+  // words fit to show: the plugin's own, or ours in place of another server's.
+  async function ask(url, options) {
+    const answer = await fetch(url, options)
+    if (answer.status === 401) {
+      const here = encodeURIComponent(location.pathname + location.search)
+      location.assign('../../login?next=' + here)
+      return null
+    }
+    const body = await answer.json()
+    if (!answer.ok) throw body.error?.message ?? failed
+    return body
+  }
+
+  // Whether the person got here by signing in on this host's login page just now. The referrer
+  // alone could be named by whoever opened the page, and the history entry left behind alone by a
+  // site that sends a login page it opened on here: neither can forge both.
+  function fromLoginPage() {
+    const login = new URL('../../login', location.href)
+    const isLogin = (address) => {
+      if (!address) return false
+      const url = new URL(address)
+      return url.origin === login.origin && url.pathname === login.pathname
+    }
+    const arrived = window.navigation?.activation
+    return (
+      performance.getEntriesByType('navigation')[0].type === 'navigate' &&
+      isLogin(document.referrer) &&
+      isLogin(arrived?.from?.url)
+    )
+  }
+
+  // `gots://link` says nothing to a person. A web address is theirs to recognise, and keeps its
+  // scheme where that isn't https.
+  function placeName(returnTo) {
+    if (returnTo.startsWith('gots:')) return 'Gots on this device'
+    return new URL(returnTo).origin.replace('https://', '')
+  }
+
+  // The typed address, whose port the person knows, but only where it names the host they are on: it
+  // came with the link that opened this page.
+  function hostName() {
+    const typed = checked.host ? new URL(checked.host) : location
+    return typed.hostname === location.hostname ? typed.host : location.host
+  }
+
+  function offerLink() {
+    document.getElementById('host').textContent = hostName()
+    document.getElementById('return-to').textContent = placeName(checked.return_to)
+    title.textContent = 'Link your host'
+    card.dataset.link = 'idle'
+    destination.hidden = note.hidden = link.hidden = false
+  }
+
+  async function press() {
+    const granted = await ask(api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(checked),
+    })
+    if (!granted) return
+    // A browser can refuse to leave for an app when no press came first, and does not say so.
+    if (checked.return_to.startsWith('gots:')) {
+      destination.hidden = note.hidden = link.hidden = true
+      title.textContent = 'Continue in Gots'
+      card.dataset.link = 'linked'
+      open.onclick = () => location.assign(granted.location)
+      open.hidden = false
+    }
+    location.assign(granted.location)
+  }
+
+  async function show() {
+    const answer = await ask(api + location.search)
+    if (!answer) return
+    const { skip, ...asked } = answer
+    checked = asked
+    if (skip !== 'always' && !(skip === 'after_login' && fromLoginPage())) return offerLink()
+    await press().catch((thrown) => {
+      offerLink()
+      throw thrown
+    })
+  }
+
+  function say(thrown) {
+    title.textContent = 'Link your host'
+    card.dataset.link = 'failed'
+    const words = typeof thrown === 'string' ? thrown : failed
+    // A command stands between backticks, as in the app.
+    const parts = words.split('`').map((part, at) => {
+      if (at % 2 === 0) return part
+      const command = document.createElement('code')
+      command.textContent = part
+      return command
+    })
+    status.replaceChildren(...parts)
+  }
+
+  link.addEventListener('click', async () => {
+    link.disabled = true
+    link.textContent = 'Linking…'
+    card.dataset.link = 'linking'
+    status.textContent = ''
+    await press().catch((thrown) => {
+      say(thrown)
+      link.disabled = false
+      link.textContent = 'Link'
+    })
+  })
+
+  // Come back to from the browser's memory, the page is as it was left: busy leaving.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) location.reload()
+  })
+
+  // Another site could lay its own page over a framed button and borrow the press.
+  if (window.top === window.self) show().catch(say)
+  else say('Open this page in its own tab.')
+</script>
+<script src="signin-threads.js"></script>

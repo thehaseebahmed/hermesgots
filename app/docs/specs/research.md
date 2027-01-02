@@ -145,7 +145,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### One mission, top to bottom
 
-- Header: back to Research, the bot's coin, Share once signed in, and the … menu. Share is its icon alone below a desktop. The coin is where a start page's coin lands as the mission it started opens; the compact navigation bar has no mission title.
+- Header: back to Research, the bot's coin, Share once signed in, and the … menu. Share is its icon alone below a desktop. The coin is where a start page's coin lands as the mission it started opens, and opens the bot's profile with the face morph; the compact navigation bar has no mission title.
 - In the page itself: the kind, the full mission title (wraps without truncating, even for long words), the bot name, when, depth, sources (a link to them all) and claims. Facts wrap as needed. For Learn, Verify and Literature review, the learning goal, confirmed restatement or confirmed question is an unlabelled subtitle directly below the title and above the facts. Until it’s finished, the question you asked shows below the title and facts.
 - The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
 - Then the sections. The shared Show references preference reveals claim numbers after the sentences they support; shared links keep their references visible. A Learn guide has Guide and Practice, with Sources as a third tab on a phone.

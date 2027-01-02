@@ -40,6 +40,7 @@ import { reasonText } from "@/lib/wait-text"
 import {
   SUBAGENT_STATUS,
   changesByFile,
+  codeLine,
   fileKindOf,
   prHeading,
   prLine,
@@ -131,7 +132,7 @@ export function NeedCard({
       why={why}
       icon={Icon}
       title={s.title}
-      where={`${s.project} · ${s.branch}`}
+      where={codeLine(s.project, s.branch)}
       box={BOX[kind](s)}
       mono={kind === "approval"}
       face={face ? botById(s.who) : undefined}
@@ -159,7 +160,7 @@ export function NeedView({
   why: string
   icon: LucideIcon
   title: string
-  /** The project and branch, in the code face. */
+  /** The project and worktree, in the code face. */
   where: string
   box?: string
   /** Draw the box in the code face, as a command is. */
@@ -232,7 +233,7 @@ export function WorkingCard({
   return (
     <WorkingRow
       title={s.title}
-      where={`${s.project} · ${s.branch}`}
+      project={s.project}
       step={stepOf(s)}
       steps={{ done: doneOf(s), total: s.todos.length }}
       helpers={s.helpers.length}
@@ -249,15 +250,47 @@ export function WorkingCard({
 }
 
 /**
- * A working session as a three-line thread row, so the Working band reads like the rest of the bot's
+ * A working session's picture in a list that mixes bots: the bot's coin with the spinner in its
+ * corner until a to-do list is read. Then the two trade places (`.work-mark` in `src/index.css`):
+ * the spinner grows into the step ring as the coin shrinks into the corner it left.
+ */
+function WorkMark({ bot, steps }: { bot: Bot; steps?: { done: number; total: number } }) {
+  const ring = Boolean(steps?.total)
+  // A mark that mounts already holding its steps has no trade to play: only one that starts on its
+  // coin does. Returning from a session keeps the ring, so its fade does not replay.
+  const [startedWithRing] = useState(ring)
+  const traded = ring && !startedWithRing
+  return (
+    <span
+      data-work-mark={ring ? "ring" : "coin"}
+      data-work-trade={traded ? "ring" : undefined}
+      className="work-mark relative block size-11"
+    >
+      <span data-work-part="loader" className="absolute inset-0 rounded-full">
+        <WorkSpinner className="absolute inset-0 m-auto size-9" />
+        {ring && steps && (
+          <span data-work-part="ring" className="absolute inset-0">
+            <StepRing done={steps.done} total={steps.total} size={44} />
+          </span>
+        )}
+      </span>
+      <span data-work-part="coin" className="absolute inset-0 rounded-full">
+        <CoinFace coin={bot} size={44} />
+      </span>
+    </span>
+  )
+}
+
+/**
+ * A working session as a two-line thread row, so the Working band reads like the rest of the bot's
  * lists: its step ring where a thread's picture stands (a spinner in a code tile until a to-do list
  * is read) with a blue count of its sub-agents on it, the title with the time on the right, then
- * where it runs, then the step it is on — every width draws it, since it has a line of its own —
- * with the lines changed and the unread dot on the right.
+ * one line naming the project and the step it is on, with the lines changed and the unread dot on
+ * the right.
  */
 export function WorkingRow({
   title,
-  where,
+  project,
   step,
   steps,
   helpers = 0,
@@ -265,13 +298,14 @@ export function WorkingRow({
   rem = 0,
   when,
   face,
+  bot,
   fresh,
   unread,
   onOpen,
   pickKey,
 }: {
   title: string
-  where: string
+  project: string
   step: string
   steps?: { done: number; total: number }
   helpers?: number
@@ -280,6 +314,8 @@ export function WorkingRow({
   /** The last time it moved, in a thread row's words: "14:24", "Yesterday". */
   when?: string
   face?: Bot
+  /** Whose session it is, in a list that mixes every bot's: its coin shares the picture's place. */
+  bot?: Bot
   fresh?: boolean
   unread?: boolean
   onOpen?: () => void
@@ -288,20 +324,25 @@ export function WorkingRow({
 }) {
   const pick = usePick(pickKey ?? "", onOpen)
   const pickable = pickKey !== undefined
-  const label = `Coding session, ${title}. ${where}. ${step}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${helpers ? ` ${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"}.` : ""}${unread ? " Unread." : ""}`
+  const line = codeLine(project, step)
+  const label = `${bot ? `${bot.name}’s ` : ""}Coding session, ${title}. ${line}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${helpers ? ` ${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"}.` : ""}${unread ? " Unread." : ""}${bot && pickable ? " Hold to select." : ""}`
   return (
     <button
       type="button"
       aria-label={label}
+      data-sound={bot && pick.selecting ? "check" : undefined}
       {...(pickable ? pick.props : { onClick: onOpen })}
       className={cn(
-        "-mx-2 flex min-h-16 items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "flex min-h-16 items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        bot ? "w-full" : "-mx-2",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
         pickable && pick.picked && PICKED,
       )}
     >
       <span aria-hidden className="relative shrink-0">
-        {steps?.total ? (
+        {bot ? (
+          <WorkMark bot={bot} steps={steps} />
+        ) : steps?.total ? (
           <StepRing done={steps.done} total={steps.total} size={44} />
         ) : (
           <span className="relative inline-flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
@@ -322,12 +363,10 @@ export function WorkingRow({
           {when && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{when}</span>}
         </span>
         <span className="flex min-w-0 items-center gap-2 text-sm">
-          <span
-            data-code-line="where"
-            className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-            title={where}
-          >
-            {where}
+          <span data-code-line="line" className="min-w-0 truncate" title={line}>
+            <span className="font-mono text-xs text-muted-foreground">{project}</span>
+            <span className="text-muted-foreground"> - </span>
+            <span className={GREEN_TEXT}>{step}</span>
           </span>
           {(add + rem > 0 || unread) && (
             <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -335,13 +374,6 @@ export function WorkingRow({
               {unread && <UnreadDot />}
             </span>
           )}
-        </span>
-        <span
-          data-code-line="step"
-          className={cn("flex min-w-0 text-sm", GREEN_TEXT)}
-          title={step}
-        >
-          <span className="min-w-0 truncate">{step}</span>
         </span>
       </span>
     </button>

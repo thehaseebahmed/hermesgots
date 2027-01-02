@@ -4,7 +4,7 @@
  * answers taps (open the steps, answer the OK, tick a choice, type while it works, stop it) so a
  * reviewer can try the moment rather than only look at it.
  */
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { LiveTab, StuckCard } from "./browse-parts"
 import { AskedCard } from "./asked-card"
@@ -34,13 +34,16 @@ import { StartEmpty } from "./start-empty"
 import { ChatSkeleton } from "./chat-skeleton"
 import { Spinner } from "./ui/spinner"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import { ComposerSteps } from "./composer-steps"
 import { useNow } from "./use-now"
+import { useSendLift } from "./use-send-lift"
 import { ThinkingCard, ThinkingMeter } from "./thinking-meter"
 import { useDevice } from "./responsive"
 import { FaceBar } from "./thread-bar"
+import { keepPress } from "@/lib/send-lift"
 import { chatNotice, chatRun } from "@/lib/provider-usage"
 import { BOT_LEVEL, type Thinking } from "@/lib/thinking-level"
-import { ApprovalCard, QuestionCard } from "./docked-cards"
+import { ApprovalCard, QuestionCard, QueuePausedCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
 import { PlusSheet } from "./sheets"
 import { ChatUsageCard, UsageNote, UsageRing } from "./usage-chat"
@@ -48,6 +51,9 @@ import { CLAUDE_LOW, CLAUDE_OUT, CONTEXT, HOME, NOW } from "./usage-data"
 import { Presence } from "./presence"
 
 const noop = () => {}
+
+/** What a board's box and its log know the one chat they share by. */
+const STORY_CHAT = "story"
 
 /** The accounts behind each state a chat's usage can be in. */
 const ACCOUNTS = { room: HOME, low: CLAUDE_LOW, out: CLAUDE_OUT, moved: CLAUDE_OUT, silent: [] }
@@ -79,9 +85,20 @@ export function ChatLog({
   // The board's own clock: an age it draws is a distance back from now, so a story left open on a
   // desk for an hour still shows the moment it names rather than an hour older.
   const clock = useNow()
+  const log = useRef<HTMLDivElement>(null)
+  const sent = useMemo(
+    () => items.flatMap((x, i) => (x.k === "me" ? [{ id: `story-${i}`, words: x.t }] : [])),
+    [items],
+  )
+  useSendLift({ chat: STORY_CHAT, log, sent })
   const when = (item: { ago?: number }) => (item.ago === undefined ? undefined : clock - item.ago)
   return (
-    <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+    <div
+      ref={log}
+      role="log"
+      aria-live="polite"
+      className="mx-auto flex max-w-[672px] flex-col gap-4"
+    >
       {earlier && (
         <div className="flex shrink-0 justify-center">
           <span className="rounded-full bg-background/90 p-2 shadow-sm">
@@ -102,15 +119,16 @@ export function ChatLog({
             return <AccountLine key={i} label={x.t} />
           case "me":
             return (
-              <MyBubble
-                key={i}
-                text={x.t}
-                state={x.st}
-                at={when(x)}
-                botName={botName}
-                onAgain={() => {}}
-                onRemove={() => {}}
-              />
+              <div key={i} data-row={`story-${i}`} className="contents">
+                <MyBubble
+                  text={x.t}
+                  state={x.st}
+                  at={when(x)}
+                  botName={botName}
+                  onAgain={() => {}}
+                  onRemove={() => {}}
+                />
+              </div>
             )
           case "bot":
             return x.routine ? (
@@ -267,6 +285,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   }
   const send = () => {
     const t = text.trim()
+    keepPress(STORY_CHAT, t)
     setText("")
     if (seed.offline) return setItems((xs) => [...xs, { k: "me", t, st: "failed" }])
     if (busy && now) {
@@ -337,6 +356,24 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           onPick={(c) => answerQuestion(c)}
         />
       )
+    ) : dock === "paused" ? (
+      <QueuePausedCard
+        rows={[
+          {
+            id: "lost_1",
+            text: "summarise the open pull requests and what each one still needs",
+            lost: true,
+          },
+          {
+            id: "held_1",
+            text: "check the merged ones too and add them to the weekly note",
+            lost: false,
+          },
+        ]}
+        onDiscard={async () => {
+          setDock(undefined)
+        }}
+      />
     ) : (
       <Composer
         botName={name}
@@ -351,6 +388,9 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         plusAnchor={plusAnchor}
         plusOpen={sheet === "plus"}
         busy={busy}
+        header={
+          device === "phone" && seed.todos ? <ComposerSteps todos={seed.todos} live={busy} /> : undefined
+        }
         edge={edge}
         tools={
           <>
