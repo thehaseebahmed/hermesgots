@@ -88,7 +88,9 @@ export function nfJwtFromCookie(cookie: string): string | null {
 export function savedSessionTokens(raw: string | null): { access: string; refresh: string } | null {
   if (!raw) return null
   try {
-    const held = JSON.parse(raw) as { token?: { access_token?: unknown; refresh_token?: unknown } } | null
+    const held = JSON.parse(raw) as {
+      token?: { access_token?: unknown; refresh_token?: unknown }
+    } | null
     const access = held?.token?.access_token
     if (typeof access !== "string" || !access) return null
     const refresh = held?.token?.refresh_token

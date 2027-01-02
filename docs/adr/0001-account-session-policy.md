@@ -24,5 +24,6 @@ ended.
 browser's `nf_jwt` and `nf_refresh` cookies are session cookies, so closing the browser loses them
 while the saved session `@netlify/identity` keeps in localStorage remains. On load, when `nf_jwt`
 is absent, the app writes both cookies back from that saved session, and the checks above decide
-whether the session stands. Sign-out clears both the cookies and the saved session, so a signed-out
-browser restores nothing.
+whether the session stands. This replaces the earlier reading that a cookie cleared by hand leaves
+nothing to stand on: a cleared cookie is restored while the saved session names its tokens.
+Sign-out clears both the cookies and the saved session, so a signed-out browser restores nothing.

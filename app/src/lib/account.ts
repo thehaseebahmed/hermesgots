@@ -100,13 +100,14 @@ export async function loadAccount(): Promise<Account> {
 }
 
 /** The localStorage entry `@netlify/identity` saves the browser session in (gotrue-js's own key). */
-const SAVED_SESSION_KEY="gotrue.user"
+const SAVED_SESSION_KEY = "gotrue.user"
 
 /**
  * Puts the auth cookies back from the saved browser session when a returning visit has none:
  * `@netlify/identity` writes both cookies as session cookies, so a closed browser loses them, and
- * its `getUser()` clears the saved session when the `nf_jwt` cookie is missing. The same attributes
- * the library sets keep every reader (the library, the site's functions) on the same session.
+ * its `getUser()` clears the saved session when the `nf_jwt` cookie is missing. The remaining
+ * attributes match the library's, with `secure` only on an https page so a local page keeps its
+ * session too.
  */
 function restoreSessionCookies() {
   if (nfJwtFromCookie(document.cookie)) return
