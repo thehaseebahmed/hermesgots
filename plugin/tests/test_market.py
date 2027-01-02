@@ -521,6 +521,9 @@ class AddedTests(AddTests):
         self.assertFalse(got["notes"]["switchable"])
         self.assertFalse(got["notes"]["removable"])
 
+    def test_the_host_advertises_the_installed_list_shape(self):
+        self.assertIn("market_installed", [name for name, _ in market.FEATURES])
+
     def test_an_own_skill_is_switched_and_removed_by_its_name(self):
         switched, removed = [], []
         held = [{"id": "own:skill/mine", "local": "mine", "on": True}]

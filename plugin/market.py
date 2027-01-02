@@ -117,6 +117,11 @@ def canvases_available() -> Optional[str]:
     return _gate("canvas")
 
 
+def installed_available() -> Optional[str]:
+    """The added list holds every skill and server with the controls this host offers."""
+    return None
+
+
 def available() -> Optional[str]:
     """Why this host has no marketplace, or None when it can add at least one kind of thing."""
     gates = [_gate(kind) for kind in KINDS]
@@ -125,6 +130,7 @@ def available() -> Optional[str]:
 
 FEATURES: Tuple[Tuple[str, Callable[[], Optional[str]]], ...] = (
     ("market", available),
+    ("market_installed", installed_available),
     ("market_skills", skills_available),
     ("market_mcp", servers_available),
     ("market_plugins", plugins_available),

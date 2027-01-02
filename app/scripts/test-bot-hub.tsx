@@ -2385,7 +2385,7 @@ test("profile Skills and Tools open Marketplace Installed with the kind and bot 
   ])
   const realFetch = globalThis.fetch
   globalThis.fetch = MARKET_HOST(
-    ["skills", "mcps", "market", "market_skills", "market_mcp"],
+    ["skills", "mcps", "market", "market_installed", "market_skills", "market_mcp"],
     MARKET_ITEMS,
   ) as typeof fetch
   const screen = (place: string) => (
@@ -2492,7 +2492,7 @@ test("old profile Skills and Tools addresses redirect to Marketplace Installed",
   ])
   const realFetch = globalThis.fetch
   globalThis.fetch = MARKET_HOST(
-    ["skills", "mcps", "market", "market_skills", "market_mcp"],
+    ["skills", "mcps", "market", "market_installed", "market_skills", "market_mcp"],
     MARKET_ITEMS,
   ) as typeof fetch
   const screen = (place: string) => (
@@ -2518,6 +2518,40 @@ test("old profile Skills and Tools addresses redirect to Marketplace Installed",
       )
       assert.match(find("main")?.textContent ?? "", /Notes/)
     })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("an older Marketplace plugin hides Skills and Tools", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://profile-oldmarket.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info")
+      return json({ features: ["skills", "mcps", "market", "market_skills", "market_mcp"] })
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const rows = [...document.querySelectorAll("main button")].map((b) => b.textContent ?? "")
+        assert.equal(
+          rows.some((text) => text.startsWith("Skills") || text.startsWith("Tools")),
+          false,
+          "no Skills or Tools row on a plugin without the installed list shape",
+        )
+      },
+    )
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()

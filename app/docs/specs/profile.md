@@ -117,7 +117,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Skills and Tools: their profile pages retire; the rows open Marketplace › Installed on the
   matching kind with this bot selected (the bot filter in Lineup), and the old `profile/skills`
   and `profile/tools` addresses redirect there. Both rows hide where the host has no Marketplace
-  features for that kind.
+  features for that kind, or has an older plugin without the expanded Installed list.
 
 ### An unlinked bot's connection
 

@@ -978,7 +978,9 @@ function Market({
               }
               body={
                 sheet.item.kind === "skill"
-                  ? `${sheet.bot.name} stops knowing it. You can add it again.`
+                  ? sheet.item.id.startsWith("own:skill/")
+                    ? "It’s deleted from the bot’s host."
+                    : `${sheet.bot.name} stops knowing it. You can add it again.`
                   : "Keys it was given stay on the host."
               }
               yes="Remove"

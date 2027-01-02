@@ -807,8 +807,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                     )}
                   </SettingsSection>
                 )}
-                {has(MARKET_FEATURES.market) &&
-                  (has(MARKET_FEATURES.skills) || has(MARKET_FEATURES.mcp)) && (
+                {(has(MARKET_FEATURES.market) &&
+                  has(MARKET_FEATURES.installed) &&
+                  (has(MARKET_FEATURES.skills) || has(MARKET_FEATURES.mcp))) && (
                     <SettingsSection title="What it can use">
                       {has(MARKET_FEATURES.skills) && (
                         <SettingsRow

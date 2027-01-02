@@ -4,6 +4,7 @@ import type { MarketTab } from "@/components/market-item"
 /** `market` gates the place; each kind's tab needs its own. */
 export const MARKET_FEATURES = {
   market: "market",
+  installed: "market_installed",
   skills: "market_skills",
   mcp: "market_mcp",
   plugins: "market_plugins",

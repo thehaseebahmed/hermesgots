@@ -526,6 +526,31 @@ test("Installed lists every skill and plugin server with only the controls the h
   })
 })
 
+test("removing a bot's own skill says it is deleted from its host", async () => {
+  const at = host({})
+  const own = {
+    ...SKILL,
+    id: "own:skill/pixel",
+    name: "Pixel art",
+    local: "pixel",
+    on: true,
+    switchable: true,
+    removable: true,
+  }
+  at.give(own)
+  await place(`item?id=${encodeURIComponent(own.id)}`, async () => {
+    await until(() => Boolean(button("Remove from Hermes")), "its page offers to remove it")
+    await click(button("Remove from Hermes"))
+    await until(
+      () =>
+        (document.querySelector('[role="alertdialog"]')?.textContent ?? "").includes(
+          "deleted from the bot’s host",
+        ),
+      "the confirmation names the host deletion",
+    )
+  })
+})
+
 test("what went wrong on a bot is read in full from its row", async () => {
   const at = host({})
   at.give({ ...SERVER, local: "notion", on: true, state: "failed", reason: "502 from its host" })
