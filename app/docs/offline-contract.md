@@ -76,6 +76,7 @@ with no row fails the gates.
 | `src/lib/mcp-host.ts` | cached | The tool servers a bot has keep their last answer; connecting one is a write and is refused (step 5). |
 | `src/lib/meetings-host.ts` | cached | The list and a meeting's notes keep their last answer; the recording and every step that makes one are online-only (step 5). |
 | `src/lib/plugin-info.ts` | cached | What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5). |
+| `src/lib/plugin-info-core.ts` | cached | What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5). |
 | `src/lib/plugin-request.ts` | online-only | This is the request itself: an ask with no host to answer is a failed ask, and it says which failure. |
 | `src/lib/preview-download.ts` | online-only | Saving a picture, clip or recording reads its signed address's bytes, which needs its host or a copy already on the device; a note, page or diagram saves the words or drawing the panel already holds. |
 | `src/lib/preview-host.ts` | cached | A note's or a page's words are kept under the Previewer's budget; the signed address of a picture is not, since it expires (step 7). |

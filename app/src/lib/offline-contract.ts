@@ -278,6 +278,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5).",
   },
   {
+    item: "src/lib/plugin-info-core.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5).",
+  },
+  {
     item: "src/lib/plugin-request.ts",
     kind: "host-read",
     contract: "online-only",

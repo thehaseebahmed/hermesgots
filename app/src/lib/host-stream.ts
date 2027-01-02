@@ -14,7 +14,7 @@ import { db, type Profile } from "@/lib/db"
 import { getSettings } from "@/lib/device-settings"
 import { MISSING_ROUTE_MS } from "@/lib/freshness"
 import { hostOriginUrl, isDefaultProfile, profileSlugOf, defaultProfileOf } from "@/lib/host-url"
-import { pluginInfo } from "@/lib/plugin-info"
+import { pluginInfo } from "@/lib/plugin-info-core"
 import { pluginRequest } from "@/lib/plugin-request"
 import { deviceIsOnline, noteDevice, subscribeReach } from "@/lib/reach"
 
