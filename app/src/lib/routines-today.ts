@@ -7,16 +7,11 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import type { LaterRow } from "@/components/threads-data"
 import type { Profile } from "@/lib/db"
-import { READ_TIMEOUT_MS, ROUTINES_MS, SAFETY_MS } from "@/lib/freshness"
-import { hostOriginUrl, profileSlugOf, serverRoot } from "@/lib/host-url"
-import { BudgetSkipped, BACKGROUND_LIMIT } from "@/lib/host-budget"
-import {
-  frameWakes,
-  hostWorkState,
-  onHostFrame,
-  subscribeHostStream,
-  useHostStream,
-} from "@/lib/host-stream"
+import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
+import { profileSlugOf, serverRoot } from "@/lib/host-url"
+import { BudgetSkipped } from "@/lib/host-budget"
+import { createOriginWatches, type OriginWatch } from "@/lib/host-origin-watch"
+import { useHostStream } from "@/lib/host-stream"
 import { ask } from "@/lib/net-watch"
 import { pluginCall } from "@/lib/plugin-info"
 import { timeOf } from "@/lib/routine-plan"
@@ -75,23 +70,7 @@ interface JobWatch {
   count: number
 }
 
-interface JobOrigin {
-  host: string
-  bots: Set<string>
-  timer?: ReturnType<typeof setTimeout>
-  waitTimer?: ReturnType<typeof setTimeout>
-  fallback: boolean
-  pending: boolean
-  frames: Map<string, () => void>
-  busy: boolean
-  cursor: number
-}
-
-/** A host's `/info` answers in a moment; if it doesn't, per-bot polling starts rather than waiting. */
-const STATE_WAIT_MS = 250
-
 const jobWatchers = new Map<string, JobWatch>()
-const jobOrigins = new Map<string, JobOrigin>()
 const jobKnown = new Map<string, Profile>()
 
 const dueJobBot = (bot: Profile, now = Date.now()) => {
@@ -129,41 +108,7 @@ async function readBotJobs(
   }
 }
 
-async function readOriginJobsPerBot(origin: JobOrigin) {
-  const ids = [...origin.bots].filter((id) => jobWatchers.has(id) && jobKnown.has(id))
-  if (!ids.length) return
-  let next = origin.cursor % ids.length
-  let skipped = false
-  let left = ids.length
-  const take = () => {
-    if (skipped || left <= 0) return undefined
-    for (let step = 0; step < ids.length; step++) {
-      const at = (next + step) % ids.length
-      const id = ids[at]
-      if (!jobWatchers.has(id) || !jobKnown.has(id)) continue
-      next = (at + 1) % ids.length
-      left -= 1
-      return id
-    }
-    return undefined
-  }
-  const worker = async () => {
-    for (;;) {
-      const id = take()
-      if (id === undefined) return
-      const outcome = await readBotJobs(id, { background: true })
-      if (outcome === "skipped") {
-        skipped = true
-        origin.cursor = ids.indexOf(id)
-        return
-      }
-      origin.cursor = next
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(BACKGROUND_LIMIT, ids.length) }, worker))
-}
-
-async function readOriginJobsBatch(origin: JobOrigin, defaultBot: Profile) {
+async function readOriginJobsBatch(origin: OriginWatch, defaultBot: Profile) {
   const bots = [...origin.bots]
     .map((id) => jobKnown.get(id))
     .filter((bot): bot is Profile => Boolean(bot && bot.baseUrl))
@@ -193,124 +138,16 @@ async function readOriginJobsBatch(origin: JobOrigin, defaultBot: Profile) {
   }
 }
 
-function scheduleJobOrigin(origin: JobOrigin, delay: number) {
-  clearTimeout(origin.timer)
-  origin.timer = setTimeout(() => {
-    origin.timer = undefined
-    void tickJobOrigin(origin)
-  }, delay)
-}
+const jobWatches = createOriginWatches({
+  pollMs: ROUTINES_MS,
+  frameKinds: ["cron"],
+  readable: (id) => jobWatchers.has(id) && jobKnown.has(id),
+  readBot: (id, background) => readBotJobs(id, background ? { background: true } : {}),
+  readBatch: readOriginJobsBatch,
+  wakeOnFrame: (id) => void readBotJobs(id, { force: true }),
+})
 
-async function tickJobOrigin(origin: JobOrigin) {
-  if (jobOrigins.get(origin.host) !== origin) return
-  let state = hostWorkState(origin.host)
-  if (!state.ready) {
-    if (!origin.fallback) {
-      if (origin.waitTimer === undefined)
-        origin.waitTimer = setTimeout(() => {
-          origin.waitTimer = undefined
-          origin.fallback = true
-          void tickJobOrigin(origin)
-        }, STATE_WAIT_MS)
-      return
-    }
-    state = { ready: true, stream: false, batch: false }
-  } else {
-    clearTimeout(origin.waitTimer)
-    origin.waitTimer = undefined
-    origin.fallback = false
-  }
-  if (origin.busy) return
-  origin.busy = true
-  try {
-    if (document.visibilityState === "visible") {
-      if (state.stream) await readOriginJobsPerBot(origin)
-      else if (state.batch && state.defaultBot) await readOriginJobsBatch(origin, state.defaultBot)
-      else await readOriginJobsPerBot(origin)
-    }
-  } finally {
-    origin.busy = false
-  }
-  if (jobOrigins.get(origin.host) !== origin) return
-  if (origin.pending) {
-    origin.pending = false
-    void tickJobOrigin(origin)
-    return
-  }
-  const next = hostWorkState(origin.host)
-  scheduleJobOrigin(origin, next.stream ? SAFETY_MS : ROUTINES_MS)
-}
-
-function kickJobOrigin(origin: JobOrigin) {
-  clearTimeout(origin.timer)
-  origin.timer = undefined
-  if (origin.busy) {
-    origin.pending = true
-    return
-  }
-  void tickJobOrigin(origin)
-}
-
-let hearingJobHost = false
-let stopJobHost: (() => void) | undefined
-
-const onJobHostChange = () => {
-  for (const origin of [...jobOrigins.values()]) {
-    const state = hostWorkState(origin.host)
-    if (!state.ready) continue
-    if (origin.timer === undefined) {
-      void tickJobOrigin(origin)
-      continue
-    }
-    scheduleJobOrigin(origin, state.stream ? SAFETY_MS : ROUTINES_MS)
-  }
-}
-
-function syncJobHostListener() {
-  const wanted = jobOrigins.size > 0
-  if (wanted === hearingJobHost) return
-  hearingJobHost = wanted
-  if (wanted) {
-    stopJobHost = subscribeHostStream(onJobHostChange)
-    return
-  }
-  stopJobHost?.()
-  stopJobHost = undefined
-}
-
-function attachJobBot(bot: Profile): JobOrigin {
-  const host = hostOriginUrl(bot.baseUrl)
-  let origin = jobOrigins.get(host)
-  if (!origin) {
-    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false, cursor: 0 }
-    jobOrigins.set(host, origin)
-  }
-  if (origin.bots.has(bot.id)) return origin
-  origin.bots.add(bot.id)
-  origin.frames.set(
-    bot.id,
-    onHostFrame(bot.id, (frame) => {
-      if (!frameWakes(frame, ["cron"])) return
-      void readBotJobs(bot.id, { force: true })
-    }),
-  )
-  syncJobHostListener()
-  return origin
-}
-
-function detachJobBot(botId: string) {
-  for (const origin of [...jobOrigins.values()]) {
-    if (!origin.bots.delete(botId)) continue
-    origin.frames.get(botId)?.()
-    origin.frames.delete(botId)
-    if (origin.bots.size > 0) return
-    clearTimeout(origin.timer)
-    clearTimeout(origin.waitTimer)
-    jobOrigins.delete(origin.host)
-    syncJobHostListener()
-    return
-  }
-}
+const { attachBot: attachJobBot, detachBot: detachJobBot, kick: kickJobOrigin } = jobWatches
 
 /**
  * The bot's cron jobs as its host last answered (`GET /api/jobs`, paused ones too), read on cron
@@ -335,7 +172,7 @@ export function useBotsJobs(bots: Profile[]): Map<string, unknown[]> {
   useHostStream(bots)
   useEffect(() => {
     const mine = asked().filter((bot) => bot.baseUrl)
-    const touched = new Set<JobOrigin>()
+    const touched = new Set<OriginWatch>()
     const takes = mine.map((bot) => {
       const owner = jobsOwner(bot)
       const take = (whose: string) => {

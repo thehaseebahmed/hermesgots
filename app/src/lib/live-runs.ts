@@ -8,18 +8,12 @@ import { useEffect, useSyncExternalStore } from "react"
 
 import type { Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
-import { READ_TIMEOUT_MS, RUNS_MS, SAFETY_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, RUNS_MS } from "@/lib/freshness"
 import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
-import { BudgetSkipped, BACKGROUND_LIMIT } from "@/lib/host-budget"
-import {
-  frameWakes,
-  hostWorkState,
-  onHostFrame,
-  subscribeHostStream,
-  useHostStream,
-} from "@/lib/host-stream"
+import { BudgetSkipped } from "@/lib/host-budget"
+import { createOriginWatches, type OriginWatch } from "@/lib/host-origin-watch"
+import { useHostStream } from "@/lib/host-stream"
 import { pluginCall } from "@/lib/plugin-info"
-import { onWake } from "@/lib/wake"
 
 import { reasonText, type WaitingReason } from "./wait-text"
 
@@ -289,23 +283,7 @@ interface BotWatch {
   count: number
 }
 
-interface OriginWatch {
-  host: string
-  bots: Set<string>
-  timer?: ReturnType<typeof setTimeout>
-  waitTimer?: ReturnType<typeof setTimeout>
-  fallback: boolean
-  pending: boolean
-  frames: Map<string, () => void>
-  busy: boolean
-  cursor: number
-}
-
-/** A host's `/info` answers in a moment; if it doesn't, per-bot polling starts rather than waiting. */
-const STATE_WAIT_MS = 250
-
 const watchers = new Map<string, BotWatch>()
-const origins = new Map<string, OriginWatch>()
 const listeners = new Set<() => void>()
 
 function subscribeRuns(listener: () => void) {
@@ -391,42 +369,6 @@ function readBotRuns(botId: string, background = false): Promise<"done" | "skipp
   return state.running
 }
 
-async function readOriginPerBot(origin: OriginWatch, background: boolean) {
-  const ids = [...origin.bots].filter((id) => watchers.has(id) && known.has(id))
-  if (!ids.length) return
-  // Rotate through the bots in two background slots at a time, so every bot is read across ticks
-  // without exceeding the budget, and a skipped bot goes first on the next tick.
-  let next = origin.cursor % ids.length
-  let skipped = false
-  let left = ids.length
-  const take = () => {
-    if (skipped || left <= 0) return undefined
-    for (let step = 0; step < ids.length; step++) {
-      const at = (next + step) % ids.length
-      const id = ids[at]
-      if (!watchers.has(id) || !known.has(id)) continue
-      next = (at + 1) % ids.length
-      left -= 1
-      return id
-    }
-    return undefined
-  }
-  const worker = async () => {
-    for (;;) {
-      const id = take()
-      if (id === undefined) return
-      const outcome = await readBotRuns(id, background)
-      if (outcome === "skipped") {
-        skipped = true
-        origin.cursor = ids.indexOf(id)
-        return
-      }
-      origin.cursor = next
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(BACKGROUND_LIMIT, ids.length) }, worker))
-}
-
 async function readOriginBatch(origin: OriginWatch, defaultBot: Profile) {
   const bots = [...origin.bots]
     .map((id) => known.get(id))
@@ -452,142 +394,26 @@ async function readOriginBatch(origin: OriginWatch, defaultBot: Profile) {
   }
 }
 
-function scheduleOrigin(origin: OriginWatch, delay: number) {
-  clearTimeout(origin.timer)
-  origin.timer = setTimeout(() => {
-    origin.timer = undefined
-    void tickOrigin(origin)
-  }, delay)
-}
+const originWatches = createOriginWatches({
+  pollMs: RUNS_MS,
+  frameKinds: ["runs", "session"],
+  readable: (id) => watchers.has(id) && known.has(id),
+  readBot: (id, background) => readBotRuns(id, background),
+  readBatch: readOriginBatch,
+  wakeOnFrame: (id) => void readBotRuns(id),
+  kickOnWake: true,
+})
 
-async function tickOrigin(origin: OriginWatch) {
-  if (origins.get(origin.host) !== origin) return
-  let state = hostWorkState(origin.host)
-  if (!state.ready) {
-    if (!origin.fallback) {
-      if (origin.waitTimer === undefined)
-        origin.waitTimer = setTimeout(() => {
-          origin.waitTimer = undefined
-          origin.fallback = true
-          void tickOrigin(origin)
-        }, STATE_WAIT_MS)
-      return
-    }
-    state = { ready: true, stream: false, batch: false }
-  } else {
-    clearTimeout(origin.waitTimer)
-    origin.waitTimer = undefined
-    origin.fallback = false
-  }
-  if (origin.busy) return
-  origin.busy = true
-  try {
-    if (document.visibilityState === "visible") {
-      if (state.stream) await readOriginPerBot(origin, true)
-      else if (state.batch && state.defaultBot) await readOriginBatch(origin, state.defaultBot)
-      else await readOriginPerBot(origin, true)
-    }
-  } finally {
-    origin.busy = false
-  }
-  if (origins.get(origin.host) !== origin) return
-  if (origin.pending) {
-    origin.pending = false
-    void tickOrigin(origin)
-    return
-  }
-  const next = hostWorkState(origin.host)
-  scheduleOrigin(origin, next.stream ? SAFETY_MS : RUNS_MS)
-}
-
-function kickOrigin(origin: OriginWatch) {
-  clearTimeout(origin.timer)
-  origin.timer = undefined
-  if (origin.busy) {
-    origin.pending = true
-    return
-  }
-  void tickOrigin(origin)
-}
-
-let hearingHost = false
-let stopHost: (() => void) | undefined
-
-const onHostChange = () => {
-  for (const origin of [...origins.values()]) {
-    const state = hostWorkState(origin.host)
-    if (!state.ready) continue
-    if (origin.timer === undefined) {
-      void tickOrigin(origin)
-      continue
-    }
-    scheduleOrigin(origin, state.stream ? SAFETY_MS : RUNS_MS)
-  }
-}
-
-function syncHostListener() {
-  const wanted = origins.size > 0
-  if (wanted === hearingHost) return
-  hearingHost = wanted
-  if (wanted) {
-    stopHost = subscribeHostStream(onHostChange)
-    return
-  }
-  stopHost?.()
-  stopHost = undefined
-}
-
-function attachBot(bot: Profile): OriginWatch {
-  const host = hostOriginUrl(bot.baseUrl)
-  let origin = origins.get(host)
-  if (!origin) {
-    origin = { host, bots: new Set(), frames: new Map(), busy: false, fallback: false, pending: false, cursor: 0 }
-    origins.set(host, origin)
-  }
-  if (origin.bots.has(bot.id)) return origin
-  origin.bots.add(bot.id)
-  origin.frames.set(
-    bot.id,
-    onHostFrame(bot.id, (frame) => {
-      if (!frameWakes(frame, ["runs", "session"])) return
-      void readBotRuns(bot.id)
-    }),
-  )
-  syncHostListener()
-  return origin
-}
-
-function detachBot(botId: string) {
-  for (const origin of [...origins.values()]) {
-    if (!origin.bots.delete(botId)) continue
-    origin.frames.get(botId)?.()
-    origin.frames.delete(botId)
-    if (origin.bots.size > 0) return
-    clearTimeout(origin.timer)
-    clearTimeout(origin.waitTimer)
-    origins.delete(origin.host)
-    syncHostListener()
-    return
-  }
-}
+const { attachBot, detachBot, kick: kickOrigin, originOf } = originWatches
 
 /** Asks for this bot's runs again now, after the reader did something that moves one. */
 export function refreshRuns(bot: Profile) {
   if (!watchers.has(bot.id)) return
   known.set(bot.id, bot)
-  const origin = origins.get(hostOriginUrl(bot.baseUrl))
+  const origin = originOf(hostOriginUrl(bot.baseUrl))
   void readBotRuns(bot.id)
-  if (origin?.timer !== undefined)
-    scheduleOrigin(origin, hostWorkState(origin.host).stream ? SAFETY_MS : RUNS_MS)
+  if (origin) originWatches.refresh(origin)
 }
-
-// Nothing is read while the app is out of view, so coming back to it reads at once rather than
-// drawing the bots as they were for the rest of a poll's wait.
-onWake(() => {
-  for (const origin of [...origins.values()]) {
-    if (hostWorkState(origin.host).ready) kickOrigin(origin)
-  }
-})
 
 const EMPTY_RUNS = new Map<string, LiveRuns>()
 interface Cached {
