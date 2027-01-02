@@ -619,7 +619,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
    Search and the edit control for the places stand beside it as ghost buttons. The places themselves carry no heading.
 2. Two to four Places shortcuts and More, defaulting to four, or all destinations when five or fewer fit by default. On rail and desktop, More reveals the remaining places above itself and becomes Less. More puts items that need attention first. The current unpinned place remains visible immediately above More when collapsed on wide layouts.
-3. The current bot's thread list, with pinned and Today groups.
+3. The threads the reader pinned, then the inbox: what waits on them and what routines answered (ADR 0373). The rail opens both from an Inbox button under the face.
 4. Account actions: New on the left, a full-width button with the plus and its word, then Usage and Settings on the right in that order. The rail stacks Edit places, Search, the plus circle, Usage and Settings at its foot.
 
 In Lineup, the layout that shows every bot at once, the word Gots stands

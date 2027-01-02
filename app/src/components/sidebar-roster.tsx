@@ -21,7 +21,7 @@ import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
 import { WideColumn } from "./hub"
 import { HubScope } from "./hub-scope"
-import { PLACE_LINES, TODAY } from "./menu-data"
+import { PLACE_LINES, SIDE_GROUPS } from "./menu-data"
 import type { PlaceId } from "./places"
 import { DeviceProvider, type Device } from "./responsive"
 import { RosterRow } from "./roster"
@@ -181,7 +181,7 @@ function SidebarFrameWith({
       </div>
       <div className={cn("flex flex-col gap-3", over && "opacity-40")} inert={!!over}>
         <PlaceList {...chrome.list} onSearch={() => undefined} />
-        <ThreadGroups groups={TODAY} />
+        <ThreadGroups groups={SIDE_GROUPS} />
       </div>
       {over && (
         <>
@@ -265,7 +265,7 @@ function PhoneMenu({
             <SearchGhost className="my-1.5" onClick={() => undefined} />
           </div>
           <div className={cn(roster && "opacity-40")} inert={!!roster}>
-            <ThreadGroups groups={TODAY} />
+            <ThreadGroups groups={SIDE_GROUPS} />
           </div>
         </div>
         <SidebarFoot />

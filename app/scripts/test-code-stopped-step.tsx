@@ -164,6 +164,7 @@ async function openSession(host: Host, read: () => void | Promise<void>) {
       profileId: "p1",
       hermesSessionId: "s-stopped-step",
       title: "Fix the sync tests",
+  pinned: true,
       projectId: "gots",
       createdAt: T - 86_400_000,
       updatedAt: T - 60_000,
@@ -241,9 +242,8 @@ test("a session whose run is going still wears a spinning step", async () => {
 
 test("a session whose run the host cannot stream still wears a spinning step", async () => {
   await openSession({ running: RUNNING, streamGone: true }, () => {
-    assert.match(
-      find('aside[aria-label="Sidebar"] section[aria-label="Working"]')?.textContent ?? "",
-      /Fix the sync tests/,
+    assert.ok(
+      find('aside[aria-label="Sidebar"] section[aria-label="Pinned"] [aria-label="Working"]'),
       "the sidebar says the session works",
     )
     assert.ok(find('main [role="status"]'), "and so does the chat")

@@ -56,6 +56,26 @@ export const RunReading: Story = {
   ),
 }
 
+export const Answer: Story = {
+  name: "An answer from the inbox",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <RoutinesScreen start="answer" />
+    </Screen>
+  ),
+}
+
+export const Answered: Story = {
+  name: "An answer you followed up",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <RoutinesScreen start="answered" />
+    </Screen>
+  ),
+}
+
 export const New: Story = {
   name: "Set it up yourself",
   tags: ["works-today"],

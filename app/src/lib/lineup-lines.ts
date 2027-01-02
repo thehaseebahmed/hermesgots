@@ -5,16 +5,16 @@ import { isClosed, type Thread } from "@/components/threads-data"
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 
 /**
- * `today` says the places stand over Today, which lists every thread that waits, so their lines leave
+ * `inbox` says the places stand over the inbox, which lists every thread that waits, so their lines leave
  * the waits to it. A bot's main chat is in no list there, so Bots keeps saying its own.
  */
 export function lineupLines(
   rows: Thread[],
   mains: Thread[],
   jobs: Map<string, unknown[]>,
-  today = false,
+  inbox = false,
 ): Record<HubPlaceId, PlaceLine> {
-  const lineOf = (of: Thread[], listed = today): PlaceLine => {
+  const lineOf = (of: Thread[], listed = inbox): PlaceLine => {
     const live = of.filter((r) => !isClosed(r))
     const waits = live.filter((r) => r.state === "waiting").length
     if (waits && !listed)

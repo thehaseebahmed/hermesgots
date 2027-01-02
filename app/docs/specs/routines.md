@@ -31,6 +31,10 @@ unlike its line here fails the tests.
   The run in the app’s normal thread view, read only: the thread bar, the reply log with what it said and its work a tap away, and the note in the composer’s place.
 - **Reading a run** · `runreading` · Works today · phone
   A routine’s run in the thread view while its transcript is read from the host: the prompt and skeleton rows, then the run fades in.
+- **An answer from the inbox** · `answer` · New in the app · phone
+  What the routine said, and only that, under the routine’s line, which opens the whole run. The box says Reply to Hermes: nothing is made until you send, and then your first message starts a thread that already holds the answer.
+- **An answer you followed up** · `answered` · New in the app · phone
+  The thread started from it, one press away in the box’s place.
 - **Set it up yourself** · `new` · Works today · phone
   Today’s form with its five fields: name, what it does, when, where the answer lands, and skills. The schedule choices are today’s.
 
@@ -44,7 +48,7 @@ unlike its line here fails the tests.
 ### While it runs, and when it breaks
 
 - **Running now** · `running` · Works today · desktop
-  Run now and the running state work today. The answer lands in Hermes’s chats, as it does now.
+  Run now and the running state work today. The answer lands in the inbox.
 - **Failed 3 times in a row** · `failing` · New in the app · desktop
   Today’s failure words and error. Ask Hermes to fix it opens a chat with the error already in your message.
 
@@ -84,6 +88,14 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   Last X runs for the X the strip draws. Tap one to open it.
 - What it said last time sits on the next-up card in a plate like the failing card’s error, its time above it, capped at two lines on a phone and three wider, where it never stands taller than the time beside it; the routine’s page caps it at six.
 - Errors, skills and cron expressions use JetBrains Mono.
+
+### An answer, and a conversation from it
+
+- A run whose answer is in the inbox opens on that answer, whether it was opened from the sidebar, a notification or the routine’s runs. Opening it reads it.
+- Your words stand under the answer while the thread is made, and the thread takes the page’s place, so Back goes where you came from. If the bot can’t be reached, the words return to the box.
+- One answer starts one thread. Once it has one, the page offers Open the conversation; delete that thread and the box is back.
+- The thread belongs to Threads like any other, named after the routine until the bot titles it. The main chat is never written to.
+- A run that delivered no answer to the inbox keeps the read-only note.
 
 ### One routine, top to bottom
 

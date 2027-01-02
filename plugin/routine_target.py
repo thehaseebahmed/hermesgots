@@ -1,13 +1,12 @@
-"""The chat a routine's answer lands in.
+"""The chat a routine's answer lands in, when it names one.
 
 A routine names where its answer goes in the target half of its ``deliver`` ref, which is what Hermes
-hands the adapter: ``gots`` or ``main`` is the bot's main chat, and anything else names one of the
-bot's chats by the id its own screens open. A ref naming nothing this store holds delivers to the main
-chat, because a lost answer is worse than a wrong chat.
+hands the adapter: ``gots`` or ``main`` is the bot's inbox, and anything else names one of the bot's
+chats by the id its own screens open. A ref naming no chat this store holds goes to the inbox too
+(``inbox.py``), never silently to the main chat.
 
 The answer is the Hermes **session** the chat's transcript is written in, never the chat's own id: the
-app keys its records by an id of its making and names the session inside them. A bare ref names the
-bot's Main: the session its Main record carries, else the bot's own Main session id.
+app keys its records by an id of its making and names the session inside them.
 """
 
 from __future__ import annotations
@@ -22,25 +21,27 @@ from .store import home_of
 logger = logging.getLogger(__name__)
 
 # What a ref says when it means the main chat: a bare channel, the home channel's own value, or the
-# address ADR 0081 wrote into stored jobs.
+# address ADR 0081 wrote into stored jobs. Such a ref goes to the inbox now.
 MAIN_REFS = frozenset({"", "gots", chats.MAIN})
 
 
 def session_for(ref: str, path: Path) -> Optional[str]:
-    """The session the ref addresses, read out of this store's chat records.
+    """The session the ref addresses, or None when it names no chat this store holds.
 
     A ref is a chat's own id, or a Hermes session id for a chat (what a bot running inside one can
-    read from its own context); anything else this store can't name lands in Main.
+    read from its own context). A bare or main ref, or a ref this store can find no chat for, is
+    None: the delivery belongs in the inbox rather than in some other conversation.
     """
     named = (ref or "").strip()
-    if named and named not in MAIN_REFS:
-        session = _session_of(chats.one(path, named))
-        if session:
-            return session
-        if _is_chat(home_of(path), named):
-            return named
-        logger.warning("gots: no chat of this bot holds '%s', so its answer lands in Main", named)
-    return main_session(path)
+    if not named or named in MAIN_REFS:
+        return None
+    session = _session_of(chats.one(path, named))
+    if session:
+        return session
+    if _is_chat(home_of(path), named):
+        return named
+    logger.debug("gots: no chat of this bot holds '%s'; the answer goes to the inbox", named)
+    return None
 
 
 def _is_chat(home: Path, session_id: str) -> bool:
@@ -50,17 +51,6 @@ def _is_chat(home: Path, session_id: str) -> bool:
     except Exception:
         logger.debug("gots: couldn't ask whether %s is a chat's session", session_id, exc_info=True)
         return False
-
-
-def main_session(path: Path) -> Optional[str]:
-    """The bot's main chat: the session its Main record names, else the bot's own Main session."""
-    for entry in chats.read(path).values():
-        value = entry.get("value")
-        if isinstance(value, dict) and value.get(chats.MAIN):
-            session = _session_of(entry)
-            if session:
-                return session
-    return chats.own_main_id(path)
 
 
 def _session_of(entry: Any) -> Optional[str]:

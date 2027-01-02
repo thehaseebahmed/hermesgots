@@ -30,7 +30,7 @@ import {
 import { cn } from "@/lib/utils"
 import { BOTS, botById, type Bot } from "./bots"
 import { FloatButton } from "./float-button"
-import { TODAY as TODAY_THREADS } from "./menu-data"
+import { SIDE_GROUPS } from "./menu-data"
 import { HeadAction, PageFrame, PillButton } from "./page-frame"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
@@ -371,7 +371,7 @@ export function UsageScreen({ start = "home" }: { start?: UsageStart }) {
                   </div>
                   <SearchGhost className="my-1.5" onClick={() => undefined} />
                 </div>
-                <ThreadGroups groups={TODAY_THREADS} />
+                <ThreadGroups groups={SIDE_GROUPS} />
               </div>
               <SidebarFoot usage={{ ...usage, onOpen: () => setMenu(false) }} />
             </PhoneMenuDrawer>

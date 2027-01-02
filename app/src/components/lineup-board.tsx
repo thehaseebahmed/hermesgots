@@ -30,7 +30,7 @@ import { LINEUP, FAN, asOf, modelOf, type Away } from "./lineup-seed"
 import { FaceStartBox, type FaceStartBoxProps } from "./face-start-box"
 import { FloatButton } from "./float-button"
 import { Hub } from "./hub"
-import { TODAY, type PlaceLine } from "./menu-data"
+import { SIDE_GROUPS, type PlaceLine } from "./menu-data"
 import { ModelPill } from "./model-picker"
 import {
   FootSlot,
@@ -246,7 +246,7 @@ export function LineupChats({
                   </div>
                   <SearchGhost className="my-1.5" onClick={() => undefined} />
                 </div>
-                <ThreadGroups groups={TODAY} superAgent />
+                <ThreadGroups groups={SIDE_GROUPS} superAgent />
               </div>
               <SidebarFoot />
             </PhoneMenuDrawer>

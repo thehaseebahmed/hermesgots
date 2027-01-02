@@ -1,7 +1,7 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
  * bots and stays one length whether you have 3 or 30. Under it: the places with a live line each,
- * and this bot's threads by what you do next, scrolling under them. Account actions sit at the foot:
+ * and the pinned threads and the inbox, scrolling under them. Account actions sit at the foot:
  * New on the left, then Usage and Settings, and never scroll away. Search is a ghost button beside
  * the edit control for the places, on every width. On a phone the Places dock owns destination
  * navigation, so the drawer omits it.
@@ -13,6 +13,7 @@ import {
   ChevronsUpDownIcon,
   CheckIcon,
   CodeXmlIcon,
+  InboxIcon,
   MessageSquarePlusIcon,
   PlusIcon,
   SearchIcon,
@@ -38,7 +39,7 @@ import { BottomSheet, SheetRow } from "./sheets"
 import {
   AWAY,
   NO_LINES,
-  TODAY,
+  SIDE_GROUPS,
   TONE_CLASS,
   type PlaceLine,
   type SideGroup,
@@ -48,7 +49,8 @@ import { DEFAULT_PLACE_ORDER, hubPlace, isHubPlace, type PlaceId } from "./place
 import { splitPlaces } from "@/lib/places-navigation"
 import { usePlacesChrome } from "./use-places-chrome"
 import { CountBadge } from "./status-marks"
-import { DONE_SHOWN } from "./threads-data"
+import { SidebarThreads, type SidebarThreadsProps } from "./sidebar-threads"
+import { inboxCount } from "./threads-data"
 import { UsageButton, type UsageEntry } from "./usage-parts"
 
 const DEFAULT_SHORTCUTS = splitPlaces(DEFAULT_PLACE_ORDER).quick
@@ -174,12 +176,16 @@ export function PlaceList({
   return (
     <div
       className="flex flex-col gap-3"
-      onKeyDown={editingPlaces ? (e) => {
-        if (e.key !== "Escape") return
-        e.preventDefault()
-        e.stopPropagation()
-        finishEdit()
-      } : undefined}
+      onKeyDown={
+        editingPlaces
+          ? (e) => {
+              if (e.key !== "Escape") return
+              e.preventDefault()
+              e.stopPropagation()
+              finishEdit()
+            }
+          : undefined
+      }
     >
       {(head || onEditPlaces || onSearch) && (
         <div className="flex items-start justify-end gap-1">
@@ -226,7 +232,16 @@ export function PlaceList({
         </div>
       )}
       <nav aria-label="Places" className="flex flex-col gap-1">
-        {places.map(id => <DesktopPlaceRow key={id} id={id} current={current} line={lines[id]} onGo={onGo} editor={editor} />)}
+        {places.map((id) => (
+          <DesktopPlaceRow
+            key={id}
+            id={id}
+            current={current}
+            line={lines[id]}
+            onGo={onGo}
+            editor={editor}
+          />
+        ))}
         {overflow}
       </nav>
     </div>
@@ -240,74 +255,58 @@ export function ThreadGroups({
   groups: SideGroup[]
   superAgent?: boolean
 }) {
-  const [seenGroups, setSeenGroups] = useState(groups)
-  const [allDone, setAllDone] = useState(false)
-  if (seenGroups !== groups) {
-    setSeenGroups(groups)
-    setAllDone(false)
-  }
   return (
     <div className="flex flex-col gap-2">
-      {groups.map((g) => {
-        const rows = g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
-        return (
-          <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
-            <h3
-              className={cn(
-                "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
-                g.urgent ? "text-info" : "text-muted-foreground",
-              )}
+      {groups.map((g) => (
+        <section key={g.name} aria-label={g.name} className="flex flex-col">
+          <h3 className="flex min-h-11 items-center px-3 text-[13px] font-semibold text-muted-foreground">
+            {g.name}
+          </h3>
+          {g.rows.map((r) => (
+            <button
+              key={r.title}
+              type="button"
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
             >
-              {g.name}
-              {g.note && <span className="font-normal">{g.note}</span>}
-            </h3>
-            {rows.map((r) => (
-              <button
-                key={r.title}
-                type="button"
-                className={cn(
-                  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
-                  r.done && "opacity-60",
-                )}
-              >
-                {superAgent && r.bot ? (
-                  <FacedKind bot={botById(r.bot)} icon={r.icon} waiting={r.tone === "info"} />
-                ) : (
+              {superAgent && r.bot ? (
+                <FacedKind bot={botById(r.bot)} icon={r.icon} waiting={r.tone === "info"} />
+              ) : (
+                <span
+                  className={cn(
+                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                    r.tone === "info"
+                      ? "bg-info/12 text-info"
+                      : r.working
+                        ? "bg-(--hub-soft) text-(--hub-fg)"
+                        : r.when
+                          ? "bg-routine-soft text-routine-ink"
+                          : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  <r.icon className="size-3.5" aria-hidden />
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
                   <span
                     className={cn(
-                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
-                      r.tone === "info"
-                        ? "bg-info/12 text-info"
-                        : r.working
-                          ? "bg-(--hub-soft) text-(--hub-fg)"
-                          : "bg-muted text-muted-foreground",
+                      "min-w-0 flex-1 truncate text-sm",
+                      r.when ? "font-semibold" : "font-medium",
                     )}
                   >
-                    <r.icon className="size-3.5" aria-hidden />
+                    {r.title}
                   </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{r.title}</span>
-                  <span className={cn("block truncate text-xs", TONE_CLASS[r.tone ?? "muted"])}>
-                    {r.line}
-                  </span>
+                  {r.when && <span className="text-xs text-muted-foreground">{r.when}</span>}
                 </span>
-                {r.working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
-              </button>
-            ))}
-            {g.name === "Done" && g.rows.length > DONE_SHOWN && (
-              <button
-                type="button"
-                aria-expanded={allDone}
-                onClick={() => setAllDone(!allDone)}
-                className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-              >
-                {allDone ? "Show less" : "Show more"}
-              </button>
-            )}
-          </section>
-        )
-      })}
+                <span className={cn("block truncate text-xs", TONE_CLASS[r.tone ?? "muted"])}>
+                  {r.line}
+                </span>
+              </span>
+              {r.working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
+            </button>
+          ))}
+        </section>
+      ))}
     </div>
   )
 }
@@ -333,7 +332,7 @@ export function SidebarFrame({
       aria-label="Sidebar"
       className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
+      <div className="m-side flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto p-3">
         {children}
       </div>
       <SidebarFoot
@@ -396,12 +395,18 @@ export function DockedSidebar({
         onSearch={onSearch}
         head={
           <>
-            <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
+            <BotCard
+              bot={bot}
+              others={others}
+              superAgent={superAgent}
+              open={open}
+              onClick={onCard}
+            />
             {roster}
           </>
         }
       />
-      <ThreadGroups groups={away ? AWAY : TODAY} superAgent={superAgent} />
+      <ThreadGroups groups={away ? AWAY : SIDE_GROUPS} superAgent={superAgent} />
     </SidebarFrame>
   )
 }
@@ -454,29 +459,44 @@ export function NewChatButton({
 }) {
   const device = useDevice()
   const [open, setOpen] = useState(false)
-  if (device === "phone") return (
-    <>
-      <button
-        type="button"
-        aria-label="New thread or code session"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-        className="inline-flex h-11 min-w-0 flex-1 shrink-0 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold text-(--hub-fg) hover:opacity-90"
-      >
-        <PlusIcon className="size-5" aria-hidden />
-        New
-      </button>
-      <Presence>
-        {open && (
-          <BottomSheet label="New" onClose={() => setOpen(false)}>
-            <SheetRow icon={MessageSquarePlusIcon} title="New thread" onClick={() => { setOpen(false); onNewThread?.() }} />
-            <SheetRow icon={CodeXmlIcon} title="New code session" onClick={() => { setOpen(false); onNewCode?.() }} />
-          </BottomSheet>
-        )}
-      </Presence>
-    </>
-  )
+  if (device === "phone")
+    return (
+      <>
+        <button
+          type="button"
+          aria-label="New thread or code session"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+          className="inline-flex h-11 min-w-0 flex-1 shrink-0 items-center justify-center gap-2 rounded-full bg-(--hub-soft) px-4 text-sm font-semibold text-(--hub-fg) hover:opacity-90"
+        >
+          <PlusIcon className="size-5" aria-hidden />
+          New
+        </button>
+        <Presence>
+          {open && (
+            <BottomSheet label="New" onClose={() => setOpen(false)}>
+              <SheetRow
+                icon={MessageSquarePlusIcon}
+                title="New thread"
+                onClick={() => {
+                  setOpen(false)
+                  onNewThread?.()
+                }}
+              />
+              <SheetRow
+                icon={CodeXmlIcon}
+                title="New code session"
+                onClick={() => {
+                  setOpen(false)
+                  onNewCode?.()
+                }}
+              />
+            </BottomSheet>
+          )}
+        </Presence>
+      </>
+    )
   if (device === "tablet")
     return (
       <>
@@ -565,7 +585,13 @@ export function NewChatButton({
 }
 
 function RailPlace({
-  id, bot, current, line, editor, overflowPlace, onGo,
+  id,
+  bot,
+  current,
+  line,
+  editor,
+  overflowPlace,
+  onGo,
 }: {
   id: PlaceId
   bot: Bot
@@ -585,17 +611,26 @@ function RailPlace({
       type="button"
       aria-current={on ? "page" : undefined}
       data-edit-place={editor ? id : undefined}
-      onPointerDown={e => editor?.begin(id, e)}
-      onKeyDown={e => editor?.key(id, e)}
-      onClick={() => editor ? editor.toggle(id) : onGo?.(id)}
-      aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
+      onPointerDown={(e) => editor?.begin(id, e)}
+      onKeyDown={(e) => editor?.key(id, e)}
+      onClick={() => (editor ? editor.toggle(id) : onGo?.(id))}
+      aria-label={
+        editor
+          ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}`
+          : L.line
+            ? `${name}: ${L.line}`
+            : name
+      }
       aria-pressed={editor ? editor.pinned(id) : undefined}
       className={cn(
         "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
         !editor && on
           ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
           : "font-medium text-muted-foreground hover:bg-accent",
-        editor && PLACE_WIGGLE, editor && placeEditTone(editor.pinned(id)), editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
+        editor && PLACE_WIGGLE,
+        editor && placeEditTone(editor.pinned(id)),
+        editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)",
+        editor?.target === id && "ring-2 ring-(--hub)",
       )}
     >
       <span className="relative">
@@ -615,15 +650,65 @@ function RailPlace({
           data-place-status
           className={cn(
             "absolute top-2 right-3 size-2 rounded-full",
-            L.tone === "danger"
-              ? "bg-destructive"
-              : L.tone === "green"
-                ? "bg-success"
-                : "bg-info",
+            L.tone === "danger" ? "bg-destructive" : L.tone === "green" ? "bg-success" : "bg-info",
           )}
         />
       )}
     </button>
+  )
+}
+
+/** The rail's way to Pinned and the inbox: a button with the inbox's count, and the list beside it. */
+function RailInbox(props: SidebarThreadsProps) {
+  const [open, setOpen] = useState(false)
+  const count = inboxCount(props.rows, props.answers)
+  const close = () => setOpen(false)
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={count ? `Inbox, ${count} new` : "Inbox"}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={cn(
+          "relative grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent",
+          open && "bg-accent text-foreground",
+        )}
+      >
+        <InboxIcon aria-hidden className="size-5" />
+        <CountBadge count={count} className="absolute -top-0.5 -right-1 ring-sidebar" />
+      </button>
+      {open && (
+        <>
+          <button
+            type="button"
+            aria-label="Close the inbox"
+            tabIndex={-1}
+            onClick={close}
+            className="absolute inset-y-0 left-0 z-20 w-[100vw] cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-label="Pinned and inbox"
+            onKeyDown={(e) => e.key === "Escape" && close()}
+            className="absolute top-3 left-[92px] z-30 max-h-[calc(100%-24px)] w-80 overflow-y-auto overscroll-contain rounded-2xl bg-popover p-2 shadow-xl ring-1 ring-border"
+          >
+            <SidebarThreads
+              {...props}
+              onOpen={(t) => {
+                close()
+                props.onOpen(t)
+              }}
+              onAnswer={(a) => {
+                close()
+                props.onAnswer?.(a)
+              }}
+            />
+          </div>
+        </>
+      )}
+    </>
   )
 }
 
@@ -633,7 +718,8 @@ function RailPlace({
 export function Rail({
   bot,
   editor,
-  editingPlaces,  current,
+  editingPlaces,
+  current,
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
   railMorePlaces,
@@ -652,8 +738,11 @@ export function Rail({
   onNewCode,
   onSettings,
   onSearch,
+  threads,
 }: {
   bot: Bot
+  /** Pinned and the inbox, behind a button: the rail has no room to list them. */
+  threads?: SidebarThreadsProps
   editor?: PlaceEditor
   editingPlaces?: boolean
   current?: PlaceId
@@ -685,7 +774,16 @@ export function Rail({
     <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} cue={false} />
   )
   const tile = (id: PlaceId, overflowPlace = false) => (
-    <RailPlace key={id} id={id} bot={bot} current={current} line={lines[id]} editor={editor} overflowPlace={overflowPlace} onGo={onGo} />
+    <RailPlace
+      key={id}
+      id={id}
+      bot={bot}
+      current={current}
+      line={lines[id]}
+      editor={editor}
+      overflowPlace={overflowPlace}
+      onGo={onGo}
+    />
   )
   return (
     <nav
@@ -709,14 +807,17 @@ export function Rail({
       ) : (
         <span className="mb-2">{drawn}</span>
       )}
+      {threads && <RailInbox {...threads} />}
       <div
         ref={railSurface}
         role="group"
         aria-label="Sidebar places"
         className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5"
       >
-        <div data-places-scroll
-          className="flex min-h-0 w-full shrink flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          data-places-scroll
+          className="flex min-h-0 w-full shrink [scrollbar-width:none] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden"
+        >
           {places.map((id) => tile(id))}
           <div
             role={railMoreOpen ? "group" : undefined}
