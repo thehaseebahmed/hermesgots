@@ -32,6 +32,10 @@ export interface AddedItem extends MarketItem {
   /** What the bot itself calls it: a skill's name, a server's, a plugin's key. */
   local: string
   on: boolean
+  /** Whether this host can switch it off and on. Absent reads as yes. */
+  switchable?: boolean
+  /** Whether this host can take it off the bot. Absent reads as yes. */
+  removable?: boolean
   state?: ServerState
   /** Why a server isn't running, in the host's words. */
   reason?: string
@@ -176,6 +180,8 @@ export function marketAdded(body: unknown): MarketAdded {
           ...item,
           local,
           on: raw.on !== false,
+          ...(typeof raw.switchable === "boolean" ? { switchable: raw.switchable } : {}),
+          ...(typeof raw.removable === "boolean" ? { removable: raw.removable } : {}),
           ...(STATES.has(state) ? { state: state as ServerState } : {}),
           ...(text(raw.reason) ? { reason: text(raw.reason) } : {}),
           ...(raw.access === true ? { access: true } : {}),

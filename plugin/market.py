@@ -523,26 +523,49 @@ def _remember(server: str, row: Optional[Dict[str, Any]]) -> None:
 
 
 def _added_skills(profile: Optional[str]) -> List[Dict[str, Any]]:
+    """Every skill the profile has, with the controls this host can offer for each one."""
+    found = skill_catalog.read(profile)
+    if not found:
+        return []
     lock = load("tools.skills_hub", "HubLockFile")
     with _scope(profile):
         held = [entry for entry in lock().list_installed() if isinstance(entry, dict)]
-    if not held:
-        return []
-    shown = {row["name"]: row for row in skill_catalog.read(profile)}
+    installed = {text(entry.get("name")): entry for entry in held if text(entry.get("name"))}
+    writable = skill_catalog.writable() is None
+    removable = skill_catalog.removable() is None
     rows = []
-    for entry in held:
-        name = text(entry.get("name"))
-        have = shown.get(name)
-        if have is None:
+    for have in found:
+        name = text(have.get("name"))
+        if not name:
             continue
-        key = sources.skill_key(text(entry.get("identifier")) or name)
-        listed = sources.skill_row(key) or sources.listing("skill", key, sources.spoken(name), "", "")
-        rows.append({
-            **_shown(listed),
-            "does": listed["does"] or sources.one_line(have.get("description")),
-            "local": name,
+        does = sources.one_line(text(have.get("description")))
+        switchable = writable and have.get("switchable") is not False
+        can_remove = removable and have.get("origin") in skill_catalog.REMOVABLE
+        entry = installed.get(name)
+        if entry:
+            key = sources.skill_key(text(entry.get("identifier")) or name)
+            listed = sources.skill_row(key) or sources.listing(
+                "skill", key, sources.spoken(name), "", ""
+            )
+            row = {
+                **_shown(listed),
+                "does": listed.get("does") or does,
+                "local": name,
+            }
+        else:
+            row = {
+                "id": f"own:skill/{name}",
+                "kind": "skill",
+                "name": name,
+                "does": does,
+                "local": name,
+            }
+        row.update({
             "on": have.get("enabled") is not False,
+            "switchable": switchable,
+            "removable": can_remove,
         })
+        rows.append(_shown(row))
     return rows
 
 
@@ -551,28 +574,48 @@ def _kept_address(url: str) -> Optional[str]:
 
 
 def _added_servers(profile: Optional[str]) -> List[Dict[str, Any]]:
-    states = {row["name"]: row for row in mcp.read(profile) if row.get("source") == "config"}
+    """Every MCP server the profile has, including the ones a Hermes plugin provides."""
+    states = {text(row.get("name")): row for row in mcp.read(profile) if text(row.get("name"))}
     if not states:
         return []
     blocks = mcp.blocks(profile)
     with _scope(profile):
         record = _record()
+    writable = mcp.writable() is None
+    removable = mcp.removable() is None
     rows = []
     for name, state in states.items():
+        plugin = state.get("source") == "plugin"
         block = blocks.get(name) if isinstance(blocks.get(name), dict) else {}
-        url = text(block.get("url"))
-        listed = record.get(name) if isinstance(record.get(name), dict) else None
-        known = _kept_address(url) if url else None
-        if known:
-            listed = _shown(sources.kept_server(known))
-        if not listed or not listed.get("id"):
-            where = urllib.parse.urlsplit(url).hostname or "" if url else text(block.get("command"))
-            logo = bool(sources.icons.product(name))
-            listed = {"id": f"own:{name}", "kind": "mcp", "name": name, "does": where, "by": "",
-                      **({"picture": True} if url or logo else {}), **({"logo": True} if logo else {})}
-        rows.append({**listed, "local": name, "on": state["enabled"], "state": state["state"],
-                     **({"reason": state["reason"]} if state.get("reason") else {}),
-                     "access": state.get("access") is True})
+        url = text(block.get("url")) if not plugin else ""
+        if plugin:
+            listed = {
+                "id": f"own:{name}",
+                "kind": "mcp",
+                "name": name,
+                "does": "From a Hermes plugin",
+                "by": "",
+            }
+        else:
+            listed = record.get(name) if isinstance(record.get(name), dict) else None
+            known = _kept_address(url) if url else None
+            if known:
+                listed = _shown(sources.kept_server(known))
+            if not listed or not listed.get("id"):
+                where = urllib.parse.urlsplit(url).hostname or "" if url else text(block.get("command"))
+                logo = bool(sources.icons.product(name))
+                listed = {"id": f"own:{name}", "kind": "mcp", "name": name, "does": where, "by": "",
+                          **({"picture": True} if url or logo else {}), **({"logo": True} if logo else {})}
+        rows.append({
+            **listed,
+            "local": name,
+            "on": state["enabled"],
+            "state": state["state"],
+            "switchable": writable and not plugin,
+            "removable": removable and not plugin,
+            **({"reason": state["reason"]} if state.get("reason") else {}),
+            "access": state.get("access") is True,
+        })
     return rows
 
 
@@ -658,7 +701,13 @@ def added(profile: Optional[str]) -> Dict[str, Any]:
 def _held(profile: Optional[str], listing_id: Any, local: Any) -> Tuple[str, str]:
     """The kind and the bot's own name for something it has, or a 404."""
     name = text(local)
-    kind = "mcp" if text(listing_id).startswith("own:") else _split(listing_id)[0]
+    wanted = text(listing_id)
+    if wanted.startswith("own:skill/"):
+        kind = "skill"
+    elif wanted.startswith("own:"):
+        kind = "mcp"
+    else:
+        kind = _split(wanted)[0]
     read = {"skill": _added_skills, "mcp": _added_servers, "plugin": _added_plugins,
             "canvas": _added_canvases}[kind]
     if not name or not any(row["local"] == name and row["id"] == listing_id for row in read(profile)):

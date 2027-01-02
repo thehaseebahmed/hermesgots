@@ -720,6 +720,8 @@ function Market({
       key,
       bot,
       on: item.on,
+      switchable: item.switchable,
+      removable: item.removable,
       saving: saving === key,
       ...(waitsToSignIn(item) ? { waits: signIn(bot, item) } : {}),
       ...(item.on && item.state === "failed" ? { trouble: item.reason ?? "Didn’t start" } : {}),

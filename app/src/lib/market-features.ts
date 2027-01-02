@@ -23,7 +23,7 @@ export type MarketAt =
   | { on: "home"; tab: MarketTab }
   | { on: "shelf"; tab: MarketTab; shelf: string }
   | { on: "item"; id: string }
-  | { on: "yours" }
+  | { on: "yours"; tab?: MarketTab; bot?: string }
   | { on: "downloads" }
 
 const TABS: readonly MarketTab[] = ["discover", "skills", "mcp", "plugins", "canvases"]
@@ -35,7 +35,15 @@ export function marketAt(under: string | undefined, search: string): MarketAt | 
   const shelf = query.get("shelf")
   const id = query.get("id")
   if (!under) return { on: "home", tab }
-  if (under === "added") return { on: "yours" }
+  if (under === "added") {
+    const chosen = TABS.find((one) => one === query.get("tab"))
+    const bot = query.get("bot")?.trim() || undefined
+    return {
+      on: "yours",
+      ...(chosen ? { tab: chosen } : {}),
+      ...(bot ? { bot } : {}),
+    }
+  }
   if (under === "downloads") return { on: "downloads" }
   if (under === "shelf" && shelf) return { on: "shelf", tab, shelf }
   if (under === "item" && id) return { on: "item", id }

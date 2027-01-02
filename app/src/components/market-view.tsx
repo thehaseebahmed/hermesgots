@@ -4,7 +4,7 @@
  * its own but the layout, so what is read, added and asked for is the caller's.
  */
 import { CheckIcon, UsersIcon } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Banner, Retry } from "./banner"
 import type { Bot } from "./bots"
@@ -53,7 +53,7 @@ export type MarketPage =
   | { on: "shelf"; title: string; items?: MarketItem[] }
   /** `whole` once the listing itself is read; until then the page has only what a row had. */
   | { on: "item"; item?: MarketItem; whole: boolean }
-  | { on: "yours" }
+  | { on: "yours"; tab?: MarketTab; bot?: string }
   | { on: "downloads" }
 
 /** Why nothing is drawn, in the host's words, and another go at it. */
@@ -129,8 +129,16 @@ export function useMarketView(props: MarketViewProps) {
   const phone = useDevice() === "phone"
   const several = bots.length > 1
   // What Installed is narrowed to, kept while a listing opened from it is read.
-  const [kind, setKind] = useState<MarketTab>("discover")
-  const [who, setWho] = useState<string>()
+  const askedKind = page.on === "yours" ? page.tab : undefined
+  const askedBot = page.on === "yours" ? page.bot : undefined
+  const [kind, setKind] = useState<MarketTab>(askedKind ?? "discover")
+  const [who, setWho] = useState<string | undefined>(askedBot)
+  useEffect(() => {
+    if (askedKind) setKind(askedKind)
+  }, [askedKind])
+  useEffect(() => {
+    if (askedBot) setWho(askedBot)
+  }, [askedBot])
   const only = several ? bots.find((bot) => bot.id === who) : undefined
   const [choosing, setChoosing] = useState(false)
   const botButton = useRef<HTMLButtonElement>(null)

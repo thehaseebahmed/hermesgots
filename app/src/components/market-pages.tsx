@@ -61,6 +61,10 @@ export interface Side {
   key: string
   bot: Bot
   on: boolean
+  /** Whether the host can switch this side on and off. Absent reads as yes. */
+  switchable?: boolean
+  /** Whether the host can take this side off the bot. Absent reads as yes. */
+  removable?: boolean
   /** What is wrong with it there. */
   trouble?: string
   /** A step only the reader can take. */
@@ -170,21 +174,25 @@ function Sides({
               {/* A canvas is always on, and deleting one is Canvas's own Delete. */}
               {item.kind !== "canvas" && (
                 <>
-                  <Switch
-                    checked={side.on}
-                    disabled={side.saving}
-                    onCheckedChange={(on) => onSwitch(side, on)}
-                    aria-label={`Use ${item.name} on ${side.bot.name}`}
-                    className="data-checked:bg-(--hub)"
-                  />
-                  <span className="-mr-2">
-                    <RoundButton
-                      tone="danger"
-                      icon={Trash2Icon}
-                      label={`Remove from ${side.bot.name}`}
-                      onClick={() => onRemove(side)}
+                  {side.switchable !== false && (
+                    <Switch
+                      checked={side.on}
+                      disabled={side.saving}
+                      onCheckedChange={(on) => onSwitch(side, on)}
+                      aria-label={`Use ${item.name} on ${side.bot.name}`}
+                      className="data-checked:bg-(--hub)"
                     />
-                  </span>
+                  )}
+                  {side.removable !== false && (
+                    <span className="-mr-2">
+                      <RoundButton
+                        tone="danger"
+                        icon={Trash2Icon}
+                        label={`Remove from ${side.bot.name}`}
+                        onClick={() => onRemove(side)}
+                      />
+                    </span>
+                  )}
                 </>
               )}
             </li>
@@ -553,7 +561,7 @@ export function AddedList({
                 sides.map((side) => (
                   <div key={side.key} className="-ml-2 flex items-center gap-3">
                     {open(item, side.trouble ?? item.does, Boolean(side.trouble))}
-                    {item.kind !== "canvas" && (
+                    {item.kind !== "canvas" && side.switchable !== false && (
                       <Switch
                         checked={side.on}
                         disabled={side.saving}

@@ -135,11 +135,11 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
       mine.jobs.push(job)
       hosts.set(who, mine)
     },
-    /** Something the first bot had already. */
-    give: (item: Raw) => {
-      const mine = hosts.get("p1") ?? { added: [], jobs: [] }
+    /** Something a bot already has. */
+    give: (item: Raw, who = "p1") => {
+      const mine = hosts.get(who) ?? { added: [], jobs: [] }
       mine.added.push(item)
-      hosts.set("p1", mine)
+      hosts.set(who, mine)
     },
     of: (route: string) => writes.filter((one) => one.route === route).map((one) => one.body),
   }
@@ -442,6 +442,88 @@ test("what is installed is narrowed by kind and by bot, and a server of your own
     },
     [BOT, SCOUT],
   )
+})
+
+test("Installed shows its selected kind and bot from the address", async () => {
+  const at = host({})
+  at.give({ ...SKILL, local: "pixel", on: true }, "p1")
+  at.give({ ...SERVER, local: "notion", on: true }, "p2")
+  await place(
+    "added?tab=skills&bot=p1",
+    async () => {
+      await until(() => says("Pixel art"), "the skill is listed")
+      assert.ok(says("Hermes"), "the bot filter selects Hermes")
+      assert.ok(button("Installed on Hermes. Change"), "the filter names Hermes")
+      assert.ok(!says("Notion"), "only skills on Hermes are shown")
+      const skills = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+        (one) => one.textContent === "Skills",
+      )
+      assert.equal(skills?.getAttribute("aria-selected"), "true", "Skills is the kind")
+    },
+    [BOT, SCOUT],
+  )
+  const again = host({})
+  again.give({ ...SKILL, local: "pixel", on: true }, "p1")
+  again.give({ ...SERVER, local: "notion", on: true }, "p2")
+  await place(
+    "added?bot=p2",
+    async () => {
+      await until(() => says("Notion"), "the server is listed")
+      assert.ok(button("Installed on Scout. Change"), "the filter names Scout")
+      assert.ok(!says("Pixel art"), "only Scout's things are shown")
+    },
+    [BOT, SCOUT],
+  )
+})
+
+test("Installed lists every skill and plugin server with only the controls the host offers", async () => {
+  const at = host({})
+  const essential = {
+    ...SKILL,
+    id: "own:skill/pixel",
+    name: "Pixel art",
+    local: "pixel",
+    on: true,
+    switchable: false,
+    removable: false,
+  }
+  const notes = {
+    ...SERVER,
+    id: "own:notes",
+    name: "Notion plugin",
+    does: "",
+    local: "notes",
+    on: true,
+    state: "plugin",
+    switchable: false,
+    removable: false,
+  }
+  at.give(essential)
+  at.give(notes)
+  await place("added", async () => {
+    await until(() => says("Pixel art") && says("Notion plugin"), "both are listed")
+    assert.equal(
+      document.querySelector('[role="switch"][aria-label="Use Pixel art"]'),
+      null,
+      "no switch the host cannot honour",
+    )
+    assert.equal(
+      document.querySelector('[role="switch"][aria-label="Use Notion plugin"]'),
+      null,
+      "no switch for a plugin server",
+    )
+  })
+  const second = host({})
+  second.give(notes)
+  await place(`item?id=${encodeURIComponent(notes.id)}`, async () => {
+    await until(() => says("Notion plugin"), "its page opens")
+    assert.equal(button("Remove from Hermes"), null, "no bin the host cannot honour")
+    assert.equal(
+      document.querySelector('[role="switch"][aria-label="Use Notion plugin on Hermes"]'),
+      null,
+      "no switch on its page either",
+    )
+  })
 })
 
 test("what went wrong on a bot is read in full from its row", async () => {
