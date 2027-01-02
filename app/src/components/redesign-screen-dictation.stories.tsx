@@ -46,6 +46,16 @@ export const On: Story = {
   ),
 }
 
+export const Grant: Story = {
+  name: "Permission missing",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="grant" />
+    </Screen>
+  ),
+}
+
 export const Resize: Story = {
   name: "Bubble, Resize",
   tags: ["new-in-the-app"],

@@ -1,7 +1,7 @@
 /**
  * The box at the bottom of a chat, and what sits on its top edge. Every composer in the app shares
  * `ComposerBox`. The full writer uses two rows inside `rounded-[26px] bg-muted` — the words on top,
- * the controls under them — with any attached files standing as the topmost row inside the box.
+ * the controls under them — with any attached files above the words.
  * `CompactComposerLauncher` presents the separate 52px resting phone row. In the full writer the
  * mic stays beside one action button: Send (muted until there is something to send, the bot's colour once there is)
  * and Stop while the bot works with an empty box. While the bot is busy and you type, the edge asks
@@ -81,6 +81,7 @@ interface ComposerProps {
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, or a note the app has for you. */
   edge?: ReactNode
+  header?: ReactNode
   /**
    * What a message carries, inside the box above the words: the staged files and the host files it
    * quotes. A chip stands on the box's own top edge rather than a row above it, so the surface that
@@ -119,8 +120,7 @@ export interface FieldMark {
 }
 
 /**
- * The shared outer shell of every composer across the app: `rounded-[26px] bg-muted` with any
- * attached files standing as the topmost row inside it, above the words or voice surface.
+ * The shared outer shell of every composer: a header if present, then files, then the words or voice surface.
  */
 /** Shared geometry inside `ComposerBox`: single-row (52 px) and two-row (40 px + 50 px = 90 px). */
 export const COMPOSER_SINGLE_ROW = "flex min-h-[52px] items-center gap-2 py-1 pr-1.5 pl-4"
@@ -130,12 +130,14 @@ export const COMPOSER_CONTROLS_ROW = `flex min-h-[50px] items-center gap-1 ${COM
 export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50
 
 export function ComposerBox({
+  header,
   files,
   backdrop,
   className,
   guideAnchor,
   children,
 }: {
+  header?: ReactNode
   files?: ReactNode
   /** A canvas over the plate and behind the words, in place of the home screen's own weather. */
   backdrop?: ReactNode
@@ -149,16 +151,15 @@ export function ComposerBox({
       data-setup-anchor={guideAnchor}
       className={cn(
         "flex flex-col rounded-[26px] bg-muted has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/60 has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/60",
-        // A box holding files pads its top so the chips sit on its own edge, not on its rim.
-        files && "pt-2",
         // Its own stacking context, so a negative `z-index` lands on the plate, not under it.
         "has-[>canvas]:relative has-[>canvas]:isolate",
         className,
       )}
     >
       {backdrop ?? <PlaceWeather />}
+      {header}
       {files && (
-        <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3">
+        <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3 pt-2">
           {files}
         </div>
       )}
@@ -598,6 +599,7 @@ export function Composer({
   voiceField,
   placeholder,
   edge,
+  header,
   files,
   tools,
   mode,
@@ -645,6 +647,7 @@ export function Composer({
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       {edge}
       <ComposerBox
+        header={header}
         files={files}
         backdrop={backdrop}
         className="relative"

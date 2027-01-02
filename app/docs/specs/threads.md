@@ -50,7 +50,7 @@ unlike its line here fails the tests.
 - **Start one from the list** · `sending` · New in the app
   Write and send: today’s app-made chat runs, then Hermes’s own auto-title names it. Starting from the list is new layout.
 - **Work beside it** · `work` · New in the app · desktop
-  A thread outside a project, at work: its steps and sub-agents stand beside it in a coding session’s work panel, and the chat keeps its column. A phone draws no panel and keeps the to-do pill on the box.
+  A thread outside a project, at work: its steps and sub-agents stand beside it in a coding session’s work panel, and the chat keeps its column. A phone draws no panel and shows Steps in the composer.
 
 ## Rules
 

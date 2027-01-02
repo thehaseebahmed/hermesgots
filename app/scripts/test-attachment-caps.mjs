@@ -278,6 +278,16 @@ test("a paste reads clipboard files then file items, once each", () => {
   assert.deepEqual(read, [a, b, c], "the clipboard's files and file items, each once, in order")
 })
 
+test("a clipboard picture listed in files and items is one file, whatever timestamp each view carries", () => {
+  const a = { name: "image.png", size: 88, type: "image/png", lastModified: 1798847692690 }
+  const b = { name: "image.png", size: 88, type: "image/png", lastModified: 1798847692692 }
+  const read = pastedFiles({
+    files: [a],
+    items: [{ kind: "file", getAsFile: () => b }],
+  })
+  assert.deepEqual(read, [a], "the browser's two views of one pasted picture are one file")
+})
+
 test("a paste with no file stays the field's own", () => {
   assert.deepEqual(
     pastedFiles({ files: [], items: [{ kind: "string", getAsFile: () => null }] }),

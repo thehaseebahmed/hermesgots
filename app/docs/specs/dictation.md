@@ -4,7 +4,7 @@ Settings › Dictation's AI Dictation section, as the Dictation board draws it. 
 whole feature: the bot's coin and switch, and the two places a take can be heard — the mark the bot
 floats over the keyboard in any app, and the phone's own voice input, Gots Voice Typing, the
 voice-only keyboard the reader picks in the phone's keyboard list (ADR 0352). The section also shows the four Android permissions the mark needs while it is
-off, one setup step at a time while it is being turned on, and the Transcription Bot row once it runs. Below the
+off or a grant is missing, one setup step at a time while it is being turned on, and the Transcription Bot row once it runs. Below the
 card is History, every bot's dictations under Today, Yesterday and the day they were said on, 25 at
 a time as the reader scrolls.
 Every frame says what the app does today and what is new.
@@ -29,6 +29,8 @@ unlike its line here fails the tests.
   One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
   The ready coin, the Bubble row on, the On this device switch, the Transcription Bot row (“Hears your recordings”) and, under the card, the line that it works with Gots closed.
+- **Permission missing** · `grant` · New in the app
+  The Bubble row on with the four grants below it: Type into apps Not yet; the On this device row and the Transcription Bot row stay hidden until every permission is Allowed again.
 - **Bubble, Resize** · `resize` · New in the app
   The card on with Resize pressed under its rows: in place, the Bubble at rest as it floats over other apps, its dark disc and the bot's coin, at the size it has on the phone (115%) over a wallpaper of dunes that shows through the disc (30%), a rounded bracket round each corner to drag, then the Transparency slider; the button above reads Done.
 - **Transcription Bot** · `pick` · Works today
@@ -74,8 +76,10 @@ unlike its line here fails the tests.
   “AI Dictation” over “Talk into any app, from the mark or your keyboard’s mic.”, and no switch at its
   end: the Bubble's switch is the card's first row. While On this device is on the disc holds a
   neutral Lucide waveform instead of the coin.
-- Off lists the 4 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or Not yet
-  pill. Grants stay Allowed after the Bubble is turned off.
+- The card lists the 4 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or
+  Not yet pill, while the Bubble is off and whenever a grant is missing. While a grant is missing
+  the Transcription Bot row is not drawn, even with the Bubble on. Grants stay Allowed after the
+  Bubble is turned off. The card re-reads the phone's grants when Gots returns to the front.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open), battery exemption (Allow). Not now leaves the Bubble off.
 - The Transcription Bot hears both inputs: the Bubble's take and a take from the phone's keyboard mic
@@ -89,7 +93,8 @@ unlike its line here fails the tests.
   mark at rest is built again at the new size, and a take that is running keeps the size it started
   at until it ends.
 - The card's first row is Bubble — “Floats over your keyboard” — and its switch turns the mark on and
-  off, in both states. The grant walk, the four permissions' list and Resize all follow that switch.
+  off, in both states. The grant walk follows that switch; the four permissions' list shows while it
+  is off or a grant is missing; Resize follows the switch.
 - Voice input is a warning and never a row: while the phone’s answer is not Gots Voice Typing — nothing
   picked, or another keyboard — a warning banner stands above the card, outside it, reading “Set Gots
   Voice Typing as your keyboard to dictate in any app.” with a Set up button that opens the phone’s

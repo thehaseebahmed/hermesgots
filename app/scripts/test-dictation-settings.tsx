@@ -321,6 +321,60 @@ test("turning off keeps each grant Allowed, and the card has no History row", as
   })
 })
 
+test("a missing grant on an enabled Bubble shows the grants instead of the Bot row", async () => {
+  const fake = fakeBridge({
+    enabled: true,
+    running: true,
+    localTranscription: false,
+    microphone: true,
+    overlay: true,
+    accessibility: false,
+    battery: true,
+  })
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(() => Boolean(switchOf()), "the card draws")
+    const words = document.body.textContent ?? ""
+    assert.match(words, /Android needs 4 permissions/)
+    const rows = [...document.querySelectorAll(".min-h-12")].map((row) => row.textContent?.trim())
+    assert.deepEqual(rows, [
+      "MicrophoneAllowed",
+      "Float over appsAllowed",
+      "Type into appsNot yet",
+      "Keep runningAllowed",
+    ])
+    assert.equal(
+      words.includes("Hears your recordings"),
+      false,
+      "the Transcription Bot row stays hidden while a grant is missing",
+    )
+  })
+})
+
+test("returning to the app re-reads the grants", async () => {
+  const fake = fakeBridge({
+    enabled: true,
+    running: true,
+    localTranscription: false,
+    microphone: true,
+    overlay: true,
+    accessibility: true,
+    battery: true,
+  })
+  await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    await until(
+      () => Boolean(document.body.textContent?.includes("Hears your recordings")),
+      "the on card draws",
+    )
+    fake.state.accessibility = false
+    await act(async () => fake.returning())
+    await settle()
+    assert.match(document.body.textContent ?? "", /Android needs 4 permissions/)
+    assert.equal(document.body.textContent?.includes("Hears your recordings"), false)
+  })
+})
+
 test("the bot sheet groups by host, shows each bot's speech line, and picks this phone's bot", async () => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)

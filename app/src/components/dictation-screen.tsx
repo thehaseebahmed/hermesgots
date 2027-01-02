@@ -39,6 +39,7 @@ type BubbleStart =
   | "off"
   | "setup"
   | "on"
+  | "grant"
   | "resize"
   | "pick"
   | "local"
@@ -170,6 +171,20 @@ const STATE: Record<
       microphone: true,
       overlay: true,
       accessibility: true,
+      battery: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
+  grant: {
+    state: {
+      enabled: true,
+      running: true,
+      localTranscription: false,
+      microphone: true,
+      overlay: true,
+      accessibility: false,
       battery: true,
     },
     asking: null,
