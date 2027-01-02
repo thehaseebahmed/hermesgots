@@ -2417,7 +2417,10 @@ test("profile Skills and Tools open Marketplace Installed with the kind and bot 
         () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=skills",
         "Skills opens Installed on its kind",
       )
-      assert.match(find("main")?.textContent ?? "", /PDF/, "the skill is listed")
+      await until(
+        () => /PDF/.test(find("main")?.textContent ?? ""),
+        "the skill is listed",
+      )
       assert.doesNotMatch(find("main")?.textContent ?? "", /Notes/, "only skills are listed")
       const tab = [...document.querySelectorAll('[role="tab"]')].find(
         (one) => one.textContent === "Skills",
@@ -2430,7 +2433,10 @@ test("profile Skills and Tools open Marketplace Installed with the kind and bot 
         () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=mcp",
         "Tools opens Installed on its kind",
       )
-      assert.match(find("main")?.textContent ?? "", /Notes/, "the server is listed")
+      await until(
+        () => /Notes/.test(find("main")?.textContent ?? ""),
+        "the server is listed",
+      )
       assert.doesNotMatch(find("main")?.textContent ?? "", /PDF/, "only servers are listed")
       const tab = [...document.querySelectorAll('[role="tab"]')].find(
         (one) => one.textContent === "MCP servers",
@@ -2509,14 +2515,20 @@ test("old profile Skills and Tools addresses redirect to Marketplace Installed",
         () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=skills",
         "the old skills address lands on Installed",
       )
-      assert.match(find("main")?.textContent ?? "", /PDF/)
+      await until(
+        () => /PDF/.test(find("main")?.textContent ?? ""),
+        "the skill is listed",
+      )
     })
     await mount(screen("/bot/p1/profile/tools"), async () => {
       await until(
         () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=mcp",
         "the old tools address lands on Installed",
       )
-      assert.match(find("main")?.textContent ?? "", /Notes/)
+      await until(
+        () => /Notes/.test(find("main")?.textContent ?? ""),
+        "the server is listed",
+      )
     })
   } finally {
     globalThis.fetch = realFetch
