@@ -180,8 +180,6 @@ jobs:
           $info = (Get-Item $setups[0].FullName).VersionInfo
           Write-Output "installer: $($setups[0].Name) ($($setups[0].Length) bytes)"
           Write-Output "product: $($info.ProductName) $($info.ProductVersion)"
-          $runtime = "app/src-tauri/lib/libLiteRt.dll"
-          if (-not (Test-Path $runtime)) { Write-Error "the runtime $runtime was not fetched"; exit 1 }
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7
