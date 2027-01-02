@@ -118,12 +118,17 @@ export function useProjectList(
   }
 }
 
-// Keep the last host answer across navigation, without accumulating every session ever visited.
-const KEPT_PR_SESSIONS = 2_000
-const prKey = (host: string, session: string) => `${host}\n${session}`
-let lastPrs = new Map<string, { prs: PullRequest[]; at: number }>()
+/**
+ * The last pull requests each host answered, kept in memory so a board that opens again draws its
+ * sections at once. `order` is when the host was asked, not when it answered, so a slow answer to
+ * an older question never replaces a newer one.
+ */
+let lastPrs = new Map<string, { prs: PullRequest[]; order: number }>()
+let prOrder = 0
+let prClearedAt = 0
+const prKey = (host: HostConnection, session: string) =>
+  [host.baseUrl, host.apiKey, session].join("\n")
 const prListeners = new Set<() => void>()
-const notifyPrs = () => prListeners.forEach((listen) => listen())
 const readLastPrs = () => lastPrs
 function subscribePrs(listen: () => void) {
   prListeners.add(listen)
@@ -131,27 +136,37 @@ function subscribePrs(listen: () => void) {
     prListeners.delete(listen)
   }
 }
+function setLastPrs(next: typeof lastPrs) {
+  lastPrs = next
+  for (const listen of prListeners) listen()
+}
 onDeviceCleared(() => {
-  lastPrs = new Map()
-  notifyPrs()
+  prClearedAt = ++prOrder
+  setLastPrs(new Map())
 })
 
-function rememberPrs(host: string, value: Record<string, PullRequest[]>, at: number) {
-  let next: typeof lastPrs | undefined
+/** Keeps one answer. The device's own copy (`kept`) only fills in for a session with none. */
+function rememberPrs(
+  host: HostConnection,
+  { value, kept }: { value: Record<string, PullRequest[]>; kept: boolean },
+  asked: number,
+) {
+  if (asked < prClearedAt) return
+  const order = kept ? 0 : asked
+  const next = new Map(lastPrs)
+  let changed = false
   for (const [session, prs] of Object.entries(value)) {
     const key = prKey(host, session)
-    if ((lastPrs.get(key)?.at ?? -Infinity) >= at) continue
-    next ??= new Map(lastPrs)
-    next.delete(key)
-    next.set(key, { prs, at })
+    const last = lastPrs.get(key)
+    if (last && last.order >= order) continue
+    if (last && equal(last.prs, prs)) {
+      last.order = order
+      continue
+    }
+    next.set(key, { prs, order })
+    changed = true
   }
-  if (!next) return
-  for (const key of next.keys()) {
-    if (next.size <= KEPT_PR_SESSIONS) break
-    next.delete(key)
-  }
-  lastPrs = next
-  notifyPrs()
+  if (changed) setLastPrs(next)
 }
 
 export interface SessionPrGroup {
@@ -172,7 +187,7 @@ export function useSessionPrsGroups(groups: SessionPrGroup[], offered: boolean, 
       .map((c) => c.hermesSessionId)
       .sort()
   const signature = groups
-    .map((g) => `${g.host.baseUrl}\n${asked(g.sessions).join("\n")}`)
+    .map((g) => [g.host.baseUrl, g.host.apiKey, ...asked(g.sessions)].join("\n"))
     .join("\n\n")
   const held = useSyncExternalStore(subscribePrs, readLastPrs)
   const [round, setRound] = useState(0)
@@ -183,14 +198,15 @@ export function useSessionPrsGroups(groups: SessionPrGroup[], offered: boolean, 
   const streaming = useHostChanges(watched, PR_KINDS, () => setRound((n) => n + 1))
   const ask = useEffectEvent((untilUnmount: AbortSignal) => {
     const signal = AbortSignal.any([untilUnmount, AbortSignal.timeout(READ_TIMEOUT_MS)])
+    const order = ++prOrder
     for (const { host, sessions } of groups) {
       const ids = asked(sessions)
       if (!ids.length) continue
       void readAnswer(host.baseUrl, "session-prs", ids.join("\n"), () =>
         readSessionPrs(host, ids, signal),
       ).then(
-        ({ value, at }) => {
-          if (!untilUnmount.aborted) rememberPrs(host.baseUrl, value, at)
+        (answer) => {
+          if (!untilUnmount.aborted) rememberPrs(host, answer, order)
         },
         () => {},
       )
@@ -210,7 +226,7 @@ export function useSessionPrsGroups(groups: SessionPrGroup[], offered: boolean, 
     }
   }, [offered, signature, round, online, back, streaming])
   return {
-    forSession: (host: string | undefined, session: string) =>
+    forSession: (host: HostConnection | undefined, session: string) =>
       host ? held.get(prKey(host, session))?.prs : undefined,
     reread: () => setRound((n) => n + 1),
   }

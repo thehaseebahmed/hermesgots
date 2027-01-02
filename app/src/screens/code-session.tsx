@@ -302,7 +302,7 @@ export function useCodeSession(
   const project = list.projects?.find((p) => p.id === row.projectId)?.name
   const where = [project, branch].filter(Boolean).join(" · ")
   const mode = modeOfChat(row)
-  const prs = prRead.forSession(host?.baseUrl, session) ?? prsIn(row.prs)
+  const prs = prRead.forSession(host, session) ?? prsIn(row.prs)
   const pr = sessionPr(prs)
   const resolved = typeof row.resolvedAt === "number"
   const archived = isArchived(row)

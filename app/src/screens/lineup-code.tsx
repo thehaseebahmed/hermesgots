@@ -33,6 +33,7 @@ import {
   codeBoardOf,
   DONE_FIRST,
   DONE_PAGE,
+  needFailed,
   needWords,
   startsCode,
   workingStep,
@@ -183,7 +184,11 @@ export function useLineupCode(
       unread: unreadOf(c, runs),
       helpers,
       jobs: away ? undefined : jobs,
-      prs: prs.forSession(profiles.find((p) => p.id === c.profileId)?.baseUrl, session) ?? prsIn(c.prs),
+      prs:
+        prs.forSession(
+          profiles.find((p) => p.id === c.profileId),
+          session,
+        ) ?? prsIn(c.prs),
       steps: stepsOf(todos[session]),
     }
   })
@@ -211,7 +216,7 @@ export function useLineupCode(
       title: card.title,
       line,
       ...(state === "waiting"
-        ? { need: { project: card.project, words: needWords(card), failed: !card.wait } }
+        ? { need: { project: card.project, words: needWords(card), failed: needFailed(card) } }
         : {}),
       when: whenOf(card.at, now),
       day: 0,

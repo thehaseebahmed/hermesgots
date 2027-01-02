@@ -39,7 +39,7 @@ unlike its line here fails the tests.
 ### On a desktop
 
 - **Code** · `home` · New in the app · desktop
-  Bands across the page. Working sessions are two-line rows laid out like a thread's: a ring for steps done in the picture's place with a sub-agent count on it, the title and time, then one line naming the project and the step it’s on now, with lines added and removed and the Unread dot on the right. Every other row has one line under its title naming the project and its worktree.
+  Bands across the page. Working sessions are two-line rows laid out like a thread's: a ring for steps done in the picture's place with a sub-agent count on it, the title and time, then one line naming the project and the step it’s on now, with lines added and removed and the Unread dot on the right. Every Ready, Idle or Done row has one line under its title naming the project and its worktree.
 - **A session at work** · `session` · New in the app · desktop
   The chat on the left and the work on the right. Tap a file to swap the work list for its edits in the same pane, or a sub-agent to swap it for that child's own chat. The ring and the steps come from the to-do list read off the chat’s transcript.
 

@@ -1115,7 +1115,7 @@ test("Lineup Code distinguishes failed checks from an approval in Needs you", as
       "a prompt says what it waits for after its project",
     )
     assert.equal(
-      asks?.querySelector(".text-info")?.textContent,
+      asks?.querySelector(".text-info-ink")?.textContent,
       "Approve npm install",
       "only the prompt is blue",
     )

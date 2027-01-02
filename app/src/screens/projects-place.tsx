@@ -261,7 +261,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           running: runs.running.has(id) || helpers > 0 || jobs > 0,
           helpers,
           jobs,
-          prs: prRead.forSession(hostConnections.get(c.profileId)?.baseUrl, id) ?? prsIn(c.prs),
+          prs: prRead.forSession(hostConnections.get(c.profileId), id) ?? prsIn(c.prs),
         }
       })
   }

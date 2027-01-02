@@ -1184,7 +1184,7 @@ test("Code gives failed checks a red card without changing the blue approval car
         "the failed check reason is red",
       )
       assert.ok(failed.closest('[class*="ring-destructive"]'), "the failed check edge is red")
-      assert.ok(approval?.classList.contains("text-info"), "the approval reason stays blue")
+      assert.ok(approval?.classList.contains("text-info-ink"), "the approval reason stays blue")
       assert.ok(approval.closest('[class*="ring-info"]'), "the approval edge stays blue")
     })
   } finally {

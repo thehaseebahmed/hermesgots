@@ -1,8 +1,8 @@
 /**
  * One thread in a bot's list. Its picture says its kind: a bubble for a chat, a code mark for a
  * session, both members' faces for a room. A spinner ring while it works, a blue alert while it waits
- * on you, a green tick when a session is ready. The line under the title is the thread's last line,
- * or the app's own wait text while it waits.
+ * on you, red where its checks failed, a green tick when a session is ready. The line under the title
+ * is the thread's last line, or while it waits the app's own wait text or its project and reason.
  */
 import { BellOffIcon, CheckIcon, PinIcon, TriangleAlertIcon } from "lucide-react"
 import { useRef } from "react"
@@ -102,7 +102,7 @@ export function ThreadRow(props: ThreadRowProps) {
         <span
           className={cn(
             "flex min-w-0 items-center gap-1.5 text-sm",
-            waiting && !need ? "font-medium text-info" : "text-muted-foreground",
+            waiting && !need ? "font-medium text-info-ink" : "text-muted-foreground",
           )}
         >
           {need ? (
@@ -117,7 +117,7 @@ export function ThreadRow(props: ThreadRowProps) {
               </span>
               <span className="shrink-0 whitespace-pre"> - </span>
               <span
-                className={need.failed ? "shrink-0 text-destructive-ink" : "truncate text-info"}
+                className={need.failed ? "shrink-0 text-destructive-ink" : "truncate text-info-ink"}
               >
                 {need.words}
               </span>

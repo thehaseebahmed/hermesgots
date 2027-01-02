@@ -158,6 +158,7 @@ export function NeedView({
   onOpen,
   pickKey,
 }: {
+  /** `danger` where something failed; a prompt keeps the blue. */
   tone?: "info" | "danger"
   why: string
   icon: LucideIcon
@@ -193,7 +194,7 @@ export function NeedView({
           <span
             className={cn(
               "flex items-center gap-1.5 text-[13px] font-semibold",
-              tone === "danger" ? "text-destructive-ink" : "text-info",
+              tone === "danger" ? "text-destructive-ink" : "text-info-ink",
             )}
           >
             <Icon aria-hidden className="size-4" />
