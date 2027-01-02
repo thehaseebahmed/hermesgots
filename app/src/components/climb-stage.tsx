@@ -41,6 +41,7 @@ const OPEN = FLOORS.length * FLOOR
 /** Where the camera stands for each part of the story. */
 export type Shot = "arrive" | "overview" | "walk" | "place" | "share" | "joined" | "refused"
 
+const BOARD_PITCH = PITCH * 1.25
 const DRAG_FROM = 6
 /** The strip at each side that belongs to the phone's own Back gesture. */
 const EDGE = 24
@@ -49,6 +50,10 @@ const tokens = new Intl.NumberFormat("en", { notation: "compact", maximumFractio
 
 interface StageProps {
   board: ClimbBoard
+  /** Fixed token ceiling for the board without the invitation staircase. */
+  ceiling?: number
+  viewer?: string
+  angle?: number
   bot: Bot
   shot: Shot
   /** The tower the bot is on: a day, the reader's place, or someone's name. */
@@ -88,9 +93,15 @@ function cameraFor(
   { width, height }: { width: number; height: number },
   wide: boolean,
   beside: boolean,
+  ceiling?: number,
 ): Camera {
   const tower = climb.towers.get(on)
   const at = { x: tower?.x.to ?? 0, y: tower?.h.to ?? 0 }
+  if (ceiling) {
+    const across = Math.max(430, count * BOARD_PITCH + 110)
+    const zoom = Math.min((width - 72) / across, (height - 24) / 920)
+    return { x: 0, y: 390, z: 1100 / zoom - 1100, turn: 28, tip: -12 }
+  }
   const you = DAYS.length * PITCH
   switch (shot) {
     case "arrive":
@@ -142,6 +153,9 @@ function cameraFor(
 export function ClimbStage(props: StageProps) {
   const {
     board,
+    ceiling,
+    viewer,
+    angle = 0,
     bot,
     shot,
     on,
@@ -287,7 +301,8 @@ export function ClimbStage(props: StageProps) {
     climb.listen((key, turns) => {
       if (reducedMotion()) return
       if (latest.current.shot === "joined" && turns === 3) burst(90, 760)
-      else if (key === latest.current.board.people[0]?.login) burst(28, 420)
+      else if (!latest.current.ceiling && key === latest.current.board.people[0]?.login)
+        burst(28, 420)
       else burst(turns ? 10 : 6, 170)
     })
     const { current } = loop
@@ -300,9 +315,13 @@ export function ClimbStage(props: StageProps) {
 
   // The towers: the staircase a step at a time, the board as a wave from the near end.
   useLayoutEffect(() => {
-    const plots = plotsOf(board).map((plot, i) =>
-      raised || i <= DAYS.length ? plot : { ...plot, h: 0 },
-    )
+    const plots = ceiling
+      ? board.people.map((person, i) => ({
+          key: person.login,
+          x: ((board.people.length - 1) / 2 - i) * BOARD_PITCH,
+          h: (TALLEST * totalOf(person.parts)) / ceiling,
+        }))
+      : plotsOf(board).map((plot, i) => (raised || i <= DAYS.length ? plot : { ...plot, h: 0 }))
     const count = board.people.length
     const arriving = first.current && !midway
     climb.place(plots, (key, i) => {
@@ -316,7 +335,7 @@ export function ClimbStage(props: StageProps) {
       if (midway) climb.settle()
     }
     wake()
-  }, [climb, board, raised, midway, wake])
+  }, [climb, board, ceiling, raised, midway, wake])
 
   const named = useRef(midway && Boolean(name))
   useLayoutEffect(() => {
@@ -331,7 +350,8 @@ export function ClimbStage(props: StageProps) {
     const { clientWidth = 0, clientHeight = 0 } = view.current ?? {}
     // Before a page has a layout, as in a test, a phone's own size stands in.
     const size = { width: clientWidth || 390, height: clientHeight || 844 }
-    aim.current = cameraFor(shot, climb, on, board.people.length, size, wide, beside)
+    aim.current = cameraFor(shot, climb, on, board.people.length, size, wide, beside, ceiling)
+    aim.current.turn += angle
     look()
     if (first.current) {
       // It opens close on the first step and draws back as the staircase builds.
@@ -340,7 +360,7 @@ export function ClimbStage(props: StageProps) {
     }
     first.current = false
     wake()
-  }, [climb, shot, on, board, wide, beside, midway, look, draw, wake])
+  }, [climb, shot, on, board, wide, beside, ceiling, angle, midway, look, draw, wake])
 
   // Each floor that slides in nudges the tower and the bot on it.
   useEffect(() => {
@@ -370,7 +390,9 @@ export function ClimbStage(props: StageProps) {
         { width: el.clientWidth, height: el.clientHeight },
         now.wide,
         now.beside,
+        now.ceiling,
       )
+      aim.current.turn += now.angle ?? 0
       look()
       wake()
     })
@@ -421,7 +443,7 @@ export function ClimbStage(props: StageProps) {
         event.currentTarget.dataset.dragging = ""
       }
       sway.current.tip = Math.max(-14, Math.min(9, -dy * 0.06))
-      if (shot === "walk" && held.from >= 0) {
+      if (shot === "walk" && held.from >= 0 && board.people.length > 1) {
         const last = board.people.length - 1
         // Dragging the world left walks right, up the board.
         const to = Math.max(0, Math.min(last, Math.round(held.from + dx / (PITCH * 0.72))))
@@ -465,6 +487,7 @@ export function ClimbStage(props: StageProps) {
       ref={view}
       aria-hidden
       data-walk={shot === "walk" || undefined}
+      data-explore={Boolean(ceiling) || undefined}
       data-beside={beside || undefined}
       className="climb-view"
       onPointerDown={onPointerDown}
@@ -474,65 +497,82 @@ export function ClimbStage(props: StageProps) {
     >
       <div ref={world} data-raised={raised || undefined} className="climb-world">
         <div className="climb-ground" />
-        {heightLines(most).map((line) => (
-          <div
-            key={line.tokens}
-            className="climb-line"
-            style={{ transform: `translate3d(0, ${-line.h}px, -150px)` }}
-          >
-            {[0, 1, 2, 3].map((n) => (
-              <span key={n}>{tokens.format(line.tokens)}</span>
-            ))}
-          </div>
-        ))}
-        {DAYS.map((key, i) => (
-          <Day key={key} keep={keep(key)} label={`Day ${i + 1}`} />
-        ))}
-        <div ref={keep(YOU)} className="climb-solid">
-          <div data-filled={filled || undefined} className="climb-solid climb-open">
+        {ceiling &&
+          [0, 1, 2, 3, 4].map((tick) => (
             <div
-              className="climb-solid"
-              style={{ transform: `scaleY(calc(var(--tall) * ${TALLEST / OPEN}))` }}
+              key={tick}
+              className="climb-line climb-axis"
+              style={{
+                left: -Math.max(215, (board.people.length * BOARD_PITCH) / 2 + 45),
+                width: Math.max(430, board.people.length * BOARD_PITCH + 90),
+                transform: `translate3d(0, ${-(TALLEST * tick) / 4}px, -62px)`,
+              }}
             >
-              <Walls />
+              <span>{tokens.format((ceiling * tick) / 4)}</span>
             </div>
-            <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
-              <div className="climb-roof" />
+          ))}
+        {!ceiling &&
+          heightLines(most).map((line) => (
+            <div
+              key={line.tokens}
+              className="climb-line"
+              style={{ transform: `translate3d(0, ${-line.h}px, -150px)` }}
+            >
+              {[0, 1, 2, 3].map((n) => (
+                <span key={n}>{tokens.format(line.tokens)}</span>
+              ))}
             </div>
-          </div>
-          <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
-            {FLOORS.map((floor, i) => (
+          ))}
+        {!ceiling &&
+          DAYS.map((key, i) => <Day key={key} keep={keep(key)} label={`Day ${i + 1}`} />)}
+        {!ceiling && (
+          <div ref={keep(YOU)} className="climb-solid">
+            <div data-filled={filled || undefined} className="climb-solid climb-open">
               <div
-                key={floor}
-                data-in={filled || undefined}
-                className="climb-solid climb-block climb-floor"
-                style={{ "--i": i, top: (FLOORS.length - i) * FLOOR } as CSSProperties}
+                className="climb-solid"
+                style={{ transform: `scaleY(calc(var(--tall) * ${TALLEST / OPEN}))` }}
               >
                 <Walls />
-                <div className="climb-solid" style={{ transform: `translateY(${-FLOOR}px)` }}>
-                  <div className="climb-roof" />
+              </div>
+              <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
+                <div className="climb-roof" />
+              </div>
+            </div>
+            <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
+              {FLOORS.map((floor, i) => (
+                <div
+                  key={floor}
+                  data-in={filled || undefined}
+                  className="climb-solid climb-block climb-floor"
+                  style={{ "--i": i, top: (FLOORS.length - i) * FLOOR } as CSSProperties}
+                >
+                  <Walls />
+                  <div className="climb-solid" style={{ transform: `translateY(${-FLOOR}px)` }}>
+                    <div className="climb-roof" />
+                  </div>
+                  <span className="climb-label" style={{ top: -FLOOR }}>
+                    {floor}
+                  </span>
                 </div>
-                <span className="climb-label" style={{ top: -FLOOR }}>
-                  {floor}
+              ))}
+            </div>
+            {name && (
+              <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
+                <span className="climb-plate climb-named shadow-md">
+                  <span className="block text-lg leading-6 font-semibold">–</span>
+                  <span className="block truncate text-xs leading-4 font-medium">{name}</span>
                 </span>
               </div>
-            ))}
+            )}
           </div>
-          {name && (
-            <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
-              <span className="climb-plate climb-named shadow-md">
-                <span className="block text-lg leading-6 font-semibold">–</span>
-                <span className="block truncate text-xs leading-4 font-medium">{name}</span>
-              </span>
-            </div>
-          )}
-        </div>
+        )}
         {board.people.map((person, i) => (
           <Tower
             key={person.login}
             keep={keep(person.login)}
             person={person}
-            rank={i + 1}
+            rank={ceiling && board.people.length === 1 ? undefined : i + 1}
+            label={person.login === viewer ? "You" : person.login}
             back={shot !== "overview" && on !== person.login}
           />
         ))}
@@ -582,11 +622,13 @@ function Tower({
   keep,
   person,
   rank,
+  label,
   back,
 }: {
   keep: (el: HTMLElement | null) => void
   person: ClimbBoard["people"][number]
-  rank: number
+  rank?: number
+  label: string
   back: boolean
 }) {
   const total = totalOf(person.parts)
@@ -614,11 +656,13 @@ function Tower({
       <div className="climb-solid" style={{ transform: "translateY(var(--h))" }}>
         <div className="climb-roof" />
         <span className={cn("climb-plate", !back && "shadow-md")}>
-          <span className="flex items-center justify-center gap-1 text-lg leading-6 font-semibold tabular-nums">
-            {rank === 1 && <TrophyIcon className="size-4 text-warning-ink" />}
-            {rank}
-          </span>
-          <span className="block truncate text-xs leading-4 font-medium">{person.login}</span>
+          {rank !== undefined && (
+            <span className="flex items-center justify-center gap-1 text-lg leading-6 font-semibold tabular-nums">
+              {rank === 1 && <TrophyIcon className="size-4 text-warning-ink" />}
+              {rank}
+            </span>
+          )}
+          <span className="block truncate text-xs leading-4 font-medium">{label}</span>
         </span>
       </div>
     </div>

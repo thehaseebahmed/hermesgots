@@ -427,3 +427,18 @@
     opacity: 0;
   }
 }
+
+/* The regular board uses a fixed ruler, not the invitation's relative height lines. */
+.climb-view[data-explore] {
+  touch-action: pan-y;
+}
+.climb-axis {
+  justify-content: flex-start;
+  font-size: 32px;
+  border-top: 3px solid color-mix(in oklab, var(--foreground) 17%, transparent);
+}
+.climb-axis span {
+  transform: translateY(-50%);
+  background: var(--band-board);
+  padding-inline: 5px;
+}

@@ -32,6 +32,7 @@ import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
+import { CommunityBoardPreview } from "@/components/community-board-preview"
 import { BOARD } from "@/components/leaderboard-invite-data"
 import { LeaderboardInviteScreen } from "@/components/leaderboard-invite-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
@@ -82,6 +83,7 @@ import * as talkStories from "@/components/redesign-screen-continuous-talk.stori
 import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
+import * as communityBoardStories from "@/components/redesign-screen-community-board.stories"
 import * as leaderboardInviteStories from "@/components/redesign-screen-leaderboard-invite.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
@@ -161,6 +163,11 @@ const BOARDS: Board[] = [
   board("search", (start) => <SearchScreen start={start} />, searchStories),
   board("marketplace", (start) => <MarketScreen start={start} />, marketStories),
   board("usage", (start) => <UsageScreen start={start} />, usageStories),
+  board(
+    "community-board",
+    (start) => <CommunityBoardPreview start={start} />,
+    communityBoardStories,
+  ),
   board(
     "leaderboard-invite",
     (start) => <LeaderboardInviteScreen start={start} />,
@@ -1815,5 +1822,36 @@ test("Leaderboard invitation: Not now puts the card away", async () => {
     await click(button("Not now"))
     assert.equal(button("Take a look"), null)
     assert.ok(says("You can join later in Settings"))
+  })
+})
+
+test("Community leaderboard: periods and list share selection without inventing solo ranks", async () => {
+  await mount(at("phone", <CommunityBoardPreview start="solo" />), async () => {
+    assert.equal(document.querySelectorAll("[data-login]").length, 1)
+    assert.ok(!says("Rank 1"))
+    const details = () => document.querySelector('[aria-label="Model breakdown"]')?.textContent
+    const before = details()
+    await click(button("30 days"))
+    assert.notEqual(details(), before)
+    await click(button("List"))
+    assert.equal(document.querySelectorAll('ol[aria-label="Token totals"] li').length, 1)
+  })
+})
+
+test("Community leaderboard: browse from You, return, and keep pending unranked", async () => {
+  await mount(at("phone", <CommunityBoardPreview />), async () => {
+    const name = () => document.querySelector('[aria-label="Model breakdown"] h2')?.textContent
+    assert.equal(name(), "You")
+    await click(button("kestrel"))
+    assert.equal(name(), "kestrel")
+    await click(button("List"))
+    assert.equal(name(), "kestrel")
+    await click(button("Back to me"))
+    assert.equal(name(), "You")
+  })
+  await mount(at("phone", <CommunityBoardPreview start="pending" />), async () => {
+    assert.ok(says("Awaiting your first report"))
+    assert.equal(document.querySelector('[data-login="marlowe"]'), null)
+    assert.equal(button("Back to me"), null)
   })
 })
