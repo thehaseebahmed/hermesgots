@@ -157,12 +157,14 @@ const order = () =>
 
 const sortButton = () => find('button[aria-label^="Sort by"]')
 
+const sortRow = (name: string) =>
+  [...document.querySelectorAll('[role="menuitemradio"]')].find((b) =>
+    b.getAttribute("aria-label")?.startsWith(`${name},`),
+  ) ?? null
+
 const pickSort = async (name: string) => {
   await click(sortButton())
-  const row = [...document.querySelectorAll('[role="menuitemradio"]')].find((b) =>
-    b.getAttribute("aria-label")?.startsWith(`${name},`),
-  )
-  await click(row ?? null)
+  await click(sortRow(name))
 }
 
 test("the model picker's sort turns round when it is picked again, and shows which way", async () => {
@@ -185,7 +187,14 @@ test("the model picker's sort turns round when it is picked again, and shows whi
       await pickSort("Name")
       assert.deepEqual(order(), ["gamma", "beta", "alpha"], "Name again turns it round")
       assert.equal(sortButton()?.getAttribute("aria-label"), "Sort by Name, z to a first")
-      await pickSort("LLMBenchmark Index")
+      await click(sortButton())
+      const scoreRow = sortRow("LLMBenchmark Index")
+      assert.equal(
+        scoreRow?.querySelector("span")?.textContent,
+        "Score",
+        "the score row reads as the short name the button uses",
+      )
+      await click(scoreRow)
       assert.equal(
         sortButton()?.getAttribute("aria-label"),
         "Sort by LLMBenchmark Index, highest first",
