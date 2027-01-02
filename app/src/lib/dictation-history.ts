@@ -96,7 +96,7 @@ const LEVEL_NAMES: Record<string, string> = {
 }
 
 /**
- * Who heard a take and with which model: `Fluid Speech Pro` for a take transcribed on the phone,
+ * Who heard a take and with which model: `Cohere Transcribe 2 Nano` for a take transcribed on the phone,
  * `groq/whisper-large-v3` for a host's speech model.
  */
 export function transcriberOf(

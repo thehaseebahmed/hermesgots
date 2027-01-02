@@ -53,3 +53,5 @@ another. The set shows what each gets wrong; it is too small to pick a default b
 - **Scoring punctuation.** Rejected: two careful people punctuate a sentence differently. A sample opens
   to every model's reply for reading.
 - **Built-in recordings.** Left out: the public ones are read speech without corrections, or carry no licence.
+
+**Superseded on this point by [ADR 0369](0369-dictation-runs-nano-and-muesli-on-llama-cpp.md)**: dictation now ships only Cohere Transcribe 2 Nano and Muesli Cleanup, both on llama.cpp, with no developer switch, engine picker, Dictation test or Peel runtime.

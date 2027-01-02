@@ -114,3 +114,5 @@ RAM can hold, and a reader who wants the experimental model downloads and picks 
 - **Porting the card's digits pass in this change.** Rejected: it is the largest, least
   testable part of the card's own script, Smart cleanup already writes digits, and a half-ported
   number rule would be worse than words. It is the follow-up if readers keep choosing Peel.
+
+**Superseded on this point by [ADR 0369](0369-dictation-runs-nano-and-muesli-on-llama-cpp.md)**: dictation now ships only Cohere Transcribe 2 Nano and Muesli Cleanup, both on llama.cpp, with no developer switch, engine picker, Dictation test or Peel runtime.

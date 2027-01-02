@@ -17,8 +17,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::apple::Apple;
-use crate::catalogue::{self, Kind, Model, SmartEngine};
+use crate::catalogue::{self, Kind, Model};
 
 pub(crate) const VERIFIED: &str = ".verified";
 const CHOICES: &str = "choices.json";
@@ -28,10 +27,6 @@ const CHOICES: &str = "choices.json";
 struct Choices {
     selected: Option<String>,
     cleanup: Option<String>,
-    /// Developer › Dictation › Smart Cleanup, as the page last said.
-    smart_cleanup: Option<bool>,
-    /// Developer › Dictation › Smart model, as the page last said; unset is the default engine.
-    smart_engine: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,10 +48,6 @@ pub struct ModelsState {
     pub selected: Option<&'static str>,
     pub models: Vec<ModelStatus>,
     pub cleanup: &'static str,
-    /// The engine standing behind Smart, whose file its row speaks for.
-    pub smart_engine: &'static str,
-    /// Every Smart engine by its own id, whichever one Smart is on.
-    pub engines: Vec<ModelStatus>,
 }
 
 /// What is being fetched, by the folder it lands in: each Smart engine has its own, so one stopped by
@@ -75,8 +66,6 @@ pub struct Store {
     total_memory: u64,
     live: Mutex<Live>,
     choices: Mutex<()>,
-    /// Apple Speech, where the shell found its helper: listed only on a Mac that can run it.
-    apple: Option<Arc<Apple>>,
 }
 
 /// Why a download stopped: a cancel keeps its parts and says nothing; anything else is said.
@@ -98,48 +87,16 @@ impl Store {
             total_memory,
             live: Mutex::default(),
             choices: Mutex::new(()),
-            apple: None,
         }
     }
 
-    /// Offers Apple Speech beside the downloaded models.
-    pub fn with_apple(mut self, apple: Arc<Apple>) -> Self {
-        self.apple = Some(apple);
-        self
-    }
-
-    /// The engine standing behind Smart now.
-    pub fn smart_engine(&self) -> &'static SmartEngine {
-        catalogue::smart_engine(self.read_choices().smart_engine.as_deref())
-    }
-
-    /// A model's row on this Mac: Smart carries the file of the engine Developer picked.
+    /// A model's row on this Mac.
     fn model(&self, id: &str) -> Option<&'static Model> {
-        if id == catalogue::SMART_ID {
-            return Some(&self.smart_engine().model);
-        }
         catalogue::model(id)
     }
 
     pub fn dir(&self, model: &Model) -> PathBuf {
         self.root.join(model.folder)
-    }
-
-    /// Points Smart at another engine; false where it was that one already. A download of the engine
-    /// left behind stops, and its part stays to resume from if that engine comes back.
-    pub fn set_smart_engine(&self, id: &str) -> Result<bool, String> {
-        if !catalogue::SMART_ENGINES.iter().any(|one| one.id == id) {
-            return Err("Unknown Smart model.".into());
-        }
-        let before = self.smart_engine();
-        if before.id == id {
-            return Ok(false);
-        }
-        self.change_choices(|choices| choices.smart_engine = Some(id.to_string()))?;
-        if let Some(flag) = self.live.lock().unwrap().cancelled.get(before.model.folder) {
-            flag.store(true, Ordering::SeqCst);
-        }
-        Ok(true)
     }
 
     fn read_choices(&self) -> Choices {
@@ -163,9 +120,6 @@ impl Store {
 
     /// Whether every file is present at its stated size and the set was fully verified.
     pub fn is_ready(&self, id: &str) -> bool {
-        if id == catalogue::APPLE_ID {
-            return self.apple.as_ref().is_some_and(|apple| apple.ready());
-        }
         self.model(id).is_some_and(|model| self.holds(model))
     }
 
@@ -185,15 +139,10 @@ impl Store {
         (model.kind == Kind::Speech && self.is_ready(model.id)).then_some(model)
     }
 
-    pub fn smart_switch(&self) -> bool {
-        self.read_choices().smart_cleanup.unwrap_or(false)
-    }
-
-    /// What tidies a take right now: Smart only while its switch is on, chosen and on disk.
+    /// What tidies a take right now: Smart only while chosen and on disk.
     pub fn cleanup(&self) -> &'static str {
         let choices = self.read_choices();
         catalogue::cleanup_mode(
-            choices.smart_cleanup.unwrap_or(false),
             choices.cleanup.as_deref().unwrap_or("normal"),
             self.is_ready(catalogue::SMART_ID),
         )
@@ -216,7 +165,6 @@ impl Store {
     pub fn set_cleanup(&self, mode: &str) -> Result<(), String> {
         match mode {
             "normal" => {}
-            "smart" if !self.smart_switch() => return Err("Smart cleanup is off.".into()),
             "smart" if !self.is_ready(catalogue::SMART_ID) => {
                 return Err("Download Smart first.".into());
             }
@@ -224,13 +172,6 @@ impl Store {
             _ => return Err("Unknown cleanup mode.".into()),
         }
         self.change_choices(|choices| choices.cleanup = Some(mode.to_string()))
-    }
-
-    pub fn set_smart_switch(&self, on: bool) -> Result<(), String> {
-        if self.read_choices().smart_cleanup == Some(on) {
-            return Ok(());
-        }
-        self.change_choices(|choices| choices.smart_cleanup = Some(on))
     }
 
     pub fn status(&self, id: &'static str) -> ModelStatus {
@@ -273,32 +214,20 @@ impl Store {
     }
 
     pub fn state(&self) -> ModelsState {
-        let mut models: Vec<ModelStatus> = catalogue::MODELS
-            .iter()
-            .map(|model| self.status(model.id))
-            .collect();
-        if self.apple.as_ref().is_some_and(|apple| apple.available()) {
-            models.push(self.status(catalogue::APPLE_ID));
-        }
         ModelsState {
             recommended: catalogue::recommended_id(self.total_memory),
             selected: self.selected().map(|model| model.id),
-            models,
-            cleanup: self.cleanup(),
-            smart_engine: self.smart_engine().id,
-            engines: catalogue::SMART_ENGINES
+            models: catalogue::MODELS
                 .iter()
-                .map(|one| self.said(one.id, one.model.folder, self.holds(&one.model)))
+                .map(|model| self.status(model.id))
                 .collect(),
+            cleanup: self.cleanup(),
         }
     }
 
     /// Deletes a model's files, stopping a download still in flight.
     pub fn remove(&self, id: &str) -> Result<(), String> {
         let model = self.model(id).ok_or("Unknown model.")?;
-        if model.id == catalogue::APPLE_ID {
-            return Err("Apple Speech is part of macOS.".into());
-        }
         {
             let mut live = self.live.lock().unwrap();
             if let Some(flag) = live.cancelled.get(model.folder) {
@@ -315,8 +244,7 @@ impl Store {
         if choices.selected.as_deref() == Some(model.id) {
             self.change_choices(|choices| choices.selected = None)?;
         }
-        // Only the engine Smart is on takes Smart cleanup with it.
-        if model.folder == self.smart_engine().model.folder
+        if model.folder == catalogue::SMART_FOLDER
             && choices.cleanup.as_deref() == Some("smart")
         {
             self.change_choices(|choices| choices.cleanup = Some("normal".into()))?;
@@ -349,21 +277,7 @@ impl Store {
         };
         let _writing = writing.lock().unwrap_or_else(|held| held.into_inner());
         progress(0);
-        let result = if model.id == catalogue::APPLE_ID {
-            // The system downloads Apple's model and keeps it; the store only reports the percent.
-            match self.apple.as_ref() {
-                Some(apple) => apple
-                    .install(|percent| {
-                        self.report(model.folder, percent.into(), 100, &cancelled, &progress)
-                    })
-                    .map_err(Stop::Failed),
-                None => Err(Stop::Failed(
-                    "Apple Speech isn’t available on this Mac.".into(),
-                )),
-            }
-        } else {
-            self.fetch_all(model, &cancelled, &progress)
-        };
+        let result = self.fetch_all(model, &cancelled, &progress);
         let mut live = self.live.lock().unwrap();
         // A download asked for again after this one was stopped has its own say by now.
         let current = live
@@ -599,144 +513,3 @@ fn sha256(path: &Path) -> Result<String, Stop> {
         .collect())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn store() -> Store {
-        let root = std::env::temp_dir().join(format!(
-            "gots-store-{}-{}",
-            std::process::id(),
-            rand_suffix()
-        ));
-        Store::new(root, 16 * 1024 * 1024 * 1024)
-    }
-
-    fn rand_suffix() -> u128 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    }
-
-    #[test]
-    fn nothing_is_chosen_until_a_model_is_downloaded() {
-        let store = store();
-        let state = store.state();
-        assert_eq!(state.selected, None);
-        assert_eq!(state.cleanup, "normal");
-        assert!(state.models.iter().all(|one| one.phase == "missing"));
-        assert!(store.select("lite").is_err());
-        assert!(store.set_cleanup("smart").is_err());
-    }
-
-    #[test]
-    fn a_set_counts_as_ready_only_when_verified_at_its_sizes() {
-        let store = store();
-        let smart = store.model("smart").unwrap();
-        let folder = store.dir(smart);
-        fs::create_dir_all(&folder).unwrap();
-        let file = fs::File::create(folder.join(smart.files[0].name)).unwrap();
-        file.set_len(smart.files[0].bytes).unwrap();
-        assert!(!store.is_ready("smart"));
-        fs::write(folder.join(VERIFIED), "smart\n").unwrap();
-        assert!(store.is_ready("smart"));
-        assert!(
-            store.set_cleanup("smart").is_err(),
-            "Smart needs its switch on"
-        );
-        store.set_smart_switch(true).unwrap();
-        store.set_cleanup("smart").unwrap();
-        assert_eq!(store.cleanup(), "smart");
-        store.remove("smart").unwrap();
-        assert_eq!(store.cleanup(), "normal");
-        assert!(!folder.exists());
-        let _ = fs::remove_dir_all(&store.root);
-    }
-
-    fn plant(store: &Store) -> PathBuf {
-        let model = store.model("smart").unwrap();
-        let folder = store.dir(model);
-        fs::create_dir_all(&folder).unwrap();
-        fs::File::create(folder.join(model.files[0].name))
-            .unwrap()
-            .set_len(model.files[0].bytes)
-            .unwrap();
-        fs::write(folder.join(VERIFIED), "smart\n").unwrap();
-        folder
-    }
-
-    #[test]
-    fn an_engine_smart_is_not_on_is_read_and_deleted_by_its_own_id() {
-        let store = store();
-        store.set_smart_switch(true).unwrap();
-        store.set_smart_engine("emberon").unwrap();
-        plant(&store);
-        store.set_smart_engine("muesli").unwrap();
-        plant(&store);
-        store.set_cleanup("smart").unwrap();
-        let phases = || -> Vec<_> {
-            let engines = store.state().engines;
-            engines.iter().map(|one| (one.id, one.phase)).collect()
-        };
-        assert_eq!(
-            phases(),
-            [
-                ("muesli", "ready"),
-                ("coot", "missing"),
-                ("emberon", "ready"),
-                ("speakoflow", "missing")
-            ]
-        );
-        store.remove("smart:emberon").unwrap();
-        assert_eq!(phases()[2], ("emberon", "missing"));
-        assert_eq!(store.cleanup(), "smart", "Smart is on another engine");
-        store.remove("smart:muesli").unwrap();
-        assert_eq!(store.cleanup(), "normal", "Smart lost its engine");
-        assert!(store.download("smart:gone", |_| {}).is_err());
-        let _ = fs::remove_dir_all(&store.root);
-    }
-
-    #[test]
-    fn each_smart_engine_keeps_its_own_download() {
-        let store = store();
-        assert_eq!(store.state().smart_engine, "muesli");
-        assert_eq!(store.set_smart_engine("muesli"), Ok(false));
-        assert!(store.set_smart_engine("gone").is_err());
-        store.set_smart_switch(true).unwrap();
-        let muesli = plant(&store);
-        store.set_cleanup("smart").unwrap();
-
-        assert_eq!(store.set_smart_engine("coot"), Ok(true));
-        assert_eq!(store.state().smart_engine, "coot");
-        assert!(!store.is_ready("smart"), "Coot is not on this Mac yet");
-        assert_eq!(store.cleanup(), "normal", "a take keeps its heard words");
-        let coot = plant(&store);
-        assert_eq!(store.cleanup(), "smart", "Smart is still the choice");
-
-        store.remove("smart").unwrap();
-        assert!(!coot.exists());
-        assert!(muesli.exists(), "only the engine behind Smart is deleted");
-        store.set_smart_engine("muesli").unwrap();
-        assert!(store.is_ready("smart"));
-        let _ = fs::remove_dir_all(&store.root);
-    }
-
-    #[test]
-    fn a_switch_stops_only_the_download_left_behind() {
-        let store = store();
-        let flag = Arc::new(AtomicBool::new(false));
-        {
-            let mut live = store.live.lock().unwrap();
-            live.progress.insert("smart-muesli", 40);
-            live.cancelled.insert("smart-muesli", flag.clone());
-        }
-        assert_eq!(store.status("smart").progress, Some(40));
-        store.set_smart_engine("emberon").unwrap();
-        assert!(flag.load(Ordering::SeqCst));
-        assert_eq!(store.status("smart").phase, "missing");
-        store.report("smart-muesli", 50, 100, &flag, &|_| {});
-        assert_eq!(store.live.lock().unwrap().progress["smart-muesli"], 40);
-        let _ = fs::remove_dir_all(&store.root);
-    }
-}

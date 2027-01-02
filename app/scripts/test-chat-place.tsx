@@ -2171,9 +2171,9 @@ test("Host STT guide opens the real unsent new-thread composer and records only 
       native.push(command)
       if (command === "dictation_state")
         return {
-          recommended: "lite",
-          selected: "lite",
-          models: [{ id: "lite", phase: "ready" }],
+          recommended: "nano",
+          selected: "nano",
+          models: [{ id: "nano", phase: "ready" }],
           cleanup: "normal",
         }
       if (command === "hold_settings")
@@ -2491,10 +2491,10 @@ test("a local take shows old words in Dune and lands the phone’s words at the 
     invoke: async (command: string) => {
       if (command === "dictation_state")
         return {
-          recommended: "lite",
-          selected: "lite",
+          recommended: "nano",
+          selected: "nano",
           models: [
-            { id: "lite", phase: "ready" },
+            { id: "nano", phase: "ready" },
             { id: "smart", phase: "missing" },
           ],
           cleanup: "normal",

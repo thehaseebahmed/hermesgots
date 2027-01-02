@@ -14,8 +14,12 @@ object ModelRoom {
     /** Never less than this left over for everything else on the phone. */
     const val MIN_SPARE_BYTES = 768 * MB
 
-    /** What the transcription model needs beyond its files: LiteRT's tensors and work buffers. */
-    const val SPEECH_WORK_BYTES = 256 * MB
+    /**
+     * What the transcription model needs beyond its files: mtmd's audio encoder buffers and llama
+     * context for a 35 s window beside the 0.5 GB of weights. Measured on a host: Nano peaks near
+     * 1 GB resident, so files plus this margin.
+     */
+    const val SPEECH_WORK_BYTES = 512 * MB
 
     /**
      * Whether a model needing `needBytes` once loaded can load beside one already in memory: a Smart

@@ -589,7 +589,7 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
             text: "Add milk to the list.",
             heard: "Add milk to the list.",
             provider: "Local",
-            model: "Fluid Speech Pro",
+            model: "Cohere Transcribe 2 Nano",
             words: 5,
             ms: 2100,
             at,
@@ -610,7 +610,7 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
     assert.ok(sheet, "the entry sheet opens")
     const words = sheet?.textContent ?? ""
     assert.ok(
-      words.includes("Hermes · 5 words · 2.1s spoken · Fluid Speech Pro"),
+      words.includes("Hermes · 5 words · 2.1s spoken · Cohere Transcribe 2 Nano"),
       "the Transcribed subtext names the model that heard the local take",
     )
     assert.equal(words.includes("Cleaned up"), false, "a local take draws no cleanup block")
@@ -618,7 +618,6 @@ test("a Local dictation's sheet names Local and the model that heard it", async 
 })
 
 test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is off", async () => {
-  await saveSettings({ developer: true, smartCleanup: false })
   const at = Date.now() - 3_600_000
   globalThis.fetch = (async () =>
     new Response(
@@ -631,7 +630,7 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
             level: "smart",
             cleaned: true,
             provider: "Local",
-            model: "Fluid Speech Pro",
+            model: "Cohere Transcribe 2 Nano",
             words: 2,
             ms: 3600,
             at,
@@ -652,7 +651,7 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
     assert.ok(sheet, "the entry sheet opens")
     const words = sheet?.textContent ?? ""
     assert.ok(words.includes("Transcribed"), "the Transcribed block still draws")
-    assert.ok(words.includes("Hermes · 2 words · 3.6s spoken · Fluid Speech Pro"))
+    assert.ok(words.includes("Hermes · 2 words · 3.6s spoken · Cohere Transcribe 2 Nano"))
     assert.ok(words.includes("Cleaned up"), "the Cleaned up block still draws")
     assert.ok(words.includes("Smart"), "the Smart level still names itself")
     assert.match(words, /- milk\n- eggs/, "the cleaned words still show")
@@ -660,7 +659,6 @@ test("a Smart-cleaned dictation still shows its cleanup while Smart Cleanup is o
 })
 
 test("a take its cleanup left alone still says which cleanup ran", async () => {
-  await saveSettings({ developer: true, smartCleanup: true })
   const at = Date.now() - 2_400_000
   const said = "Remind me to call the dentist on Thursday morning."
   globalThis.fetch = (async () =>
@@ -674,7 +672,7 @@ test("a take its cleanup left alone still says which cleanup ran", async () => {
             level: "smart",
             cleaned: false,
             provider: "Local",
-            model: "Fluid Speech Pro",
+            model: "Cohere Transcribe 2 Nano",
             words: 9,
             ms: 4200,
             at,

@@ -16,7 +16,7 @@ const take = {
   heard: "Remind me to call the dentist on Thursday morning.",
   ms: 4200,
   provider: "Local",
-  model: "Fluid Speech Pro",
+  model: "Cohere Transcribe 2 Nano",
 }
 
 test("a take Smart cleanup answered names Smart even when the words did not change", () => {
@@ -30,7 +30,7 @@ test("a take Smart cleanup answered names Smart even when the words did not chan
     level: "smart",
     cleaned: false,
     provider: "Local",
-    model: "Fluid Speech Pro",
+    model: "Cohere Transcribe 2 Nano",
   })
 })
 

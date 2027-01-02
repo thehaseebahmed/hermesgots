@@ -67,10 +67,10 @@ function fixture() {
   const bridge: LocalModelBridge = {
     available: () => true,
     state: async () => ({
-      recommended: "lite",
-      selected: "lite",
+      recommended: "nano",
+      selected: "nano",
       cleanup: "normal",
-      models: [{ id: "lite", phase: "ready" }],
+      models: [{ id: "nano", phase: "ready" }],
     }),
     download: async () => {
       throw new Error("No download in practice")

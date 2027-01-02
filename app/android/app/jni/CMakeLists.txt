@@ -29,6 +29,9 @@ set(LLAMA_BUILD_SERVER   OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS    OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON   OFF CACHE BOOL "" FORCE)
 add_subdirectory(${LLAMA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/llama.cpp)
+# The audio encoder/projector runtime for Cohere Transcribe 2 Nano.
+add_subdirectory(${LLAMA_DIR}/tools/mtmd ${CMAKE_CURRENT_BINARY_DIR}/mtmd)
+set_target_properties(mtmd PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 # The bridge the Kotlin wrapper calls: dev.ffmpegkit.llama.LlamaJNI.
 add_library(llama_jni SHARED llama_jni.cpp)
@@ -36,8 +39,10 @@ find_library(log-lib log)
 
 target_include_directories(llama_jni PRIVATE
     ${LLAMA_DIR}/include
-    ${LLAMA_DIR}/ggml/include)
+    ${LLAMA_DIR}/ggml/include
+    ${LLAMA_DIR}/tools/mtmd)
 
 target_link_libraries(llama_jni
     llama
+    mtmd
     ${log-lib})
