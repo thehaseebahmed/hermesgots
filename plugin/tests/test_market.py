@@ -487,7 +487,9 @@ class AddedTests(AddTests):
              "enabled": True, "switchable": True},
         ]
         hub = [{"name": "hub-skill", "identifier": "o/r/hub-skill"}]
-        with self.skills(rows, hub), mock.patch.object(sources, "skill_row", return_value=None):
+        with self.skills(rows, hub), mock.patch.object(sources, "skill_row", return_value=None), \
+                mock.patch.object(market.skill_catalog, "writable", lambda: None), \
+                mock.patch.object(market.skill_catalog, "removable", lambda: None):
             got = {row["local"]: row for row in market._added_skills("bot")}
         self.assertEqual(set(got), {"pdf", "mine", "plug:skill", "essential", "hub-skill"})
         self.assertEqual(got["hub-skill"]["id"], "skill:o/r/hub-skill")
