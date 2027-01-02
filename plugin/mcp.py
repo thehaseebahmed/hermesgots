@@ -1718,7 +1718,7 @@ def _server(name: str, cfg: Any, owner: Optional[str], status: Any, tokens_prese
 
     A connected or lazily registered server also carries ``tools``: Hermes's cached read answers the
     count it holds for those, and ``0`` for one it has no runtime state for — which is not a count, so
-    it is left out rather than reported as nothing to offer (``app/src/lib/mcp-host.ts``).
+    it is left out rather than reported as nothing to offer (``app/src/lib/market-host.ts``).
     """
     cfg = cfg if isinstance(cfg, dict) else {}
     status = status if isinstance(status, dict) else {}

@@ -86,7 +86,7 @@ import { useResearchPlace } from "./research-place"
 import { useRoomsPlace } from "./rooms-place"
 import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
-import { marketAt, marketTabPath } from "@/lib/market-features"
+import { marketAddedPath, marketAt, marketTabPath } from "@/lib/market-features"
 import { browserTabAt, subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
 import { UsagePlace } from "./usage-place"
@@ -262,6 +262,21 @@ function BotHub() {
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
+  // The profile's Skills and Tools pages now live in Marketplace Installed.
+  if (
+    page === "profile" &&
+    (sub === "skills" || sub === "tools") &&
+    more === undefined &&
+    extra === undefined
+  ) {
+    const to = marketAddedPath(sub === "skills" ? "skills" : "mcp", lineup ? bot.id : undefined)
+    return (
+      <Redirect
+        to={lineup ? lineupPath(to) : `/bot/${encodeURIComponent(bot.id)}/${to}`}
+        replace
+      />
+    )
+  }
   // The profile's Devices tab replaces the old Browser tab at `profile/browser`.
   if (page === "profile" && sub === "browser" && more === undefined && extra === undefined)
     return <Redirect to={`${botPath(bot.id, "profile")}/devices`} replace />
@@ -831,8 +846,11 @@ function BotHubFor({
       backPage()
     },
     onMarket: (tab) => {
-      const to = marketTabPath(tab)
-      turnPage(() => navigate(lineup ? lineupPath(to) : `/bot/${encodeURIComponent(bot.id)}/${to}`), "forward")
+      const to = marketAddedPath(tab, lineup ? bot.id : undefined)
+      turnPage(
+        () => navigate(lineup ? lineupPath(to) : `/bot/${encodeURIComponent(bot.id)}/${to}`),
+        "forward",
+      )
     },
     onBack: () => morphPage(back, "back"),
     onThreads: () => go("threads"),

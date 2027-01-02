@@ -1,14 +1,13 @@
 /**
- * The pages that open over a bot's profile: the Gots pages for what it can use (Skills, Tools, Browser) its Providers and ntfy,
- * Advanced settings listing them and the host's own Hermes settings pages. Each has a segment in the address
- * (`profile/skills`, `profile/terminal`), a title for its bar and the plugin feature it needs.
+ * The pages that open over a bot's profile: the Gots pages for its browser, phone, Providers and ntfy,
+ * Advanced settings listing them and the host's own Hermes settings pages. Each has a segment in the
+ * address (`profile/providers`, `profile/phone`), a title for its bar and the plugin feature it
+ * needs.
  */
 import { BROWSE_FEATURE } from "@/lib/browse"
 import { CONFIG_TAB_IDS, CONFIG_TABS, configTabAt, type ConfigTab } from "@/lib/host-config"
 import { LLM_PROVIDERS } from "@/lib/llm-providers"
-import { MCP_FEATURES } from "@/lib/mcp-host"
 import { PHONE_FEATURE } from "@/lib/phone"
-import { SKILL_FEATURES } from "@/lib/skills-host"
 import { STT_KEYS } from "@/lib/stt-providers"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 
@@ -16,8 +15,6 @@ import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 export const NTFY_FEATURE = "push_ntfy"
 
 const OWN_PAGES = {
-  skills: { segment: "skills", title: "Skills", feature: SKILL_FEATURES.list },
-  tools: { segment: "tools", title: "Tools", feature: MCP_FEATURES.list },
   webBrowser: { segment: "web-browser", title: "Browser", feature: WEBBRIDGE_FEATURE },
   browserTab: { segment: "browser-tab", title: "Your Chrome", feature: BROWSE_FEATURE },
   phone: { segment: "phone", title: "Phone", feature: PHONE_FEATURE },

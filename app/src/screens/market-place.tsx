@@ -283,7 +283,8 @@ function Market({
       mates[0]
     )
   }
-  const tab = "tab" in at && tabs.includes(at.tab) ? at.tab : "discover"
+  const tab =
+    (at.on === "home" || at.on === "shelf") && tabs.includes(at.tab) ? at.tab : "discover"
   const [query, setQuery] = useState("")
   const typed = query.trim().toLowerCase()
   const asked = useSettled(typed)
@@ -720,6 +721,8 @@ function Market({
       key,
       bot,
       on: item.on,
+      switchable: item.switchable,
+      removable: item.removable,
       saving: saving === key,
       ...(waitsToSignIn(item) ? { waits: signIn(bot, item) } : {}),
       ...(item.on && item.state === "failed" ? { trouble: item.reason ?? "Didn’t start" } : {}),
@@ -975,7 +978,9 @@ function Market({
               }
               body={
                 sheet.item.kind === "skill"
-                  ? `${sheet.bot.name} stops knowing it. You can add it again.`
+                  ? sheet.item.id.startsWith("own:skill/")
+                    ? "It’s deleted from the bot’s host."
+                    : `${sheet.bot.name} stops knowing it. You can add it again.`
                   : "Keys it was given stay on the host."
               }
               yes="Remove"

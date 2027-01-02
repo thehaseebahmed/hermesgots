@@ -30,6 +30,7 @@ import { moveNavigationPlace } from "@/lib/places-navigation"
 import { answerBackPress } from "@/lib/native"
 import { closeSearch, searchNow } from "@/lib/search-open"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { LineupScreen } from "@/screens/lineup-hub"
 import {
   absent,
   click,
@@ -154,6 +155,11 @@ function NavigationType() {
 
 function Path() {
   return <output data-path>{useLocation().pathname}</output>
+}
+
+function FullAddress() {
+  const place = useLocation()
+  return <output data-full-address>{place.pathname + place.search}</output>
 }
 
 /** A phone's system back, as the router receives it. */
@@ -2326,176 +2332,260 @@ test("Advanced settings opens a host's settings page from its schema, and a swit
   await db.profiles.clear()
 })
 
-test("Skills lists a bot's skills by category, switches one, and opens its SKILL.md", async () => {
+const MARKET_HOST = (features: string[], items: unknown[]) => async (input: RequestInfo | URL) => {
+  const url = new URL(String(input))
+  const route = url.pathname.split("/api/plugins/gots")[1] ?? url.pathname
+  if (route === "/info") return json({ version: "0.170.0", features })
+  if (route === "/market/added") return json({ items, missing: [], jobs: [] })
+  return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
+}
+
+const MARKET_ITEMS = [
+  {
+    id: "own:skill/pdf",
+    kind: "skill",
+    name: "PDF",
+    does: "Reads PDFs",
+    local: "pdf",
+    on: true,
+    switchable: true,
+    removable: false,
+  },
+  {
+    id: "own:notes",
+    kind: "mcp",
+    name: "Notes",
+    does: "",
+    local: "notes",
+    on: true,
+    state: "plugin",
+    switchable: false,
+    removable: false,
+  },
+]
+
+test("profile Skills and Tools open Marketplace Installed with the kind and bot selected", async () => {
   await db.profiles.bulkPut([
-    { ...profile("p1", "Hermes", 1), baseUrl: "https://skills.invalid/v1", apiKey: "own" },
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://profile-market.invalid/v1", apiKey: "own" },
   ])
-  const skills = [
-    { name: "pdf", description: "Reads PDFs", category: "documents", enabled: true },
-    { name: "web-search", description: "Searches the web", category: "research", enabled: true },
-    { name: "broken", category: "research", loadError: "missing SKILL.md", switchable: false },
-  ]
-  const wrote: unknown[] = []
   const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    if (url.endsWith("/api/plugins/gots/info"))
-      return new Response(JSON.stringify({ features: ["skills", "skills_write", "skills_view"] }))
-    if (url.endsWith("/api/plugins/gots/skills"))
-      return new Response(JSON.stringify({ data: skills }))
-    if (url.endsWith("/api/plugins/gots/skills/pdf/enabled")) {
-      const body = JSON.parse(String(init?.body))
-      wrote.push(body)
-      return new Response(JSON.stringify({ data: { ...skills[0], enabled: body.enabled } }))
-    }
-    if (url.endsWith("/api/plugins/gots/skills/web-search"))
-      return new Response(
-        JSON.stringify({ data: { ...skills[1], content: "# Web search\nUse it." } }),
-      )
-    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
-  }) as typeof fetch
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+  globalThis.fetch = MARKET_HOST(
+    ["skills", "mcps", "market", "market_installed", "market_skills", "market_mcp"],
+    MARKET_ITEMS,
+  ) as typeof fetch
+  const screen = (place: string) => (
+    <MemoryRouter initialEntries={[place]}>
+      <FullAddress />
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        <Route path="/all/*" element={<LineupScreen />} />
       </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      const row = [...document.querySelectorAll("main button")].find((b) =>
-        b.textContent?.startsWith("Skills"),
-      )
-      await click(row ?? null)
-      await settle()
-      const main = () => find("main")?.textContent ?? ""
-      assert.match(main(), /Documents/, "categories are captions")
-      assert.match(main(), /Reads PDFs/)
-      assert.match(main(), /Doesn’t load: missing SKILL\.md/)
-      assert.equal(
-        find('[role="switch"][aria-label="Use broken"]'),
-        null,
-        "no switch it can't honour",
-      )
-      await click(find('[role="switch"][aria-label="Use pdf"]'))
-      await settle()
-      assert.deepEqual(wrote, [{ enabled: false }])
-      const open = [...document.querySelectorAll("main button")].find((b) =>
-        b.textContent?.startsWith("web-search"),
-      )
-      await click(open ?? null)
-      await settle()
-      assert.match(find('[role="dialog"]')?.textContent ?? "", /Use it\./)
-      assert.doesNotMatch(find('[role="dialog"]')?.textContent ?? "", /Remove skill/)
-    },
+    </MemoryRouter>
   )
-  globalThis.fetch = realFetch
-  await db.profiles.clear()
+  const clickProfileRow = async (title: string) => {
+    await until(
+      () =>
+        [...document.querySelectorAll("main button")].some((b) =>
+          b.textContent?.startsWith(title),
+        ),
+      `${title} is on the profile`,
+    )
+    const row = [...document.querySelectorAll("main button")].find((b) =>
+      b.textContent?.startsWith(title),
+    )
+    await click(row ?? null)
+  }
+  try {
+    await mount(screen("/bot/p1/profile"), async () => {
+      await clickProfileRow("Skills")
+      await until(
+        () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=skills",
+        "Skills opens Installed on its kind",
+      )
+      await until(
+        () => /PDF/.test(find("main")?.textContent ?? ""),
+        "the skill is listed",
+      )
+      assert.doesNotMatch(find("main")?.textContent ?? "", /Notes/, "only skills are listed")
+      const tab = [...document.querySelectorAll('[role="tab"]')].find(
+        (one) => one.textContent === "Skills",
+      )
+      assert.equal(tab?.getAttribute("aria-selected"), "true", "Skills is the selected kind")
+    })
+    await mount(screen("/bot/p1/profile"), async () => {
+      await clickProfileRow("Tools")
+      await until(
+        () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=mcp",
+        "Tools opens Installed on its kind",
+      )
+      await until(
+        () => /Notes/.test(find("main")?.textContent ?? ""),
+        "the server is listed",
+      )
+      assert.doesNotMatch(find("main")?.textContent ?? "", /PDF/, "only servers are listed")
+      const tab = [...document.querySelectorAll('[role="tab"]')].find(
+        (one) => one.textContent === "MCP servers",
+      )
+      assert.equal(tab?.getAttribute("aria-selected"), "true", "MCP servers is the selected kind")
+    })
+
+    await db.profiles.bulkPut([
+      { ...profile("p2", "Scout", 2), baseUrl: "https://profile-market2.invalid/v1", apiKey: "own" },
+    ])
+    await act(async () => setLayout("lineup"))
+    await mount(screen("/all/chat"), async () => {
+      const hermesRow = () =>
+        [...document.querySelectorAll("button")].find((b) =>
+          /Hermes/.test(b.getAttribute("aria-label") ?? b.textContent ?? ""),
+        ) ?? null
+      await until(() => Boolean(hermesRow()), "Hermes is listed")
+      await click(hermesRow())
+      await until(
+        () => find("[data-full-address]")?.textContent === "/bot/p1/chat",
+        "Hermes's chat opens",
+      )
+      await until(
+        () =>
+          [...document.querySelectorAll("button")].some((b) =>
+            /^Hermes, .*Tap for its profile\.$/.test(b.getAttribute("aria-label") ?? ""),
+          ),
+        "the coin offers Hermes's profile",
+      )
+      await click(
+        [...document.querySelectorAll("button")].find((b) =>
+          /^Hermes, .*Tap for its profile\.$/.test(b.getAttribute("aria-label") ?? ""),
+        ) ?? null,
+      )
+      await until(
+        () => find("[data-full-address]")?.textContent === "/bot/p1/profile",
+        "Hermes's profile opens",
+      )
+      await clickProfileRow("Skills")
+      await until(
+        () => find("[data-full-address]")?.textContent === "/all/market/added?tab=skills&bot=p1",
+        "Lineup opens Installed with Hermes selected",
+      )
+      await until(
+        () => Boolean(document.querySelector('button[aria-label="Installed on Hermes. Change"]')),
+        "the bot filter shows Hermes",
+      )
+    })
+  } finally {
+    await act(async () => setLayout("spotlight"))
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })
 
-test("Tools lists its MCP servers, switches its own, and adds one from the Catalogue with its values", async () => {
+test("old profile Skills and Tools addresses redirect to Marketplace Installed", async () => {
   await db.profiles.bulkPut([
-    { ...profile("p1", "Hermes", 1), baseUrl: "https://tools.invalid/v1", apiKey: "own" },
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://profile-old.invalid/v1", apiKey: "own" },
   ])
-  let servers = [
-    { name: "github", state: "on", enabled: true, source: "config", tools: 12 },
-    { name: "linear", state: "needs_access", enabled: true, source: "config" },
-    { name: "memory", state: "plugin", enabled: true, source: "plugin", tools: 3 },
-  ]
-  const wrote: unknown[] = []
   const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    const answer = (object: unknown) => new Response(JSON.stringify({ object }))
-    if (url.endsWith("/api/plugins/gots/info"))
-      return new Response(
-        JSON.stringify({ features: ["mcps", "mcps_write", "mcps_catalogue", "mcps_add"] }),
-      )
-    if (url.endsWith("/api/plugins/gots/mcp")) return answer({ servers })
-    if (url.endsWith("/api/plugins/gots/mcp/github/enabled")) {
-      wrote.push(JSON.parse(String(init?.body)))
-      return answer({ server: { ...servers[0], state: "off", enabled: false } })
-    }
-    if (url.endsWith("/api/plugins/gots/mcp/catalogue"))
-      return answer({
-        entries: [
-          { name: "github", description: "GitHub", installed: true },
-          { name: "notion", description: "Notion pages", installed: false },
-        ],
-      })
-    if (url.endsWith("/api/plugins/gots/mcp/catalogue/notion"))
-      return answer({
-        entry: { name: "notion", values: [{ name: "NOTION_TOKEN", prompt: "Notion token" }] },
-      })
-    if (url.endsWith("/api/plugins/gots/mcp/install")) {
-      wrote.push(JSON.parse(String(init?.body)))
-      servers = [
-        ...servers,
-        { name: "notion", state: "connecting", enabled: true, source: "config" },
-      ]
-      return answer({ servers })
-    }
-    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
-  }) as typeof fetch
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/profile/tools"]}>
+  globalThis.fetch = MARKET_HOST(
+    ["skills", "mcps", "market", "market_installed", "market_skills", "market_mcp"],
+    MARKET_ITEMS,
+  ) as typeof fetch
+  const screen = (place: string) => (
+    <MemoryRouter initialEntries={[place]}>
+      <FullAddress />
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      const main = () => find("main")?.textContent ?? ""
-      assert.match(main(), /12 tools/)
-      assert.match(main(), /Waiting for you to sign in to it/)
-      assert.match(main(), /From Hermes plugins/)
-      assert.equal(
-        find('[role="switch"][aria-label="Use memory"]'),
-        null,
-        "a plugin's own can't switch",
-      )
-      assert.equal(
-        [...document.querySelectorAll("main button")].some(
-          (b) => b.textContent === "Remove server",
-        ),
-        false,
-      )
-      await click(find('[role="switch"][aria-label="Use github"]'))
-      await settle()
-      assert.match(main(), /Off/)
-      const add = [...document.querySelectorAll("main button")].find(
-        (b) => b.textContent === "Add a server",
-      )
-      await click(add ?? null)
-      await settle()
-      const notion = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
-        b.textContent?.startsWith("notion"),
-      )
-      await click(notion ?? null)
-      await settle()
-      const submit = () =>
-        [...document.querySelectorAll('[role="dialog"] button')].find(
-          (b) => b.textContent === "Add",
-        ) as HTMLButtonElement | undefined
-      assert.equal(submit()?.disabled, true, "a required value has to be filled in")
-      const field = find('[role="dialog"] input[type="password"]') as HTMLInputElement
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-          field,
-          "secret",
-        )
-        field.dispatchEvent(new Event("input", { bubbles: true }))
-      })
-      await click(submit() ?? null)
-      await settle()
-      assert.deepEqual(wrote, [
-        { enabled: false },
-        { name: "notion", values: { NOTION_TOKEN: "secret" } },
-      ])
-      assert.match(main(), /Starting…/)
-    },
+    </MemoryRouter>
   )
-  globalThis.fetch = realFetch
-  await db.profiles.clear()
+  try {
+    await mount(screen("/bot/p1/profile/skills"), async () => {
+      await until(
+        () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=skills",
+        "the old skills address lands on Installed",
+      )
+      await until(
+        () => /PDF/.test(find("main")?.textContent ?? ""),
+        "the skill is listed",
+      )
+    })
+    await mount(screen("/bot/p1/profile/tools"), async () => {
+      await until(
+        () => find("[data-full-address]")?.textContent === "/bot/p1/market/added?tab=mcp",
+        "the old tools address lands on Installed",
+      )
+      await until(
+        () => /Notes/.test(find("main")?.textContent ?? ""),
+        "the server is listed",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("an older Marketplace plugin hides Skills and Tools", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://profile-oldmarket.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info")
+      return json({ features: ["skills", "mcps", "market", "market_skills", "market_mcp"] })
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const rows = [...document.querySelectorAll("main button")].map((b) => b.textContent ?? "")
+        assert.equal(
+          rows.some((text) => text.startsWith("Skills") || text.startsWith("Tools")),
+          false,
+          "no Skills or Tools row on a plugin without the installed list shape",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a profile with no Marketplace hides Skills and Tools", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://profile-oldplugin.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const route = new URL(String(input)).pathname.split("/api/plugins/gots")[1]
+    if (route === "/info") return json({ features: ["skills", "skills_write", "mcps", "mcps_write"] })
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const rows = [...document.querySelectorAll("main button")].map((b) => b.textContent ?? "")
+        assert.equal(
+          rows.some((text) => text.startsWith("Skills") || text.startsWith("Tools")),
+          false,
+          "no Skills or Tools row without the Marketplace",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })
 
 test("Providers shows the keys it holds on the profile, and its page replaces and removes one", async () => {

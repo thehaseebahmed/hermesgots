@@ -504,7 +504,7 @@ test("history pops pick the page transition the header Back button runs", () => 
     kind: "face",
     dir: "back",
   })
-  assert.deepEqual(back("/bot/p1/profile/skills", "/bot/p1/profile"), {
+  assert.deepEqual(back("/bot/p1/profile/advanced", "/bot/p1/profile"), {
     kind: "page",
     pattern: "back",
     dir: -1,

@@ -465,6 +465,82 @@ class AddTests(Sources):
         self.assertEqual(market.jobs("bot"), [])
 
 
+class AddedTests(AddTests):
+    """The bot's own skills and servers as the marketplace lists them."""
+
+    def skills(self, rows, hub=()):
+        self.hermes(
+            HubLockFile=lambda: types.SimpleNamespace(list_installed=lambda: list(hub))
+        )
+        return mock.patch.object(market.skill_catalog, "read", lambda profile: rows)
+
+    def test_every_skill_is_listed_with_the_controls_the_host_can_offer(self):
+        rows = [
+            {"name": "pdf", "description": "Reads PDFs", "origin": "builtin", "enabled": True,
+             "switchable": True},
+            {"name": "mine", "description": "Mine", "origin": "yours", "enabled": False},
+            {"name": "plug:skill", "description": "From a plugin", "origin": "plugin",
+             "enabled": True, "switchable": True},
+            {"name": "essential", "description": "The manual", "origin": "builtin",
+             "enabled": True, "switchable": False},
+            {"name": "hub-skill", "description": "From the hub", "origin": "hub",
+             "enabled": True, "switchable": True},
+        ]
+        hub = [{"name": "hub-skill", "identifier": "o/r/hub-skill"}]
+        with self.skills(rows, hub), mock.patch.object(sources, "skill_row", return_value=None), \
+                mock.patch.object(market.skill_catalog, "writable", lambda: None), \
+                mock.patch.object(market.skill_catalog, "removable", lambda: None):
+            got = {row["local"]: row for row in market._added_skills("bot")}
+        self.assertEqual(set(got), {"pdf", "mine", "plug:skill", "essential", "hub-skill"})
+        self.assertEqual(got["hub-skill"]["id"], "skill:o/r/hub-skill")
+        self.assertEqual(got["pdf"]["id"], "own:skill/pdf")
+        self.assertFalse(got["pdf"]["removable"])
+        self.assertTrue(got["mine"]["removable"])
+        self.assertFalse(got["mine"]["on"])
+        self.assertTrue(got["plug:skill"]["switchable"])
+        self.assertFalse(got["plug:skill"]["removable"])
+        self.assertFalse(got["essential"]["switchable"])
+        self.assertFalse(got["essential"]["removable"])
+
+    def test_every_server_is_listed_and_a_plugin_server_cannot_be_changed(self):
+        rows = [
+            {"name": "github", "state": "on", "enabled": True, "source": "config", "tools": 12},
+            {"name": "notes", "state": "plugin", "enabled": True, "source": "plugin"},
+        ]
+        with mock.patch.object(market.mcp, "read", lambda profile: rows), \
+                mock.patch.object(market.mcp, "blocks",
+                                  lambda profile: {"github": {"url": "https://github.example/mcp"}}), \
+                mock.patch.object(market, "_record", lambda: {}), \
+                mock.patch.object(market.mcp, "writable", lambda: None), \
+                mock.patch.object(market.mcp, "removable", lambda: None):
+            got = {row["local"]: row for row in market._added_servers("bot")}
+        self.assertEqual(set(got), {"github", "notes"})
+        self.assertEqual(got["github"]["id"], "own:github")
+        self.assertTrue(got["github"]["switchable"])
+        self.assertTrue(got["github"]["removable"])
+        self.assertEqual(got["notes"]["id"], "own:notes")
+        self.assertEqual(got["notes"]["state"], "plugin")
+        self.assertFalse(got["notes"]["switchable"])
+        self.assertFalse(got["notes"]["removable"])
+
+    def test_the_host_advertises_the_installed_list_shape(self):
+        self.assertIn("market_installed", [name for name, _ in market.FEATURES])
+
+    def test_an_own_skill_is_switched_and_removed_by_its_name(self):
+        switched, removed = [], []
+        held = [{"id": "own:skill/mine", "local": "mine", "on": True}]
+        with mock.patch.object(market, "_added_skills", lambda profile: held), \
+                mock.patch.object(market, "_added_servers", lambda profile: []), \
+                mock.patch.object(market, "added", lambda profile: {"items": []}), \
+                mock.patch.object(market.skill_catalog, "set_enabled",
+                                  lambda *call: switched.append(call) or {}), \
+                mock.patch.object(market.skill_catalog, "remove",
+                                  lambda *call: removed.append(call) or []):
+            market.switch("bot", "own:skill/mine", "mine", False)
+            market.remove("bot", "own:skill/mine", "mine")
+        self.assertEqual(switched, [("bot", "mine", False)])
+        self.assertEqual(removed, [("bot", "mine")])
+
 
 GALLERY = {"categories": ["Journal", "Reading", "Play"], "canvases": [
     {"slug": "pocket", "title": "Pocket", "summary": "Saves links. Reads them later.", "category": "Reading",

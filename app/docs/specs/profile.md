@@ -30,7 +30,7 @@ unlike its line here fails the tests.
 ### What it runs on
 
 - **Skills, voice and keys** · `middle` · Works today
-  What it can use, Dictation and Providers: today’s rows, in plainer words. A row the host hasn’t got stays hidden.
+  What it can use, Dictation and Providers: today’s rows, in plainer words. Skills and Tools open Marketplace Installed for the bot on the matching kind. A row the host hasn’t got stays hidden.
 - **Notifications and the rest** · `bottom` · New in the app
   New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.
 - **Advanced settings** · `advanced` · Works today
@@ -114,6 +114,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.
 - Picture: the fixed set of pictures becomes the Face maker.
 - Browser: its row leaves What it can use for the browser card on the Devices tab.
+- Skills and Tools: their profile pages retire; the rows open Marketplace › Installed on the
+  matching kind with this bot selected (the bot filter in Lineup), and the old `profile/skills`
+  and `profile/tools` addresses redirect there. Both rows hide where the host has no Marketplace
+  features for that kind, or has an older plugin without the expanded Installed list.
 
 ### An unlinked bot's connection
 
@@ -133,7 +137,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Who it is: Soul, User and Memory as loose tiles with no caption, each with “Not written yet” or the date it changed. A Gots CLI bot (its host names a runtime) has no Soul, so it draws User and Memory alone, two to the row: its host keeps them as Claude Code's CLAUDE.md files, User as `~/.claude/CLAUDE.md` and Memory as the bot's own under `~/.gots`.
 - Models: Model, Fallback model and Speech to text — the model its takes are heard on, through the
   same model chooser, over the host’s own speech providers and their catalogues, Local first.
-- What it can use, Dictation and Providers: Skills and Tools as single-line rows; Providers lists
+- What it can use, Dictation and Providers: Skills and Tools as single-line rows that open
+  Marketplace › Installed for this bot on the matching kind; Providers lists
   a signed-in provider account, the model and speech-to-text providers it holds, then the
   plus-icon row Add new provider.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.

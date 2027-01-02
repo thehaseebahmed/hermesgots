@@ -29,7 +29,7 @@ const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 export type SkillOrigin = "yours" | "plugin"
 
-/** One row in the shape `app/src/lib/skills-host.ts` reads. */
+/** One row in the shape `plugin/skill_catalog.py` reads and the app's `skills_view` route answers. */
 export interface SkillRow {
   name: string
   description: string

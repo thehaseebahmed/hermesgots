@@ -260,12 +260,6 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The Accounts section's rows and the sign-in are the host's answers now; with the host away the read fails and the section draws no rows.",
   },
   {
-    item: "src/lib/mcp-host.ts",
-    kind: "host-read",
-    contract: "cached",
-    note: "The tool servers a bot has keep their last answer; connecting one is a write and is refused (step 5).",
-  },
-  {
     item: "src/lib/meetings-host.ts",
     kind: "host-read",
     contract: "cached",
@@ -384,12 +378,6 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "cached",
     note: "The shelf's rows and a visited document keep their last answer; saving, asking and changing are refused (step 5).",
-  },
-  {
-    item: "src/lib/skills-host.ts",
-    kind: "host-read",
-    contract: "cached",
-    note: "The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5).",
   },
   {
     item: "src/lib/automations-host.ts",

@@ -73,7 +73,6 @@ with no row fails the gates.
 | `src/lib/link-host-runtime.ts` | online-only | Linking is one exchange with a host that has to answer; there is nothing to keep. |
 | `src/lib/live-runs.ts` | online-only | What a run is doing now is the host's answer and nobody else's; a poll that cannot land says nothing rather than the last thing it said. |
 | `src/lib/llm-accounts-host.ts` | online-only | The Accounts section's rows and the sign-in are the host's answers now; with the host away the read fails and the section draws no rows. |
-| `src/lib/mcp-host.ts` | cached | The tool servers a bot has keep their last answer; connecting one is a write and is refused (step 5). |
 | `src/lib/meetings-host.ts` | cached | The list and a meeting's notes keep their last answer; the recording and every step that makes one are online-only (step 5). |
 | `src/lib/plugin-info.ts` | cached | What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5). |
 | `src/lib/plugin-info-core.ts` | cached | What a host says it can do is kept on the device, or every gated control collapses to hidden on a cold offline boot (step 5). |
@@ -94,7 +93,6 @@ with no row fails the gates.
 | `src/lib/search-host.ts` | online-only | What is inside a thing is the host's to look through; with it away, search finds names from the kept lists and the words of the rooms and chats this device keeps, and says so. |
 | `src/lib/session-host.ts` | cached | A session's workspace and mode are kept on the chat's own row already, so the screen opens from it and writes are refused (steps 5 and 6). |
 | `src/lib/shelf-host.ts` | cached | The shelf's rows and a visited document keep their last answer; saving, asking and changing are refused (step 5). |
-| `src/lib/skills-host.ts` | cached | The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5). |
 | `src/lib/automations-host.ts` | online-only | An automation and its runs are the host's: with it away the Routines home shows no list, an open builder keeps the unsaved draft on screen, and nothing is saved, turned on or run. |
 | `src/lib/speed-test-host.ts` | online-only | A test runs on the host and its figures are the host's; with the host away the page says so and starts nothing, and a running test carries on there. |
 | `src/lib/speech-host.ts` | cached | The speech and provider blocks keep their last answer; a pick is a write and is refused (step 5). |
