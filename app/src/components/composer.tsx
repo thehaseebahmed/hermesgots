@@ -1,7 +1,7 @@
 /**
  * The box at the bottom of a chat, and what sits on its top edge. Every composer in the app shares
  * `ComposerBox`. The full writer uses two rows inside `rounded-[26px] bg-muted` — the words on top,
- * the controls under them — with any attached files standing as the topmost row inside the box.
+ * the controls under them — with any attached files above the words.
  * `CompactComposerLauncher` presents the separate 52px resting phone row. In the full writer the
  * mic stays beside one action button: Send (muted until there is something to send, the bot's colour once there is)
  * and Stop while the bot works with an empty box. While the bot is busy and you type, the edge asks
@@ -120,8 +120,7 @@ export interface FieldMark {
 }
 
 /**
- * The shared outer shell of every composer across the app: `rounded-[26px] bg-muted` with any
- * attached files standing as the topmost row inside it, above the words or voice surface.
+ * The shared outer shell of every composer: a header if present, then files, then the words or voice surface.
  */
 /** Shared geometry inside `ComposerBox`: single-row (52 px) and two-row (40 px + 50 px = 90 px). */
 export const COMPOSER_SINGLE_ROW = "flex min-h-[52px] items-center gap-2 py-1 pr-1.5 pl-4"

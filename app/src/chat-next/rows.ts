@@ -350,7 +350,7 @@ export function chatRows({
             })
           after = call.id
           const tool = toolOf(call, text, turnAt, { running: live, tail })
-          // The to-do list is shown in the work panel (and the phone's pill), so its calls stay out.
+          // The to-do list is shown in the work panel (and the phone's composer), so its calls stay out.
           if (onlyTodoCall(call)) return
           gather(key, {
             step: callStep(call, tool, wordsOf(tool)),

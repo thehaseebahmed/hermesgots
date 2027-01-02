@@ -708,6 +708,7 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
     const steps = find('button[aria-label="1 of 2 steps done"]')
     assert.ok(steps, "the phone composer shows the Steps count from the transcript")
     assert.ok(steps.closest('[data-slot="composer-box"]')?.querySelector("textarea"))
+    assert.match(steps.textContent ?? "", /^Steps\s*1\/2$/, "show the count once, after Steps")
     assert.equal(steps.getAttribute("aria-expanded"), "false")
     const list = () => document.getElementById(steps.getAttribute("aria-controls")!)
     assert.ok(list()?.hidden, "the tasks start folded")
@@ -721,6 +722,10 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
     assert.equal(find('[role="dialog"]'), null, "Steps expands inline, not in the activity sheet")
     await type("Keep going")
     await submit()
+    assert.ok(
+      list()?.querySelector('[role="img"][aria-label="In progress"]'),
+      "the active task has a status that assistive technology can read",
+    )
     fake.setRows(
       rowsWithTodos({
         revision: 3,

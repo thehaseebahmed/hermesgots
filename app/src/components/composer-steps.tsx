@@ -33,9 +33,7 @@ export function ComposerSteps({
         <span aria-hidden className="flex shrink-0">
           <StepRing done={done} total={total} size={20} bare />
         </span>
-        <span className="flex-1 font-semibold tabular-nums">
-          {count} {steps}
-        </span>
+        <span className="flex-1 font-semibold">Steps</span>
         <span aria-hidden className="text-muted-foreground tabular-nums">
           {count}
         </span>
@@ -77,7 +75,9 @@ function StepRow({ item, live }: { item: Todo; live?: boolean }) {
           className="mt-0.5 size-4 shrink-0 text-success-ink"
         />
       ) : started && live ? (
-        <WorkSpinner className="mt-0.5 size-4 shrink-0" />
+        <span role="img" aria-label="In progress" className="mt-0.5 size-4 shrink-0">
+          <WorkSpinner className="size-full" />
+        </span>
       ) : started ? (
         <PauseIcon
           role="img"
