@@ -48,6 +48,9 @@ export const useXXLarge = atLeast(WIDTHS.xxl)
  * and the sidebar standing open beside them. */
 export const useHuge = atLeast(WIDTHS.huge)
 
+/** A phone held sideways: too short to stack a picture over its words. */
+export const useShortLandscape = media("(orientation: landscape) and (max-height: 560px)")
+
 /** Whether the main pointer can hover (a mouse or trackpad), so a hover can show more. */
 export const useHover = media("(hover: hover) and (pointer: fine)")
 

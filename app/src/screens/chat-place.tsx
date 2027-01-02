@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react"
 import { useDismissChatPushes } from "@/lib/push"
+import { countDay } from "@/lib/leaderboard-invitation"
 import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
@@ -85,6 +86,7 @@ import type { Turn } from "@/chat-next/fold"
 import { useCallPanel } from "@/components/call-panel"
 import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
+import { useLeaderboardInvitation } from "@/screens/use-leaderboard-invitation"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { afterPageMoves, morphCoin, useHoldPage } from "@/lib/motion"
@@ -190,6 +192,8 @@ export interface ChatPlaceOptions {
   onBrowserTab?: (tab: number) => void
   /** Opens the bot's phone full screen. */
   onPhone?: () => void
+  /** Opens Settings › Community, from the leaderboard invitation. */
+  onLeaderboard?: () => void
   /**
    * Opens a sub-agent somewhere other than the chat's own sheet, such as a coding session's work
    * panel. Answers true when it did.
@@ -269,6 +273,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         .then((sent) => {
           const session = driver?.session_ ?? start
           if (sent && session) expectWorkingUntilSeen(bot.id, session)
+          if (sent) countDay()
           return sent
         })
         .finally(() => press?.())
@@ -975,6 +980,23 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     !phone && !own && !note && !usageEdge && snap?.todos?.items.length ? (
       <TodoPill todos={snap.todos} />
     ) : null
+  const invitation = useLeaderboardInvitation(bot, {
+    // After a reply in the bot's own Chat, and never over work, a question or another note.
+    quiet:
+      onScreen &&
+      opens === undefined &&
+      said &&
+      !away &&
+      !busy &&
+      !working &&
+      !waiting &&
+      !paused &&
+      !between &&
+      !voiceTake.voice &&
+      !voiceTake.note &&
+      !usageEdge,
+    onBoard: options.onLeaderboard,
+  })
   const micSay = voiceTake.note ? <EdgeNote>{voiceTake.note}</EdgeNote> : null
   const modelPill =
     modelPicker && modelOffered ? (
@@ -1130,6 +1152,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           <>
             {edgeWith(steps)}
             {practiceTip}
+            {invitation.card}
           </>
         }
         tools={toolRow(tools)}
@@ -1258,6 +1281,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       <>
         {preview.node}
         {calls.node}
+        {invitation.climb}
         <Presence>
           {modelOpen && (
             <BottomSheet

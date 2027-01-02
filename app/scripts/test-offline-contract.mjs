@@ -34,6 +34,7 @@ const THE_SEAM = "src/lib/net-watch.ts"
  *  plugin manifest published on GitHub. */
 const NOT_A_HOST_READ = new Set([
   "src/lib/account.ts",
+  "src/lib/community.ts",
   "src/lib/link-host.ts",
   "src/lib/media-cache.ts",
   "src/lib/model-catalog.ts",

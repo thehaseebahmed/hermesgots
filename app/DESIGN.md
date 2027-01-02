@@ -476,7 +476,8 @@ Three rules carry most of it.
   keeps still when it is idle. A sheet, the menu, Roster or a page moves as it comes and goes, so
   you see where it came from, and a message you send leaves the box for its place in the chat. Nothing
   else animates for show, but for the weather a place's home
-  screen has now and then (**Weather**, under Chat) and the threads behind setup (**Setup**).
+  screen has now and then (**Weather**, under Chat), the threads behind setup (**Setup**) and the
+  leaderboard invitation (**Leaderboard climb**).
 - **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
   interface.
 
@@ -943,7 +944,7 @@ makes buttons, switches, tabs, menus and sheets sound by themselves, and everyth
 | A thread swiped | `swipe` |
 | A number stepped | `step` |
 | Checked for an update, or a token made again | `refresh` |
-| Setup finished | `achievement` |
+| Setup finished, or a place taken on the leaderboard | `achievement` |
 | News that asks nothing | `info` |
 
 ## Voice & Content Strategy
@@ -1085,6 +1086,15 @@ stands, so no words or drawing repeat it. `--thread-from`, `--thread-mid` and `-
 mark's sweep, lighter in dark mode, and `--thread-light` is what runs along them; no other screen uses
 these. Every control works from its first frame, and reduced motion draws one still picture a step.
 See [`docs/specs/setup.md`](docs/specs/setup.md).
+
+### Leaderboard climb
+
+The leaderboard invitation opens as a world of its own: the reader's three days as steps, their open
+place, and the community's board as towers their bot hops along. The Community leaderboard reuses
+the towers and springs to explore token totals, without the staircase or confetti. Confetti belongs
+only to joining. Both use the app's colour tokens, work by button and keyboard, and stand still under
+reduced motion. See [`docs/specs/leaderboard-invite.md`](docs/specs/leaderboard-invite.md) and
+[`docs/specs/community-board.md`](docs/specs/community-board.md).
 
 ### Rows, cards, sheets and fields
 
