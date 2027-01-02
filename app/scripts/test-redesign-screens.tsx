@@ -1831,6 +1831,9 @@ test("Community leaderboard: periods and list share selection without inventing 
     assert.ok(!says("Rank 1"))
     const details = () => document.querySelector('[aria-label="Model breakdown"]')?.textContent
     const before = details()
+    const weekly = BOARD.week.people.find(({ login }) => login === "marlowe")!
+    const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
+    assert.ok(before?.includes(compact.format(weekly.parts.reduce((sum, n) => sum + n, 0))))
     await click(button("30 days"))
     assert.notEqual(details(), before)
     await click(button("List"))

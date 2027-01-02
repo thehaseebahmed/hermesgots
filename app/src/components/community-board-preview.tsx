@@ -35,12 +35,9 @@ export function CommunityBoardPreview({ start = "community" }: { start?: Communi
   const board = useMemo(
     () => ({
       models: BOARD[period].models,
-      people: BOARD[period].people
-        .filter(({ login }) => (login === VIEWER && !pending) || (!solo && PEERS.has(login)))
-        .map((person) => ({
-          ...person,
-          parts: person.parts.map((n) => Math.round(n * (period === "week" ? 2.7 : 1))),
-        })),
+      people: BOARD[period].people.filter(
+        ({ login }) => (login === VIEWER && !pending) || (!solo && PEERS.has(login)),
+      ),
     }),
     [pending, period, solo],
   )

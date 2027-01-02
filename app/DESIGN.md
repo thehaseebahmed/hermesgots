@@ -1090,11 +1090,11 @@ See [`docs/specs/setup.md`](docs/specs/setup.md).
 ### Leaderboard climb
 
 The leaderboard invitation opens as a world of its own: the reader's three days as steps, their open
-place, and the community's board as towers their bot hops along. Haseeb asked for it to be as
-impressive and interactive as it can be, so it is the one place where motion is the point; no other
-screen borrows its 3D, its springs or its shower of confetti. It still reads tokens for every colour,
-spends one accent a step, works by button and keyboard, and stands still under reduced motion. See
-[`docs/specs/leaderboard-invite.md`](docs/specs/leaderboard-invite.md).
+place, and the community's board as towers their bot hops along. The Community leaderboard reuses
+the towers and springs to explore token totals, without the staircase or confetti. Confetti belongs
+only to joining. Both use the app's colour tokens, work by button and keyboard, and stand still under
+reduced motion. See [`docs/specs/leaderboard-invite.md`](docs/specs/leaderboard-invite.md) and
+[`docs/specs/community-board.md`](docs/specs/community-board.md).
 
 ### Rows, cards, sheets and fields
 
