@@ -5,7 +5,6 @@ import {
   developerShown,
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
-  smartCleanupShown,
   workflowsShown,
 } from "@/lib/developer-settings"
 import { getSettings } from "@/lib/device-settings"
@@ -18,11 +17,6 @@ export function useDeveloperShown(): boolean | undefined {
 /** Whether Developer's Labs › Workflows switch is on; undefined until the settings row is read. */
 export function useWorkflowsShown(): boolean | undefined {
   return useLiveQuery(async () => workflowsShown(await getSettings()), [])
-}
-
-/** Whether Developer's Smart Cleanup switch is on; undefined until the settings row is read. */
-export function useSmartCleanupShown(): boolean | undefined {
-  return useLiveQuery(async () => smartCleanupShown(await getSettings()), [])
 }
 
 /** Whether Developer's Model selector switch is on; undefined until the settings row is read. */

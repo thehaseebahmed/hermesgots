@@ -124,16 +124,10 @@ test("the repository can build it without a Mac", () => {
   // Dictation's runtime is fetched, not committed, so both start by fetching it.
   // Apple Speech's helper is built from source on the Mac, so both build it too, and the gots CLI
   // the bundle carries is built and staged (ADR 0345).
-  assert.equal(
-    pkg.scripts["desktop:build"],
-    "pnpm desktop:litert && pnpm desktop:speech && pnpm desktop:cli && tauri build",
-  )
-  assert.equal(
-    pkg.scripts["desktop:dev"],
-    "pnpm desktop:litert && pnpm desktop:speech && pnpm desktop:cli && tauri dev",
-  )
-  assert.equal(pkg.scripts["desktop:litert"], "node scripts/fetch-litert.mjs")
-  assert.equal(pkg.scripts["desktop:speech"], "node scripts/build-apple-speech.mjs")
+  assert.equal(pkg.scripts["desktop:build"], "pnpm desktop:cli && tauri build")
+  assert.equal(pkg.scripts["desktop:dev"], "pnpm desktop:cli && tauri dev")
+  assert.equal(pkg.scripts["desktop:litert"], undefined)
+  assert.equal(pkg.scripts["desktop:speech"], undefined)
   assert.equal(pkg.scripts["desktop:cli"], "node scripts/stage-cli.mjs")
 })
 
@@ -161,38 +155,8 @@ test("hold to dictate: its overlay page, window, permissions and runtime are wir
   // A click-through window that floats over other apps' full-screen spaces needs the private API.
   assert.equal(config.app.macOSPrivateApi, true)
   assert.match(cargo, /"macos-private-api"/)
-  // The bundle carries each file the fetch script pins, under the name the runtime loads.
-  const { LITERT_FILES, LITERT_VERSION } = await import("./fetch-litert.mjs")
-  assert.deepEqual(
-    config.bundle.macOS.frameworks,
-    Object.keys(LITERT_FILES).map((name) => `lib/${name}`),
-  )
-  const gradle = readFileSync(new URL("../android/app/build.gradle", import.meta.url), "utf8")
-  assert.match(
-    gradle,
-    new RegExp(`litert:litert:${LITERT_VERSION.replaceAll(".", "\\.")}"`),
-    "the phone's version",
-  )
-  assert.match(read("dictation/src/litert.rs"), /libLiteRt\.dylib/)
-})
-
-test("Apple Speech: its helper is built, bundled beside the binary and found there", async () => {
-  const { NAMES, SOURCE } = await import("./build-apple-speech.mjs")
-  assert.ok(existsSync(new URL(`../src-tauri/${SOURCE}`, import.meta.url)))
-  // Tauri reads `externalBin` + "-<triple>": each architecture's build and the universal bundle.
-  assert.deepEqual(config.bundle.externalBin, ["binaries/gots-speech"])
-  assert.deepEqual(
-    [...NAMES].sort(),
-    ["aarch64-apple-darwin", "universal-apple-darwin", "x86_64-apple-darwin"]
-      .map((triple) => `gots-speech-${triple}`)
-      .sort(),
-  )
-  // A sidecar lands beside the app's binary with its triple dropped, which is where the shell looks.
-  assert.match(read("src/dictation.rs"), /with_file_name\("gots-speech"\)/)
-  assert.match(
-    read("Info.plist"),
-    /<key>NSSpeechRecognitionUsageDescription<\/key>\s*<string>[^<]+<\/string>/,
-  )
+  assert.deepEqual(config.bundle.macOS.frameworks ?? [], [], "no LiteRT frameworks are bundled")
+  assert.equal(existsSync(new URL("../src-tauri/dictation/src/litert.rs", import.meta.url)), false)
 })
 
 test("this Mac as a host: the bundle carries the CLI, and the shell's commands are wired", async () => {
@@ -227,28 +191,9 @@ test("a Windows installer carries the runtime, and nothing of the Mac's", () => 
   // list is taken away, and `null` is how RFC 7396 takes a resource key away.
   assert.deepEqual(windows.bundle.externalBin, [])
   assert.equal(windows.bundle.resources["cli/"], null, "the merge drops the Mac's CLI")
-  assert.equal(
-    windows.bundle.resources["lib/libLiteRt.dll"],
-    "lib/",
-    "the runtime lands beside the installed exe, where the engine looks",
-  )
+  assert.equal(windows.bundle.resources["lib/libLiteRt.dll"], undefined)
+  assert.deepEqual(windows.bundle.externalBin, [])
 })
-
-test("the runtime is fetched for the system that builds", async () => {
-  const { LITERT_FILES, WINDOWS_LITERT_FILES, LITERT_VERSION, filesFor } = await import(
-    "./fetch-litert.mjs"
-  )
-  assert.equal(LITERT_VERSION, "2.4.1", "the version Android's Gradle pins")
-  assert.deepEqual(Object.keys(LITERT_FILES), [
-    "libLiteRt.dylib",
-    "libLiteRtMetalAccelerator.dylib",
-  ])
-  assert.deepEqual(Object.keys(WINDOWS_LITERT_FILES), ["libLiteRt.dll"])
-  for (const hash of Object.values(WINDOWS_LITERT_FILES)) assert.match(hash, /^[0-9a-f]{64}$/)
-  assert.equal(filesFor("win32"), WINDOWS_LITERT_FILES)
-  assert.equal(filesFor("darwin"), LITERT_FILES)
-})
-
 
 test("the Windows window grants the microphone, and asks for nothing else", () => {
   // WebView2 raises `PermissionRequested` for the microphone and keeps the answer in the webview's
@@ -266,19 +211,6 @@ test("the Windows window grants the microphone, and asks for nothing else", () =
   )
 })
 
-
-test("the runtime fetch runs where it is the entry point, Windows included", async () => {
-  // `"file://" + process.argv[1]` never equals a file URL on Windows, where that path is `C:\...`,
-  // so the fetch silently did nothing there and the bundle was built without a runtime. The check is
-  // a file URL now, and this holds the shape that broke.
-  const { isEntry } = await import("./fetch-litert.mjs")
-  const { fileURLToPath } = await import("node:url")
-  assert.equal(isEntry(fileURLToPath(new URL("./fetch-litert.mjs", import.meta.url))), true)
-  assert.equal(isEntry("/nowhere/else.mjs"), false)
-  assert.equal(isEntry(undefined), false)
-  const script = readFileSync(new URL("./fetch-litert.mjs", import.meta.url), "utf8")
-  assert.doesNotMatch(script, /file:\/\/\$\{process\.argv\[1\]\}/, "the string form is the bug")
-})
 
 test("Windows hands a gots link to the window already open", () => {
   // Without it Windows starts a second Gots for every link, and the window that was waiting never

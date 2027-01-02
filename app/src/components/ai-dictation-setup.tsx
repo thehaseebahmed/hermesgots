@@ -15,7 +15,6 @@ type GuideProps = {
   stage: AIDictationStage
   setStage: (stage: AIDictationStage) => void
   models: Pick<Models, "state" | "pending" | "busy" | "picking">
-  smartCleanup: boolean
   onClose: () => void
   renderPractice: (index: number, result: (words: string) => void) => ReactNode
   active?: boolean
@@ -30,7 +29,6 @@ export function AIDictationGuide({
   stage,
   setStage,
   models,
-  smartCleanup,
   onClose,
   renderPractice,
   initialHeard = false,
@@ -101,11 +99,7 @@ export function AIDictationGuide({
         <GuideTip
           anchor="ai-dictation-picker"
           title="Choose a speech model"
-          body={
-            smartCleanup
-              ? "Choose or download a model here. Cleanup is optional; Normal keeps your words as spoken."
-              : "Choose or download a model here. The sizes help you decide."
-          }
+          body="Choose or download a model here. The sizes help you decide."
           onClose={onClose}
         />
       )

@@ -12,11 +12,10 @@ import type { LocalModelsState } from "@/lib/local-model"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 
 const READY: LocalModelsState = {
-  recommended: "full",
-  selected: "full",
+  recommended: "nano",
+  selected: "nano",
   models: [
-    { id: "full", phase: "ready" },
-    { id: "lite", phase: "missing" },
+    { id: "nano", phase: "ready" },
     { id: "smart", phase: "ready" },
   ],
   cleanup: "smart",
@@ -25,11 +24,11 @@ const READY: LocalModelsState = {
 const READY_NORMAL: LocalModelsState = { ...READY, cleanup: "normal" }
 
 const MISSING: LocalModelsState = {
-  recommended: "full",
+  recommended: "nano",
   selected: null,
   models: [
-    { id: "full", phase: "missing" },
-    { id: "lite", phase: "missing" },
+    { id: "nano", phase: "missing" },
+    { id: "smart", phase: "missing" },
   ],
 }
 
@@ -242,7 +241,6 @@ test("a local take streams words as a pause ends a piece before the reader stops
 })
 
 test("a local take's joined words go through Smart cleanup once", async () => {
-  await saveSettings({ developer: true, smartCleanup: true })
   let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
   class FakeAudioContext {
     sampleRate = 16_000
@@ -284,12 +282,11 @@ test("a local take's joined words go through Smart cleanup once", async () => {
   assert.equal(result.smart, true, "the take's row says Smart cleanup ran")
   assert.equal(result.heard, "piece 1", "the row keeps the words as they were heard")
   assert.equal(result.provider, "Local", "the row names the phone as what heard it")
-  assert.equal(result.model, "Fluid Speech Pro", "the row names the model that heard it")
+  assert.equal(result.model, "Cohere Transcribe 2 Nano", "the row names the model that heard it")
   assert.ok(result.ms > 0, "the row keeps how long the take's audio ran")
 })
 
 test("a local take keeps its heard words when Smart cleanup fails", async () => {
-  await saveSettings({ developer: true, smartCleanup: true })
   let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
   class FakeAudioContext {
     sampleRate = 16_000
@@ -321,47 +318,7 @@ test("a local take keeps its heard words when Smart cleanup fails", async () => 
   assert.equal((await take.finish()).text, "piece 1", "a failed cleanup costs the take no words")
 })
 
-test("Smart Cleanup off leaves a local take's heard words un-cleaned", async () => {
-  await saveSettings({ developer: true, smartCleanup: false })
-  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
-  class FakeAudioContext {
-    sampleRate = 16_000
-    destination = {}
-    async resume() {}
-    createMediaStreamSource() {
-      return { connect() {}, disconnect() {} }
-    }
-    createScriptProcessor() {
-      processor = { onaudioprocess: null }
-      return Object.assign(processor, { connect() {}, disconnect() {} })
-    }
-    async close() {}
-  }
-  Object.defineProperty(globalThis.navigator, "mediaDevices", {
-    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
-    configurable: true,
-  })
-  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
-  const { bridge, cleaned } = fakeBridge(READY)
-  bridge.clean = async (text: string) => {
-    cleaned.push(text)
-    return { text: "changed by the phone" }
-  }
-  const stages: string[] = []
-  const take = new LocalTake(bridge, undefined, undefined, (stage: string) => stages.push(stage))
-  await take.start()
-  processor?.onaudioprocess?.({
-    inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
-  })
-  const result = await take.finish()
-  assert.deepEqual(cleaned, [], "Smart Cleanup off skips the phone's Smart step")
-  assert.deepEqual(stages, ["writing"], "the panel never says it is cleaning up")
-  assert.equal(result.text, "piece 1", "the words land as heard")
-  assert.equal(result.smart, false, "the row does not claim a cleanup that never ran")
-})
-
 test("chosen Normal cleanup keeps the status on writing even with the Smart switch on", async () => {
-  await saveSettings({ developer: true, smartCleanup: true })
   let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
   class FakeAudioContext {
     sampleRate = 16_000
@@ -392,45 +349,6 @@ test("chosen Normal cleanup keeps the status on writing even with the Smart swit
   assert.deepEqual(cleaned, [], "Normal cleanup does not load the Smart model")
   assert.deepEqual(stages, ["writing"], "the panel says writing down, not cleaning up")
   assert.equal(result.text, "piece 1")
-})
-
-test("a settings read that fails leaves the heard words rather than losing the take", async () => {
-  let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
-  class FakeAudioContext {
-    sampleRate = 16_000
-    destination = {}
-    async resume() {}
-    createMediaStreamSource() {
-      return { connect() {}, disconnect() {} }
-    }
-    createScriptProcessor() {
-      processor = { onaudioprocess: null }
-      return Object.assign(processor, { connect() {}, disconnect() {} })
-    }
-    async close() {}
-  }
-  Object.defineProperty(globalThis.navigator, "mediaDevices", {
-    value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) },
-    configurable: true,
-  })
-  globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext
-  const { bridge, cleaned } = fakeBridge(READY)
-  const realGet = db.settings.get
-  db.settings.get = (async () => {
-    throw new Error("settings read failed")
-  }) as unknown as typeof db.settings.get
-  try {
-    const take = new LocalTake(bridge)
-    await take.start()
-    processor?.onaudioprocess?.({
-      inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.1) },
-    })
-    const result = await take.finish()
-    assert.equal(result.text, "piece 1", "a failed settings read costs the take no words")
-    assert.deepEqual(cleaned, [], "no Smart step is asked for when the switch cannot be read")
-  } finally {
-    db.settings.get = realGet
-  }
 })
 
 test("a start that fails leaves the microphone off", async () => {

@@ -7,7 +7,6 @@ import { db, type Profile } from "@/lib/db"
 import { normalizePlaceOrder, type PlaceId } from "@/lib/place-order"
 import { normalizePinCount } from "@/lib/places-navigation"
 import { readSyncServer } from "@/lib/link-host"
-import type { SmartEngineId } from "@/lib/local-model"
 
 export interface DeviceSettings {
   /** This browser's Web Push identity: a device id and the VAPID key pair made for it. */
@@ -28,10 +27,6 @@ export interface DeviceSettings {
   developer?: boolean
   /** Developer › Labs › Workflows: automations in Routines, off by default while it is an experiment. */
   workflows?: boolean
-  /** Developer › Dictation › Smart Cleanup: off by default (ADR 0279). */
-  smartCleanup?: boolean
-  /** Developer › Dictation › Smart model: which model stands behind Smart on a phone; Muesli Cleanup when unset. */
-  smartEngine?: SmartEngineId
   /** Developer › Composer › Model selector: off by default (ADR 0299). */
   composerModelPicker?: boolean
   /** Developer › External agents › OpenAI & Anthropic agents: off by default (ADR 0298). */

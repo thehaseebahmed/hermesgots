@@ -55,10 +55,8 @@ export interface BubbleCardProps {
   bot?: BubbleBotView
   /** The chosen local transcription model's title, shown on the Model row. */
   modelName?: string
-  /** What tidies a local take's words: "Normal" or "Smart", shown on the Cleanup row. */
+  /** What tidies a local take's words: "Normal" or "Muesli Cleanup 0.8B", shown on the Cleanup row. */
   cleanupName?: string
-  /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
-  smartCleanup?: boolean
   /** Reveal native model controls while setting up, without switching actual dictation on. */
   preparingAI?: boolean
   /** The grant the setup is asking for now, or null when the card is not walking the grants. */
@@ -88,9 +86,8 @@ const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
 export function BubbleCard({
   state,
   bot = FALLBACK_BOT,
-  modelName = "Fluid Speech Pro",
+  modelName = "Cohere Transcribe 2 Nano",
   cleanupName = "Normal",
-  smartCleanup = false,
   preparingAI = false,
   asking = null,
   busy = false,
@@ -215,7 +212,7 @@ export function BubbleCard({
             </div>
           )}
 
-          {!on && !step && (
+          {(!on || !allGranted(state)) && !step && (
             <div className="flex flex-col border-t border-border pt-1.5">
               <span className="pt-1.5 pb-1 text-[13px] text-muted-foreground">
                 Android needs {BUBBLE_GRANTS.length} permissions
@@ -268,26 +265,24 @@ export function BubbleCard({
                     <span className="text-[15px] text-muted-foreground">{modelName}</span>
                     <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
                   </button>
-                  {smartCleanup && (
-                    <button
-                      type="button"
-                      aria-label={`Cleanup, ${cleanupName}. Change cleanup`}
-                      onClick={onPickCleanup}
-                      className="flex min-h-[60px] items-center gap-3 border-t border-border bg-transparent p-0 text-left"
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-[15px]">Cleanup</span>
-                        <span className="text-[13px] text-muted-foreground">
-                          How your recordings are cleaned up
-                        </span>
+                  <button
+                    type="button"
+                    aria-label={`Cleanup, ${cleanupName}. Change cleanup`}
+                    onClick={onPickCleanup}
+                    className="flex min-h-[60px] items-center gap-3 border-t border-border bg-transparent p-0 text-left"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-[15px]">Cleanup</span>
+                      <span className="text-[13px] text-muted-foreground">
+                        How your recordings are cleaned up
                       </span>
-                      <span className="text-[15px] text-muted-foreground">{cleanupName}</span>
-                      <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-                    </button>
-                  )}
+                    </span>
+                    <span className="text-[15px] text-muted-foreground">{cleanupName}</span>
+                    <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+                  </button>
                 </>
               )}
-              {on && !state.localTranscription && !preparingAI && (
+              {on && allGranted(state) && !state.localTranscription && !preparingAI && (
                 <button
                   type="button"
                   aria-label={`Transcription Bot, ${bot.name}. Change bot`}

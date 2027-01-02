@@ -1,6 +1,5 @@
 /**
- * Dictation in the Mac app: the same Fluid Speech Pro and Smart models the phone downloads, and
- * Apple Speech where macOS can run it, run by the shell (`src-tauri/dictation`), or the chosen bot's
+ * Dictation in the Mac app: the same Cohere Transcribe 2 Nano and Muesli Cleanup models the phone downloads, run by the shell (`src-tauri/dictation`), or the chosen bot's
  * host when Local Transcription is off, as the phone's Bubble has it; and hold to dictate — a key held in any app records a take, an
  * overlay at the bottom of the screen shows it, and the words are copied and pasted where the person
  * was typing. These are the shell's commands as the page calls them.
@@ -13,7 +12,6 @@ import {
   type CleanupMode,
   type LocalModelId,
   type LocalModelsState,
-  type SmartEngineId,
 } from "@/lib/local-model"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 
@@ -128,22 +126,7 @@ export const desktopModelBridge: LocalModelBridge = {
   clean: (text: string) => desktopInvoke("dictation_clean", { text }),
 }
 
-/** Mirrors Developer's Smart Cleanup switch, so a take started by the key honours it. */
-export async function setDesktopSmartCleanup(on: boolean) {
-  if (!isDesktop()) return
-  await desktopInvoke("dictation_set_smart_switch", { on }).catch((error: unknown) =>
-    console.debug("[gots] setting smart cleanup on the Mac", error),
-  )
-}
-
-/** Mirrors Developer's Smart model to the shell, as the phone's copy is (`setDeviceSmartEngine`). */
-export async function setDesktopSmartEngine(engine: SmartEngineId) {
-  await desktopInvoke("dictation_set_smart_engine", { engine }).catch((error: unknown) =>
-    console.debug("[gots] setting the Smart model on the Mac", error),
-  )
-}
-
-/** What a finished take's words did: always copied, pasted where something had focus. */
+/** The Mac's held key and card; no engine is installed beside it. */
 export interface Delivered {
   copied: boolean
   pasted: boolean

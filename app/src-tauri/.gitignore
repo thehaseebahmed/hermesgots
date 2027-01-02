@@ -4,7 +4,5 @@
 /gen/schemas
 # LiteRT's dylibs, fetched by scripts/fetch-litert.mjs
 /lib/
-# Apple Speech's helper, built by scripts/build-apple-speech.mjs
-/binaries/
 # The gots CLI the bundle carries, staged by scripts/stage-cli.mjs
 /cli/

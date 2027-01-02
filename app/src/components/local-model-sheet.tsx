@@ -1,6 +1,6 @@
 /**
  * The model picker sheet: the transcription models this phone can download, then how a local
- * take's words are cleaned up — Normal as heard, or Smart with its own downloaded model. Pressing a
+ * take's words are cleaned up — Normal as heard, or Muesli Cleanup 0.8B with its own downloaded model. Pressing a
  * row that isn't downloaded chooses it and downloads it; until it lands it wears the chosen tint
  * and its percent (`pending`), and the device keeps using what it had. Each row owns its delete.
  */
@@ -9,13 +9,12 @@ import type { ReactNode } from "react"
 
 import { BottomSheet } from "@/components/sheets"
 import {
-  APPLE_MODEL,
   SMART_MODEL_ID,
   chosenCleanup,
   chosenModelId,
+  localModel,
   pickerDetail,
   selectableModel,
-  smartModelFor,
   speechModelsFor,
   statusOf,
   type CleanupMode,
@@ -40,7 +39,6 @@ export function LocalModelSheet({ onClose, ...props }: LocalModelSheetProps) {
 function LocalModelChoices({
   state,
   pending,
-  smartCleanup = false,
   busy = false,
   onPick,
   onCleanup,
@@ -51,8 +49,6 @@ function LocalModelChoices({
   state?: LocalModelsState
   /** Choices made before their download landed, drawn as chosen. */
   pending?: PendingModels
-  /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup section. */
-  smartCleanup?: boolean
   busy?: boolean
   onPick: (id: LocalModelId) => void
   onCleanup: (mode: CleanupMode) => void
@@ -65,8 +61,8 @@ function LocalModelChoices({
   // stale click on it; it no longer owns a model-choice intent.
   const closing = useClosing()
   const selectedId = pending?.speech ?? chosenModelId(state)
-  const cleanup = pending?.smart && smartCleanup ? "smart" : chosenCleanup(state, smartCleanup)
-  const smart = smartModelFor(state)
+  const cleanup = pending?.smart ? "smart" : chosenCleanup(state)
+  const smart = localModel(SMART_MODEL_ID)!
   const smartStatus = statusOf(state, SMART_MODEL_ID)
   const smartChosen = cleanup === "smart"
   const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
@@ -111,33 +107,25 @@ function LocalModelChoices({
                       <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
                     )}
                   </button>
-                  {/* macOS keeps Apple's model, so there is nothing of ours to delete. */}
-                  {id !== APPLE_MODEL.id && (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${model.title}`}
-                      disabled={busy}
-                      onClick={() => {
-                        if (!closing) onDelete(id)
-                      }}
-                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
-                    >
-                      <Trash2Icon aria-hidden className="size-4" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    aria-label={`Delete ${model.title}`}
+                    disabled={busy}
+                    onClick={() => {
+                      if (!closing) onDelete(id)
+                    }}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                  >
+                    <Trash2Icon aria-hidden className="size-4" />
+                  </button>
                 </>
               ) : downloading ? (
                 <Downloading
                   title={model.title}
                   progress={status?.progress}
-                  // macOS downloads Apple's model itself and offers no way to stop it.
-                  onStop={
-                    id === APPLE_MODEL.id
-                      ? undefined
-                      : () => {
-                          if (!closing) onStop(id)
-                        }
-                  }
+                  onStop={() => {
+                    if (!closing) onStop(id)
+                  }}
                 >
                   {words}
                 </Downloading>
@@ -160,11 +148,9 @@ function LocalModelChoices({
         })}
       </div>
       <div data-setup-tip-slot="ai-dictation-picker" />
-      {smartCleanup && (
-        <>
-          <p className="border-t border-border px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
-            Cleanup
-          </p>
+      <p className="border-t border-border px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
+        Cleanup
+      </p>
           <div
             className={cn(
               "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
@@ -206,7 +192,7 @@ function LocalModelChoices({
                     type="button"
                     aria-pressed={smartChosen}
                     data-sound="select"
-                    aria-label="Choose Smart"
+                    aria-label={`Choose ${smart.title}`}
                     disabled={closing}
                     onClick={() => {
                       if (!closing) onCleanup("smart")
@@ -267,8 +253,6 @@ function LocalModelChoices({
               )}
             </div>
           )}
-        </>
-      )}
     </>
   )
 }
