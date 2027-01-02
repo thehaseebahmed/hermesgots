@@ -120,6 +120,11 @@ interface HostWatch {
   bots: Map<string, WatchedBot>
   /** Every bot row this device knows on the host, disabled ones included. */
   known: Map<string, Profile>
+  /** Default bot and profile-slug index, rebuilt whenever `known` changes. */
+  index?: {
+    defaultBot?: Profile
+    bySlug: Map<string, Profile>
+  }
   loaded: boolean
   knownLoaded: boolean
   stopKnown?: () => void
@@ -230,21 +235,31 @@ export function onHostFrame(botId: string, listener: (frame: HostFrame) => void)
 const botHasServer = (bot: Profile) =>
   Boolean(bot.baseUrl.trim() && typeof bot.apiKey === "string" && bot.apiKey.trim())
 
+function forgetIndex(watch: HostWatch) {
+  watch.index = undefined
+}
+
+function indexOf(watch: HostWatch) {
+  if (watch.index) return watch.index
+  const bySlug = new Map<string, Profile>()
+  const defaults: Profile[] = []
+  for (const profile of watch.known.values()) {
+    const slug = profileSlugOf(profile).toLowerCase()
+    if (!bySlug.has(slug)) bySlug.set(slug, profile)
+    if (botHasServer(profile) && isDefaultProfile(profile)) defaults.push(profile)
+  }
+  watch.index = { defaultBot: defaultProfileOf(defaults), bySlug }
+  return watch.index
+}
+
 function defaultBotOf(watch: HostWatch): Profile | undefined {
-  return defaultProfileOf(
-    [...watch.known.values()].filter((profile) => botHasServer(profile) && isDefaultProfile(profile)),
-  )
+  return indexOf(watch).defaultBot
 }
 
 function profileBotOf(watch: HostWatch, slug: string): Profile | undefined {
-  const name = slug.trim()
+  const name = slug.trim().toLowerCase()
   if (!name) return undefined
-  const lower = name.toLowerCase()
-  for (const profile of watch.known.values()) {
-    const own = profileSlugOf(profile)
-    if (own === name || own.toLowerCase() === lower) return profile
-  }
-  return undefined
+  return indexOf(watch).bySlug.get(name)
 }
 
 function botKey(bot: Profile) {
@@ -574,6 +589,7 @@ function loadKnown(watch: HostWatch) {
       if (!present.has(id)) watch.known.delete(id)
     }
     for (const row of onHost) watch.known.set(row.id, row)
+    forgetIndex(watch)
     watch.knownLoaded = true
     reconcile(watch)
     notify()
@@ -653,6 +669,7 @@ export function watchHostStream(bots: Profile[]): () => void {
       watch.bots.set(bot.id, { count: 1, profile: bot })
     }
     watch.known.set(bot.id, bot)
+    forgetIndex(watch)
     entries.push({ host, id: bot.id })
   }
   syncListening()

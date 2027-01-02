@@ -10,6 +10,7 @@ import { hubBot } from "@/lib/hub-bots"
 import { useBotsActivity } from "@/lib/bot-activity"
 import { useHostAnswers } from "@/lib/bots"
 import type { Profile } from "@/lib/db"
+import { db } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import { HOST_STREAM_TIMINGS, hostConnection, useHostStream } from "@/lib/host-stream"
 import { watchRequests } from "@/lib/net-watch"
@@ -540,6 +541,89 @@ test("a silent host stream is reopened with the saved cursor", async () => {
         // already closed
       }
     }
+    globalThis.fetch = realFetch
+  }
+})
+
+test("the host's default bot and profile route follow known bots changing", async () => {
+  const origin = "https://cache-bots.invalid"
+  const p2: Profile = {
+    ...profile("cache-p2", "p2", 2),
+    baseUrl: `${origin}/p/p2/v1`,
+  }
+  const defaultRow: Profile = {
+    ...profile("cache-default", "default", 1),
+    baseUrl: `${origin}/v1`,
+    apiKey: "old-key",
+  }
+  const updatedDefault: Profile = { ...defaultRow, apiKey: "new-key" }
+  const realFetch = globalThis.fetch
+  const encoder = new TextEncoder()
+  const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+  const opened: (string | null)[] = []
+  try {
+    await db.profiles.clear()
+    await db.profiles.bulkPut([defaultRow])
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      const authorization = new Headers(init?.headers).get("Authorization")
+      if (url.pathname === "/health") return json({ status: "ok" })
+      if (url.pathname === "/api/plugins/gots/info")
+        return json({ version: "0.1.0", features: ["host_events"] })
+      if (/^\/api\/plugins\/gots\/p\/[^/]+\/info$/.test(url.pathname))
+        return json({ version: "0.1.0", features: [] })
+      if (url.pathname === "/api/plugins/gots/host/events") {
+        opened.push(authorization)
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            streams.push(controller)
+            controller.enqueue(
+              encoder.encode(
+                `event: hello\ndata: ${JSON.stringify({
+                  version: "0.1.0",
+                  profiles: ["default", "p2"],
+                  cursors: { default: 1, p2: 1 },
+                  since: "first-token",
+                })}\n\n`,
+              ),
+            )
+          },
+        })
+        return new Response(body, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        })
+      }
+      if (url.pathname.endsWith("/runs/live")) return json({ sessions: {} })
+      if (url.pathname.endsWith("/api/jobs")) return json({ jobs: [] })
+      return json({ error: { message: "none" } }, 404)
+    }) as typeof fetch
+    await mount(<Watch people={[p2]} />, async () => {
+      await waitFor(() => hostConnection(origin).state === "stream", 3000, "the stream opens")
+      assert.equal(opened[0], "Bearer old-key", "the default-profile bot opens the stream")
+      await db.profiles.put(updatedDefault)
+      await waitFor(
+        () => opened.length >= 2,
+        3000,
+        "a changed default bot re-keys the host stream",
+      )
+      assert.equal(opened[1], "Bearer new-key", "the new key speaks for the host")
+      await db.profiles.delete(defaultRow.id)
+      await waitFor(
+        () => hostConnection(origin).reason === "no-default-bot",
+        3000,
+        "a pruned default bot no longer speaks for the host",
+      )
+    })
+  } finally {
+    for (const controller of streams) {
+      try {
+        controller.close()
+      } catch {
+        // Already closed by the aborted reader.
+      }
+    }
+    await db.profiles.clear()
     globalThis.fetch = realFetch
   }
 })
