@@ -26,20 +26,10 @@ on:
       - "app/scripts/**"
       - "app/tsconfig*.json"
       - ".github/workflows/windows.yml"
-  # The same paths, written out: a YAML alias is not a form GitHub's parser promises.
+  # The same paths, written out: a YAML alias is not a form GitHub's parser promises. The workflow
+  # always starts on a pull request so the required check is reported, and the diff decides whether
+  # the installer is built (ADR 0030).
   pull_request:
-    paths:
-      - "app/src-tauri/**"
-      - "app/src/**"
-      - "app/public/**"
-      - "app/index.html"
-      - "app/hold.html"
-      - "app/package.json"
-      - "app/pnpm-lock.yaml"
-      - "app/vite.config.ts"
-      - "app/scripts/**"
-      - "app/tsconfig*.json"
-      - ".github/workflows/windows.yml"
   # Run by hand on any branch: that branch is packaged, and its installer kept as an artifact.
   workflow_dispatch:
 
@@ -51,8 +41,45 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Windows changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^app/src-tauri/
+            ^app/src/
+            ^app/public/
+            ^app/index\.html$
+            ^app/hold\.html$
+            ^app/package\.json$
+            ^app/pnpm-lock\.yaml$
+            ^app/vite\.config\.ts$
+            ^app/scripts/
+            ^app/tsconfig.*\.json$
+            ^\.github/workflows/windows\.yml$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   installer:
     name: Build the installer
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

@@ -8,13 +8,6 @@ name: Storybook
 # publish Storybook over the app. Branch deploys cost no credits (ADR 0003).
 on:
   pull_request:
-    paths:
-      - "app/src/**"
-      - "app/.storybook/**"
-      - "app/package.json"
-      - "app/pnpm-lock.yaml"
-      - "DESIGN.md"
-      - ".github/workflows/storybook.yml"
   push:
     branches: [main]
     paths:
@@ -34,8 +27,42 @@ permissions:
   contents: read
 
 jobs:
+  # Pull requests always start the workflow so the required check is reported; the diff decides
+  # whether Storybook is built (ADR 0030).
+  changes:
+    name: Storybook changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Diff against the base
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PATTERNS: |
+            ^app/src/
+            ^app/\.storybook/
+            ^app/package\.json$
+            ^app/pnpm-lock\.yaml$
+            ^DESIGN\.md$
+            ^\.github/workflows/storybook\.yml$
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            run=$(bash "$GITHUB_WORKSPACE/.github/scripts/path-filter.sh" "$BASE" "$HEAD" <<< "$PATTERNS")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run"
+
   storybook:
     name: Build and deploy Storybook
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
