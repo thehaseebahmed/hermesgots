@@ -1245,7 +1245,7 @@ function BotHubFor({
             chat.dockWith({
               mode: codeSession.mode,
               slot: codeSession.slot,
-              steps: false,
+              steps: device === "phone",
             })
           ) : codeSession.aside ? (
             // The thread's steps sit in the work beside it, so the box drops its to-do pill.

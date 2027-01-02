@@ -81,6 +81,7 @@ interface ComposerProps {
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, or a note the app has for you. */
   edge?: ReactNode
+  header?: ReactNode
   /**
    * What a message carries, inside the box above the words: the staged files and the host files it
    * quotes. A chip stands on the box's own top edge rather than a row above it, so the surface that
@@ -130,12 +131,14 @@ export const COMPOSER_CONTROLS_ROW = `flex min-h-[50px] items-center gap-1 ${COM
 export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50
 
 export function ComposerBox({
+  header,
   files,
   backdrop,
   className,
   guideAnchor,
   children,
 }: {
+  header?: ReactNode
   files?: ReactNode
   /** A canvas over the plate and behind the words, in place of the home screen's own weather. */
   backdrop?: ReactNode
@@ -149,16 +152,15 @@ export function ComposerBox({
       data-setup-anchor={guideAnchor}
       className={cn(
         "flex flex-col rounded-[26px] bg-muted has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/60 has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/60",
-        // A box holding files pads its top so the chips sit on its own edge, not on its rim.
-        files && "pt-2",
         // Its own stacking context, so a negative `z-index` lands on the plate, not under it.
         "has-[>canvas]:relative has-[>canvas]:isolate",
         className,
       )}
     >
       {backdrop ?? <PlaceWeather />}
+      {header}
       {files && (
-        <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3">
+        <div data-slot="composer-files" className="flex flex-wrap gap-1.5 px-3 pt-2">
           {files}
         </div>
       )}
@@ -598,6 +600,7 @@ export function Composer({
   voiceField,
   placeholder,
   edge,
+  header,
   files,
   tools,
   mode,
@@ -645,6 +648,7 @@ export function Composer({
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       {edge}
       <ComposerBox
+        header={header}
         files={files}
         backdrop={backdrop}
         className="relative"
