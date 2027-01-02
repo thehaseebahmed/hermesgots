@@ -1093,6 +1093,12 @@ export class ChatDriver {
     this.stopWanted = undefined
   }
 
+  /** Closes, and settles once the kept copy's last write has landed, for a caller that deletes it. */
+  async closed() {
+    this.close()
+    await this.copy?.settled()
+  }
+
   /**
    * Reads the pages of rows above the ones held, one after another, until one comes back short or
    * a page adds nothing new: a stale offset leaves the rows as they were, so the walk stops there

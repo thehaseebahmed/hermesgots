@@ -350,6 +350,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A share is sealed on the device and then written to the site, so the link only exists once the site answers.",
   },
   {
+    item: "src/lib/routine-inbox.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "A bot's unread answers and each opened answer keep their last copy; a read made with the host away is kept and sent with the next one, and starting a thread from an answer is refused.",
+  },
+  {
     item: "src/lib/routines-host.ts",
     kind: "host-read",
     contract: "cached",

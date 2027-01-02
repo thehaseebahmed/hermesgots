@@ -276,6 +276,8 @@ const SAYS = new Map<string, Record<string, string>>([
       home: "Next up: Watch Lisbon fares.",
       delete: "Delete “Watch Lisbon fares”?",
       super: "Bots",
+      answer: "Cheapest direct flight",
+      answered: "Open the conversation",
     },
   ],
   [
@@ -409,7 +411,7 @@ const SAYS = new Map<string, Record<string, string>>([
       home: "Weekly",
       ahead: "at this pace",
       logins: "work",
-      menu: "Needs you",
+      menu: "Pinned",
       few: "Set up",
       spent: "is on its fallback, Claude",
       unread: "Couldn’t read this account.",

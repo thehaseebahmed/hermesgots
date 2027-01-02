@@ -26,8 +26,17 @@ export interface LaterRow {
   bot?: Bot
 }
 
-/** The most Done rows either list draws before Show more. */
-export const DONE_SHOWN = 5
+/** What a routine answered, as the sidebar's inbox lists it. */
+export interface AnswerRow {
+  id: string
+  name: string
+  line: string
+  /** When it was delivered, in ms, and as the row prints it. */
+  at: number
+  when: string
+  /** Whose routine it is, in a list that mixes every bot's. */
+  bot?: Bot
+}
 
 export interface Thread {
   id: string
@@ -357,26 +366,12 @@ const urgency = (r: Thread) => (r.ranOut ? Infinity : (r.endsAt ?? Number.MAX_SA
 /** Whether a row is archived or resolved: it keeps its dot, and no badge counts it. */
 export const isClosed = (r: Thread) => Boolean(r.archived) || r.state === "resolved"
 
-/**
- * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
- * working, today's live finished rows unread first, and what was resolved or archived today.
- * Closed rows are in Done only on the day they closed, and in none of the live groups.
- */
-export function todayGroups(rows: Thread[]) {
-  const live = rows.filter((r) => !isClosed(r))
-  const need = live
-    .filter((r) => r.state === "waiting")
+/** The live threads that wait on the reader, in Needs you's order. */
+export const waitingRows = (rows: Thread[]) =>
+  rows
+    .filter((r) => r.state === "waiting" && !isClosed(r))
     .sort((a, b) => (urgency(a) === urgency(b) ? 0 : urgency(a) - urgency(b)))
-  const working = live.filter((r) => r.state === "working")
-  const idle = live
-    .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
-    .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
-  const done = rows
-    .filter((r) => isClosed(r) && r.closedDay === 0)
-    .sort(
-      (a, b) =>
-        (b.closedAt ?? 0) - (a.closedAt ?? 0) || Number(!!b.unread) - Number(!!a.unread),
-    )
-  return { live, need, working, idle, done }
-}
 
+/** What the inbox holds, for the button that stands in for the list: waits, then answers. */
+export const inboxCount = (rows: Thread[], answers: AnswerRow[] = []) =>
+  waitingRows(rows).length + answers.length

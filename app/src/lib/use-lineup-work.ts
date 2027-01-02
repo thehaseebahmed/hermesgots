@@ -6,12 +6,12 @@
 import { useEffect, useEffectEvent, useMemo } from "react"
 
 import type { Bot } from "@/components/bots"
-import type { LaterRow, Thread } from "@/components/threads-data"
+import type { Thread } from "@/components/threads-data"
 import type { Conversation, Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns, type LiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { seatingBots } from "@/lib/rooms"
-import { laterRuns, useBotsJobs } from "@/lib/routines-today"
+import { useBotsJobs } from "@/lib/routines-today"
 import { botChat, botWords } from "@/lib/chats"
 import { NO_MESSAGES } from "@/lib/words"
 import { fillLines, legacyTitle, lineClock } from "@/lib/thread-lines"
@@ -27,9 +27,6 @@ export interface LineupWork {
   rows: Thread[]
   /** A row per bot: its main chat, the last to speak first. */
   mains: Thread[]
-  later: LaterRow[]
-  /** The routine each Later row belongs to: whose it is, by the row's id. */
-  laterBot: Map<string, string>
   chats: Conversation[]
   runs: Map<string, LiveRuns>
   jobs: Map<string, unknown[]>
@@ -100,21 +97,6 @@ export function useLineupWork(
     [bots, groups, runs, now],
   )
 
-  const { later, laterBot } = useMemo(() => {
-    const laterBot = new Map<string, string>()
-    const later = [...jobs].flatMap(([id, mine]) => {
-      const bot = faces.get(id)
-      return laterRuns(mine).map((row) => {
-        // Two hosts can give two routines one id, so the row's own names its bot too.
-        const key = `${id}/${row.id}`
-        laterBot.set(key, id)
-        return { ...row, id: key, bot }
-      })
-    })
-    later.sort((a, b) => a.at - b.at)
-    return { later: later.map(({ at: _at, ...row }): LaterRow => row), laterBot }
-  }, [jobs, faces])
-
   // The lines the shown rows lack, each asked of its own bot's host.
   const due = onScreen
     ? chats.filter((chat) => {
@@ -143,7 +125,7 @@ export function useLineupWork(
     const owner = chats.find((chat) => chat.id === id)?.profileId
     return profiles.find((p) => p.id === owner)
   }
-  return { rows, mains, later, laterBot, chats, runs, jobs, ownerOf }
+  return { rows, mains, chats, runs, jobs, ownerOf }
 }
 
 /** What a row says while its bot's host is away: its last line, not a run nobody can see. */

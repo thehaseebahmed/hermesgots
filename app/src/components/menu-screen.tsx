@@ -23,7 +23,7 @@ import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
-import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { AWAY_LINES, PLACE_LINES, SIDE_GROUPS, SIDE_THREADS } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
 import type { PlaceId } from "./places"
 import { PhoneMenuDrawer } from "./phone-drawer"
@@ -153,7 +153,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
                   </div>
                   <SearchGhost className="my-1.5" onClick={() => undefined} />
                 </div>
-                <ThreadGroups groups={TODAY} superAgent={superAgent} />
+                <ThreadGroups groups={SIDE_GROUPS} superAgent={superAgent} />
               </div>
               <SidebarFoot usage={USAGE} />
             </PhoneMenuDrawer>
@@ -207,9 +207,7 @@ function PhoneSettings({ updates = false }: { updates?: boolean }) {
         </div>
         <SettingsSection title="This device">
           {rows(device)}
-          {updates && (
-            <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />
-          )}
+          {updates && <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />}
         </SettingsSection>
         <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />
         <SettingsSection title="Account">{rows(account)}</SettingsSection>
@@ -394,6 +392,7 @@ function TabletRail({ start }: { start: MenuStart }) {
         <Rail
           bot={bot}
           {...chrome.list}
+          threads={SIDE_THREADS}
           usage={USAGE}
           onSearch={() => undefined}
           face={

@@ -50,7 +50,7 @@ import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SearchGhost, SidebarFoot } from "@/components/sidebar"
 import type { UsageEntry } from "@/components/usage-parts"
 import { SidebarThreads } from "@/components/sidebar-threads"
-import { isClosed, todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
+import { isClosed, todayCounts, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
 import type { SessionMode } from "@/lib/session-work"
@@ -70,7 +70,8 @@ import { tell } from "@/lib/tell"
 import { LiveActivityPill, PillAway } from "@/components/activity-rail"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
-import { todayActions } from "@/lib/today-actions"
+import { askAgain } from "@/lib/ask-again"
+import { useSideInbox } from "@/lib/use-side-inbox"
 import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
@@ -341,7 +342,7 @@ function BotHubFor({
   const location = useLocation()
   const bots = useBotsActivity(listedBots, profiles)
   const bot = bots.find((b) => b.id === shown.id) ?? shown
-  const usageProfiles = useMemo(
+  const ownProfiles = useMemo(
     () => profiles.filter((one) => one.id === bot.id),
     [profiles, bot.id],
   )
@@ -710,8 +711,8 @@ function BotHubFor({
     backTo,
     onOpenRun: (id) => turnPage(() => navigate(`${routinesPath}/run/${encodeURIComponent(id)}`), "forward"),
     onOpen: boardOpener(routinesPath),
-    onThread: (id) => {
-      openThread(id)
+    onThread: (id, replace) => {
+      openThread(id, undefined, replace)
     },
     onAsk: (words) => {
       openThread("new", { quote: words })
@@ -958,14 +959,13 @@ function BotHubFor({
       ? enter(`${roomsPath}/${encodeURIComponent(t.id)}`, undefined, "fade")
       : sidebarThread(t.id)
   }
-  const sidebarLater = (r: LaterRow) => {
-    const owner = lineup ? work.laterBot.get(r.id) : undefined
-    enter(
-      owner
-        ? `${botPath(owner, "routines")}/${encodeURIComponent(r.id.slice(owner.length + 1))}`
-        : `${routinesPath}/${encodeURIComponent(r.id)}`,
-    )
-  }
+  const inbox = useSideInbox(lineup ? profiles : ownProfiles, {
+    faces: lineup ? bots : undefined,
+    openRun: runId,
+    // Fades in over the page like a thread from the same list.
+    onOpen: (owner, run) =>
+      enter(`${botPath(owner, "routines")}/run/${encodeURIComponent(run)}`, undefined, "fade"),
+  })
 
   const openById = useEffectEvent((id: string) => {
     const next = bots.find((b) => b.id === id)
@@ -1074,18 +1074,17 @@ function BotHubFor({
     ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
-  /** The sidebar holds the whole day on every page: opening a place never narrows it. */
-  const sideThreads = lineup
-    ? { rows: work.rows, later: work.later }
-    : { rows: threads.rows, later: threads.later }
   const side = {
-    ...sideThreads,
-    current: opens ?? undefined,
+    rows: lineup ? work.rows : threads.rows,
+    answers: inbox.answers,
+    current: inbox.current ?? opens ?? undefined,
     onOpen: sidebarRow,
-    onLater: sidebarLater,
-    ...todayActions((id) =>
-      lineup ? work.ownerOf(id) : profiles.find((p) => p.id === bot.id),
-    ),
+    onAnswer: inbox.onAnswer,
+    onRead: inbox.onRead,
+    onAskAgain: (t: Thread) => {
+      const owner = lineup ? work.ownerOf(t.id) : profiles.find((p) => p.id === bot.id)
+      if (owner) void askAgain(owner, t)
+    },
   }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
@@ -1237,7 +1236,7 @@ function BotHubFor({
       onGo={goPlace}
       onSearch={openSearch}
       waiting={threads.waiting}
-      unread={unreadShare}
+      unread={unreadShare + inbox.unread}
       activity={livePill}
       threads={side}
       // Destination homes use the hub; nested screens keep their own Back.
@@ -1432,7 +1431,7 @@ function BotHubFor({
         <UsagePlace
           bot={bot}
           bots={bots}
-          profiles={usageProfiles}
+          profiles={ownProfiles}
           onBack={() => backPage()}
           onAddProvider={openProviders}
         />

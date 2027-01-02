@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { pillFilter, todayGroups, type Thread } from "@/components/threads-data"
+import { pillFilter, type Thread } from "@/components/threads-data"
 import { archiveClock, CHAT_FIELDS } from "@/lib/chat-sync"
 import { botChat, botWords } from "@/lib/chats"
 import type { Conversation } from "@/lib/db"
@@ -190,115 +190,6 @@ test("a pulled archive keeps one clock, and an older undated archive stays undat
     "an older archive with no clock is not dated by a later mark",
   )
   assert.equal(archiveClock({ archived: false }, dated, NOW), undefined, "unarchive clears it")
-})
-
-test("Today groups Working, Idle and Done apart, with closed rows out of Idle", () => {
-  const rows: Thread[] = [
-    { id: "a", kind: "chat", title: "", line: "", when: "", day: 0 },
-    { id: "b", kind: "chat", title: "", line: "", when: "", day: 0, unread: true },
-    { id: "c", kind: "chat", title: "", line: "", when: "", day: 0, state: "waiting" },
-    { id: "d", kind: "chat", title: "", line: "", when: "", day: 0, state: "working" },
-    { id: "e", kind: "chat", title: "", line: "", when: "", day: 1 },
-    { id: "f", kind: "chat", title: "", line: "", when: "", day: 0, archived: true },
-    {
-      id: "g",
-      kind: "chat",
-      title: "",
-      line: "",
-      when: "",
-      day: 0,
-      archived: true,
-      closedDay: 0,
-    },
-  ]
-  const groups = todayGroups(rows)
-  assert.deepEqual(
-    groups.need.map((r) => r.id),
-    ["c"],
-  )
-  assert.deepEqual(
-    groups.working.map((r) => r.id),
-    ["d"],
-  )
-  assert.deepEqual(
-    groups.idle.map((r) => r.id),
-    ["b", "a"],
-    "today's finished threads, unread first",
-  )
-  assert.deepEqual(
-    groups.done.map((r) => r.id),
-    ["g"],
-    "only resolved or archived threads closed today",
-  )
-})
-
-test("Today's Done keeps threads resolved or archived today, and older closed ones stay out", () => {
-  const rows: Thread[] = [
-    { id: "live", kind: "chat", title: "", line: "", when: "", day: 0 },
-    {
-      id: "arch",
-      kind: "chat",
-      title: "",
-      line: "",
-      when: "",
-      day: 8,
-      archived: true,
-      closedDay: 0,
-    },
-    {
-      id: "archOld",
-      kind: "chat",
-      title: "",
-      line: "",
-      when: "",
-      day: 0,
-      archived: true,
-      closedDay: 1,
-    },
-    {
-      id: "res",
-      kind: "session",
-      title: "",
-      line: "",
-      when: "",
-      day: 8,
-      state: "resolved",
-      closedDay: 0,
-    },
-    {
-      id: "resOld",
-      kind: "session",
-      title: "",
-      line: "",
-      when: "",
-      day: 0,
-      state: "resolved",
-      closedDay: 1,
-    },
-  ]
-  const groups = todayGroups(rows)
-  assert.deepEqual(
-    groups.live.map((r) => r.id),
-    ["live"],
-    "closed rows stay out of All and the recent list",
-  )
-  assert.deepEqual(
-    groups.idle.map((r) => r.id),
-    ["live"],
-    "today's live finished thread sits in Idle",
-  )
-  assert.deepEqual(
-    groups.done.map((r) => r.id),
-    ["arch", "res"],
-    "resolved and archived today sit in Done",
-  )
-  const today = (ids: string[]) => {
-    const g = todayGroups(rows.filter((r) => ids.includes(r.id)))
-    return g.need.length + g.working.length + g.idle.length + g.done.length
-  }
-  assert.equal(today(["live"]), 1, "a live thread is something for today")
-  assert.equal(today(["arch"]), 1, "a thread archived today is still something for today")
-  assert.equal(today(["archOld", "resOld"]), 0, "what closed before today is not")
 })
 
 test("later today is the jobs due before midnight, soonest first, in any time the host writes", () => {

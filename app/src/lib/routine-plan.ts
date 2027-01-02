@@ -398,7 +398,7 @@ export function scheduleTextOf(r: HostRoutine): string {
 
 /** A job storing no target publishes nowhere, as `local` does; keeping it unchanged keeps its `""`. */
 export const deliverOf = (deliver: string): Deliver =>
-  deliver.startsWith("gots") ? "chats" : deliver === "local" || !deliver ? "none" : "keep"
+  /^gots(:(main)?)?$/.test(deliver) ? "chats" : deliver === "local" || !deliver ? "none" : "keep"
 
 const atOf = (choice: ScheduleChoice) =>
   choice.preset === "custom"

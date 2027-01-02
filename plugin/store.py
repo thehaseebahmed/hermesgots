@@ -147,8 +147,9 @@ logger = logging.getLogger(__name__)
 # sticks once is carried on and one that sticks again ends. 104 removes AFK's stored state: the
 # `project_afk` and `holds` tables, `project_sessions.task`, and the bot's two AFK settings rows
 # (ADR 0362). 105 keeps the host's automations, their runs with what each step returned, and the MCP
-# servers turning one on allowed (`automations.py`).
-SCHEMA_VERSION = 105
+# servers turning one on allowed (`automations.py`). 106 keeps a routine's answer delivered to the
+# bot's inbox until read (`inbox.py`): one row per job and run, with the chat an item started.
+SCHEMA_VERSION = 106
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1531,6 +1532,23 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    at INTEGER NOT NULL
                )"""
         )
+        # v106: a routine's answer delivered to the bot's inbox until read (`inbox.py`). One row per
+        # job and run, so a retried delivery is one item; `read_at` is null until read, and `chat_id`
+        # is the thread started from it, if any.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS routine_inbox (
+                   id TEXT PRIMARY KEY,
+                   job_id TEXT NOT NULL,
+                   run TEXT NOT NULL,
+                   name TEXT NOT NULL,
+                   text TEXT NOT NULL,
+                   at INTEGER NOT NULL,
+                   read_at INTEGER,
+                   chat_id TEXT
+               )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS inbox_run ON routine_inbox (run)")
+        conn.execute("CREATE INDEX IF NOT EXISTS inbox_unread ON routine_inbox (at) WHERE read_at IS NULL")
         # v101: the classifier's typed fields beside a chat's last failed turn (`failures.py`). A
         # store from before keeps its rows with the four columns empty, and a host before Hermes
         # 1.0.5 leaves them empty on every failure.

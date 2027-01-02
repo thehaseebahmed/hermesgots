@@ -441,9 +441,8 @@ const chat = (id: string, fields: Record<string, unknown>) => ({
 })
 
 test("a nav destination fades through and a drill-down keeps its slide", async () => {
-  await saveSettings({ todayUnfolded: true })
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal", pinned: true })])
   const root = document.documentElement
   const vt = installViewTransitions()
   try {
@@ -744,9 +743,8 @@ test("a canvas card opens with forward motion", async () => {
 
 
 test("a sidebar thread steps straight back to Main chat, with no unvisited list", async () => {
-  await saveSettings({ todayUnfolded: true })
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
-  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal", pinned: true })])
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>
       <NavigationType />
@@ -1280,23 +1278,13 @@ test("a list's box goes on a scroll down and comes back on a little scroll up; M
   }
 })
 
-test("the Threads page leaves the sidebar's day whole, before and after a thread opens", async () => {
-  await saveSettings({ todayUnfolded: true })
+test("the Threads page leaves the sidebar's pins whole, before and after a thread opens", async () => {
   const realFetch = globalThis.fetch
-  const midnight = new Date()
-  midnight.setHours(24, 0, 0, 0)
-  const job = {
-    id: "brief",
-    name: "Morning brief",
-    enabled: true,
-    schedule: { kind: "cron", expr: "0 8 * * *", display: "0 8 * * *" },
-    next_run_at: new Date(Math.min(Date.now() + 60_000, midnight.getTime() - 1000)).toISOString(),
-  }
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.endsWith("/api/plugins/gots/info"))
       return new Response(JSON.stringify({ features: ["cron_runs"] }))
-    if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [job] }))
+    if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [] }))
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
   }) as typeof fetch
   const wasRect = HTMLElement.prototype.getBoundingClientRect
@@ -1304,12 +1292,13 @@ test("the Threads page leaves the sidebar's day whole, before and after a thread
     ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
   await db.profiles.bulkPut([{ ...profile("p1", "Hermes", 1), hermesProfile: "hermes" }])
   await db.conversations.bulkPut([
-    chat("car", { title: "Car insurance renewal" }),
+    chat("car", { title: "Car insurance renewal", pinned: true }),
     chat("room1", {
       title: "Saturday plans",
+      pinned: true,
       room: { members: [{ profile: "hermes", displayName: "Hermes" }] },
     }),
-    chat("sess1", { title: "Fix the login bug", projectId: "gots" }),
+    chat("sess1", { title: "Fix the login bug", projectId: "gots", pinned: true }),
   ])
   const render = (path: string) => (
     <MemoryRouter initialEntries={[path]}>
@@ -1327,10 +1316,6 @@ test("the Threads page leaves the sidebar's day whole, before and after a thread
       assert.match(side, /Car insurance renewal/, "the list's side chat is there")
       assert.match(side, /Saturday plans/, "Threads doesn't narrow the sidebar to side chats")
       assert.match(side, /Fix the login bug/, "and the code session stays too")
-      await until(
-        () => /Morning brief/.test(find('aside[aria-label="Sidebar"]')?.textContent ?? ""),
-        "and Later's routine",
-      )
     })
     await mount(render("/bot/p1/threads/sess1"), async () => {
       await settle()

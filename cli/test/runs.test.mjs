@@ -31,6 +31,15 @@ const CLI_MAIN = path.resolve(__dirname, "../src/main.ts")
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** Waits for a state rather than a guessed time, which a busy machine outlasts. */
+async function until(holds, what, timeoutMs = 5000) {
+  const end = Date.now() + timeoutMs
+  while (!(await holds())) {
+    if (Date.now() > end) assert.fail(`timed out waiting: ${what}`)
+    await sleep(5)
+  }
+}
+
 function isPidAlive(pid) {
   try {
     process.kill(pid, 0)
@@ -746,8 +755,10 @@ test("sync startTurn throw and finishTerminal write failure still release the se
       sessionId: "sess-finerr",
       prompt: "first",
     })
-    await sleep(60)
-    assert.equal(sup.getLiveRuns("default").sessions["sess-finerr"], undefined)
+    await until(
+      () => sup.getLiveRuns("default").sessions["sess-finerr"] === undefined,
+      "the failed write releases the session",
+    )
     failWrites = false
     const r2 = await sup.startRun({
       profile: "default",
@@ -755,8 +766,10 @@ test("sync startTurn throw and finishTerminal write failure still release the se
       prompt: "second",
     })
     assert.notEqual(r1.run_id, r2.run_id)
-    await sleep(60)
-    assert.equal((await sup.getRunState("default", r2.run_id)).status, "completed")
+    await until(
+      async () => (await sup.getRunState("default", r2.run_id)).status === "completed",
+      "the second run completes",
+    )
     await sup.shutdown()
   } finally {
     await rm(home, { recursive: true, force: true })

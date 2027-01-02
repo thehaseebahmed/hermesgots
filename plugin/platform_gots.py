@@ -1,19 +1,21 @@
-"""A routine's delivery: its answer written into a chat, and one push about the run.
+"""A routine's delivery: its answer kept for the reader, and one push about the run.
 
 Gots is a **delivery platform**, the shape ntfy already has: registered with ``ctx.register_platform``,
 outbound only, with a ``standalone_sender_fn`` for a scheduler running without a gateway. Hermes's own
 cron path already carries the text, retries it, and honours ``[SILENT]``, ``deliver: local``,
-``failure_deliver`` and ``cron.delivery.notify``; this module is what turns a delivery into a message a
-reader finds and a notice a device hears.
+``failure_deliver`` and ``cron.delivery.notify``; this module is what turns a delivery into an answer
+a reader finds and a notice a device hears.
 
-A ref is a **chat**, again (ADR 0276): ``gots`` or ``gots:main`` is the bot's main chat, and
-``gots:<chat id>`` is that chat of the bot's. A ref naming no chat this store holds lands in Main, so a
-stored job never loses its answer to a rename.
+A routine's answer lands in the user's **inbox** in Gots, not the bot's main chat: ``gots`` or
+``gots:main`` (the value a stored job carries) goes to the inbox, and so does a ref naming no chat
+this store holds. A ref naming one of the bot's chats, ``gots:<chat id>``, still writes into that chat
+exactly as before (ADR 0276, ``routine_target``).
 
-``land`` writes the answer as an assistant row carrying ``display_kind: routine_message`` — the bot's
-own words, folded as its own message on both chat screens — and keeps it for a later tick when the
-chat's turn lease is held (``routine_row``). ``announce`` pushes one notice: the routine's name as its
-title, the answer's first line as its body, and the run's session so a tap opens it.
+The inbox keeps the answer in the plugin's own store (``inbox.py``) until the reader marks it read.
+A named chat takes the answer as an assistant row carrying ``display_kind: routine_message`` — the
+bot's own words, folded as its own message on both chat screens — and holds it for a later tick when
+the chat's turn lease is held (``routine_row``). ``announce`` pushes one notice: the routine's name as
+its title, the answer's first line as its body, and the run's session so a tap opens it.
 
 Nothing here imports Hermes at module load: the plugin has to import cleanly outside a host, so the
 adapter's base class, the run ledger and the session store are reached at call time.
@@ -28,7 +30,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from . import chats, link, prompt_section, push, routine_row, routine_target
+from . import chats, inbox, link, prompt_section, push, routine_row, routine_target
 from .store import connect, current_path, db_path, home_of
 
 logger = logging.getLogger(__name__)
@@ -187,7 +189,8 @@ def deliver(
     none of them, so the job id comes out of the wrapper it is already stripping), and ``ref`` is the
     target half of the channel a job named: ``main`` from a job stored as ``deliver: gots:main``, a
     chat's id from one that names a chat, or the home channel's ``gots`` from a bare ``deliver: gots``.
-    The ref addresses a chat again — the bot's main chat unless it names another (``routine_target``).
+    A ref naming a chat addresses it (``routine_target``); a bare or main ref, or one naming no chat
+    this store holds, goes to the user's inbox (``inbox``).
 
     ``media`` is Hermes's own argument and carries a delivery's files: the notice is about a run that
     has no message of its own to name them on — the run's transcript is the run — so a file is accepted
@@ -222,11 +225,13 @@ def deliver(
     # The row is the delivery, so it is written whatever the push switch says; `notify` is how loud the
     # announcement is (`cron.delivery.notify`), never whether the answer lands.
     try:
-        land(text, job_id, run, ref)
+        land(text, job_id, run, ref, title)
     except Exception:
         # A store that can't be read or a lock that won't be had is not a failed routine: the run
         # happened, and Hermes would retry a delivery that never was refused.
-        logger.warning("gots: couldn't write the routine %s's answer into a chat", job_id, exc_info=True)
+        logger.warning(
+            "gots: couldn't keep the routine %s's answer", job_id, exc_info=True
+        )
     if metadata.get("notify") is not False:
         # Best effort, as every push is: what Hermes is told is that the delivery landed. A delivery
         # with no device to hear it, one every device was already told, or a muted bot is no failed
@@ -235,21 +240,22 @@ def deliver(
     return _answered(run)
 
 
-def land(text: str, job_id: str, run: str, ref: str) -> None:
-    """Writes the run's answer into the chat the ref names — Main by default — and holds it if busy.
+def land(text: str, job_id: str, run: str, ref: str, title: Optional[str] = None) -> None:
+    """Stores the run's answer in the chat the ref names, or in the user's inbox otherwise.
 
-    The row is the answer's own message in that chat (``routine_row``), so a reader finds a routine's
-    work where they talk to the bot rather than only in its run history. A chat with a live turn keeps
-    the answer until its turn ends.
+    A named chat gets the answer's own message in its transcript (``routine_row``), and keeps it for
+    a later tick if its turn is live. Everything else — a bare or main ref, or one this store holds
+    no chat for — becomes an inbox item (``inbox.add``), keyed by the job and run so a retried
+    delivery neither duplicates it nor un-reads it.
     """
     path = current_path()
     session = routine_target.session_for(ref, path)
-    if session is None:
-        logger.warning("gots: no chat names this bot's Main, so %s's answer is only pushed", job_id)
+    if session is not None:
+        state = routine_row.write(path, session, text, job_id, run)
+        if state == routine_row.HELD:
+            routine_row.hold(path, session, text, job_id, run)
         return
-    state = routine_row.write(path, session, text, job_id, run)
-    if state == routine_row.HELD:
-        routine_row.hold(path, session, text, job_id, run)
+    inbox.add(path, job_id, run, routine_name(job_id, title), text)
 
 
 def _answered(run: Optional[str]) -> Dict[str, Any]:
@@ -515,7 +521,8 @@ def register(ctx: Any) -> bool:
             ", ".join(str(home) for home in failed),
         )
     logger.info(
-        "gots: a routine's answer lands in this bot's main chat, and a notification announces the run",
+        "gots: a routine's answer lands in the user's inbox in Gots, or in a chat it names, and a "
+        "notification announces the run",
     )
     return True
 
@@ -523,11 +530,11 @@ def register(ctx: Any) -> bool:
 PROMPT = (
     "## Routines deliver to Gots\n\n"
     "When you create a routine with `cronjob`, pass `deliver: gots:main`. Each run's answer lands in "
-    "this bot's main chat as the bot's own message, and a notification announces the run. Name "
-    "another of the bot's chats with `deliver: gots:<chat id>` when the user asks for that chat "
-    "instead, using the id its own screen opens. A bare `gots` is the main chat too. A routine left "
-    "on `local`, or pointed at another platform, finishes where the user will not read it. This "
-    "applies to every routine you make in this chat.\n"
+    "the user's inbox in Gots, not the main chat, and a notification announces the run. Name another "
+    "of the bot's chats with `deliver: gots:<chat id>` when the user asks for that chat instead, "
+    "using the id its own screen opens; that answer posts into the chat itself. A bare `gots` goes "
+    "to the inbox too. A routine left on `local`, or pointed at another platform, finishes where the "
+    "user will not read it. This applies to every routine you make in this chat.\n"
 )
 
 

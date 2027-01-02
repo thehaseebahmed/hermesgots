@@ -1,13 +1,19 @@
 /**
  * A routine's run, drawn read-only by the normal thread view: the thread's log, a skeleton while
- * its session's transcript is read, and the note that says nothing can be sent from it.
+ * its session's transcript is read, and the note that says nothing can be sent from it. A run whose
+ * answer is in the inbox opens on that answer instead, over a box that starts a thread from it.
  */
+import { useMemo } from "react"
+
 import type { ChatSnapshot } from "@/chat-next/driver"
+import { readOnlySnapshot } from "@/chat-next/read-only"
 import { ChatLog } from "@/components/chat-log"
 import { MyBubble } from "@/components/chat-parts"
 import type { Bot } from "@/components/bots"
 import type { ActivityWork } from "@/components/activity-rail"
+import { FootSlot, PillButton } from "@/components/page-frame"
 import type { HostConnection } from "@/lib/plugin-info"
+import { ROUTINE_KIND, wrapRoutineNote } from "@/lib/routine-message"
 
 const noop = () => undefined
 
@@ -17,27 +23,33 @@ export function RunThreadLog({
   snap,
   host,
   onOpenActivity,
+  onOpenRoutine,
 }: {
   bot: Bot
   snap: ChatSnapshot
   host?: HostConnection
   onOpenActivity?: (work: ActivityWork) => void
+  onOpenRoutine?: () => void
 }) {
   return (
-    <ChatLog
-      bot={bot}
-      snap={snap}
-      onOlder={noop}
-      onEarlier={noop}
-      onRetry={noop}
-      onResend={noop}
-      onRemove={noop}
-      onSteerQueued={noop}
-      onRemoveQueued={noop}
-      host={host}
-      calm
-      onOpenActivity={onOpenActivity}
-    />
+    // Full width, so a log of a few words keeps the column's edge rather than centring itself.
+    <div className="w-full">
+      <ChatLog
+        bot={bot}
+        snap={snap}
+        onOlder={noop}
+        onEarlier={noop}
+        onRetry={noop}
+        onResend={noop}
+        onRemove={noop}
+        onSteerQueued={noop}
+        onRemoveQueued={noop}
+        host={host}
+        calm
+        onOpenActivity={onOpenActivity}
+        onOpenRoutine={onOpenRoutine}
+      />
+    </div>
   )
 }
 
@@ -117,5 +129,62 @@ export function RunReadOnlyNote({ botName }: { botName: string }) {
         A run can’t be continued. To follow up, ask {botName} in a chat.
       </p>
     </div>
+  )
+}
+
+/**
+ * A routine's answer, opened from the inbox: what it said, under the routine's line that opens the whole run, and
+ * the reader's first words under it while the thread they start is being made.
+ */
+export function AnswerBody({
+  bot,
+  name,
+  jobId,
+  text,
+  at,
+  host,
+  sending,
+  onShowRun,
+}: {
+  bot: Bot
+  name: string
+  jobId: string
+  text: string
+  /** When it was delivered, in ms. */
+  at: number
+  host?: HostConnection
+  /** The words on their way into a new thread. */
+  sending?: string
+  onShowRun: () => void
+}) {
+  const snap = useMemo(
+    () =>
+      readOnlySnapshot([
+        {
+          id: 1,
+          role: "assistant",
+          display_kind: ROUTINE_KIND,
+          content: wrapRoutineNote({ name, jobId, text }),
+          timestamp: Math.floor(at / 1000),
+        },
+      ]),
+    [name, jobId, text, at],
+  )
+  return (
+    <div className="m-loaded mx-auto flex w-full max-w-[672px] flex-col gap-4">
+      <RunThreadLog bot={bot} snap={snap} host={host} onOpenRoutine={onShowRun} />
+      {sending && <MyBubble text={sending} botName={bot.name} />}
+    </div>
+  )
+}
+
+/** In the composer's place once a thread was started from the answer: the way back into it. */
+export function AnswerThreadLink({ onOpen }: { onOpen: () => void }) {
+  return (
+    <FootSlot className="flex justify-center">
+      <PillButton size={48} dark onClick={onOpen}>
+        Open the conversation
+      </PillButton>
+    </FootSlot>
   )
 }
