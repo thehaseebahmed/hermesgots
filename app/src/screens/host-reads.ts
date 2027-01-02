@@ -334,27 +334,36 @@ export function useWorkingTodos(groups: WorkingGroup[]) {
   return lists
 }
 
+export interface HostReadOptions<T> {
+  /** Whether the read is offered now; nothing is asked while false. */
+  offered: boolean
+  /** One read of the host. */
+  read: (host: HostConnection, signal: AbortSignal) => Promise<T>
+  /** The key the read's answer is held under, so a changed item reads again. */
+  key: string
+  /** The host-answer cache slot the read belongs to. */
+  cache: { kind: string; item: string }
+  /** The bot this read follows, so its change frames wake it and its host's timer drops. */
+  profile?: Profile
+  /** The change kinds that wake this read. */
+  kinds?: readonly string[]
+}
+
 /**
  * A read of the host's, asked once per key while its feature is offered, and answered from the copy
  * this device keeps when the host cannot be asked (ADR 0292). It is made again when this device's
  * network comes back, since the reason it could not reach the host is gone.
  */
-export function useHostRead<T>(
-  host: HostConnection | undefined,
-  offered: boolean,
-  read: (host: HostConnection, signal: AbortSignal) => Promise<T>,
-  key: string,
-  cache: { kind: string; item: string },
-  stream?: { profile?: Profile; kinds: readonly string[] },
-) {
+export function useHostRead<T>(host: HostConnection | undefined, options: HostReadOptions<T>) {
+  const { offered, key, cache, profile, kinds } = options
   const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean; said?: string }>()
   const [round, setRound] = useState(0)
-  const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
+  const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => options.read(h, signal))
   const { kind, item } = cache
   const back = useReconnects()
   useHostChanges(
-    host && offered && stream?.profile ? [stream.profile] : NO_PROFILES,
-    stream?.kinds ?? NO_KINDS,
+    host && offered && profile ? [profile] : NO_PROFILES,
+    kinds ?? NO_KINDS,
     () => setRound((n) => n + 1),
   )
   useEffect(() => {

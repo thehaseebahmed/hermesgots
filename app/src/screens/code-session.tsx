@@ -112,14 +112,14 @@ export function useCodeSession(
   const prRead = useSessionPrs(host, has(F.prs), rows, now, profile)
   const snap = chat.snap
   const turns = snap?.turns.length ?? 0
-  const library = useHostRead(
-    host,
-    on && has(F.library),
-    (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
-    `made:${row?.hermesSessionId}:${turns}`,
-    { kind: "session-library", item: row?.hermesSessionId ?? "" },
-    { profile, kinds: ["session", "closes"] },
-  )
+  const library = useHostRead(host, {
+    offered: on && has(F.library),
+    read: (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
+    key: `made:${row?.hermesSessionId}:${turns}`,
+    cache: { kind: "session-library", item: row?.hermesSessionId ?? "" },
+    profile,
+    kinds: ["session", "closes"],
+  })
   const preview = usePreviewer({
     host,
     hostName: bot.host,

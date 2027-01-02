@@ -282,22 +282,22 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     if (lost) close()
   }, [lost])
 
-  const issues = useHostRead(
-    host,
-    has(F.issues) && Boolean(current) && current?.status === "ready",
-    (h, signal) => readReadyIssues(h, current!.id, signal),
-    `issues:${bot.id}:${current?.id}`,
-    { kind: "project-issues", item: current?.id ?? "" },
-    { profile, kinds: ["projects", "session"] },
-  )
-  const library = useHostRead(
-    host,
-    has(F.library) && Boolean(current) && current?.status === "ready",
-    (h, signal) => readProjectLibrary(h, current!.id, signal),
-    `library:${bot.id}:${current?.id}`,
-    { kind: "project-library", item: current?.id ?? "" },
-    { profile, kinds: ["projects", "session"] },
-  )
+  const issues = useHostRead(host, {
+    offered: has(F.issues) && Boolean(current) && current?.status === "ready",
+    read: (h, signal) => readReadyIssues(h, current!.id, signal),
+    key: `issues:${bot.id}:${current?.id}`,
+    cache: { kind: "project-issues", item: current?.id ?? "" },
+    profile,
+    kinds: ["projects", "session"],
+  })
+  const library = useHostRead(host, {
+    offered: has(F.library) && Boolean(current) && current?.status === "ready",
+    read: (h, signal) => readProjectLibrary(h, current!.id, signal),
+    key: `library:${bot.id}:${current?.id}`,
+    cache: { kind: "project-library", item: current?.id ?? "" },
+    profile,
+    kinds: ["projects", "session"],
+  })
   const preview = usePreviewer({ host, hostName: bot.host, others: "Same folder" })
 
   const boardFor = (p: HostProject, withIssues?: { ready: ReadyIssue[]; blocked: ReadyIssue[] }) =>
