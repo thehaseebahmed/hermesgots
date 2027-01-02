@@ -19,6 +19,7 @@ import { onReconnect } from "@/lib/reach"
 import { clockOf, dayOf } from "@/lib/routine-plan"
 import { useAllProfiles } from "@/lib/shared-records"
 import { tell } from "@/lib/tell"
+import { useWorkflowsShown } from "@/lib/use-developer-settings"
 import { useMinute } from "@/lib/use-minute"
 import { useOnline } from "@/lib/use-reach"
 
@@ -76,8 +77,10 @@ export interface HostAutomations {
 // oxlint-disable-next-line react/only-export-components
 export function useHostAutomations(botId: string, onScreen: boolean): HostAutomations {
   const { own, main } = useConnections(botId)
-  const info = usePluginInfo(onScreen ? own : undefined)
-  const offered = info?.features.includes(AUTOMATIONS_FEATURE)
+  const workflows = useWorkflowsShown()
+  const enabled = workflows === true
+  const info = usePluginInfo(onScreen && enabled ? own : undefined)
+  const offered = enabled && info?.features.includes(AUTOMATIONS_FEATURE)
   const key = JSON.stringify([own, main])
   const [held, setHeld] = useState<{
     key: string
@@ -92,7 +95,7 @@ export function useHostAutomations(botId: string, onScreen: boolean): HostAutoma
   const online = useOnline()
   useEffect(() => onReconnect(() => setRound((n) => n + 1)), [])
   useEffect(() => {
-    if (!own || !onScreen || !offered) return
+    if (!own || !onScreen || !enabled || !offered) return
     let gone = false
     let timer: number | undefined
     const read = async () => {
@@ -112,12 +115,12 @@ export function useHostAutomations(botId: string, onScreen: boolean): HostAutoma
       gone = true
       window.clearTimeout(timer)
     }
-  }, [own, main, key, onScreen, offered, running, online, round])
+  }, [own, main, key, onScreen, enabled, offered, running, online, round])
   return {
-    host: mine?.host,
-    list: mine?.list,
-    none: info ? !offered || Boolean(mine?.none) : false,
-    failed: info === null || Boolean(mine?.failed),
+    host: enabled ? mine?.host : undefined,
+    list: enabled ? mine?.list : undefined,
+    none: workflows === false || (info ? !offered || Boolean(mine?.none) : false),
+    failed: enabled && (info === null || Boolean(mine?.failed)),
     reread: () => setRound((n) => n + 1),
   }
 }

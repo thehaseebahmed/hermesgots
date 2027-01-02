@@ -11,6 +11,7 @@ import {
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
   smartCleanupShown,
+  workflowsShown,
   tapUnlock,
 } from "../src/lib/developer-settings.ts"
 
@@ -71,6 +72,12 @@ test("Kimi WebBridge is off by default and needs both Developer and its own swit
   for (const settings of [undefined, {}, { developer: true }, { kimiWebBridge: true }])
     assert.equal(kimiWebBridgeShown(settings), false)
   assert.equal(kimiWebBridgeShown({ developer: true, kimiWebBridge: true }), true)
+})
+
+test("Workflows is a Labs flag, off by default and needing both Developer and its own switch", () => {
+  for (const settings of [undefined, null, {}, { developer: true }, { workflows: false }, { workflows: true }, { developer: false, workflows: true }])
+    assert.equal(workflowsShown(settings), false)
+  assert.equal(workflowsShown({ developer: true, workflows: true }), true)
 })
 
 test("A2A and MCP kinds always show, while OpenAI and Anthropic kinds need the switch", () => {

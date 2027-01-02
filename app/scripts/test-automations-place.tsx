@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import type { Automation, RunStep, Step } from "@/lib/automation-plan"
 import { db, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { LineupScreen } from "@/screens/lineup-hub"
 import { click, find, mount, settle } from "./component-kit"
@@ -243,10 +244,19 @@ const seeded = (more: Partial<Automation> = {}): Automation => ({
   ...more,
 })
 
-async function on(host: Host, address: string, profiles: Profile[], body: () => Promise<void>) {
+const labsOn = { developer: true, workflows: true }
+
+async function on(
+  host: Host,
+  address: string,
+  profiles: Profile[],
+  body: () => Promise<void>,
+  settings: Record<string, unknown> = labsOn,
+) {
   const realFetch = globalThis.fetch
   globalThis.fetch = host.fetch
   try {
+    await saveSettings(settings)
     await db.profiles.bulkPut(profiles)
     await mount(
       <MemoryRouter initialEntries={[address]}>
@@ -260,6 +270,7 @@ async function on(host: Host, address: string, profiles: Profile[], body: () => 
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()
+    await db.settings.clear()
   }
 }
 
@@ -530,6 +541,37 @@ test("a non-main bot with no main bot linked shows no section and no error", asy
     assert.equal(section(), null)
     assert.equal(find('[role="alert"]'), null)
   })
+})
+
+test("Workflows is a Labs flag: off, no automations show or are read", async () => {
+  const host = fakeHost()
+  host.automations.set("seeded", seeded({ on: true }))
+  await on(host, "/bot/p1/routines", only("off"), async () => {
+    await waitFor(() => shows("What, and when?"), "the routines home")
+    await pause(300)
+    assert.equal(section(), null)
+    assert.equal(host.asked.some((a) => a.path.startsWith("/automations")), false)
+  }, { developer: true, workflows: false })
+})
+
+test("turning Workflows on in Labs shows the host's automations", async () => {
+  const host = fakeHost()
+  host.automations.set("seeded", seeded({ on: true }))
+  await on(host, "/bot/p1/routines", only("on"), async () => {
+    await waitFor(() => shows("What, and when?"), "the routines home")
+    assert.equal(section(), null)
+    await saveSettings({ workflows: true })
+    await waitFor(() => section()?.textContent?.includes("Nightly") ?? false, "the automations section")
+  }, { developer: true, workflows: false })
+})
+
+test("the automation address goes back to Routines while Workflows is off", async () => {
+  const host = fakeHost()
+  host.automations.set("seeded", seeded({ on: true }))
+  await on(host, "/bot/p1/routines/automation/seeded", only("back"), async () => {
+    await waitFor(() => shows("What, and when?"), "the routines home")
+    assert.equal(shows("Try it"), false, "no builder")
+  }, { developer: true, workflows: false })
 })
 
 test("leaving a run stops its polling", async () => {

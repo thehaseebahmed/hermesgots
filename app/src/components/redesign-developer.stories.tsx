@@ -1,4 +1,4 @@
-/** Settings › Developer, on its own: its Dictation (with a phone's Smart model and Dictation test rows), Composer, External agents and Browser groups with their switches off and on. */
+/** Settings › Developer, on its own: its Labs (Workflows) and Dictation (with a phone's Smart model and Dictation test rows), Composer, External agents and Browser groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { DeveloperSettings, SmartEngineSheet } from "./developer-settings"
@@ -20,6 +20,7 @@ export const Off: Story = {
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <DeveloperSettings
         settings={{ developer: true }}
+        onWorkflows={noop}
         onSmartCleanup={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
@@ -36,11 +37,13 @@ export const On: Story = {
       <DeveloperSettings
         settings={{
           developer: true,
+          workflows: true,
           smartCleanup: true,
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
         }}
+        onWorkflows={noop}
         onSmartCleanup={noop}
         smartEngines
         onSmartEngine={noop}
@@ -59,6 +62,7 @@ export const ComposerOnly: Story = {
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <DeveloperSettings
         settings={{ developer: true, composerModelPicker: true }}
+        onWorkflows={noop}
         onSmartCleanup={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
@@ -75,6 +79,7 @@ export const SmartModel: Story = {
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <DeveloperSettings
         settings={{ developer: true, smartCleanup: true, smartEngine: "muesli" }}
+        onWorkflows={noop}
         onSmartCleanup={noop}
         smartEngines
         onSmartEngine={noop}
@@ -96,11 +101,13 @@ export const Wide: Story = {
       <DeveloperSettings
         settings={{
           developer: true,
+          workflows: true,
           smartCleanup: true,
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
         }}
+        onWorkflows={noop}
         onSmartCleanup={noop}
         smartEngines
         onSmartEngine={noop}

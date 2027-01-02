@@ -76,6 +76,7 @@ import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
 import { useProjectsPlace } from "./projects-place"
 import { useCodePlace } from "./code-place"
+import { useWorkflowsShown } from "@/lib/use-developer-settings"
 import { useRoutinesPlace } from "./routines-place"
 import { useMeetingsPlace } from "./meetings-place"
 import { standsAlone } from "@/lib/canvas-shortcut"
@@ -190,6 +191,7 @@ function BotHub() {
   const bot = bots.find((b) => b.id === botId)
   const found = Boolean(bot)
   const lineup = useLineup(bots.length)
+  const workflows = useWorkflowsShown()
 
   // The header's face already shows a switch, so a switch says nothing. Only a move nobody asked
   // for, off a bot removed on another device, gets a note.
@@ -230,6 +232,8 @@ function BotHub() {
     (extra === undefined || (extra === "run" && last))
       ? { id: more, runId: last }
       : undefined
+  // Workflows is a Labs feature flag: with it off the builder has no page, even from an old link.
+  if (automation && workflows === false) return <Redirect to={botPath(bot.id, "routines")} replace />
   // The router hands this splat back already decoded, so a host's own URL arrives with its slashes
   // restored: everything past `settings/hosts/` is the key, not a segment to split on.
   const hostKey =

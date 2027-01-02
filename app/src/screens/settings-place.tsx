@@ -397,6 +397,7 @@ function DeveloperPage({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) 
       onDictationTest={
         liveLocalModelBridge.available() ? () => onOpen("dictation-test") : undefined
       }
+      onWorkflows={(on) => void saveSettings({ workflows: on })}
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
       smartEngines={liveLocalModelBridge.available()}
       onSmartEngine={(engine) => void saveSettings({ smartEngine: engine })}

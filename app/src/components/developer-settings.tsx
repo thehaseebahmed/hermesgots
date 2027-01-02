@@ -1,5 +1,6 @@
 /**
- * Settings › Developer: this device's app-side feature flags. Its Dictation group holds the Smart
+ * Settings › Developer: this device's app-side feature flags. Its Labs group holds the Workflows
+ * flag, off until turned on. Its Dictation group holds the Smart
  * Cleanup switch (ADR 0279) and, on a phone or in the Mac app with Smart Cleanup on, the Smart model
  * row that picks which model stands behind Smart (ADR 0318) and the Dictation test that compares them
  * (ADR 0343), its Composer group holds the Model selector switch
@@ -26,6 +27,7 @@ import {
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
   smartCleanupShown,
+  workflowsShown,
 } from "@/lib/developer-settings"
 import type { DeviceSettings } from "@/lib/device-settings"
 import { SMART_ENGINES, smartEngine, type SmartEngineId } from "@/lib/local-model"
@@ -33,6 +35,7 @@ import { cn } from "@/lib/utils"
 
 export function DeveloperSettings({
   settings,
+  onWorkflows,
   onSmartCleanup,
   smartEngines = false,
   onSmartEngine,
@@ -43,6 +46,7 @@ export function DeveloperSettings({
   onDictationTest,
 }: {
   settings?: DeviceSettings
+  onWorkflows: (on: boolean) => void
   onSmartCleanup: (on: boolean) => void
   /** Whether this device runs Smart itself and can switch the model behind it: a phone or the Mac app. */
   smartEngines?: boolean
@@ -59,6 +63,14 @@ export function DeveloperSettings({
   const engine = smartEngine(settings?.smartEngine)
   return (
     <>
+      <SettingsSection title="Labs">
+        <SettingsRow
+          icon={FlaskConicalIcon}
+          title="Workflows"
+          checked={workflowsShown(settings)}
+          onCheckedChange={onWorkflows}
+        />
+      </SettingsSection>
       <SettingsSection title="Dictation">
         <SettingsRow
           icon={SparklesIcon}

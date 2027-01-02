@@ -132,6 +132,7 @@ unlike its line here fails the tests.
 ## Rules
 
 - **It can’t run half made.** A step says what it still needs in its own row, the header counts them, and until none are left Try it and the switch stay off.
+- **Workflows is a Labs flag.** Settings › Developer › Labs › Workflows is off by default on every device. While it is off the Automations section, its Lineup rows and the builder’s address are hidden; turning it on shows them live. The screen still says Automation.
 - **Turning it on is the permission.** It says what the automation may do, for which bots, with nobody asked, before it turns on. Try it on one that is off asks the same first.
 - **Nothing gets lost.** A step no way out leads to stands at the foot of the list, under “Nothing leads here yet”.
 - **A result is text.** What a step returned is never drawn as HTML or markdown. A long one shows its start, with Show all of it.
@@ -177,6 +178,7 @@ Built in the plugin (0.183.0, `plugin/automations.py`) and tried on Hermes main 
 | A question for you, a call to its web address, setting one up in plain words | Not built. |
 
 Automations belong to the host’s main profile, and only its key opens them.
+In the app they show only while Settings › Developer › Labs › Workflows is on.
 
 ## How it differs from the editor that was removed
 

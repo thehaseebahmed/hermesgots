@@ -1,5 +1,6 @@
 /**
- * Settings › Developer: five quick taps on the version reveal it. Its Dictation group holds the
+ * Settings › Developer: five quick taps on the version reveal it. Its Labs group holds the
+ * Workflows feature flag, its Dictation group holds the
  * Smart Cleanup switch, its Composer group holds the Model selector switch, and its External
  * agents group holds the OpenAI & Anthropic agents switch.
  */
@@ -24,6 +25,7 @@ const buttonNamed = (name: string) =>
     (one) => one.getAttribute("aria-label") === name || one.textContent?.trim() === name,
   )
 
+const workflowSwitch = () => document.querySelector('[role="switch"][aria-label="Workflows"]')
 const smartSwitch = () => document.querySelector('[role="switch"][aria-label="Smart Cleanup"]')
 const modelSwitch = () => document.querySelector('[role="switch"][aria-label="Model selector"]')
 const agentsSwitch = () =>
@@ -66,6 +68,28 @@ test("Developer is its own group at the end of Settings, above the version", asy
   })
 })
 
+test("the Developer page opens with Labs, whose Workflows switch writes its key and reads it back", async () => {
+  await saveSettings({ developer: true })
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => Boolean(workflowSwitch()), "the Workflows switch draws")
+      const groups = [...document.querySelectorAll("h3")].map((one) => one.textContent)
+      assert.equal(groups[0], "Labs", "Labs is the first group")
+      assert.equal(workflowSwitch()?.getAttribute("aria-checked"), "false", "Workflows starts off")
+      await click(workflowSwitch())
+      await until(() => workflowSwitch()?.getAttribute("aria-checked") === "true", "Workflows turns on")
+    },
+  )
+  assert.equal((await getSettings()).workflows, true, "the switch writes the workflows key")
+  await mount(
+    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
+    async () => {
+      await until(() => workflowSwitch()?.getAttribute("aria-checked") === "true", "a fresh mount reads Workflows on")
+    },
+  )
+})
+
 test("the Developer page has its Dictation group and the switch writes the key and reads it back", async () => {
   await saveSettings({ developer: true })
   await mount(
@@ -76,7 +100,7 @@ test("the Developer page has its Dictation group and the switch writes the key a
       const group = [...document.querySelectorAll("h3")].find(
         (one) => one.textContent === "Dictation",
       )
-      assert.ok(group, "the first group is called Dictation")
+      assert.ok(group, "the Dictation group draws")
       assert.equal(smartSwitch()?.getAttribute("aria-checked"), "false", "Smart Cleanup starts off")
       await click(smartSwitch())
       await until(
@@ -204,6 +228,7 @@ test("where the device runs Smart, with Smart Cleanup on, Smart model picks the 
     <DeveloperSettings
       settings={{ developer: true, smartCleanup: true, smartEngine: "muesli" }}
       onSmartCleanup={() => undefined}
+      onWorkflows={() => undefined}
       smartEngines
       onSmartEngine={(engine) => picked.push(engine)}
       onComposerModelPicker={() => undefined}
@@ -246,6 +271,7 @@ test("Smart model hides in a browser and while Smart Cleanup is off", async () =
       <DeveloperSettings
         settings={settings}
         onSmartCleanup={() => undefined}
+        onWorkflows={() => undefined}
         smartEngines={phone}
         onSmartEngine={() => undefined}
         onComposerModelPicker={() => undefined}

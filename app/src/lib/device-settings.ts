@@ -26,6 +26,8 @@ export interface DeviceSettings {
   meetings?: boolean
   /** Developer settings on this device, off until five quick taps on the Settings version (ADR 0279). */
   developer?: boolean
+  /** Developer › Labs › Workflows: automations in Routines, off by default while it is an experiment. */
+  workflows?: boolean
   /** Developer › Dictation › Smart Cleanup: off by default (ADR 0279). */
   smartCleanup?: boolean
   /** Developer › Dictation › Smart model: which model stands behind Smart on a phone; Muesli Cleanup when unset. */
