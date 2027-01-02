@@ -125,7 +125,7 @@ function cameraFor(
         x: (DAYS.length + count * 0.62) * PITCH,
         y: beside ? 330 : 300,
         // A short board is still as tall as its leader, which has to fit whole.
-        z: Math.max(560, 1100 * (across / room - 1) + 300),
+        z: Math.max(beside ? 560 : 900, 1100 * (across / room - 1) + 300),
         turn: -46,
         tip: -7,
       }
