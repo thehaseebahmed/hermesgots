@@ -8,6 +8,7 @@ import { BellOffIcon, CheckIcon, PinIcon, TriangleAlertIcon } from "lucide-react
 import { useRef } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
+import { codeLine } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { PICKED, useSelectionScope } from "./selection"
@@ -49,7 +50,12 @@ export function ThreadRow(props: ThreadRowProps) {
       }),
   )
   const waiting = t.state === "waiting"
-  const line = waiting && t.reason ? t.reason : t.line
+  const failure = waiting ? t.failure : undefined
+  const line = failure
+    ? codeLine(failure.project, failure.words)
+    : waiting && t.reason
+      ? t.reason
+      : t.line
   const label = `${bot && bot.name !== t.title ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""}${onHold ? " Hold to select." : ""}`
   return (
     <button
@@ -100,11 +106,18 @@ export function ThreadRow(props: ThreadRowProps) {
         <span
           className={cn(
             "flex min-w-0 items-center gap-1.5 text-sm",
-            waiting ? "font-medium" : "text-muted-foreground",
-            waiting && (t.attention === "danger" ? "text-destructive-ink" : "text-info"),
+            waiting && !failure ? "font-medium text-info" : "text-muted-foreground",
           )}
         >
-          <span className="truncate">{line}</span>
+          {failure ? (
+            <span data-code-line="line" className="flex min-w-0 items-baseline" title={line}>
+              <span className="min-w-0 truncate font-mono text-xs">{failure.project}</span>
+              <span className="shrink-0 whitespace-pre"> - </span>
+              <span className="shrink-0 text-destructive-ink">{failure.words}</span>
+            </span>
+          ) : (
+            <span className="truncate">{line}</span>
+          )}
         </span>
         {(t.project || t.pr) && (
           <span className="block truncate text-xs text-muted-foreground">
@@ -160,7 +173,7 @@ function Cue({ thread: t }: { thread: Thread }) {
       <span
         className={cn(
           "absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full text-background ring-2 ring-background",
-          t.attention === "danger" ? "bg-destructive" : "bg-info",
+          t.failure ? "bg-destructive" : "bg-info",
         )}
       >
         <TriangleAlertIcon className="size-3" />

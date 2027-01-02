@@ -69,9 +69,8 @@ export const FailedChecks: Story = {
             kind: "session",
             title: "Roster on tablet",
             line: "Gots app - feat/roster-tablet",
-            reason: "Checks failed on #42 · Gots app - feat/roster-tablet",
+            failure: { project: "Gots app", words: "Checks failed on #42" },
             state: "waiting",
-            attention: "danger",
             when: "14:24",
             day: 0,
             bot: botById("hermes"),
@@ -88,6 +87,13 @@ export const FailedChecks: Story = {
             day: 0,
             bot: botById("hermes"),
           }}
+        />
+        <WorkingRow
+          title="Trade the coin for the ring"
+          project="Gots app"
+          step="Draw the ring"
+          when="14:10"
+          bot={botById("hermes")}
         />
       </div>
     </div>

@@ -211,7 +211,7 @@ export function useLineupCode(
       kind: "session",
       title: card.title,
       line,
-      ...(failed ? { attention: "danger", reason: `${needWords(card)} · ${line}` } : {}),
+      ...(failed ? { failure: { project: card.project, words: needWords(card) } } : {}),
       when: whenOf(card.at, now),
       day: 0,
       state,

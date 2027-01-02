@@ -1094,8 +1094,18 @@ test("Lineup Code distinguishes failed checks from an approval in Needs you", as
       "both reasons for attention are in Needs you",
     )
     const failed = needs(/Broken checks session/)
-    assert.ok(failed?.querySelector(".text-destructive-ink"), "failed checks use danger ink")
-    assert.match(failed.getAttribute("aria-label") ?? "", /Checks failed on #42/)
+    const line = failed?.querySelector("[data-code-line]")
+    assert.equal(
+      line?.textContent,
+      "Site - Checks failed on #42",
+      "the status follows the project, as a working row's step does",
+    )
+    assert.equal(
+      line?.querySelector(".text-destructive-ink")?.textContent,
+      "Checks failed on #42",
+      "only the status uses danger ink",
+    )
+    assert.match(failed?.getAttribute("aria-label") ?? "", /Site - Checks failed on #42/)
     assert.ok(needs(/Approval session/)?.querySelector(".bg-info"), "approval keeps its blue cue")
   })
 })
