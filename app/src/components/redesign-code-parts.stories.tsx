@@ -4,13 +4,14 @@
  * the card that waits in the box's place, the box's pills and the work panel.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { MapIcon, ShieldAlertIcon } from "lucide-react"
+import { MapIcon, ShieldAlertIcon, XCircleIcon } from "lucide-react"
 import { useState } from "react"
 
 import { botById } from "./bots"
 import { SESSIONS } from "./code-data"
 import {
   NeedCard,
+  NeedView,
   PlanCard,
   PrPill,
   SessionRow,
@@ -20,6 +21,7 @@ import {
   WorkingRow,
 } from "./code-parts"
 import { WorkPanel } from "./code-screen"
+import { ThreadRow } from "./thread-row"
 
 const meta = {
   title: "Redesign/Molecules/Code parts",
@@ -41,6 +43,64 @@ export const Needs: Story = {
       />
       <NeedCard session={by("drawer")} acts={[{ t: "Read the plan", dark: true }]} />
       <NeedCard session={by("faces")} acts={[{ t: "Before" }, { t: "After" }, { t: "Open" }]} />
+    </div>
+  ),
+}
+
+export const FailedChecks: Story = {
+  name: "Failed checks and approvals",
+  render: () => (
+    <div className="mx-auto grid w-full max-w-3xl grid-cols-1 gap-5 md:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-3">
+        <NeedView
+          tone="danger"
+          why="Checks failed on #42"
+          icon={XCircleIcon}
+          title="Roster on tablet"
+          where="Gots app - feat/roster-tablet"
+          acts={[{ t: "GitHub" }]}
+        />
+        <NeedCard session={by("sync")} acts={[{ t: "Allow once", dark: true }, { t: "Deny" }]} />
+      </div>
+      <div className="flex min-w-0 flex-col">
+        <ThreadRow
+          thread={{
+            id: "failed",
+            kind: "session",
+            title: "Roster on tablet",
+            line: "Gots app - feat/roster-tablet",
+            need: { project: "Gots app", words: "Checks failed on #42", failed: true },
+            state: "waiting",
+            when: "14:24",
+            day: 0,
+            bot: botById("hermes"),
+          }}
+        />
+        <ThreadRow
+          thread={{
+            id: "approval",
+            kind: "session",
+            title: "Sync the week",
+            line: "Gots app - feat/sync-week",
+            need: {
+              project: "Gots app",
+              words: "Approve npm install --save-dev @playwright/test",
+              failed: false,
+            },
+            state: "waiting",
+            when: "14:18",
+            day: 0,
+            bot: botById("hermes"),
+          }}
+        />
+        <WorkingRow
+          title="Trade the coin for the ring"
+          project="Gots app"
+          step="Draw the ring"
+          when="14:10"
+          bot={botById("hermes")}
+        />
+      </div>
     </div>
   ),
 }
