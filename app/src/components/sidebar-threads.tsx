@@ -233,7 +233,7 @@ interface RowProps {
   onSwipe?: (on: boolean) => void
 }
 
-function ThreadLine(props: RowProps) {
+export function ThreadLine(props: RowProps) {
   const { row, current, closed, onOpen, onAskAgain, onDone } = props
   const phone = useDevice() === "phone"
   const waiting = row.state === "waiting" && !row.ranOut
