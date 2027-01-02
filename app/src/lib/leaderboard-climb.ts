@@ -27,11 +27,11 @@ export const YOU = "you"
 
 export const totalOf = (parts: number[]) => parts.reduce((sum, n) => sum + n, 0)
 
-/** Round up from the tallest visible tower, never down or below the first tick range. */
-export function tokenCeiling(board: ClimbBoard): number {
+/** The top of the scale these boards share: their tallest tower, rounded up to 5,000 tokens. */
+export function tokenCeiling(...boards: ClimbBoard[]): number {
   const step = 5_000
-  const peak = board.people.reduce((max, person) => Math.max(max, totalOf(person.parts)), 0)
-  return Math.max(step, Math.ceil(peak / step) * step)
+  const totals = boards.flatMap((board) => board.people.map((person) => totalOf(person.parts)))
+  return Math.max(step, Math.ceil(Math.max(0, ...totals) / step) * step)
 }
 
 export interface Plot {

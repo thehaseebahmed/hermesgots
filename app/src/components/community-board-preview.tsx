@@ -2,7 +2,7 @@
 import { CrosshairIcon, HourglassIcon, Layers3Icon, ListIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 
-import { tokenCeiling, totalOf, type ClimbPeriod } from "@/lib/leaderboard-climb"
+import { tokenCeiling, totalOf, type ClimbBoard, type ClimbPeriod } from "@/lib/leaderboard-climb"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { ClimbStage } from "./climb-stage"
@@ -30,16 +30,18 @@ export function CommunityBoardPreview({ start = "community" }: { start?: Communi
   const [angle, setAngle] = useState(0)
   const pending = start === "pending"
   const solo = start === "solo"
-  const board = useMemo(
-    () => ({
-      models: BOARD[period].models,
-      people: BOARD[period].people.filter(
-        ({ login }) => (login === VIEWER && !pending) || (!solo && PEERS.has(login)),
-      ),
-    }),
-    [pending, period, solo],
-  )
-  const ceiling = tokenCeiling(board)
+  const boards = useMemo(() => {
+    const shown = ({ login }: { login: string }) =>
+      (login === VIEWER && !pending) || (!solo && PEERS.has(login))
+    const boardOf = (id: ClimbPeriod): ClimbBoard => ({
+      models: BOARD[id].models,
+      people: BOARD[id].people.filter(shown),
+    })
+    return { today: boardOf("today"), week: boardOf("week"), month: boardOf("month") }
+  }, [pending, solo])
+  const board = boards[period]
+  // Alone, there is no one to compare with but yourself, so every period shares one scale.
+  const ceiling = solo ? tokenCeiling(...Object.values(boards)) : tokenCeiling(board)
   const person = board.people.find((p) => p.login === picked) ?? board.people[0]
   const isYou = person.login === VIEWER
   const rank = board.people.indexOf(person) + 1

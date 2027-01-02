@@ -1825,21 +1825,32 @@ test("Leaderboard invitation: Not now puts the card away", async () => {
   })
 })
 
+const boardScale = () =>
+  document.querySelector('[aria-label="Token chart"]')?.textContent?.match(/Scale: 0–[\d,]+/)?.[0]
+
+test("Community leaderboard: with others on it, the scale fits each period", async () => {
+  await mount(at("phone", <CommunityBoardPreview />), async () => {
+    const weeklyScale = boardScale()
+    assert.ok(weeklyScale)
+    await click(button("30 days"))
+    assert.notEqual(boardScale(), weeklyScale)
+  })
+})
+
 test("Community leaderboard: periods and list share selection without inventing solo ranks", async () => {
   await mount(at("phone", <CommunityBoardPreview start="solo" />), async () => {
     assert.equal(document.querySelectorAll("[data-login]").length, 1)
     assert.ok(!says("Rank 1"))
     const details = () => document.querySelector('[aria-label="Model breakdown"]')?.textContent
     const before = details()
-    const chart = () => document.querySelector('[aria-label="Token chart"]')?.textContent
-    const priorScale = chart()?.match(/Scale: 0–[\d,]+/)?.[0]
-    assert.ok(priorScale)
+    const weeklyScale = boardScale()
+    assert.ok(weeklyScale)
     const weekly = BOARD.week.people.find(({ login }) => login === "marlowe")!
     const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
     assert.ok(before?.includes(compact.format(weekly.parts.reduce((sum, n) => sum + n, 0))))
     await click(button("30 days"))
     assert.notEqual(details(), before)
-    assert.notEqual(chart()?.match(/Scale: 0–[\d,]+/)?.[0], priorScale)
+    assert.equal(boardScale(), weeklyScale, "alone, a tower's height compares across periods")
     await click(button("List"))
     assert.equal(document.querySelectorAll('ol[aria-label="Token totals"] li').length, 1)
   })
