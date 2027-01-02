@@ -2059,6 +2059,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         G9), the bot's own chat from ``chats.own_main``, keyed by the bot and the session. It runs
         after the archive, since a retired Main record keeps its host archive off the row it is.
 
+        Each record is dated at its session's newest activity (chats.carrying_activity, ADR 0371),
+        so a session at work shows its last message's time rather than its last send's.
+
         The store is read in one pass (a session's flags and its title together, ``sessions.
         list_state``) beside the Host's rooms, which are a projection and not a read of this store:
         neither waits on the other, and neither waits on the answer.
@@ -2078,7 +2081,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             ),
             state.pinned,
         )
-        return chats.carrying_main(carried, await main_session(records), bot_name())
+        return chats.carrying_main(
+            chats.carrying_activity(carried, state.activity),
+            await main_session(records),
+            bot_name(),
+        )
 
     async def list_chats(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
