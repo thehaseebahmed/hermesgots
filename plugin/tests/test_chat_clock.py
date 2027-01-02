@@ -1,4 +1,4 @@
-"""A chat record's clock follows its session's newest activity (ADR 0370).
+"""A chat record's clock follows its session's newest activity (ADR 0371).
 
 The Code list dates a row at the chat record's ``updatedAt``, and the app alone wrote that clock,
 when it created the chat or sent a message. A session whose bot keeps working kept its row dated at

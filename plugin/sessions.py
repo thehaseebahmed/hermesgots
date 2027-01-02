@@ -1106,7 +1106,7 @@ def list_state(home: Path) -> ListState:
     One read for one list answer, and every reading rides it: an archive made on the Dashboard hides
     the row in Gots and an unarchive there brings it back (ADR 0159), a pin made there stands the
     row in Gots's pinned group (ADR 0204), and ``last_activity_at`` dates the row at the session's
-    newest activity instead of its last send (ADR 0370). Empty where this Hermes has no store, no
+    newest activity instead of its last send (ADR 0371). Empty where this Hermes has no store, no
     ``sessions`` table or no ``archived`` column — a host that can't say keeps every row as the
     device holds it.
 

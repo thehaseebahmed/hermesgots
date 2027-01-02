@@ -476,7 +476,7 @@ export class ChatDriver {
   /**
    * Moves the chat's own clock when a reply lands, as a send does: the Code list and the thread rows
    * read `updatedAt`, so the row's time follows the turn's end at once instead of waiting for the
-   * list sync (ADR 0370).
+   * list sync (ADR 0371).
    */
   private noteReply() {
     const last = this.snap.turns.at(-1)

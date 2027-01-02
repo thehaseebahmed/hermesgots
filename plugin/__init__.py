@@ -2059,7 +2059,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         G9), the bot's own chat from ``chats.own_main``, keyed by the bot and the session. It runs
         after the archive, since a retired Main record keeps its host archive off the row it is.
 
-        Each record is dated at its session's newest activity (chats.carrying_activity, ADR 0370),
+        Each record is dated at its session's newest activity (chats.carrying_activity, ADR 0371),
         so a session at work shows its last message's time rather than its last send's.
 
         The store is read in one pass (a session's flags and its title together, ``sessions.

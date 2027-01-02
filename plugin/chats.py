@@ -196,7 +196,7 @@ def carrying_activity(
     A record's ``updatedAt`` is the clock the app reads a row's age against, and the app writes it
     only when it makes the chat or sends a message. A session whose bot keeps working goes on
     writing messages and moving Hermes's ``last_activity_at`` while the row stays dated at the send,
-    so the Code list's time stopped behind the newest message (ADR 0370). The list answer lays the
+    so the Code list's time stopped behind the newest message (ADR 0371). The list answer lays the
     session's activity over the record, moving the record's change clock with it so every device
     takes the new time, as the archive and pin projections do (ADR 0159, ADR 0204).
 

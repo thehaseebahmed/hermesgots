@@ -1,7 +1,7 @@
 /**
  * A reply landing moves the chat's own clock at once: the Code list and the thread rows date a row
  * at `updatedAt`, so an ended turn writes the chat's clock rather than leaving the row at its send
- * until the next list sync (ADR 0370).
+ * until the next list sync (ADR 0371).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
