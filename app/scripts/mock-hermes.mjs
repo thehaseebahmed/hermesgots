@@ -7466,9 +7466,9 @@ http
         rows.push({
           id: ++lastRowId,
           session_id,
-          timestamp: Date.now() / 1000,
+          timestamp: item.at / 1000,
           role: "assistant",
-          content: item.text,
+          content: `Cronjob Response: ${item.name}\n(job_id: ${item.job_id})\n-------------\n\n${item.text}`,
           display_kind: "routine_message",
           display_metadata: { job_id: item.job_id, run: item.run, routine },
         })

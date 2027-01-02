@@ -32,21 +32,24 @@ export function RunThreadLog({
   onOpenRoutine?: () => void
 }) {
   return (
-    <ChatLog
-      bot={bot}
-      snap={snap}
-      onOlder={noop}
-      onEarlier={noop}
-      onRetry={noop}
-      onResend={noop}
-      onRemove={noop}
-      onSteerQueued={noop}
-      onRemoveQueued={noop}
-      host={host}
-      calm
-      onOpenActivity={onOpenActivity}
-      onOpenRoutine={onOpenRoutine}
-    />
+    // Full width, so a log of a few words keeps the column's edge rather than centring itself.
+    <div className="w-full">
+      <ChatLog
+        bot={bot}
+        snap={snap}
+        onOlder={noop}
+        onEarlier={noop}
+        onRetry={noop}
+        onResend={noop}
+        onRemove={noop}
+        onSteerQueued={noop}
+        onRemoveQueued={noop}
+        host={host}
+        calm
+        onOpenActivity={onOpenActivity}
+        onOpenRoutine={onOpenRoutine}
+      />
+    </div>
   )
 }
 

@@ -50,6 +50,7 @@ class FakeSessionStore:
         self.rows.append({
             "session_id": session_id, "role": role, "content": content,
             "display_kind": display_kind, "display_metadata": display_metadata,
+            "timestamp": kwargs.get("timestamp"),
         })
         return len(self.rows)
 
@@ -197,7 +198,12 @@ class InboxChatTest(unittest.TestCase):
         row = self.host.rows[0]
         self.assertEqual(row["session_id"], "gots-chat-1")
         self.assertEqual(row["role"], "assistant")
-        self.assertEqual(row["content"], TEXT)
+        # The app reads the routine's name off Hermes's own header, and its run off the row's time.
+        self.assertEqual(
+            row["content"],
+            f"Cronjob Response: {NAME}\n(job_id: {JOB})\n-------------\n\n{TEXT}",
+        )
+        self.assertEqual(row["timestamp"], 1)
         self.assertEqual(row["display_kind"], routine_row.DISPLAY_KIND)
         self.assertEqual(
             row["display_metadata"],

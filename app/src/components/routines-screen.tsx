@@ -222,7 +222,11 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   )
   const [runIdx, setRunIdx] = useState(23)
   const [reply, setReply] = useState("")
-  const [answeredAt] = useState(() => Date.now() - 25 * 60_000)
+  const [delivered] = useState(() => {
+    const now = Date.now()
+    const at = now - 25 * 60_000
+    return { at, when: routineWhen(at, now) }
+  })
   const [sending, setSending] = useState("")
   const [answered, setAnswered] = useState(start === "answered")
   const [ran, setRan] = useState<string[]>([])
@@ -694,7 +698,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                     bot={bot}
                     phone={phone}
                     title={r.name}
-                    line={sheet === "answer" ? routineWhen(answeredAt, Date.now()) : line}
+                    line={sheet === "answer" ? delivered.when : line}
                     backTo={sheet === "answer" ? "Main chat" : "Routines"}
                     onBack={() => setSheet("")}
                   />
@@ -706,7 +710,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                       name={r.name}
                       jobId={r.id}
                       text={r.said}
-                      at={answeredAt}
+                      at={delivered.at}
                       sending={sending || undefined}
                       onShowRun={() => setSheet("run")}
                     />

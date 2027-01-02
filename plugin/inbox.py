@@ -197,6 +197,14 @@ def mark_read(path: Path, ids: Any) -> List[Dict[str, Any]]:
     return left
 
 
+def _framed(item: Dict[str, Any]) -> str:
+    """The answer under Hermes's own cron header. Its API sends a row's words without the metadata, so
+    this is how the app names the routine above the answer (``routine-message.ts`` strips it), and how
+    the bot knows which routine the reader is asking about."""
+    name = " ".join(item["name"].split())
+    return f"Cronjob Response: {name}\n(job_id: {item['job_id']})\n-------------\n\n{item['text']}"
+
+
 def start_chat(
     path: Path,
     item: str,
@@ -217,7 +225,8 @@ def start_chat(
         try:
             routine_row.ensure_session(db, session_id)
             state = routine_row.write(
-                path, session_id, found["text"], found["job_id"], found["run"], db, busy=False
+                path, session_id, _framed(found), found["job_id"], found["run"], db,
+                busy=False, at=found["at"],
             )
         except Exception as exc:
             logger.warning("gots: couldn't start a chat from an inbox item (%s)", exc)

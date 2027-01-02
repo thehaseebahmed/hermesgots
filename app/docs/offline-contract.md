@@ -89,6 +89,7 @@ with no row fails the gates.
 | `src/lib/research-host.ts` | cached | A mission's last answer keeps on the device; starting one or answering its brief is a write and is refused (step 5). |
 | `src/lib/room-host.ts` | cached | A room's log is read by sequence and kept on the device; a send, an answer, a stop, a file and a create are writes the host must answer, and are refused with it away. |
 | `src/lib/research-share.ts` | online-only | A share is sealed on the device and then written to the site, so the link only exists once the site answers. |
+| `src/lib/routine-inbox.ts` | cached | A bot's unread answers and each opened answer keep their last copy; a read made with the host away is kept and sent with the next one, and starting a thread from an answer is refused. |
 | `src/lib/routines-host.ts` | cached | A bot's routines and their runs keep their last answer; a change to a routine is refused (step 5). |
 | `src/lib/search-host.ts` | online-only | What is inside a thing is the host's to look through; with it away, search finds names from the kept lists and the words of the rooms and chats this device keeps, and says so. |
 | `src/lib/session-host.ts` | cached | A session's workspace and mode are kept on the chat's own row already, so the screen opens from it and writes are refused (steps 5 and 6). |

@@ -99,11 +99,13 @@ def write(
     run: str,
     store: Any = None,
     busy: Optional[bool] = None,
+    at: Optional[int] = None,
 ) -> str:
     """Append the answer to that chat's transcript as a routine's row, once.
 
     ``store`` is Hermes's session store, reached at call time because this module imports outside a
-    host. ``busy`` overrides the lease read for a caller that already knows. ``HELD`` means the row
+    host. ``busy`` overrides the lease read for a caller that already knows, and ``at`` (ms) dates the
+    row at a delivery made earlier. ``HELD`` means the row
     was not written and belongs in ``hold``.
     """
     if not session_id or not text:
@@ -127,6 +129,7 @@ def write(
                 text,
                 display_kind=DISPLAY_KIND,
                 display_metadata={"job_id": job_id, "run": run, "routine": key},
+                **({"timestamp": at / 1000} if at is not None else {}),
             )
         except Exception as exc:
             logger.warning("gots: couldn't write a routine's answer into its chat (%s)", exc)

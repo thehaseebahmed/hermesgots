@@ -1105,7 +1105,7 @@ function useAnswer(
 
 /** A target the form can't name, as the reader knows it: a chat's id says nothing to them. */
 const targetName = (deliver: string) =>
-  deliver.startsWith("gots:") ? "One of its chats" : deliver
+  /^gots:[^,]+$/.test(deliver) ? "One of its chats" : deliver
 
 /** A run picked from the list or the strip: the list counts the finished runs, oldest first. */
 function pickRun(done: HostRun[], i: number) {

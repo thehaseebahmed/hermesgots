@@ -539,7 +539,8 @@ export async function startFromInbox(
       const sent = await driver.send(words, { files })
       if (!sent) throw new Error("The host didn't take the message.")
     } finally {
-      driver.close()
+      // A write still on its way would land after the chat is dropped below.
+      await driver.closed()
     }
     try {
       await noteStarted(bot, item, chat.id)
@@ -549,12 +550,7 @@ export async function startFromInbox(
     void syncChats([bot.id])
     return chat.id
   } catch {
-    if (chat) {
-      // Let the driver's copy finish its last write before removing the chat, so it cannot land
-      // after the delete.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await dropChats([chat.id]).catch(() => undefined)
-    }
+    if (chat) await dropChats([chat.id]).catch(() => undefined)
     return undefined
   }
 }
